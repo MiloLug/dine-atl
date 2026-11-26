@@ -7,9 +7,13 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#include "src/api-impl-jni/app/android_app_Activity.h"
+#include "src/api-impl-jni/defines.h"
+#include "src/api-impl-jni/util.h"
 #include "src/api-impl-jni/widgets/WrapperWidget.h"
+#include "src/shared/app.h"
 #include "src/shared/input.h"
-#include "src/shared/nav.h"
+#include "src/shared/windows.h"
 
 #include "gtk_ui.h"
 
@@ -23,9 +27,11 @@
  *                    button or row its activation; replies before the action runs
  *   insert N ["LABEL", "TEXT"]  inserts TEXT at the cursor of element N's EditText, focusing it
  *                    first; also run after the reply
- *   back             Android's Back, also run after the reply
+ *   back             Android's Back, also run after the reply; its result is what it closed:
+ *                    "menu", "dialog", "window" (another window over the activity), "activity" (it
+ *                    finishes), or null
  *   settle MS        waits until the last action ran and the labels hold still, or MS pass (at most
- *                    10 s): {"labels", "settled", "ran", "result": the action's bool}
+ *                    10 s): {"labels", "settled", "ran", "result": back's, or the action's bool}
  *   at N "LABEL"     the centre of element N if it still has LABEL: {"x", "y"} px in the app window,
  *                    the space `touch` takes
  *   state N "LABEL"  element N's toolkit state if it still has LABEL: {"sensitive": GTK gives it
@@ -47,7 +53,7 @@ extern GtkWidget *window; // the gtk host's app window
 static GPtrArray *items;  // the last walk's labelled widgets, held
 static GString *labels;   // their [isElement, label] pairs, as JSON
 static char *before;      // labels when the last action was asked for
-static int result = -1;   // that action's result; -1 until it ran
+static char *result;      // that action's result as JSON; NULL until it ran
 
 static void json_string(GString *out, const char *s)
 {
@@ -298,16 +304,42 @@ static void action_free(struct action *action)
 	g_free(action);
 }
 
+// Back, run here since gtk's main thread is the Android one, and what it closed by the state just
+// before and after; NULL: no menu, shown window or activity
+static const char *back(void)
+{
+	JNIEnv *env = get_jni_env();
+	(*env)->PushLocalFrame(env, 4);
+	jobject menu = _GET_OBJ_FIELD(host_app->record, "open_menu", "Landroid/widget/PopupMenu;");
+	jobject activity = host_app->activity_current ? (*env)->NewLocalRef(env, host_app->activity_current) : NULL;
+	bool finishing = activity && _GET_BOOL_FIELD(activity, "finishing");
+	size_t n;
+	struct atl_subwindow **shown = windows_test_shown(host_app, &n);
+	activity_back(host_app);
+	const char *closed = windows_test_closed(shown, n);
+	if (menu && !_GET_OBJ_FIELD(host_app->record, "open_menu", "Landroid/widget/PopupMenu;"))
+		closed = "menu";
+	else if (!closed && activity && !finishing && _GET_BOOL_FIELD(activity, "finishing"))
+		closed = "activity";
+	clear_app_exception(env);
+	free(shown);
+	(*env)->PopLocalFrame(env, NULL);
+	return closed;
+}
+
 static gboolean run_action(gpointer data)
 {
 	struct action *action = data;
-	if (action->kind == ACTION_BACK)
-		result = atl_nav_back(host_app);
-	else if (action->kind == ACTION_ACTIVATE)
-		result = activate(action->widget);
-	else {
-		result = insert(action->widget, action->text);
-		if (result && action->keyval) {
+	g_free(result);
+	if (action->kind == ACTION_BACK) {
+		const char *closed = back();
+		result = closed ? g_strdup_printf("\"%s\"", closed) : g_strdup("null");
+	} else if (action->kind == ACTION_ACTIVATE) {
+		result = g_strdup(activate(action->widget) ? "true" : "false");
+	} else {
+		bool inserted = insert(action->widget, action->text);
+		result = g_strdup(inserted ? "true" : "false");
+		if (inserted && action->keyval) {
 			feed_key(&(struct feed_key){.action = ATL_KEY_DOWN, .keyval = action->keyval, .keycode = action->keycode});
 			feed_key(&(struct feed_key){.action = ATL_KEY_UP, .keyval = action->keyval, .keycode = action->keycode});
 		}
@@ -396,7 +428,7 @@ static void ask_action(void *data)
 	ask->ok = true;
 	g_free(before);
 	before = g_strdup(labels->str);
-	result = -1;
+	g_clear_pointer(&result, g_free);
 	g_idle_add_full(G_PRIORITY_DEFAULT, run_action, action, NULL);
 }
 
@@ -410,8 +442,7 @@ static void ask(int fd, struct action *action)
 }
 
 struct snapshot {
-	char *labels, *before;
-	int result;
+	char *labels, *before, *result;
 	bool moving;
 };
 
@@ -421,7 +452,7 @@ static void get_snapshot(void *data)
 	walk();
 	snap->labels = g_strdup(labels->str);
 	snap->before = g_strdup(before ?: "");
-	snap->result = result;
+	snap->result = g_strdup(result);
 	snap->moving = moving();
 }
 
@@ -436,9 +467,10 @@ static void settle(int fd, int ms)
 	for (;;) {
 		g_free(snap.labels);
 		g_free(snap.before);
+		g_free(snap.result);
 		on_main(get_snapshot, &snap);
 		gint64 elapsed_ms = (g_get_monotonic_time() - start) / 1000;
-		if (snap.result >= 0 && !snap.moving && prev && !strcmp(snap.labels, prev)
+		if (snap.result && !snap.moving && prev && !strcmp(snap.labels, prev)
 		    && (strcmp(snap.labels, snap.before) || elapsed_ms >= 300)) {
 			settled = true;
 			break;
@@ -450,13 +482,13 @@ static void settle(int fd, int ms)
 		g_usleep(100000);
 	}
 	char *json = g_strdup_printf("{\"labels\":%s,\"settled\":%s,\"ran\":%s,\"result\":%s}", snap.labels,
-	                             settled ? "true" : "false", snap.result >= 0 ? "true" : "false",
-	                             snap.result < 0 ? "null" : snap.result ? "true" : "false");
+	                             settled ? "true" : "false", snap.result ? "true" : "false", snap.result ?: "null");
 	reply(fd, json);
 	g_free(json);
 	g_free(prev);
 	g_free(snap.labels);
 	g_free(snap.before);
+	g_free(snap.result);
 }
 
 // NULL when the connection ends before the newline, or (*too_long) when the line doesn't fit; the

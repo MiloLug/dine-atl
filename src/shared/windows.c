@@ -697,3 +697,37 @@ bool windows_in_chrome(const struct atl_subwindow *window, float x, float y)
 {
 	return window->chrome && frame_holds(&window->shown_panel, x, y) && !frame_holds(&window->shown, x, y);
 }
+
+#ifdef ATL_TEST_HOOKS
+struct atl_subwindow **windows_test_shown(struct atl_app *app, size_t *n)
+{
+	*n = 0;
+	for (struct atl_subwindow *window = app->subwindows; window; window = window->next)
+		*n += window->visible;
+	struct atl_subwindow **shown = malloc((*n ?: 1) * sizeof(*shown)), **next = shown;
+	for (struct atl_subwindow *window = app->subwindows; window; window = window->next) {
+		if (window->visible)
+			*next++ = window;
+	}
+	return shown;
+}
+
+const char *windows_test_closed(struct atl_subwindow *const *shown, size_t n)
+{
+	JNIEnv *env = get_jni_env();
+	for (size_t i = 0; i < n; i++) {
+		if (shown[i]->visible)
+			continue;
+		jobject java_window = (*env)->NewLocalRef(env, shown[i]->java_window);
+		jobject creator = java_window ? _GET_OBJ_FIELD(java_window, "creator", "Landroid/view/Window$Callback;") : NULL;
+		bool dialog = creator && (*env)->IsInstanceOf(env, creator, handle_cache.dialog.class);
+		clear_app_exception(env);
+		if (creator)
+			(*env)->DeleteLocalRef(env, creator);
+		if (java_window)
+			(*env)->DeleteLocalRef(env, java_window);
+		return dialog ? "dialog" : "window";
+	}
+	return NULL;
+}
+#endif

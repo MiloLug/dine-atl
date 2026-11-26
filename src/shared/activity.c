@@ -224,9 +224,8 @@ static void task_move(struct atl_app *app, bool front, bool by_host)
 }
 
 // the BACK key through the key chain: a shown dialog, the focused views, the activity
-static void nav_back(void *data)
+void activity_back(struct atl_app *app)
 {
-	struct atl_app *app = data;
 	JNIEnv *env = get_jni_env();
 	if (!app->activity_current)
 		return;
@@ -240,6 +239,11 @@ static void nav_back(void *data)
 	key.time = atl_uptime_ms();
 	atl_upcall_key((struct atl_ref *)decor, &key);
 	(*env)->PopLocalFrame(env, NULL);
+}
+
+static void nav_back(void *data)
+{
+	activity_back(data);
 }
 
 static void nav_home(void *data)

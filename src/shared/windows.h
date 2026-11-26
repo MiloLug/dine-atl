@@ -60,4 +60,12 @@ void windows_dispatch_insets(struct atl_app *app);
  * decides for its owner), a hidden one too. */
 void windows_dispatch_configuration(struct atl_app *app);
 
+#ifdef ATL_TEST_HOOKS
+/* For the gtk agent's back: the shown windows (*n, malloc'd), valid until the main-loop call
+ * returns, since windows are freed in posts. */
+struct atl_subwindow **windows_test_shown(struct atl_app *app, size_t *n);
+/* The first of them hidden now: "dialog" for a Dialog's, else "window"; NULL: none. */
+const char *windows_test_closed(struct atl_subwindow *const *shown, size_t n);
+#endif
+
 #endif
