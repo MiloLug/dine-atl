@@ -64,14 +64,18 @@ struct atl_app {
 	// insets.c, night.c and nav's task state (activity.c); set from any thread, under insets_lock
 	pthread_mutex_t insets_lock;
 	bool front_wanted; // the host's last atl_nav_home or atl_nav_front, which the start takes
-	struct atl_window_insets insets;
-	int window_width, window_height; // px; 0 until the host sets them or the app starts (the screen's)
+	// the host's last insets and size (px; 0 until it sets one or the app starts: the screen's). The
+	// main thread takes them over when it dispatches them, so no pass sees one before its dispatch.
+	struct atl_window_insets host_insets;
+	int host_width, host_height;
+	struct atl_window_insets insets; // as dispatched
+	int window_width, window_height;
 	int night;                       // Configuration.UI_MODE_NIGHT_*, or UI_DISPLAY_UNKNOWN
 	struct atl_gesture_exclusion exclusion_sent;
 };
 
 struct atl_app *atl_app_new(void);
-/* The host's insets, as last set (insets.c). */
+/* The insets as last dispatched to the app (insets.c). */
 struct atl_window_insets atl_app_insets(struct atl_app *app);
 /* Ties app to its record (which ATLInstaller.prepareApp gave app): its thread group's tag
  * (art_embedder.h). */

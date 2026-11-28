@@ -308,14 +308,18 @@ jobject atl_app_create(JNIEnv *env, struct atl_app *app, struct ui_window *windo
 	app->window = window;
 	app->loop = prepare_main_looper(env);
 	pthread_mutex_lock(&app->insets_lock); // a host that set none: the screen's
-	if (!app->window_width) {
-		app->window_width = atl_screen.width;
-		app->window_height = atl_screen.height;
+	if (!app->host_width) {
+		app->host_width = atl_screen.width;
+		app->host_height = atl_screen.height;
 	}
+	app->insets = app->host_insets;
+	app->window_width = app->host_width;
+	app->window_height = app->host_height;
 	if (!app->night)
 		app->night = atl_screen.night;
+	// first, and under the lock: a host's set lands before the take-over above or posts, so none is lost
+	app->running = true;
 	pthread_mutex_unlock(&app->insets_lock);
-	app->running = true; // first: a night or task move set during the applies posts, so none is lost
 	atl_task_apply(app);
 	atl_night_apply(env, app);
 

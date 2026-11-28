@@ -103,9 +103,9 @@ int atl_embedded_main(JNIEnv *env, const struct atl_embedded_config *config)
 	app->listener = config->listener;
 	struct atl_window_config window = window_config(config);
 	pthread_mutex_lock(&app->insets_lock); // each app's own, not only the first's (atl_embedded_vm_init)
-	if (!app->window_width) {
-		app->window_width = window.width;
-		app->window_height = window.height;
+	if (!app->host_width) {
+		app->host_width = window.width;
+		app->host_height = window.height;
 	}
 	if (!app->night) // 0: the host set none before the start (atl_nav_set_night)
 		app->night = window.night;

@@ -110,6 +110,11 @@ void atl_exclusion_update(struct atl_app *app)
 static void insets_changed(void *data)
 {
 	struct atl_app *app = data;
+	pthread_mutex_lock(&app->insets_lock);
+	app->insets = app->host_insets;
+	app->window_width = app->host_width;
+	app->window_height = app->host_height;
+	pthread_mutex_unlock(&app->insets_lock);
 	JNIEnv *env = get_jni_env();
 	(*env)->PushLocalFrame(env, 8); // posted callbacks run in the base JNI frame, which never pops
 	jobject window = activity_shown_window(env, app);
@@ -125,9 +130,10 @@ static void insets_changed(void *data)
 void atl_nav_set_insets(struct atl_app *app, const struct atl_window_insets *new_insets)
 {
 	pthread_mutex_lock(&app->insets_lock);
-	app->insets = *new_insets;
+	app->host_insets = *new_insets;
+	bool running = app->running; // else the start takes them over (atl_app_create)
 	pthread_mutex_unlock(&app->insets_lock);
-	if (app->running) // before the start: the first activity shown reads them
+	if (running)
 		loop_main_post(app->loop, insets_changed, app);
 }
 
@@ -136,10 +142,11 @@ void atl_nav_set_window_size(struct atl_app *app, float width, float height)
 {
 	float scale = px_per_dp();
 	pthread_mutex_lock(&app->insets_lock);
-	app->window_width = roundf(width * scale);
-	app->window_height = roundf(height * scale);
+	app->host_width = roundf(width * scale);
+	app->host_height = roundf(height * scale);
+	bool running = app->running;
 	pthread_mutex_unlock(&app->insets_lock);
-	if (app->running)
+	if (running)
 		loop_main_post(app->loop, insets_changed, app);
 }
 
