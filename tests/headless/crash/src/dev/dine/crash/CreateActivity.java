@@ -6,7 +6,7 @@ import android.util.Log;
 import dalvik.system.VMRuntime;
 
 public class CreateActivity extends Activity {
-	// the positive control of run-crash.sh's "no CheckJNI abort"
+	// the positive control of the crash scenarios' "no CheckJNI abort"
 	static void logCheckJni() {
 		Log.i("crash", "crash checkjni " + VMRuntime.getRuntime().isCheckJniEnabled());
 	}

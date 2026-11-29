@@ -1,0 +1,45 @@
+"""The crash APK (../headless/crash/), with CheckJNI on. A throw where an exception ends an Android app
+(onCreate, onResume, a posted Runnable, the onCreate of an activity another one started, onLayout,
+onPause and onDestroy inside a finish) ends ATL through the thread's uncaught handler with exit 10 and
+no CheckJNI abort; one where ATL prints the exception and goes on (a view's onMeasure, its onDraw)
+leaves the app running to a later message and ATL exits 0; an app's own uncaught handler that
+returns still ends ATL with exit 10, and the built-in one doesn't run."""
+
+import re
+
+from scenario import Scenario, Start, ends, logged, source
+
+CRASH = source("crash")
+TRACE = r"^\tat "
+HANDLER = "hacky_uncaught_exception_handler"
+CHECKJNI = r"^crash checkjni true$"
+
+
+def start(activity: str) -> Start:
+    return Start(CRASH, f"dev/dine/crash/{activity}")
+
+
+def thrown(where: str) -> str:
+    return f"IllegalStateException: crash in {re.escape(where)}"
+
+
+ENDING = [("create", "CreateActivity", "onCreate"), ("resume", "ResumeActivity", "onResume"),
+          ("post", "PostActivity", "a posted Runnable"), ("start", "StartActivity", "onCreate"),
+          ("layout", "LayoutActivity", "onLayout"), ("pause", "PauseActivity", "onPause"),
+          ("destroy", "DestroyActivity", "onDestroy")]
+SURVIVING = [("measure", "MeasureActivity", "onMeasure"), ("draw", "DrawActivity", "onDraw")]
+
+SCENARIOS = [
+    *(Scenario(name, start(activity), allow=(TRACE, HANDLER), forbid=("JNI DETECTED ERROR",), steps=[
+        ends(10),
+        logged(CHECKJNI, HANDLER, thrown(where)),
+    ]) for name, activity, where in ENDING),
+    *(Scenario(name, start(activity), allow=(TRACE,), forbid=("JNI DETECTED ERROR", HANDLER), steps=[
+        ends(0),
+        logged(CHECKJNI, thrown(where), r"^atl: app exception cleared:$", rf"^crash survived {re.escape(where)} true$"),
+    ]) for name, activity, where in SURVIVING),
+    Scenario("handler", start("HandlerActivity"), forbid=("JNI DETECTED ERROR", HANDLER), steps=[
+        ends(10),
+        logged(CHECKJNI, r"^crash handled crash under a handler$"),
+    ]),
+]

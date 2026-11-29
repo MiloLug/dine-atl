@@ -113,11 +113,11 @@ stop() {
 
 start MainActivity
 want "host: brightness 0.50"
-send home
+send minimize
 want "host: brightness -1.00"
 want "host: task back host"
 want "windows brightness set while stopped" # no host line for it: the activity isn't shown
-send front
+send restore
 want "host: brightness 0.70"
 want "host: task front host"
 send back # the task root: the task moves to the back
@@ -145,14 +145,14 @@ state_insets() {
 send "$insets"
 want "host: exclusion left 100-200 right -"
 state_insets "20 0 0 0"
-send home
+send minimize
 want "host: keep screen on 0"
 want "host: brightness 0.60" # for a moment: the activity's own, before the task's end resets it (ATL-158)
 want "window: frame #ff1a1b20"
 want "host: exclusion left - right -"
 want "host: brightness -1.00"
 want "host: task back host"
-send front
+send restore
 want "host: brightness 0.60" # the activity first, then its dialog
 want "host: keep screen on 1"
 want "host: brightness 0.30"
@@ -308,11 +308,11 @@ want "toast custom detached"
 up 3000 4500 # LENGTH_LONG, 3.5 s
 want "host: keep screen on 0"
 want 'toast: show "last" gravity=0x51 x=0 y=48'
-send home # within its 3.5 s
+send minimize # within its 3.5 s
 want "toast: hide"
 want "host: task back host"
 want "toast background done"
-send front
+send restore
 want "host: task front host"
 grep -q 'toast: show "background"' "$log" && fail "a toast made in the back showed"
 stop

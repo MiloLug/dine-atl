@@ -19,7 +19,7 @@ import android.widget.TextView;
  * - fits: a ScrollView whose content fits;
  * - wide: a HorizontalScrollView whose content fits;
  * - plain: a ScrollView with taller content and a child that asks nothing.
- * run-pan.sh drags each. */
+ * The interpreter suite's pan:main drags each. */
 public class PanActivity extends Activity {
 	private static final String TAG = "widgets";
 

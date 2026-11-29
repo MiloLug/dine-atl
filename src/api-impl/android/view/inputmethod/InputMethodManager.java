@@ -15,6 +15,7 @@ public class InputMethodManager {
 
 	private EditText served;
 	private boolean requested; // AOSP's mInputShown: answers hideSoftInputFromWindow and toggleSoftInput
+	private int show_requests; // showSoftInput and the toolkit's keyboard focus, for Window.atlSoftInputState
 	private boolean shown;     // the toolkit's keyboard is up: Back hides it first
 
 	// gtk only: an IM context for a view with its own InputConnection, made on its first use
@@ -24,6 +25,11 @@ public class InputMethodManager {
 	/** @hide the keyboard of the app the context lives in */
 	public static InputMethodManager atlOf(Context context) {
 		return context.atl_process_app().input_method;
+	}
+
+	/** @hide */
+	public int atlShowRequests() {
+		return show_requests;
 	}
 
 	private ArrayList<InputMethodInfo> input_method_list = new ArrayList<InputMethodInfo>();
@@ -41,17 +47,21 @@ public class InputMethodManager {
 
 	public boolean showSoftInput(View view, int flags) {
 		if (view instanceof EditText) {
+			show_requests++;
 			served = (EditText)view;
 			requested = true;
 			shown = served.atlSetKeyboard(true);
 			return true;
 		}
-		if (view == activeView)
+		if (view == activeView) {
+			show_requests++;
 			return nativeShowSoftInput(im_context, view.widget, null, 0);
+		}
 		EditorInfo outAttrs = new EditorInfo();
 		InputConnection ic = view.onCreateInputConnection(outAttrs);
 		if (ic == null)
 			return false;
+		show_requests++;
 		if (im_context == 0)
 			im_context = nativeInit();
 		activeView = view;
@@ -143,6 +153,8 @@ public class InputMethodManager {
 				requested = wasRequested;
 				shown = wasShown;
 				view.atlToolkitFocusRefused();
+			} else if (keyboard) {
+				show_requests++;
 			}
 		} else if (served == view && shown) { // gtk's focus follows Java's: atlFocusOut ends its request
 			requested = false;

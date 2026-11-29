@@ -231,16 +231,18 @@ public class Window {
 	 * focused text editor only: AOSP shows one without an editor below target SDK 28. */
 	/** @hide */
 	public void atlSoftInputState(final boolean forward) {
+		// AOSP applies it before input reaches the window: a show asked for meanwhile keeps its keyboard (ATL-190)
+		final int requests = android.view.inputmethod.InputMethodManager.atlOf(context).atlShowRequests();
 		new Handler(context.getMainLooper()).post(new Runnable() {
 			@Override
 			public void run() {
 				if (window_visible)
-					applySoftInputState(forward);
+					applySoftInputState(forward, requests);
 			}
 		});
 	}
 
-	private void applySoftInputState(boolean forward) {
+	private void applySoftInputState(boolean forward, int requests) {
 		// the focused window's: the activity's only while no window over it takes the focus
 		Window key = nativeKeyWindow(context);
 		if (subwindow == 0 ? key != null : key != this)
@@ -248,13 +250,14 @@ public class Window {
 		android.view.inputmethod.InputMethodManager imm = android.view.inputmethod.InputMethodManager.atlOf(context);
 		View focus = root.findFocus();
 		boolean editor = focus != null && focus.onCheckIsTextEditor();
+		boolean may_hide = imm.atlShowRequests() == requests;
 		switch (params.softInputMode & WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE) {
 		case WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED:
 			// AOSP's doAutoShow: the resolved adjust, or a large screen
 			boolean auto_show = resolvedAdjust() == WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
 			                    || context.getResources().getConfiguration().isLayoutSizeAtLeast(android.content.res.Configuration.SCREENLAYOUT_SIZE_LARGE);
 			if (!editor || !auto_show) {
-				if (WindowManager.LayoutParams.mayUseInputMethod(params.flags))
+				if (WindowManager.LayoutParams.mayUseInputMethod(params.flags) && may_hide)
 					imm.hideSoftInputFromWindow(token, 0);
 			} else if (forward) {
 				imm.showSoftInput(focus, 0);
@@ -269,11 +272,12 @@ public class Window {
 				imm.showSoftInput(focus, 0);
 			break;
 		case WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN:
-			if (forward)
+			if (forward && may_hide)
 				imm.hideSoftInputFromWindow(token, 0);
 			break;
 		case WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN:
-			imm.hideSoftInputFromWindow(token, 0);
+			if (may_hide)
+				imm.hideSoftInputFromWindow(token, 0);
 			break;
 		}
 	}

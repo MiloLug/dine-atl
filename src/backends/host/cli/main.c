@@ -1,8 +1,10 @@
+#include <errno.h>
 #include <getopt.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <unistd.h>
 
 #include "src/api-impl-jni/app/android_app_Activity.h"
@@ -134,42 +136,67 @@ static bool parse_text(struct ui_window *window, const char *line)
 	return false;
 }
 
+static void command(struct atl_app *app, char *line)
+{
+	struct atl_window_insets insets;
+	float width, height;
+	if (!strcmp(line, "back"))
+		atl_nav_back(app);
+	else if (!strcmp(line, "minimize"))
+		atl_nav_home(app);
+	else if (!strcmp(line, "restore"))
+		atl_nav_front(app);
+	else if (parse_insets(line, &insets))
+		atl_nav_set_insets(app, &insets);
+	else if (sscanf(line, "size %f %f", &width, &height) == 2)
+		atl_nav_set_window_size(app, width, height);
+	else if (!strcmp(line, "night 0") || !strcmp(line, "night 1"))
+		atl_nav_set_night(app, line[6] == '1' ? /*UI_MODE_NIGHT_YES*/ 0x20 : /*UI_MODE_NIGHT_NO*/ 0x10);
+	else if (!strcmp(line, "dump"))
+		headless_dump(app->window);
+	else if (!strncmp(line, "tap ", 4))
+		headless_tap(app->window, line + 4);
+	else if (!strncmp(line, "answer ", 7))
+		headless_answer(app, line + 7);
+	else if (!parse_touch(app->window, line) && !parse_key(app->window, line) && !parse_text(app->window, line))
+		fprintf(stderr, "commands: back, minimize, restore, insets <12 or 20 dp>, size <width> <height> (dp), night 0|1, dump, tap <text>, answer <label>, touch down|move|up|cancel <id> <x> <y>, "
+		                "key down|up|cancel <code> [<meta> [<unicode>]], text commit|compose <text>, text delete <before> <after>, "
+		                "text select <start> <end>, text tap <x> <y>, text action|dismiss|hold|release; not \"%s\"\n",
+		        line);
+}
+
 // -c: system navigation and input from stdin for the app (data), one command per line; the loop
-// slot has no fd watch
+// slot has no fd watch. read(2), not getline: stdio holds stdin's lock while it waits, and exit()
+// takes every stream's lock to flush it, so an app exiting between lines would hang (ATL-188)
 static void *read_commands(void *data)
 {
 	struct atl_app *app = data;
-	char *line = NULL;
-	size_t size = 0;
-	while (getline(&line, &size, stdin) != -1) {
-		line[strcspn(line, "\n")] = '\0';
-		struct atl_window_insets insets;
-		float width, height;
-		if (!strcmp(line, "back"))
-			atl_nav_back(app);
-		else if (!strcmp(line, "home"))
-			atl_nav_home(app);
-		else if (!strcmp(line, "front"))
-			atl_nav_front(app);
-		else if (parse_insets(line, &insets))
-			atl_nav_set_insets(app, &insets);
-		else if (sscanf(line, "size %f %f", &width, &height) == 2)
-			atl_nav_set_window_size(app, width, height);
-		else if (!strcmp(line, "night 0") || !strcmp(line, "night 1"))
-			atl_nav_set_night(app, line[6] == '1' ? /*UI_MODE_NIGHT_YES*/ 0x20 : /*UI_MODE_NIGHT_NO*/ 0x10);
-		else if (!strcmp(line, "dump"))
-			headless_dump(app->window);
-		else if (!strncmp(line, "tap ", 4))
-			headless_tap(app->window, line + 4);
-		else if (!strncmp(line, "answer ", 7))
-			headless_answer(app, line + 7);
-		else if (!parse_touch(app->window, line) && !parse_key(app->window, line) && !parse_text(app->window, line))
-			fprintf(stderr, "commands: back, home, front, insets <12 or 20 dp>, size <width> <height> (dp), night 0|1, dump, tap <text>, answer <label>, touch down|move|up|cancel <id> <x> <y>, "
-			                "key down|up|cancel <code> [<meta> [<unicode>]], text commit|compose <text>, text delete <before> <after>, "
-			                "text select <start> <end>, text tap <x> <y>, text action|dismiss|hold|release; not \"%s\"\n",
-			        line);
+	char *buf = NULL;
+	size_t size = 0, len = 0;
+	for (;;) {
+		if (len + 1 >= size)
+			buf = realloc(buf, size = size ? size * 2 : 1024);
+		ssize_t n = read(STDIN_FILENO, buf + len, size - len - 1);
+		if (n <= 0) {
+			if (n < 0 && errno == EINTR)
+				continue;
+			break;
+		}
+		len += n;
+		char *start = buf, *end;
+		while ((end = memchr(start, '\n', buf + len - start))) {
+			*end = '\0';
+			command(app, start);
+			start = end + 1;
+		}
+		len -= start - buf;
+		memmove(buf, start, len);
 	}
-	free(line);
+	if (len) { // a last line with no newline, as getline returns it
+		buf[len] = '\0';
+		command(app, buf);
+	}
+	free(buf);
 	return NULL;
 }
 
@@ -230,6 +257,11 @@ static void *run_app(void *data)
 int main(int argc, char **argv)
 {
 	atl_linux_host_init();
+#ifdef ATL_TEST_HOOKS
+	// set by tools/dine dbg: Yama lets only ancestors attach otherwise, and its lldb is a sibling
+	if (getenv("ATL_DBG_ATTACH"))
+		prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY);
+#endif
 
 	struct atl_window_config window = {ATL_WINDOW_WIDTH_DEFAULT, ATL_WINDOW_HEIGHT_DEFAULT, ATL_DENSITY_DPI_DEFAULT, UI_DISPLAY_UNKNOWN};
 	char **jvm_options = calloc(argc, sizeof(*jvm_options));

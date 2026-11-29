@@ -16,9 +16,11 @@ enum headless_touch {
 /* One pointer changed: id, px in the window. */
 void headless_touch(struct ui_window *window, enum headless_touch what, int id, float x, float y);
 /* A DOWN and an UP at the middle of the shown text view whose text is label, a dialog's before the
- * activity's; prints "tap: <label> <x>,<y>" or "tap: no <label>". */
+ * activity's; prints "tap: <label> <x>,<y>", "tap: no <label>", or "tap: off screen <label>" when
+ * every match has its middle cut off by an ancestor's bounds. */
 void headless_tap(struct ui_window *window, const char *label);
-/* The view-tree dump of the window and its shown dialogs (ui_window_dump), now. */
+/* The view-tree dump of the window and its shown dialogs (ui_window_dump) once no Java message is
+ * due; after 1 s of due messages, "dump: busy: …" comes first. Returns once it printed. */
 void headless_dump(struct ui_window *window);
 struct atl_app;
 /* A tap on the button or row whose label is label of app's last shown alert; prints "answer:

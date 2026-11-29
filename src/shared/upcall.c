@@ -5,6 +5,7 @@
 #include "src/slots/ui.h"
 
 #include "display.h"
+#include "input.h"
 #include "startup.h"
 #include "upcall.h"
 
@@ -19,6 +20,36 @@ void atl_upcall_looper_loop(void)
 	(*env)->CallStaticVoidMethod(env, handle_cache.looper.class, handle_cache.looper.loop);
 	exit_on_exception(env);
 }
+
+#ifdef ATL_TEST_HOOKS
+bool atl_upcall_looper_message_due(void)
+{
+	JNIEnv *env = get_jni_env();
+	(*env)->PushLocalFrame(env, 16);
+	jclass looper_class = (*env)->FindClass(env, "android/os/Looper");
+	jobject looper = (*env)->CallStaticObjectMethod(env, looper_class, (*env)->GetStaticMethodID(env, looper_class, "myLooper", "()Landroid/os/Looper;"));
+	jobject queue = looper ? (*env)->GetObjectField(env, looper, (*env)->GetFieldID(env, looper_class, "mQueue", "Landroid/os/MessageQueue;")) : NULL;
+	jobject head = queue ? (*env)->GetObjectField(env, queue, (*env)->GetFieldID(env, (*env)->GetObjectClass(env, queue), "mMessages", "Landroid/os/Message;")) : NULL;
+	jobject message = head;
+	if (head) {
+		jclass message_class = (*env)->GetObjectClass(env, head);
+		jfieldID next = (*env)->GetFieldID(env, message_class, "next", "Landroid/os/Message;");
+		jmethodID async = (*env)->GetMethodID(env, message_class, "isAsynchronous", "()Z");
+		// a sync barrier: as MessageQueue.next(), the first asynchronous message after it
+		if (!(*env)->GetObjectField(env, head, (*env)->GetFieldID(env, message_class, "target", "Landroid/os/Handler;"))) {
+			do {
+				jobject after = (*env)->GetObjectField(env, message, next);
+				if (message != head)
+					(*env)->DeleteLocalRef(env, message);
+				message = after;
+			} while (message && !(*env)->CallBooleanMethod(env, message, async));
+		}
+	}
+	bool due = message && (*env)->GetLongField(env, message, (*env)->GetFieldID(env, (*env)->GetObjectClass(env, message), "when", "J")) <= atl_uptime_ms();
+	(*env)->PopLocalFrame(env, NULL);
+	return due;
+}
+#endif
 
 void atl_upcall_display_changed(const struct ui_display *display)
 {

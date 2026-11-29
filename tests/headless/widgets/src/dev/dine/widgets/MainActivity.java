@@ -23,7 +23,7 @@ import java.util.Collections;
 
 /* Stays open for checks by eye: the ImageView shows a PNG resource on its grey background. The
  * scrolling rows and the two rows below them, which share a selector resource, take input and log
- * what they show (run-widgets.sh). */
+ * what they show (the interpreter suite's widgets:main). */
 public class MainActivity extends Activity {
 	private static final String TAG = "widgets";
 	private TextView excluded;
@@ -108,7 +108,7 @@ public class MainActivity extends Activity {
 					Log.i(TAG, "widgets scroll end");
 			}
 		};
-		// run-widgets.sh checks that a drag stops at Java's end, padding included
+		// widgets:main checks that a drag stops at Java's end, padding included
 		scroll.setPadding(0, 0, 0, dp(16));
 		LinearLayout rows = new LinearLayout(this);
 		rows.setOrientation(LinearLayout.VERTICAL);

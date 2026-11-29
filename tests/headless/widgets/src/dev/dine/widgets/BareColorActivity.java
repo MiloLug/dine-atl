@@ -8,7 +8,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/* Views in a theme whose text appearance has no color, for run-controls.sh: the toolkit gets no text
+/* Views in a theme whose text appearance has no color, for controls:bare-color: the toolkit gets no text
  * color for them, and a hint shows in the hint color the theme or its attribute gives. */
 public class BareColorActivity extends Activity {
 	@Override

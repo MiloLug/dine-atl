@@ -1,4 +1,7 @@
+#include <errno.h>
 #include <math.h>
+#include <semaphore.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -205,19 +208,33 @@ struct posted_tap {
 	char *label;
 };
 
-// x, y: the parent's content origin in the window
-static bool find_text(const struct ui_view *view, const char *label, float x, float y, float *found_x, float *found_y)
+struct clip {
+	float left, top, right, bottom;
+};
+
+// x, y: the parent's content origin in the window. clip: what the ancestors' bounds leave of the
+// window; Java's dispatch hit-tests every ancestor, so a middle outside it reaches another view.
+// *clipped: a match had its middle outside
+static bool find_text(const struct ui_view *view, const char *label, float x, float y, struct clip clip,
+                      float *found_x, float *found_y, bool *clipped)
 {
 	if (view->visibility != UI_VIEW_VISIBLE)
 		return false;
 	float left = x + view->left, top = y + view->top;
+	float right = left + (view->right - view->left), bottom = top + (view->bottom - view->top);
+	clip = (struct clip){fmaxf(clip.left, left), fmaxf(clip.top, top), fminf(clip.right, right), fminf(clip.bottom, bottom)};
 	if (view->kind == NODE_TEXT && view->text && !strcmp(view->text, label)) {
-		*found_x = left + (view->right - view->left) / 2.f;
-		*found_y = top + (view->bottom - view->top) / 2.f;
-		return true;
+		float mid_x = (left + right) / 2.f, mid_y = (top + bottom) / 2.f;
+		if (mid_x >= clip.left && mid_x < clip.right && mid_y >= clip.top && mid_y < clip.bottom) {
+			*found_x = mid_x;
+			*found_y = mid_y;
+			return true;
+		}
+		*clipped = true;
+		return false;
 	}
 	for (size_t i = view->n_children; i-- > 0;) {
-		if (find_text(view->children[i], label, left - view->scroll_x, top - view->scroll_y, found_x, found_y))
+		if (find_text(view->children[i], label, left - view->scroll_x, top - view->scroll_y, clip, found_x, found_y, clipped))
 			return true;
 	}
 	return false;
@@ -228,15 +245,16 @@ static void on_tap(void *data)
 	struct posted_tap *tap = data;
 	struct ui_window *window = tap->window;
 	float x, y;
-	bool found = false;
+	bool found = false, clipped = false;
+	const struct clip all = {-INFINITY, -INFINITY, INFINITY, INFINITY};
 	for (size_t i = window->n_roots; i-- > 0 && !found;) {
 		if (!window->roots[i].view) // a plain alert: answer, not tap
 			continue;
 		const struct atl_window_frame *frame = windows_frame(window->roots[i].window);
-		found = find_text(window->roots[i].view, tap->label, frame->left, frame->top, &x, &y);
+		found = find_text(window->roots[i].view, tap->label, frame->left, frame->top, all, &x, &y, &clipped);
 	}
 	if (!found && window->shown)
-		found = find_text(window->shown, tap->label, 0, 0, &x, &y);
+		found = find_text(window->shown, tap->label, 0, 0, all, &x, &y, &clipped);
 	if (found) {
 		printf("tap: %s %.0f,%.0f\n", tap->label, x, y);
 		fflush(stdout);
@@ -246,7 +264,7 @@ static void on_tap(void *data)
 			on_touch(posted);
 		}
 	} else {
-		printf("tap: no %s\n", tap->label);
+		printf(clipped ? "tap: off screen %s\n" : "tap: no %s\n", tap->label);
 		fflush(stdout);
 	}
 	free(tap->label);
@@ -263,16 +281,42 @@ void headless_tap(struct ui_window *window, const char *label)
 	}
 }
 
+#ifdef ATL_TEST_HOOKS
+#define DUMP_WAIT_MS 1000
+
+struct posted_dump {
+	struct ui_window *window;
+	int64_t deadline;
+	sem_t printed;
+};
+
+// The dump waits for the Java messages already due: the loop runs a -c line between two of them
+// (ATL-189), so a dump right after a click's log line would show the press its posted unset clears.
 static void on_dump(void *data)
 {
-#ifdef ATL_TEST_HOOKS
-	ui_window_dump(data, stdout);
-#endif
+	struct posted_dump *posted = data;
+	if (atl_upcall_looper_message_due()) {
+		if (atl_uptime_ms() >= posted->deadline)
+			printf("dump: busy: a Java message stayed due for %d ms\n", DUMP_WAIT_MS);
+		else if (loop_main_post(atl_app_loop(posted->window->app), on_dump, posted))
+			return; // the next batch of posts comes after Java's dispatch
+	}
+	ui_window_dump(posted->window, stdout);
+	sem_post(&posted->printed);
 }
+#endif
 
 void headless_dump(struct ui_window *window)
 {
-	loop_main_post(atl_app_loop(window->app), on_dump, window);
+#ifdef ATL_TEST_HOOKS
+	// the reader waits: a line read after the dump would overtake one that waits for Java
+	struct posted_dump posted = {window, atl_uptime_ms() + DUMP_WAIT_MS};
+	sem_init(&posted.printed, 0, 0);
+	if (loop_main_post(atl_app_loop(window->app), on_dump, &posted))
+		while (sem_wait(&posted.printed) && errno == EINTR)
+			;
+	sem_destroy(&posted.printed);
+#endif
 }
 
 struct posted_key {

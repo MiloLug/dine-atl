@@ -223,7 +223,7 @@ public class SoftInputTest extends android.test.InstrumentationTestCase {
 	}
 
 	// an unspecified state going forward into a field opens the keyboard where the window resizes for it (where it
-	// pans it opens none: run-keyboard.sh's PanActivity, which no "keyboard: on" line may follow; gtk's toolkit focus requests one)
+	// pans it opens none: the keyboard:pan scenario's PanActivity, which no "keyboard: on" line may follow; gtk's toolkit focus requests one)
 	public void testUnspecifiedStateResizeWindowOpensTheKeyboardGoingForward() {
 		PlainActivity activity = start(ResizeFieldActivity.class);
 		getInstrumentation().waitForIdleSync();

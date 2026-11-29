@@ -29,6 +29,11 @@ const struct atl_window_config *atl_screen_get(void);
 void atl_app_window_size(struct atl_app *app, int *width, int *height);
 
 void atl_upcall_looper_loop(void);
+#ifdef ATL_TEST_HOOKS
+/* On an app's main thread: the message its Java queue would run next is due. Read without the
+ * queue's lock: other threads may add to it meanwhile. */
+bool atl_upcall_looper_message_due(void);
+#endif
 /* Applies the known fields to Context.sys_config and each loaded app's configuration; gtk's
  * portal sends night per app (atl_nav_set_night). */
 void atl_upcall_display_changed(const struct ui_display *display);

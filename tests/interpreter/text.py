@@ -1,0 +1,228 @@
+"""The widgets APK's TextActivity (../headless/widgets/) through touches and the cli host's text lines.
+The fields are the first layout's EditTexts in order, the buttons are found by their text. The field
+applies a text line at once ("edit:" lines) and reports it; Java's filters and watchers answer, a
+state that differs comes back as a snapshot the field takes unless it holds a newer report or marked
+text ("edit: drop"). Points come from the first layout, as the field that grows below would move
+later ones. The cli host's exact values make it headless-only."""
+
+import re
+
+from scenario import Scenario, Start, at, check, expect, restore, back, source, text, touch, tree
+
+EDIT = "android.widget.EditText"
+FIELDS = ("reveal", "calc", "locked", "nofocus", "date", "name", "notes", "pin", "enter", "capped")
+BUTTONS = ("fill", "show", "size", "eye", "calckeys", "lockedkeys")
+LINES = (re.compile(r"^text (before|on|after|focus|action|show|eye|calckeys|lockedkeys|name|reveal|calc|locked|nofocus|"
+                    r"date|notes|pin|enter|capped) "),
+         re.compile(r"^text fill$"), "edit: ", "keyboard: ", "text: ", "host: task ")
+
+# what ui_edit_config says of each field (the hint is the field's name): the keyboard, the return key,
+# autocap, secure (a password input: nothing learned), hidden (the text shows as dots), multiline,
+# autocorrect and what a tap the toolkit takes does (focus, keyboard, edits); as EditText.atlSendConfig
+# resolves them from the input type, the transformation, the focus flags and the IME options
+TAPS = "tap_focus=1 tap_keyboard=1 editable=1"
+CONFIG = {
+    "name": f"kind=text return=next autocap=none secure=0 hidden=0 multiline=0 autocorrect=1 {TAPS}",
+    "reveal": f"kind=text return=next autocap=none secure=1 hidden=1 multiline=0 autocorrect=0 {TAPS}",
+    "notes": f"kind=text return=default autocap=none secure=0 hidden=0 multiline=1 autocorrect=1 {TAPS}",
+    "pin": f"kind=number return=done autocap=none secure=1 hidden=1 multiline=0 autocorrect=0 {TAPS}",
+    "enter": f"kind=text return=default autocap=none secure=0 hidden=0 multiline=0 autocorrect=1 {TAPS}",
+    "capped": f"kind=text return=default autocap=none secure=0 hidden=0 multiline=1 autocorrect=1 {TAPS}",
+    # the password after setTransformationMethod(null): the keyboard still learns nothing
+    "revealed": f"kind=text return=next autocap=none secure=1 hidden=0 multiline=0 autocorrect=0 {TAPS}",
+    # showSoftInputOnFocus(false): a tap shows no keyboard
+    "calc": "kind=text return=done autocap=none secure=0 hidden=0 multiline=0 autocorrect=1 tap_focus=1 tap_keyboard=0 editable=1",
+    # setKeyListener(null): no input type, so no keyboard on a tap and no edits
+    "locked": "kind=text return=done autocap=none secure=0 hidden=0 multiline=0 autocorrect=0 tap_focus=1 tap_keyboard=0 editable=0",
+    # a date: the keyboard with digits and separators, no corrections
+    "date": f"kind=datetime return=done autocap=none secure=0 hidden=0 multiline=0 autocorrect=0 {TAPS}",
+    # setFocusable(false): a tap takes no focus
+    "nofocus": "kind=text return=done autocap=none secure=0 hidden=0 multiline=0 autocorrect=1 tap_focus=0 tap_keyboard=1 editable=1",
+}
+
+
+def keyboard(state: str, field: str, config: str | None = None) -> str:
+    """The field's own config unless another key is given."""
+    return f'keyboard: {state} {EDIT} "{field}" {CONFIG[config or field]}'
+
+
+def point(control: str):
+    if control in FIELDS:
+        return at(cls=EDIT, nth=FIELDS.index(control), tree="first")
+    return at(control, tree="first")
+
+
+def tap(control: str) -> list:
+    return [touch("down", 0, point(control)), touch("up", 0, point(control))]
+
+
+def toolkit_tap(control: str):
+    """A tap the toolkit takes itself (`text tap`)."""
+    return text("tap", point(control))
+
+
+def controls(ctx) -> str | None:
+    t = ctx.trees["first"]
+    if len([n for n in t.nodes if n.cls == EDIT]) < len(FIELDS):
+        return f"fewer than {len(FIELDS)} EditTexts in the dump"
+    try:
+        for b in BUTTONS:
+            t.find(text=b)
+    except LookupError as e:
+        return str(e)
+    return None
+
+
+def capped_height() -> list:
+    return [*tap("size"), expect(re.compile(r"text capped \d+"))]
+
+
+def capped_grew(ctx) -> str | None:
+    one, two, three = (int(m[1]) for m in ctx.matches(r"^text capped (\d+)$")[:3])
+    return None if one < two == three else f"capped heights {one}, {two}, {three}: want growth to two lines, then the same"
+
+
+SCENARIOS = [
+    Scenario("main", Start(source("widgets"), "dev/dine/widgets/TextActivity", env={"ATL_DUMP_VIEWTREE": "1"}),
+             lines=LINES, steps=[
+        tree(name="first", check=controls),
+        # a tap focuses the field through Java and brings the keyboard
+        *tap("name"),
+        expect("text focus name true", keyboard("on", "name")),
+        # the filter drops the digit: watchers see the filtered insertion, the field gets it back
+        text("commit", "hi1"),
+        expect('edit: "hi1" 3,3', 'text before 0 0 2 ""', 'text on 0 0 2 "hi"', 'text after "hi"', 'edit: "hi" 2,2'),
+        text("delete", 1, 0),
+        expect('edit: "h" 1,1', 'text before 1 1 0 "hi"', 'text on 1 1 0 "h"', 'text after "h"'),
+        # a pair of UTF-16 units: a delete of 2 before the caret takes it whole
+        text("commit", "😀"),
+        expect('edit: "h😀" 3,3', 'text before 1 0 2 "h"', r'text on 1 0 2 "h\ud83d\ude00"', r'text after "h\ud83d\ude00"'),
+        text("delete", 2, 0),
+        expect('edit: "h" 1,1', r'text before 1 2 0 "h\ud83d\ude00"', 'text on 1 2 0 "h"', 'text after "h"'),
+        text("select", 0, 1),
+        expect('edit: "h" 0,1'),
+        text("commit", "Yo"),
+        expect('edit: "Yo" 2,2', 'text before 0 1 2 "h"', 'text on 0 1 2 "Yo"', 'text after "Yo"'),
+        # Java's setText during a composition: the field keeps its marked text, the commit lands at
+        # Java's cursor
+        text("compose", "ni"),
+        expect('edit: "Yoni" 4,4'),
+        *tap("fill"),
+        expect("text fill", 'text before 0 2 6 "Yo"', 'text on 0 2 6 "filled"', 'text after "filled"', "edit: drop 6"),
+        text("commit", "你"),
+        expect('edit: "Yo你" 3,3', 'text before 6 0 1 "filled"', r'text on 6 0 1 "filled\u4f60"',
+               r'text after "filled\u4f60"', 'edit: "filled你" 7,7'),
+        # a report still on its way: Java's snapshot is dropped, the report lands at Java's cursor
+        text("hold"),
+        text("commit", "1x"),
+        expect('edit: "filled你1x" 9,9'),
+        *tap("fill"),
+        expect("text fill", r'text before 0 7 6 "filled\u4f60"', 'text on 0 7 6 "filled"', 'text after "filled"',
+               "edit: drop 7"),
+        text("release"),
+        expect('text before 6 0 1 "filled"', 'text on 6 0 1 "filledx"', 'text after "filledx"', 'edit: "filledx" 7,7'),
+        *tap("show"),
+        expect('text show "filledx" 7,7'),
+        # Next: the listener sees it, focus and the keyboard move on
+        text("action"),
+        expect("text action name 5", "text focus name false", "text focus notes true", keyboard("off", "name"),
+               keyboard("on", "notes")),
+        # a tap the toolkit takes itself moves Java's focus
+        toolkit_tap("pin"),
+        expect(keyboard("off", "notes"), keyboard("on", "pin"), "text focus notes false", "text focus pin true"),
+        text("commit", "1a2345"),
+        expect('edit: "1a2345" 6,6', 'text pin "123"', 'edit: "123" 3,3'),
+        # Done hides the keyboard, focus stays
+        text("action"),
+        expect(keyboard("off", "pin")),
+        text("commit", "9"),
+        expect("text: no field"),
+        # IME_FLAG_NO_ENTER_ACTION: return is an Enter key; the listener takes its down, then its up
+        toolkit_tap("enter"),
+        expect(keyboard("on", "enter"), "text focus pin false", "text focus enter true"),
+        text("action"),
+        expect("text action enter 0 key 0", "text action enter 0 key 1"),
+        # maxLines 2: the capped field grows to two lines, then keeps its height
+        toolkit_tap("capped"),
+        expect(keyboard("off", "enter"), keyboard("on", "capped"), "text focus enter false", "text focus capped true"),
+        *capped_height(),
+        text("commit", "1\n2"),
+        expect(r'edit: "1\n2" 3,3', r'text capped "1\n2"'),
+        *capped_height(),
+        text("commit", "\n3\n4"),
+        expect(r'edit: "1\n2\n3\n4" 7,7', r'text capped "1\n2\n3\n4"'),
+        *capped_height(),
+        check(capped_grew),
+        # a bare EditText is multi-line: return is a newline
+        toolkit_tap("notes"),
+        expect(keyboard("off", "capped"), keyboard("on", "notes"), "text focus capped false", "text focus notes true"),
+        text("commit", "a\nb"),
+        expect(r'edit: "a\nb" 3,3', r'text notes "a\nb"'),
+        text("action"),
+        expect(r'edit: "a\nb\n" 4,4', r'text notes "a\nb\n"'),
+        # a password's text is hidden as the transformation says, not as the input type: the toggle
+        # shows it and hides it again, the keyboard goes on learning nothing
+        toolkit_tap("reveal"),
+        expect(keyboard("off", "notes"), keyboard("on", "reveal"), "text focus notes false", "text focus reveal true"),
+        *tap("eye"),
+        expect("text eye shown"),
+        toolkit_tap("notes"),
+        expect(keyboard("off", "reveal", "revealed"), keyboard("on", "notes"), "text focus reveal false",
+               "text focus notes true"),
+        toolkit_tap("reveal"),
+        expect(keyboard("off", "notes"), keyboard("on", "reveal", "revealed"), "text focus notes false",
+               "text focus reveal true"),
+        *tap("eye"),
+        expect("text eye hidden"),
+        toolkit_tap("notes"),
+        expect(keyboard("off", "reveal"), keyboard("on", "notes"), "text focus reveal false", "text focus notes true"),
+        # Android's own tap rule, for a tap the toolkit takes: a field with showSoftInputOnFocus false
+        # or no input type takes the focus and shows no keyboard until the app asks for one; one with
+        # no input type has its edits refused; a field no tap focuses takes none
+        text("dismiss"),
+        expect(keyboard("off", "notes")),
+        toolkit_tap("calc"),
+        expect("text focus notes false", "text focus calc true"),
+        text("commit", "x"),
+        expect("text: no field"),
+        *tap("calckeys"),
+        expect(keyboard("on", "calc"), "text calckeys true"),
+        text("commit", "7"),
+        expect('edit: "7" 1,1', 'text calc "7"'),
+        text("dismiss"),
+        expect(keyboard("off", "calc")),
+        toolkit_tap("locked"),
+        expect("text focus calc false", "text focus locked true"),
+        *tap("lockedkeys"),
+        expect(keyboard("on", "locked"), "text lockedkeys true"),
+        text("commit", "x"),
+        expect("edit: refused"),
+        text("dismiss"),
+        expect(keyboard("off", "locked")),
+        toolkit_tap("nofocus"),
+        toolkit_tap("date"),
+        expect(keyboard("on", "date"), "text focus locked false", "text focus date true"),
+        text("commit", "1x/2"),
+        expect('edit: "1x/2" 4,4', 'text date "1/2"', 'edit: "1/2" 3,3'),
+        toolkit_tap("notes"),
+        expect(keyboard("off", "date"), keyboard("on", "notes"), "text focus date false", "text focus notes true"),
+        # focus moves with the keyboard up: the keyboard follows; the toolkit takes the keyboard away
+        # (as uikit does when its field loses focus): the next Back goes back at once
+        *tap("name"),
+        expect("text focus notes false", "text focus name true", keyboard("off", "notes"), keyboard("on", "name")),
+        text("dismiss"),
+        expect(keyboard("off", "name")),
+        back(),
+        expect("host: task back app"),
+        restore(),
+        expect("host: task front host"),
+        # Back hides the keyboard first: the activity, still in front, answers a tap; then it goes back
+        *tap("name"),
+        expect(keyboard("on", "name")),
+        back(),
+        expect(keyboard("off", "name")),
+        *capped_height(),
+        back(),
+        expect("host: task back app"),
+    ]),
+]
