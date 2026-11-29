@@ -1,4 +1,4 @@
-"""The looper APK (../headless/looper/): it goes through the loop slot's paths and finishes, so ATL
+"""The looper APK (apks/looper/): it goes through the loop slot's paths and finishes, so ATL
 exits 0 by itself; its timed and untimed waits last their 50 ms on next to no CPU time (a wait that
 returns at once spins through them)."""
 

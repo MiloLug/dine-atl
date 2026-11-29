@@ -1,0 +1,58 @@
+"""The views APK (apks/views/), under MALLOC_PERTURB_ (a free that corrupts the heap likely
+crashes): MainActivity removes, re-adds and collects views, a dialog and drawables, then finishes.
+On headless the first layout's tree and the view, dialog and drawable frees are checked, and the -c
+rows dump the tree after a laid-out view's removal, a translation alone, a dialog dismissed from
+another's measure, and a view in each state the dump words. On gtk: the dialog's free and the gsk
+drawables', a nine-patch and a StateListDrawable among them."""
+
+import re
+
+from scenario import Scenario, Start, check, dump, ends, golden, logged, only, source, wait
+
+VIEWS = source("views")
+PERTURB = {"MALLOC_PERTURB_": "85"}
+
+
+def drawables(ctx) -> str | None:
+    # the anonymous Drawable, the StateListDrawable and its nine-patch
+    return None if ctx.lines.count("drawablefreed: record") >= 3 else "not three drawables freed"
+
+
+def screen_on(ctx) -> str | None:
+    # finish() clears it too: the row's removal must have, before "views widgets"
+    got = [line.removeprefix("host: ") for line in ctx.lines
+           if re.fullmatch(r"host: keep screen on [01]", line) or line == "views widgets"]
+    if got != ["keep screen on 1", "keep screen on 0", "views widgets"]:
+        return f"keep screen on not sent, then cleared by the row's removal: {got}"
+    return None
+
+
+def dumped(name: str, activity: str, marker: str) -> Scenario:
+    return Scenario(name, Start(VIEWS, f"dev/dine/views/{activity}", env=PERTURB), steps=[
+        wait(f"^{re.escape(marker)}$"),
+        dump(golden=f"views-{name}.viewtree"),
+    ])
+
+
+SCENARIOS = [
+    Scenario("main", Start(VIEWS, "dev/dine/views/MainActivity", env={**PERTURB, "ATL_DUMP_VIEWTREE": "1"}),
+             targets=("headless", "gtk"), steps=[
+        ends(0),
+        logged("views done", "views ui mode type 1$", "views row attached true$", "views row detached$",
+               "views matrix 0,1 paint 2.0$", "views widgets$", "views drawables$",
+               "views createFromPath missing: true$", "^dialogfreed:$"),
+        only("headless", golden("views.viewtree", r"^viewtree:.*")),
+        only("headless", logged("^viewfreed: android.widget.LinearLayout$")),
+        only("headless", check(drawables)),
+        only("headless", check(screen_on)),
+        only("headless", logged("^window: frame .* fullscreen$")),
+        only("headless", logged(*(f'^viewfreed: android.widget.TextView "{t}"$' for t in "xydc"))),
+        # the container that holds the nine-patch must go first: a ContainerPaintable line alone doesn't show it
+        only("gtk", logged(*(f"^drawablefreed: {kind}$" for kind in
+                             ("JavaPaintable", "NinePatchPaintable", "ContainerPaintable")))),
+    ]),
+    dumped("removed", "RemovedActivity", "views removed"),
+    dumped("translated", "TranslateActivity", "views translated"),
+    dumped("roots", "RootsActivity", "views roots dismissed true"),
+    dumped("state", "StateActivity", "views state"),
+]

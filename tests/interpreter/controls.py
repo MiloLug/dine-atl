@@ -1,4 +1,4 @@
-"""The widgets APK's ControlsActivity (../headless/widgets/) through touches and keys at controls found
+"""The widgets APK's ControlsActivity (apks/widgets/) through touches and keys at controls found
 by their text in the first layout's dump, the ImageButton by its class. All caps upper-case the shown
 text ("push" as "PUSH") and Html's bold stays a text run over "BOLD"; a size span and a superscript
 change their runs once, and a span set after setText is a run. A tap clicks a Button, the disabled

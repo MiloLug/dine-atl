@@ -1,4 +1,4 @@
-"""The widgets APK's PanActivity (../headless/widgets/): a gesture that starts on a scroll node and
+"""The widgets APK's PanActivity (apks/widgets/): a gesture that starts on a scroll node and
 passes the touch slop (8 px) along its axis is taken as the toolkit's pan is, as Android's ScrollView
 and HorizontalScrollView take it: not when a child asked its parent not to intercept on its DOWN, not
 by a ScrollView whose content fits, by a HorizontalScrollView whose content fits, and by a node with

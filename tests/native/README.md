@@ -1,0 +1,15 @@
+# Native tests
+
+An ATL build's own meson tests, each a C program built with the build: `tools/dine test native` on
+the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engine
+`tests/harness/native.py`). The iOS cross build has none.
+
+- `loop`: the loop slot's rules on the build's backend alone, poll on headless and glib on gtk (a
+  scheduled dispatch, a wake before a schedule, posts across threads and after a quit, a dispatch
+  that yields to a post); source `tests/loop/loop_test.c`.
+- `pointers`: the pointer tracker gtk and uikit share (ids, action codes, a table that stays right
+  when a gesture ends during a delivery); source `tests/loop/pointers_test.c`.
+
+A row is a meson test (`meson.build`'s `test(...)`), graded on meson's result.
+`expectations/linux-x86_64-{headless,gtk}.json`: rows expected to fail; `.tests.txt` beside each:
+the rows a whole run executes (the superproject's `tests/harness/README.md` "Baselines").

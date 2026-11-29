@@ -1,4 +1,4 @@
-"""The nav APK (../headless/nav/). Its host lines are the cli host's exact values, so every scenario
+"""The nav APK (apks/nav/). Its host lines are the cli host's exact values, so every scenario
 is headless-only."""
 
 from scenario import Scenario, Start, back, expect, insets, minimize, restore, size, source, tap, touch

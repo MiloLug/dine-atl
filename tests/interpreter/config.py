@@ -1,5 +1,5 @@
 """Night changes (the cli host's `night 0|1`; uiMode's night bits, 32 dark and 16 light) through the
-windows APK (../headless/windows/):
+windows APK (apks/windows/):
 - ConfigActivity covers uiMode in its manifest: the Application, the activity and its view hear each
   change, then the views of its two dialogs, one hidden; its tint resolves to the values-night color
   and back, and the drawables it holds load again in the new color;

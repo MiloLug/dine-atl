@@ -1,4 +1,4 @@
-"""The widgets APK's ListsActivity (../headless/widgets/): a ListView scrolled by 600 px shows row 11
+"""The widgets APK's ListsActivity (apks/widgets/): a ListView scrolled by 600 px shows row 11
 first of 12 (headless text metrics are fixed, so the scroll has one right answer), and ATL stays up
 15 s after."""
 

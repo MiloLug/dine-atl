@@ -1,14 +1,18 @@
-"""The widgets APK's TextActivity (../headless/widgets/) through touches and the cli host's text lines.
+"""The widgets APK's TextActivity (apks/widgets/) through touches and the cli host's text lines.
 The fields are the first layout's EditTexts in order, the buttons are found by their text. The field
 applies a text line at once ("edit:" lines) and reports it; Java's filters and watchers answer, a
 state that differs comes back as a snapshot the field takes unless it holds a newer report or marked
 text ("edit: drop"). Points come from the first layout, as the field that grows below would move
-later ones. The cli host's exact values make it headless-only."""
+later ones. The cli host's exact values make `main` headless-only; the gtk rows go through the gtk
+agent."""
 
 import re
 
-from scenario import Scenario, Start, at, check, expect, restore, back, source, text, touch, tree
+from scenario import (Scenario, Start, activate, at, back, check, expect, field, insert, poll, replied, restore, settle,
+                      source, state, text, touch, tree, wait)
 
+WIDGETS = source("widgets")
+RETURN = (0xFF0D, 36)   # GDK keyval and hardware keycode
 EDIT = "android.widget.EditText"
 FIELDS = ("reveal", "calc", "locked", "nofocus", "date", "name", "notes", "pin", "enter", "capped")
 BUTTONS = ("fill", "show", "size", "eye", "calckeys", "lockedkeys")
@@ -83,7 +87,7 @@ def capped_grew(ctx) -> str | None:
 
 
 SCENARIOS = [
-    Scenario("main", Start(source("widgets"), "dev/dine/widgets/TextActivity", env={"ATL_DUMP_VIEWTREE": "1"}),
+    Scenario("main", Start(WIDGETS, "dev/dine/widgets/TextActivity", env={"ATL_DUMP_VIEWTREE": "1"}),
              lines=LINES, steps=[
         tree(name="first", check=controls),
         # a tap focuses the field through Java and brings the keyboard
@@ -224,5 +228,52 @@ SCENARIOS = [
         *capped_height(),
         back(),
         expect("host: task back app"),
+    ]),
+
+    # gtk: text put through the agent's insert into a GtkText; the field shows what Java holds, which
+    # the agent words as "hint: text". The filter drops the digit, Java's setText reaches the field,
+    # inserting goes on at Java's cursor
+    Scenario("inserting", Start(WIDGETS, "dev/dine/widgets/TextActivity"), targets=("gtk",), steps=[
+        wait("text shown"),
+        insert("name", "hi1"),
+        wait('text after "hi"'),
+        field("name", "hi"),
+        activate("fill"),
+        wait('text after "filled"'),
+        field("name", "filled"),
+        insert("name", "!"),
+        wait('text after "filled!"'),
+        field("name", "filled!"),
+    ]),
+    # a Return pressed in the same main-loop call as an inserted character reaches Java after it
+    Scenario("key-behind-text", Start(WIDGETS, "dev/dine/widgets/TextActivity"), targets=("gtk",),
+             lines=(re.compile("text enter-key"),), steps=[
+        wait("text shown"),
+        insert("name", "o", RETURN),
+        expect('text enter-key "o"'),
+    ]),
+    # GTK gives input where Android's dispatch does: to a field in a disabled ScrollView and to a
+    # transparent one, not to a disabled one; an activation of a field under blocksDescendants, whose
+    # focus Java refuses, leaves GTK's focus on the field Java holds focused
+    Scenario("input-state", Start(WIDGETS, "dev/dine/widgets/InputStateActivity"), targets=("gtk",),
+             lines=(re.compile("inputstate focus blocked"),), steps=[
+        wait("inputstate shown"),
+        *(s for hint, on in (("scrolled", True), ("faded", True), ("off", False), ("blocked", True))
+          for s in (state(hint), replied(sensitive=on))),
+        activate("scrolled"),
+        wait("inputstate focus scrolled true"),
+        activate("blocked"),
+        settle(3000),
+        poll(state("blocked"), lambda r: not r["focused"], 3, "GTK's focus didn't leave the field under blocksDescendants"),
+        poll(state("scrolled"), lambda r: r["focused"], 3, "GTK's focus didn't go back to the field Java holds focused"),
+    ]),
+    # an alert whose message is taller than the window keeps room for the view under it: a layout
+    # gives the box the height it asks for
+    Scenario("long-alert", Start(WIDGETS, "dev/dine/widgets/TextActivity"), targets=("gtk",), steps=[
+        wait("text shown"),
+        activate("long alert"),
+        wait(r"text long content ([1-9]\d*) of \1$"),
+        activate("Close"),
+        wait("text long closed"),
     ]),
 ]

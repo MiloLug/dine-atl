@@ -24,7 +24,8 @@
  *                    the other toplevels; an element is one `activate` can act on
  *   activate N "LABEL"  acts on element N of the last walk if it still has LABEL: a view gets a tap
  *                    at its centre through Java's dispatch, an EditText GTK's focus, a dialog's own
- *                    button or row its activation; replies before the action runs
+ *                    button or row its activation; replies before the action runs. A view whose
+ *                    centre an ancestor's bounds cut off gets {"error": "off screen: …"}
  *   insert N ["LABEL", "TEXT"]  inserts TEXT at the cursor of element N's EditText, focusing it
  *                    first; also run after the reply
  *   back             Android's Back, also run after the reply; its result is what it closed:
@@ -33,7 +34,7 @@
  *   settle MS        waits until the last action ran and the labels hold still, or MS pass (at most
  *                    10 s): {"labels", "settled", "ran", "result": back's, or the action's bool}
  *   at N "LABEL"     the centre of element N if it still has LABEL: {"x", "y"} px in the app window,
- *                    the space `touch` takes
+ *                    the space `touch` takes; "off screen" as activate's
  *   state N "LABEL"  element N's toolkit state if it still has LABEL: {"sensitive": GTK gives it
  *                    input (its ancestors too), "focused": it is its window's focus widget}
  *   touch down|move|up|cancel SEQ X Y  one pointer's event at X, Y px in the app window, through the
@@ -44,10 +45,15 @@
  *                    hardware keycode, GdkModifierType bits), the capture phase's and, when that
  *                    leaves it, the bubble phase's, as a key a text widget left goes on; runs before the
  *                    reply: {"ok": true, "handled": whether Java took it}
+ *   dump             the app window's view tree on stdout, ending in "viewtree: end", once the main
+ *                    loop has no ready work (at most 1 s, then "dump: busy: …" first); replies after
+ *                    the print: {"ok": true}
  * A line that doesn't parse gets {"error": "usage: …"}, an unknown verb {"error": "unknown verb \"…\""},
  * a line over 4095 bytes or not UTF-8 an error saying so. */
 
 extern GtkWidget *window; // the gtk host's app window
+
+#define OFF_SCREEN "{\"error\":\"off screen: its centre is outside a parent's bounds\"}"
 
 // main thread only
 static GPtrArray *items;  // the last walk's labelled widgets, held
@@ -254,6 +260,37 @@ static void on_main(void (*fn)(void *data), void *data)
 	g_cond_clear(&call.cond);
 }
 
+#define DUMP_WAIT_MS 1000
+
+struct dump {
+	int64_t deadline;
+	GMutex mutex;
+	GCond cond;
+	bool done;
+};
+
+// Reposted behind whatever is ready, Java's due messages and the idles an action queues once it ran
+// (the edit report after an insert): the agent's own DEFAULT idles would come ahead of them.
+static gboolean run_dump(gpointer data)
+{
+	struct dump *dump = data;
+	if (g_main_context_pending(NULL)) {
+		if (atl_uptime_ms() < dump->deadline) {
+			g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, run_dump, dump, NULL);
+			return G_SOURCE_REMOVE;
+		}
+		printf("dump: busy: the main loop stayed busy for %d ms\n", DUMP_WAIT_MS);
+	}
+	flockfile(stdout);
+	ui_window_dump((struct ui_window *)window, stdout);
+	funlockfile(stdout);
+	g_mutex_lock(&dump->mutex);
+	dump->done = true;
+	g_cond_signal(&dump->cond);
+	g_mutex_unlock(&dump->mutex);
+	return G_SOURCE_REMOVE;
+}
+
 static void reply(int fd, const char *json)
 {
 	char *line = g_strconcat(json, "\n", NULL);
@@ -358,15 +395,40 @@ static bool same_label(int n, const char *label)
 	return same;
 }
 
+// whether x, y (px in the widget's native) is inside every ancestor that clips it: Java's dispatch
+// hit-tests each view, so a point outside one reaches another view; GTK clips at overflow hidden
+static bool unclipped(GtkWidget *widget, double x, double y)
+{
+	GtkWidget *native = GTK_WIDGET(gtk_widget_get_native(widget));
+	for (GtkWidget *parent = gtk_widget_get_parent(widget); parent && parent != native; parent = gtk_widget_get_parent(parent)) {
+		float width = gtk_widget_get_width(parent), height = gtk_widget_get_height(parent);
+		if (WRAPPER_IS_WIDGET(parent)) {
+			// wrappers laid out from Java get allocated 0x0 and keep their size in real_width and real_height
+			width = WRAPPER_WIDGET(parent)->real_width ?: width;
+			height = WRAPPER_WIDGET(parent)->real_height ?: height;
+		} else if (gtk_widget_get_overflow(parent) != GTK_OVERFLOW_HIDDEN) {
+			continue;
+		}
+		graphene_point_t origin;
+		if (!gtk_widget_compute_point(parent, native, &GRAPHENE_POINT_INIT(0, 0), &origin))
+			return false;
+		if (x < origin.x || x >= origin.x + width || y < origin.y || y >= origin.y + height)
+			return false;
+	}
+	return true;
+}
+
+struct element_at {
+	int n;
+	const char *label;
+	double x, y;
+	bool ok, off_screen;
+};
+
 // the centre of the element in the app window, px
 static void element_centre(void *data)
 {
-	struct {
-		int n;
-		const char *label;
-		double x, y;
-		bool ok;
-	} *at = data;
+	struct element_at *at = data;
 	if (!same_label(at->n, at->label))
 		return;
 	GtkWidget *widget = items->pdata[at->n];
@@ -375,7 +437,25 @@ static void element_centre(void *data)
 		return;
 	at->x = bounds.origin.x + bounds.size.width / 2;
 	at->y = bounds.origin.y + bounds.size.height / 2;
+	at->off_screen = !unclipped(widget, at->x, at->y);
 	at->ok = true;
+}
+
+// whether activate's tap on a view (input_tap: its centre) lands outside an ancestor's bounds
+static bool tap_off_screen(GtkWidget *widget)
+{
+	if (GTK_IS_TEXT(widget))
+		return false;
+	GtkWidget *view = gtk_widget_get_ancestor(widget, wrapper_widget_get_type());
+	if (!view)
+		return false;
+	WrapperWidget *wrapper = WRAPPER_WIDGET(view);
+	float width = wrapper->real_width ?: gtk_widget_get_width(view);
+	float height = wrapper->real_height ?: gtk_widget_get_height(view);
+	graphene_point_t centre;
+	if (!gtk_widget_compute_point(view, GTK_WIDGET(gtk_widget_get_native(view)), &GRAPHENE_POINT_INIT(width / 2, height / 2), &centre))
+		return false;
+	return !unclipped(view, centre.x, centre.y);
 }
 
 struct element_state {
@@ -411,7 +491,7 @@ static void feed_pointer(void *data)
 
 struct ask {
 	struct action *action; // the main thread's once ok
-	bool ok;
+	bool ok, off_screen;
 };
 
 static void ask_action(void *data)
@@ -421,6 +501,9 @@ static void ask_action(void *data)
 	if (action->kind == ACTION_BACK) {
 		walk();
 	} else if (!same_label(action->n, action->label)) {
+		return;
+	} else if (action->kind == ACTION_ACTIVATE && tap_off_screen(items->pdata[action->n])) {
+		ask->off_screen = true;
 		return;
 	} else {
 		action->widget = g_object_ref(items->pdata[action->n]);
@@ -438,7 +521,7 @@ static void ask(int fd, struct action *action)
 	on_main(ask_action, &ask);
 	if (!ask.ok)
 		action_free(action);
-	reply(fd, ask.ok ? "{\"ok\":true}" : "{\"error\":\"the screen changed since the last ls\"}");
+	reply(fd, ask.ok ? "{\"ok\":true}" : ask.off_screen ? OFF_SCREEN : "{\"error\":\"the screen changed since the last ls\"}");
 }
 
 struct snapshot {
@@ -589,14 +672,11 @@ static void handle(int fd)
 		if (!label) {
 			fail(fd, "usage: at N \"LABEL\"");
 		} else {
-			struct {
-				int n;
-				const char *label;
-				double x, y;
-				bool ok;
-			} at = {.n = n, .label = label};
+			struct element_at at = {.n = n, .label = label};
 			on_main(element_centre, &at);
-			char *json = at.ok ? g_strdup_printf("{\"x\":%.2f,\"y\":%.2f}", at.x, at.y) : g_strdup("{\"error\":\"the screen changed since the last ls\"}");
+			char *json = !at.ok        ? g_strdup("{\"error\":\"the screen changed since the last ls\"}")
+			             : at.off_screen ? g_strdup(OFF_SCREEN)
+			                             : g_strdup_printf("{\"x\":%.2f,\"y\":%.2f}", at.x, at.y);
 			reply(fd, json);
 			g_free(json);
 			g_free(label);
@@ -649,6 +729,18 @@ static void handle(int fd)
 		} else {
 			fail(fd, "usage: key down|up KEYVAL KEYCODE [STATE]");
 		}
+	} else if (!strcmp(verb, "dump")) {
+		struct dump dump = {.deadline = atl_uptime_ms() + DUMP_WAIT_MS};
+		g_mutex_init(&dump.mutex);
+		g_cond_init(&dump.cond);
+		g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, run_dump, &dump, NULL);
+		g_mutex_lock(&dump.mutex);
+		while (!dump.done)
+			g_cond_wait(&dump.cond, &dump.mutex);
+		g_mutex_unlock(&dump.mutex);
+		g_mutex_clear(&dump.mutex);
+		g_cond_clear(&dump.cond);
+		reply(fd, "{\"ok\":true}");
 	} else if (!strcmp(verb, "insert")) {
 		char *label = NULL, *text = NULL;
 		unsigned keyval = 0, keycode = 0;

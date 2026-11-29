@@ -1,4 +1,4 @@
-"""The widgets APK's PassesActivity (../headless/widgets/) on the records ui backend: the frames of
+"""The widgets APK's PassesActivity (apks/widgets/) on the records ui backend: the frames of
 AOSP's ViewRootImpl. An OnPreDrawListener that cancels three frames holds the view's draw back until
 its fourth call says go, one that cancels an invalidate's draw-only pass does the same, a layout asked
 for from a global layout call is done before the next frame's callbacks run; a listener that asks for

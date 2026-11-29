@@ -1,4 +1,4 @@
-"""Keyboard avoidance: the windows APK's keyboard activities (../headless/windows/) get a 200 dp IME
+"""Keyboard avoidance: the windows APK's keyboard activities (apks/windows/) get a 200 dp IME
 inset over a 30 dp navigation bar, then lose it; each logs what its content sees ("keyboard: <name>
 ime nav size field"):
 - PanActivity (adjustPan) keeps its size and insets, its root moves up until the focused field at
