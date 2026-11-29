@@ -1,7 +1,8 @@
-"""The nav APK (apks/nav/). Its host lines are the cli host's exact values, so every scenario
-is headless-only."""
+"""The nav APK (apks/nav/). The headless rows check the cli host's exact values; the `-ios` rows
+Dine's on the phone (px at 3x, its container and apps list lines)."""
 
-from scenario import Scenario, Start, back, expect, insets, minimize, restore, size, source, tap, touch
+from scenario import (Scenario, Start, absent, activate, back, check, expect, insets, minimize, restore, size, source,
+                      tap, touch, wait)
 
 NAV = source("nav")
 LINES = ("nav: ", "host: ", "dialog: ", "window: ")
@@ -16,6 +17,7 @@ A_TO_B = ("nav: A onCreate", "nav: A onStart", A_FRAME, f"nav: A insets {NONE}",
           "nav: A onStop", "nav: B onCreate", "nav: B onStart", "window: frame none", f"nav: B insets {NONE}",
           "nav: B onResume", "window: frame #ff2196f3 light")
 S_STARTS = ("nav: S onCreate", "nav: S onStart", f"nav: S insets {NONE}", "nav: S onResume")
+ODD = "Odd ��\U0001f600��"   # the list's second item
 
 
 def start(activity: str, **kw) -> Start:
@@ -28,6 +30,22 @@ def resumes(x: str) -> tuple[str, ...]:
 
 def opens(x: str) -> tuple[str, ...]:
     return (f"nav: {x} onCreate", f"nav: {x} onStart", A_FRAME, f"nav: {x} insets {NONE}", f"nav: {x} onResume")
+
+
+def answered_once(ctx) -> str | None:
+    """The list's one answer is the one given: none came before it."""
+    got = [m.string for m in ctx.matches(r"nav: list \d")]
+    return None if len(got) == 1 else f"the list's answers: {got}, want the one given"
+
+
+def surface_fits(ctx) -> str | None:
+    """The last size Dine told ATL is the one UIKit laid the app's surface out at."""
+    last = []
+    for pattern in (r"nav: window size (\d+x\d+)", r"nav: surface (\d+x\d+)"):
+        if not (got := ctx.matches(pattern)):
+            return f"no {pattern!r} line"
+        last.append(got[-1][1])
+    return None if last[0] == last[1] else f"the app's window is {last[0]}, its surface {last[1]}"
 
 
 SCENARIOS = [
@@ -186,5 +204,53 @@ SCENARIOS = [
         touch("down", 0, 100, 100),
         expect("nav: Q touch ACTION_DOWN", "nav: Q onPause", "nav: Q onStop", *resumes("U"), "nav: Q onDestroy"),
         touch("up", 0, 100, 100),   # Q's window was hidden, then went: its posted CANCEL finds the decor detached
+    ]),
+
+    # px at 3x: 20 pt side strips, the home indicator at the bottom; B's two rects at its right edge make one span.
+    # forbid: a cancel nobody gave
+    Scenario("main-ios", start("MainActivity"), targets=("ios",), forbid=("nav: list canceled",), steps=[
+        wait("nav: B onResume", "nav: container shown nav",
+             r"nav: B insets 60 0 60 [1-9]\d* 0 0 0 [1-9]\d* 0 0 0 [1-9]\d*", "nav: exclusion left 0 right 1"),
+        absent("nav: window size"),   # the start doesn't resize the window
+        back(),
+        wait("nav: B onDestroy", "nav: A onResume", "nav: exclusion left 0 right 0"),
+        back(),   # on the task root
+        wait("nav: A onStop", "nav: container dismissed back"),
+        restore(),
+        wait("nav: apps list shown", "nav: A onRestart", "nav: A onResume", "nav: container shown nav"),
+        minimize(),
+        wait("nav: A onStop"),
+        # A showed its list in that onStop, while in the back: it waits for the front
+        restore(),
+        wait("nav: apps list shown", "nav: container shown nav", "dialog: presented"),
+        minimize(),
+        wait("nav: container dismissed home", "nav: A onStop"),
+        restore(),
+        wait("nav: apps list shown", "nav: container shown nav", "dialog: presented"),
+        activate(ODD),
+        wait("dialog: closed", "nav: list 1"),
+        check(answered_once),
+        # from the app: it goes to the back, the list shows in its place
+        restore(),
+        wait("nav: A onStop", "nav: container dismissed list", "nav: apps list shown", "nav: A onRestart",
+             "nav: container shown nav"),
+        minimize(),
+        wait("nav: A onStop"),
+    ]),
+    # ImmersiveActivity: the window grows under the status bar, the home indicator hides
+    Scenario("immersive-ios", start("ImmersiveActivity"), targets=("ios",), steps=[
+        wait("nav: I onResume", "nav: frame fullscreen false cover true hide navigation true immersive true",
+             r"nav: window size \d+x\d+", r"nav: I edges status 0 [1-9]\d* 0 0 ime 0 0 0 0 hidden",
+             r"nav: I size \d+x\d+"),
+        minimize(),
+        wait("nav: I onStop"),
+        # in its second container the window moves back below the status bar: a new size
+        restore(),
+        wait("nav: apps list shown", "nav: I onResume", "nav: container shown nav"),
+        activate("windowed"),
+        wait("nav: frame fullscreen false cover false", r"nav: window size \d+x\d+"),
+        minimize(),
+        wait("nav: I onStop"),
+        check(surface_fits),
     ]),
 ]

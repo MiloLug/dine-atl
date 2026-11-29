@@ -2,7 +2,7 @@
 exits 0 by itself; its timed and untimed waits last their 50 ms on next to no CPU time (a wait that
 returns at once spins through them)."""
 
-from scenario import Scenario, Start, check, ends, logged, source
+from scenario import Scenario, Start, check, ends, logged, source, wait
 
 STEPS = ("worker idling", "worker woken", "worker timeout", "main woken", "worker quit", "laid out", "done")
 
@@ -21,6 +21,11 @@ SCENARIOS = [
     Scenario("main", Start(source("looper"), "dev/dine/looper/MainActivity"), steps=[
         ends(0),
         logged(*(f"^looper {s}$" for s in STEPS)),
+        check(waits),
+    ]),
+    Scenario("main-ios", Start(source("looper"), "dev/dine/looper/MainActivity"), targets=("ios",), steps=[
+        wait("looper laid out", "looper done", "nav: container dismissed exit"),
+        ends(0),
         check(waits),
     ]),
 ]

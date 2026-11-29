@@ -55,4 +55,13 @@ SCENARIOS = [
     dumped("translated", "TranslateActivity", "views translated"),
     dumped("roots", "RootsActivity", "views roots dismissed true"),
     dumped("state", "StateActivity", "views state"),
+    # c was laid out before its free: a later layout pass walks the records without it. forbid: a line naming a
+    # native the frees call
+    Scenario("main-ios", Start(VIEWS, "dev/dine/views/MainActivity"), targets=("ios",),
+             forbid=("native_1destructor", "native_1removeView", "nativeDestroy", "native_1unref"), steps=[
+        wait("dialogfreed:", "drawablefreed:", 'viewfreed: android.widget.TextView "c"', "views row attached true",
+             "views matrix 0,1 paint 2.0", "nav: frame fullscreen true", "views widgets", "views done",
+             "nav: container dismissed exit"),
+        ends(0),
+    ]),
 ]

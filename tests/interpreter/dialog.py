@@ -14,8 +14,8 @@ come in the order waited for."""
 
 import re
 
-from scenario import (Scenario, Start, answer, back, dump, ends, expect, logged, only, seek, source, tag, tap, text,
-                      touch)
+from scenario import (Scenario, Start, absent, activate, answer, back, declined, dump, ends, expect, gone, insert,
+                      logged, minimize, only, seek, shows, source, tag, tap, text, touch, wait)
 
 DIALOG = source("dialog")
 BOTH = ("headless", "gtk")
@@ -95,6 +95,14 @@ LATE_SHOWN = ('dialog: show title="Late test" message="Change it later?" positiv
 
 def unanswered(title: str, answer_: str) -> str:
     return f'dialog: no scripted answer for "{title}" (next answer: {answer_})'
+
+
+EXITED = "nav: container dismissed exit"
+CHROME_DIFFERS = r"dialog: chrome measured .* differs"
+
+
+def phone(name: str, activity: str, steps: list, **kw) -> Scenario:
+    return Scenario(name, start(activity), steps, targets=("ios",), **kw)
 
 
 SCENARIOS = [
@@ -348,5 +356,138 @@ SCENARIOS = [
         tap("Close"),
         *seeks("modal content click$", "modal content dismissed$"),
         ends(0),
+    ]),
+
+    # Dine on the phone: its own lines come in any order against the app's, so the rows wait
+    phone("dialog-ios", "MainActivity", [
+        wait("dialog: presented"),
+        activate("Yes"),
+        wait("dialog onClick -1", "dialog: presented"),
+        activate("Green"),
+        wait("dialog onClick 1", "dialog done", EXITED),
+        ends(0),
+    ]),
+    # onShow disabled "Yes", hid "Later" and took over "No"
+    phone("keep-ios", "KeepActivity", [
+        wait("dialog: presented"),
+        declined("Yes"),
+        activate("No"),
+        wait("keep no kept", "dialog: presented"),
+        shows("Sure"),
+        activate("Sure"),
+        wait("keep onClick -1", "keep done", EXITED),
+        ends(0),
+    ]),
+    # a Dialog with a content view, its dim over the status bar too; the dim's activation is a tap outside the
+    # dialog: the second one cancels and the activity ends
+    phone("content-ios", "ContentActivity", [
+        wait("content shown", r"nav: status dim 0\.[1-9]"),
+        *map(shows, ("content text", "Close", "Dismiss")),
+        activate("Close"),
+        wait("content click", "content dismissed", "content shown"),
+        activate("Dismiss"),
+        wait("content canceled", "content dismissed", EXITED),
+        ends(0),
+    ]),
+    # setView content in the alert's panel: the field takes the keyboard, the panel's OK answers
+    phone("view-ios", "ViewActivity", [
+        wait("view shown", r"dialog: chrome measured .* ok"),
+        *map(shows, ("View test", "Inner", "OK", "Cancel")),
+        absent(CHROME_DIFFERS),   # UIKit's chrome as the start measured it
+        activate("Inner"),
+        wait("view inner click"),
+        insert("name", "hey"),
+        activate("OK"),
+        wait('view ok "hey"', "view dismissed", EXITED),
+        ends(0),
+    ]),
+    # the panel's own rows; Blue opens a plain alert over the panel, which waits under it
+    phone("choice-ios", "ChoiceActivity", [
+        wait(r"dialog: chrome measured .* ok"),
+        *map(shows, ("Pick one", "Red", "Blue", "OK")),
+        absent(CHROME_DIFFERS),   # UIKit's chrome as the start measured it
+        activate("Blue"),
+        wait("choice single 2", "dialog: presented"),
+        *map(shows, ("Blue is taken", "Okay")),
+        activate("Okay"),
+        wait("dialog: closed"),
+        *map(shows, ("Pick one", "OK")),
+        activate("OK"),
+        wait("choice single ok 2"),
+        *map(shows, ("Pick some", "Salt")),
+        activate("Salt"),
+        wait("choice multi 0 true"),
+        activate("OK"),
+        wait("choice multi ok 0,1", "choice adapter shown"),
+        *map(shows, ("Apple", "Pear", "Skip")),
+        activate("Pear"),
+        wait("choice adapter 1", "choice done", EXITED),
+        ends(0),
+    ]),
+    phone("alerts-ios", "AlertsActivity", [
+        wait("alerts first shown", 'dialog: presented "First"'),
+        *map(shows, ("Show second", "Cover")),
+        # a window with a view over the plain alert: the alert goes while the window shows, and comes back
+        activate("Cover"),
+        wait("alerts cover shown"),
+        shows("Uncover"),
+        gone("Show second"),
+        activate("Uncover"),
+        wait("alerts cover closed", 'dialog: presented "First"'),
+        *map(shows, ("Show second", "Cover")),
+        gone("Uncover"),
+        # the button keeps the first open and the second shows over it: UIKit stacks the controllers in the order
+        # they present, and the first's labels stay in the tree under the second's
+        activate("Show second"),
+        wait("alerts second shown", 'dialog: presented "Second" above "First"'),
+        *map(shows, ("Close first", "Done")),
+        # the second's button dismisses the second before its listener runs; the first is rebuilt, then goes from a
+        # timer 6 s after it, and the second must come back over the rebuilt first and stay when the first goes
+        activate("Later"),
+        wait("alerts first rebuilt"),
+        *map(shows, ("the first alert, rebuilt", "Close first", "Done")),
+        wait("alerts first dismissed later"),
+        *map(shows, ("Close first", "Done")),
+        *map(gone, ("Show second", "the first alert, rebuilt")),
+        activate("Done"),
+        wait("alerts done", EXITED),
+        ends(0),
+    ]),
+    # "No" disables "Yes" and hides "Later" while the alert shows: UIKit's alert can't change its actions, a new
+    # one replaces it
+    phone("late-ios", "LateActivity", [
+        wait('dialog: presented "Late test"'),
+        *map(shows, ("Yes", "No", "Later")),
+        activate("No"),
+        wait("late no kept", 'dialog: presented "Late test"'),
+        *map(shows, ("Yes", "No")),
+        gone("Later"),
+        declined("Yes"),
+        minimize(),
+        wait("nav: container dismissed home", "- onStop - yay!"),
+    ]),
+    # not cancelable: only its buttons close it
+    phone("modal-ios", "ModalActivity", [
+        wait('dialog: presented "Modal test"'),
+        *map(shows, ("Done", "More")),
+        activate("Done"),
+        wait("modal done", EXITED),
+        ends(0),
+    ]),
+    phone("progress-ios", "ProgressActivity", [
+        wait("progress spinner shown true", "progress bar shown", "progress 5/10", "progress done", EXITED),
+        ends(0),
+    ]),
+    # a non-touch-modal dialog: an activity started over it hides it, Back brings both back
+    phone("stack-ios", "StackActivity", [
+        wait("stack resumed"),
+        *map(shows, ("next", "line 0", "under")),
+        activate("next"),
+        wait("stack cover resumed"),
+        back(),
+        wait("stack resumed"),
+        *map(shows, ("next", "line 0")),
+        minimize(),
+        wait("nav: container dismissed home", "- onStop - yay!"),
     ]),
 ]

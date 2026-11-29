@@ -9,7 +9,7 @@ The screen's size in dp is the window's at each density."""
 
 import re
 
-from scenario import Scenario, Start, expect, night, source
+from scenario import Scenario, Start, appearance, expect, minimize, night, source, wait
 
 WINDOWS = source("windows")
 LINES = (re.compile(r"config: "), re.compile(r"keeps its configuration$"), "screen: ")
@@ -44,5 +44,17 @@ SCENARIOS = [
         expect(f"config: application night {NIGHT}", KEEPS),
         night(False),   # the activity's own "config: plain night" for the first change would come before these
         expect(f"config: application night {DAY}", KEEPS),
+    ]),
+    # from light, whatever the phone's own: a dark switch is then a change
+    Scenario("appearance", start("ConfigActivity"), targets=("ios",), steps=[
+        wait("config: activity created color"),
+        appearance("light"),
+        appearance("dark"),
+        wait("config: application night 32", "config: activity night 32 color #ffaabbcc", "config: view night 32"),
+        appearance("light"),
+        wait("config: application night 16", "config: activity night 16 color #ff112233"),
+        appearance("system"),
+        minimize(),
+        wait("nav: container dismissed home", "- onStop - yay!"),
     ]),
 ]

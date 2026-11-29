@@ -1,6 +1,4 @@
-#include <errno.h>
 #include <math.h>
-#include <semaphore.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -279,44 +277,6 @@ void headless_tap(struct ui_window *window, const char *label)
 		free(posted->label);
 		free(posted);
 	}
-}
-
-#ifdef ATL_TEST_HOOKS
-#define DUMP_WAIT_MS 1000
-
-struct posted_dump {
-	struct ui_window *window;
-	int64_t deadline;
-	sem_t printed;
-};
-
-// The dump waits for the Java messages already due: the loop runs a -c line between two of them
-// (ATL-189), so a dump right after a click's log line would show the press its posted unset clears.
-static void on_dump(void *data)
-{
-	struct posted_dump *posted = data;
-	if (atl_upcall_looper_message_due()) {
-		if (atl_uptime_ms() >= posted->deadline)
-			printf("dump: busy: a Java message stayed due for %d ms\n", DUMP_WAIT_MS);
-		else if (loop_main_post(atl_app_loop(posted->window->app), on_dump, posted))
-			return; // the next batch of posts comes after Java's dispatch
-	}
-	ui_window_dump(posted->window, stdout);
-	sem_post(&posted->printed);
-}
-#endif
-
-void headless_dump(struct ui_window *window)
-{
-#ifdef ATL_TEST_HOOKS
-	// the reader waits: a line read after the dump would overtake one that waits for Java
-	struct posted_dump posted = {window, atl_uptime_ms() + DUMP_WAIT_MS};
-	sem_init(&posted.printed, 0, 0);
-	if (loop_main_post(atl_app_loop(window->app), on_dump, &posted))
-		while (sem_wait(&posted.printed) && errno == EINTR)
-			;
-	sem_destroy(&posted.printed);
-#endif
 }
 
 struct posted_key {

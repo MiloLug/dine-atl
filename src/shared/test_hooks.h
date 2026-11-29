@@ -5,6 +5,7 @@
 
 #include <stdbool.h>
 
+struct atl_app;
 struct ui_alert;
 struct ui_menu_item;
 struct ui_window;
@@ -25,12 +26,17 @@ void atl_test_dialog_freed(void);
 /* A Drawable's native object was freed: with ATL_DUMP_VIEWTREE set, prints
  * "drawablefreed: <kind>". */
 void atl_test_drawable_freed(const char *kind);
+/* The view-tree dump of app's window and its shown dialogs (ui_window_dump), printed on its Android
+ * main thread once no Java message is due; after 1 s of due ones "dump: busy: …" comes first. From
+ * any other thread; returns once it printed (NULL), else the problem, also printed as "dump: …". */
+const char *atl_test_dump(struct atl_app *app);
 #else
 static inline bool atl_dialog_scripted(const struct ui_alert *alert, int *which) { return false; }
 static inline bool atl_menu_scripted(const struct ui_menu_item *items, int n, int *index) { return false; }
 static inline void atl_test_window_ready(struct ui_window *window) {}
 static inline void atl_test_dialog_freed(void) {}
 static inline void atl_test_drawable_freed(const char *kind) {}
+static inline const char *atl_test_dump(struct atl_app *app) { return "no test hooks"; }
 #endif
 
 #endif

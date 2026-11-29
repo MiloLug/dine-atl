@@ -6,10 +6,12 @@ runs the suite, `scenario.py` holds the format); grading follows `tests/harness/
 "Baselines". The test APKs' sources are in `apks/`, the goldens in `goldens/`.
 
 ```sh
-tools/dine test interpreter [--gtk] [-f REGEX] [--update-expectations] [--update-goldens]
+tools/dine test interpreter [--gtk | --ios] [-f REGEX] [--update-expectations] [--update-goldens]
 ```
 
-`--gtk` runs the gtk target on a hidden display. `-f` filters on row names. `--update-goldens` writes each golden a scenario compares against from
+`--gtk` runs the gtk target on a hidden display. `--ios` runs the ios rows in Dine on the phone: a
+dev build installed by `tools/dine ios run`, and the debug server, which the runner starts when none
+runs. `-f` filters on row names. `--update-goldens` writes each golden a scenario compares against from
 this run's dump; review the diff before committing it.
 
 ## Targets
@@ -18,6 +20,7 @@ this run's dump; review the diff before committing it.
 |---|---|---|---|
 | headless | `out/linux/build/dine-atl-headless`, driven through the cli host's `-c` (`tools/py/dine/headless.py`, which `tools/dine dbg --target headless` shares) | `linux-x86_64-headless` | `back`, `minimize`, `restore`, `insets`, `size`, `night`, `tap`, `touch`, `key`, `text`, `answer`, `dump` |
 | gtk | `out/linux/build/dine-atl`, driven through its debug agent's socket (`src/backends/ui/gtk/agent.c`, `tools/py/dine/gtkdrive.py`), one row at a time | `linux-x86_64-gtk` | `back`, `touch`, `activate`, `insert`, `gdkkey`, `state`, `settle`, `ls`, `dump` |
+| ios | Dine's dev build on the phone, a fresh Dine per row (one VM per process): the APK starts through Dine's dev control (`apps/Dine/Sources/Dine/Dev/DevControl.swift`, `tools/py/dine/iosdrive.py`), input goes through uidrive's agent, output is the debug server's syslog capture | `ios-arm64-uikit` | `back`, `minimize`, `restore`, `start`, `activate`, `declined`, `insert`, `tap`, `drag`, `press`, `appearance`, `ls`, `dump` |
 
 A scenario lists its targets (default `headless`); a step whose verb its target lacks fails the row
 before ATL starts, `only`'s targets and the closing `dump` included, as does a `Start` with `dpi` or
@@ -26,6 +29,26 @@ exact values (insets in dp, sizes, `-b`, 480 dpi) names one target. A scenario w
 APK names both and marks what differs with `only(targets, item)`: a class, an expected line or a
 step that holds on those targets alone. On gtk, scripted dialog answers come from
 `ATL_DIALOG_ANSWERS` in `Start`'s `env`; there are no host lines.
+
+On ios:
+- `start` and the system verbs run Dine's own paths: the atl tiles' start, the gestures' Back and
+  Home, the apps list's return (`restore()` opens the list and takes its "back to app"). A control
+  start gets a fresh `DINE_PREFIX` per launch. `restore(apk)` brings a running APK back through its
+  start, as its tile does, and `start(apk, activity, title)` starts a second app beside the first.
+- A reply means the verb was asked for: a step after a system verb waits for what it did (`nav:
+  container dismissed home` and `- onStop - yay!` after a minimize).
+- `activate`, `declined`, `insert`, `shows`, `gone` and `field` pick the element with exactly that
+  label (a field's label is its hint); `tap(label)`, `drag(start, end, ms)` (screen points) and
+  `press(key)` are real input, sent once no present or dismiss runs on Dine's screen.
+- Three writers reach the log: ATL's and Java's lines relayed in order, Dine's Swift lines and
+  artbridge's `atl … main returned N`. A relayed line can come after a Swift line logged later, so
+  `expect` and the classes take relayed lines only, and Swift and artbridge lines go through
+  `wait(...)`, which takes its patterns in any order.
+- An app's end is artbridge's `atl (app )?main returned N`; the row's output ends at the next `nav:
+  container dismissed exit`, or 2 s after it. A Dine whose process is gone at the end fails the
+  row. Other subsystems' lines of Dine's process (UIKit's, uidrive's) count for the faults alone.
+- A row has 120 s, a wanted line 60 s. A launch that fails twice, or an agent request usbmux
+  doesn't deliver twice, stops the run with nothing graded (exit 2).
 
 ## Format
 
@@ -69,10 +92,11 @@ SCENARIOS = [
 | `back()`, `minimize()`, `restore()`, `insets(*dp)`, `size(w, h)`, `night(on)`, `tap(text)`, `answer(label)` | sends the verb |
 | `touch(action, pointer, x, y)`, `key(action, code, meta, unicode)`, `text(op, *args)` | sends the input line; `text commit\|compose` escape a newline and a backslash |
 | `activate(label)`, `insert(hint, text, key)`, `gdkkey(action, keyval, keycode, state)`, `state(label)`, `settle(ms)` | gtk: the agent's verbs (a view's tap, an EditText's focus or a dialog button's activation; text into the field with that hint, `key` pressed after it; a GDK key event; the element's `sensitive` and `focused`; the wait for the last action) |
+| `start(apk, activity, title)`, `restore(apk)`, `declined(label)`, `drag(start, end, ms)`, `press(key)`, `appearance(style)`, `gone(label)` | ios: a second app; a running app brought back; an activation the element must decline; a finger's drag; a keyboard key (`uidrive.client.KEYS`); `light`, `dark` or `system`; polls `ls` until the label is off the screen |
 | `replied(**fields)` | the reply to the last command has these fields |
 | `poll(cmd, ok, timeout, what)`, `shows(label)`, `field(hint, text)` | sends the query until `ok(reply)`, at most `timeout` s; `shows` and `field` poll `ls` for a label or a field's "hint: text" |
 | `expect(*lines)` | the next lines of the classes are exactly these, in this order; an item may be a compiled regex |
-| `wait(pattern)` | reads on, past lines of any kind, to one that matches the regex |
+| `wait(*patterns)` | reads on, past lines of any kind, until each regex matched a line, in any order |
 | `seek(pattern)` | reads on to a line that matches; a line of the classes that doesn't fails |
 | `logged(*patterns)` | each regex matches a line read so far; `{build}` stands for the build dir |
 | `absent(*patterns)` | no line read so far matches any of them |
@@ -85,7 +109,8 @@ SCENARIOS = [
 
 - A command that must do nothing is checked by the next command's lines coming first.
 - After the last step a scenario without `ends` sends `dump` (gtk's agent prints it once the main
-  loop has no ready work): its `viewtree: end` must be the next
+  loop has no ready work; on ios Dine's control asks ATL's test hooks for it, and the runner reads
+  to artbridge's `artbridge: dump done` behind it): its `viewtree: end` must be the next
   line of the classes, so a checked line after the last expected one fails. ATL must still be
   running then; the runner kills it and fails the row on a fault anywhere in its output (a Java
   stack line, `UnsatisfiedLinkError`, `JNI DETECTED ERROR`, `Runtime aborting`, the uncaught

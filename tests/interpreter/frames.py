@@ -7,7 +7,7 @@ and a main loop that still runs the message posted for the end of it. It finishe
 
 import re
 
-from scenario import Scenario, Start, check, ends, expect, logged, source
+from scenario import Scenario, Start, activate, check, ends, expect, gone, logged, minimize, shows, source, wait
 
 DRAWN = "displaylist: dev.dine.widgets.PassesActivity$Drawing 960x540"
 LINES = (re.compile(r"^passes (invalidate )?predraw \d+ (cancel|go)"), re.compile(r"^passes round [12]"),
@@ -37,5 +37,23 @@ SCENARIOS = [
         ends(0),
         logged(r"passes drawn after 4 calls$", r"passes invalidate drawn after 2 calls$"),
         check(rate),
+    ]),
+    # FramesActivity moves a text that draws nothing a screen to the right: UIKit has the new frame once uidrive's
+    # walk, which lists only what is on screen, no longer finds it
+    Scenario("move", Start(source("widgets"), "dev/dine/widgets/FramesActivity"), targets=("ios",), steps=[
+        wait("frames shown"),
+        *map(shows, ("target text", "move")),
+        activate("move"),
+        wait("frames moved"),
+        gone("target text"),
+        minimize(),
+        wait("nav: container dismissed home", "- onStop - yay!"),
+    ]),
+    # the frame rate's layouts: 20 to 399 in the 500 ms of a message that must still run. forbid: a draw after fewer calls
+    Scenario("passes-ios", Start(source("widgets"), "dev/dine/widgets/PassesActivity"), targets=("ios",),
+             forbid=(r"passes drawn after [0-3] calls", r"passes invalidate drawn after [01] calls"), steps=[
+        wait("passes drawn after 4 calls", "passes invalidate drawn after 2 calls", "passes round 2", "passes frame",
+             r"passes layouts ([2-9]\d|[1-3]\d\d) in [56]\d\d ms", "nav: container dismissed exit"),
+        ends(0),
     ]),
 ]

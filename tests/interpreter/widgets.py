@@ -5,12 +5,12 @@ without a click; the first Tab leaves touch mode and focuses the first row, the 
 canceled Enter clicks nothing and Enter clicks "one"; Enter's character is \\n and DEL's none; a drag
 from "one" scrolls (headless stands in for the toolkit's pan: the row's touch is canceled) and the "x"
 row's gesture exclusion follows the scroll and then the translation T gives it; a drag far past the
-end stops at Java's end, padding included; ESC is Back on the task root. The cli host's exact values
-make every scenario headless-only."""
+end stops at Java's end, padding included; ESC is Back on the task root. Those rows check the cli
+host's exact values, headless only; `fullscreen` is the phone's (Dine's frame lines)."""
 
 import re
 
-from scenario import Scenario, Start, at, dump, expect, insets, key, source, tap, touch, tree
+from scenario import Scenario, Start, at, dump, expect, insets, key, minimize, shows, source, tap, touch, tree, wait
 
 WIDGETS = source("widgets")
 MAIN = Start(WIDGETS, "dev/dine/widgets/MainActivity", env={"ATL_DUMP_VIEWTREE": "1"})
@@ -123,5 +123,14 @@ SCENARIOS = [
         expect("tap: off screen tap"),
         tap("x"),
         expect("tap: x 480,195"),
+    ]),
+    # FLAG_FULLSCREEN, cleared after 5 s
+    Scenario("fullscreen", Start(WIDGETS, "dev/dine/widgets/MainActivity"), targets=("ios",), steps=[
+        wait("widgets shown", "nav: frame fullscreen true"),
+        shows("widgets fullscreen"),
+        wait("widgets fullscreen off", "nav: frame fullscreen false"),
+        shows("widgets windowed"),
+        minimize(),
+        wait("nav: container dismissed home", "- onStop - yay!"),
     ]),
 ]

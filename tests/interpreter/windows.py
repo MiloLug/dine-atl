@@ -15,8 +15,8 @@ dialog a title and cancel-on-touch-outside, on a private D-Bus."""
 
 import re
 
-from scenario import (GOLDENS, Scenario, Start, absent, back, check, dump, ends, expect, insets, logged,
-                      minimize, restore, seek, source, tap, text, touch)
+from scenario import (GOLDENS, Scenario, Start, absent, activate, back, check, dump, ends, expect, insert, insets,
+                      logged, minimize, restore, seek, shows, source, tap, text, touch, wait)
 
 WINDOWS = source("windows")
 HOST = (re.compile(r"^host: (keep screen on|brightness|exclusion|task)"),)
@@ -65,6 +65,12 @@ def up(start_: str, least: int, most: int):
         ms = (times[-1] - times[i]) * 1000
         return None if least <= ms <= most else f"the toast was up for {ms:.0f} ms, want {least} to {most}"
     return check(fn)
+
+
+def dismissed_once(ctx) -> str | None:
+    """popup's Back closed the menu, not the container: the app's exit is its one dismissal."""
+    got = [m.string for m in ctx.matches("nav: container dismissed")]
+    return None if len(got) == 1 else f"the container's dismissals: {got}, want the exit's alone"
 
 
 SELF = ("self popup at 20,60", "menu: presented 2", "self menu item Copy", "self menu dismissed",
@@ -217,5 +223,44 @@ SCENARIOS = [
         "dbus-run-session", f"--config-file={GOLDENS / 'private-bus.conf'}", "--")), targets=("gtk",), steps=[
         ends(0),
         logged("keyboard dialog configured"),
+    ]),
+
+    # a dialog's keep-screen-on, its exclusion rect at the left edge and its share of the insets; its brightness
+    # reaches Dine, which ignores it (DINE-11)
+    Scenario("state-ios", start("StateActivity"), targets=("ios",), steps=[
+        wait("state dialog shown", "state dialog laid out", "nav: keep screen on true", "nav: exclusion left 1 right 0",
+             r"state insets [1-9]\d* 0 0 0"),
+        minimize(),
+        wait("nav: keep screen on false"),
+    ]),
+    Scenario("popup-ios", start("PopupActivity"), targets=("ios",), steps=[
+        wait("popup activity created"),
+        activate("anchor"),
+        wait("popup shown"),
+        *map(shows, ("one", "two")),
+        activate("one"),
+        wait("popup row one"),
+        # outside the popup: it closes (ACTION_OUTSIDE) and the activation's tap still reaches the activity
+        activate("elsewhere"),
+        wait("popup dismissed", "popup elsewhere"),
+        # PopupMenu as iOS's own menu; no step picks its items (a hand check), Back closes it
+        activate("menu"),
+        wait("menu: presented"),
+        *map(shows, ("Copy", "Paste", "Bold", "More")),
+        back(),
+        wait("menu dismissed"),
+        activate("toast"),
+        wait('toast: shown "toasted"'),
+        # the drop-down doesn't take the keys: the field keeps the keyboard while it shows
+        insert("fruit", "ap"),
+        wait("actv dropdown shown"),
+        *map(shows, ("apple", "apricot")),
+        activate("apple"),
+        wait("actv text apple"),
+        # the app ends (its last activity finishes) while its toast shows: the toast goes with its window
+        activate("bye"),
+        wait("toast: gone with its window", "nav: container dismissed exit"),
+        ends(0),
+        check(dismissed_once),
     ]),
 ]

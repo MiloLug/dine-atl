@@ -8,8 +8,9 @@ agent."""
 
 import re
 
-from scenario import (Scenario, Start, activate, at, back, check, expect, field, insert, poll, replied, restore, settle,
-                      source, state, text, touch, tree, wait)
+import scenario
+from scenario import (Scenario, Start, absent, activate, at, back, check, declined, expect, field, insert, minimize,
+                      poll, replied, restore, settle, shows, source, state, text, touch, tree, wait)
 
 WIDGETS = source("widgets")
 RETURN = (0xFF0D, 36)   # GDK keyval and hardware keycode
@@ -84,6 +85,22 @@ def capped_height() -> list:
 def capped_grew(ctx) -> str | None:
     one, two, three = (int(m[1]) for m in ctx.matches(r"^text capped (\d+)$")[:3])
     return None if one < two == three else f"capped heights {one}, {two}, {three}: want growth to two lines, then the same"
+
+
+LONG = "A line of a long message that wraps. " * 120   # the long alert's message, over 4 KB
+
+
+def long_layout(ctx) -> str | None:
+    """The long alert's view gets the height it asks for beside the message."""
+    heights = [(int(m[1]), int(m[2])) for m in ctx.matches(r"text long content (\d+) of (\d+)")]
+    return None if any(got == asks for got, asks in heights) else \
+        f"the long alert's view got heights (of what it asks) {heights}"
+
+
+def hid_once(ctx) -> str | None:
+    """calc's hide answers false: the keyboard Java hid before is the only one."""
+    got = [m.string for m in ctx.matches("text hide true")]
+    return None if len(got) == 1 else f"hide answered true {len(got)} times, want once"
 
 
 SCENARIOS = [
@@ -275,5 +292,66 @@ SCENARIOS = [
         wait(r"text long content ([1-9]\d*) of \1$"),
         activate("Close"),
         wait("text long closed"),
+    ]),
+    # forbid: UIKit's ordered range after reverse, a dialog chrome that differs from its measure
+    Scenario("main-ios", Start(WIDGETS, "dev/dine/widgets/TextActivity"), targets=("ios",),
+             forbid=('text show "filled!" 2,5', r"dialog: chrome measured .* differs"), steps=[
+        wait("text shown"),
+        *map(shows, ("name", "fill")),
+        # the field's filter drops the digit: Java's watcher sees the filtered text, and the field shows it
+        insert("name", "hi1"),
+        wait('text after "hi"'),
+        field("name", "hi"),
+        activate("show"),
+        wait('text show "hi" 2,2'),
+        activate("fill"),
+        wait('text after "filled"'),
+        field("name", "filled"),
+        insert("name", "!"),
+        wait('text after "filled!"'),
+        field("name", "filled!"),
+        # a selection that ends before it starts stays Java's: UIKit's ordered range is no change
+        activate("reverse"),
+        wait("text reversed 5,2"),
+        activate("show"),
+        wait('text show "filled!" 5,2'),
+        # an activation of the field, its text and range unchanged: the range stays Java's
+        activate("name"),
+        activate("show"),
+        wait(r'text show "filled!" \d+,\d+'),
+        # Java moves the focus to notes and back to name at once, the keyboard stays on name: hide answers Java's
+        # request, and the inset the keyboard left goes with it
+        activate("swap"),
+        activate("hide"),
+        wait("text hide true", "text ime 0"),
+        # a field Android's tap rule gives no keyboard takes the focus and no keyboard: nothing to hide. Only its
+        # delegate refuses edits, which the agent's insertText: bypasses: no insert into a field with no input type
+        insert("calc", "7"),
+        wait("text focus calc true", 'text calc "7"'),
+        absent("text hide false"),   # calc's focus asks no hide: a refused one would come before calc's lines
+        field("calc", "7"),
+        activate("hide"),
+        wait("text hide false"),
+        # the native view of a text with a colored first word is swapped for a selectable one
+        activate("select"),
+        wait("text selectable"),
+        check(hid_once),
+        shows("Error: disk full"),
+        # a message taller than the screen scrolls in the alert's panel, and the header's cap binds: the records'
+        # chrome must match the panel's laid-out header
+        activate("long alert"),
+        wait(r"dialog: chrome measured .* ok"),
+        *map(shows, ("Long", "Close")),
+        declined(LONG),   # a text declines it; the agent takes a request of any length
+        activate("Close"),
+        wait("text long closed"),
+        check(long_layout),
+        # no keyboard is up here, so the finger lands on the field and not on a key
+        scenario.tap("enter"),
+        wait("text focus enter true"),
+        scenario.press("return"),
+        wait(r"text action enter \d+"),
+        minimize(),
+        wait("nav: container dismissed home", "- onStop - yay!"),
     ]),
 ]

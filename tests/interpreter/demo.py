@@ -1,7 +1,8 @@
 """demo_app (third-party, docs/first-run.md): the first layout's view tree vs the golden, also at 480
 dpi, where sp, dp and px differ. Its frame is Theme.DeviceDefault's: its minSdk, 19, is below ATL's level."""
 
-from scenario import Scenario, Start, logged, third_party, tree
+from dine.viewtree import shape_problem
+from scenario import GOLDENS, Scenario, Start, logged, minimize, shows, third_party, tree, wait
 
 DEMO = third_party("demo_app.apk")
 ACTIVITY = "com/example/demo_application/MainActivity"
@@ -14,7 +15,21 @@ def start(**kw) -> Start:
     return Start(DEMO, ACTIVITY, env={"ATL_DUMP_VIEWTREE": "1"}, vm_args=("-verbose:jni",), **kw)
 
 
+def shape(ctx) -> str | None:
+    """The phone's first layout against the golden's shape: its sizes are the phone's."""
+    return shape_problem("\n".join(line for line in ctx.lines if line.startswith("viewtree:")),
+                         (GOLDENS / "demo_app.viewtree").read_text())
+
+
 SCENARIOS = [
     Scenario("main", start(), [tree(golden="demo_app.viewtree"), CHECKS]),
     Scenario("main-480", start(dpi=480), [tree(golden="demo_app.480.viewtree"), CHECKS]),
+    # logged, not wait: tree() reads past both (onResume precedes the first layout, the container line comes first)
+    Scenario("main-ios", Start(DEMO, ACTIVITY), targets=("ios",), steps=[
+        tree(check=shape),
+        logged("onResume", "nav: container shown demo_app"),
+        *map(shows, ("hello PoC world!", "second one (static)")),
+        minimize(),
+        wait("nav: container dismissed home", "- onStop - yay!"),
+    ]),
 ]

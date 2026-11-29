@@ -11,7 +11,8 @@ a hint shows in the theme's hint color."""
 
 import re
 
-from scenario import Scenario, Start, at, dump, expect, key, source, touch, tree
+from scenario import (Scenario, Start, activate, at, declined, dump, expect, key, minimize, shows, source, touch, tree,
+                      wait)
 
 WIDGETS = source("widgets")
 LINES = (re.compile(r"^controls (click|checked|radio) "), "host: task ")
@@ -130,4 +131,24 @@ SCENARIOS = [
         expect("host: task back app"),
     ]),
     Scenario("bare-color", start("BareColorActivity"), steps=[tree(name="first", check=bare)]),
+    Scenario("main-ios", Start(WIDGETS, "dev/dine/widgets/ControlsActivity"), targets=("ios",), steps=[
+        wait("controls shown"),
+        *map(shows, ("PUSH", "lamp off", "BOLD & CAPS")),
+        activate("PUSH"),
+        wait("controls click push"),
+        declined("locked"),
+        activate("check"),
+        wait("controls checked check true"),
+        activate("red"),
+        wait("controls checked red true", "controls radio red"),
+        activate("green"),
+        wait("controls checked green true", "controls checked red false", "controls radio green"),
+        activate("switch"),
+        wait("controls checked switch true"),
+        activate("lamp off"),
+        wait("controls click toggle lamp on"),
+        shows("lamp on"),
+        minimize(),
+        wait("nav: container dismissed home", "- onStop - yay!"),
+    ]),
 ]

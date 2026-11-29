@@ -4,6 +4,7 @@
 #include "src/api-impl-jni/app/android_app_Activity.h"
 #include "src/shared/app.h"
 #include "src/shared/startup.h"
+#include "src/shared/test_hooks.h"
 #include "src/slots/host.h"
 #include "src/slots/loop.h"
 #include "src/slots/ui.h"
@@ -120,3 +121,10 @@ int atl_embedded_main(JNIEnv *env, const struct atl_embedded_config *config)
 	loop_main_run(app->loop);
 	return exited(app, 0);
 }
+
+#ifdef ATL_TEST_HOOKS
+const char *atl_embedded_test_dump(struct atl_app *app)
+{
+	return atl_test_dump(app);
+}
+#endif

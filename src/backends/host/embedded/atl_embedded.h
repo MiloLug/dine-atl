@@ -41,6 +41,10 @@ int atl_embedded_vm_init(JNIEnv *env, const struct atl_embedded_config *config);
  * already runs in this VM. */
 int atl_embedded_main(JNIEnv *env, const struct atl_embedded_config *config);
 
+/* test_hooks builds only: the cli host's -c "dump" for app (test_hooks.h atl_test_dump), from any
+ * thread but app's Android main one; NULL once printed, else the problem. */
+const char *atl_embedded_test_dump(struct atl_app *app);
+
 #ifdef __cplusplus
 }
 #endif

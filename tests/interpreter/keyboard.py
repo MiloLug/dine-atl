@@ -12,11 +12,12 @@ ime nav size field"):
 - stateVisible opens the keyboard with an activity or a dialog, and an activity that resizes for the
   keyboard opens it going into its field;
 - Pan and Resize again at 480 dpi, where a dp is 3 px.
-Host lines are the cli host's exact values: headless only."""
+Host lines are the cli host's exact values: headless only; the `-ios` rows take the phone's keyboard
+(uidrive's insert) and its sizes as patterns."""
 
 import re
 
-from scenario import Scenario, Start, dump, expect, insets, source, tap
+from scenario import Scenario, Start, absent, dump, expect, insert, insets, minimize, restore, shows, source, tap, wait
 
 WINDOWS = source("windows")
 LINES = ("keyboard: ",)
@@ -24,6 +25,7 @@ LINES = ("keyboard: ",)
 BAR = (0,) * 11 + (30,)
 KEYBOARD = BAR + (0,) * 7 + (200,)
 KEYBOARD_480 = (0,) * 11 + (10,) + (0,) * 7 + (60,)   # 480 dpi: 60 dp over a 10 dp bar
+DIALOG_UNDER_KEYBOARD = r"keyboard: dialogbottom ime [1-9]\d* .* above false"   # ATL-160
 
 
 def start(activity: str, **kw) -> Start:
@@ -187,5 +189,34 @@ SCENARIOS = [
         on("resize field"),
         insets(*KEYBOARD_480),
         want("resize ime 0 nav 0 size 960x360 field 309"),
+    ]),
+
+    # adjustResize: with the keyboard up the window lays out above it, so its bottom insets go; a window below the
+    # status bar keeps the size Dine started it with: no resize on the show
+    Scenario("resize-ios", start("ResizeActivity"), targets=("ios",), steps=[
+        wait(r"keyboard: resize ime 0 nav [1-9]\d* size"),
+        shows("resize field"),
+        absent("nav: window size"),   # the start doesn't resize the window
+        insert("resize field", "a"),
+        wait(r"keyboard: resize ime 0 nav 0 size"),
+        # the keyboard's inset stays behind with the front: back in front, the bottom inset is the bar's again
+        minimize(),
+        wait("nav: container dismissed home", "- onStop - yay!"),
+        restore(),
+        wait("nav: apps list shown", "nav: container shown windows"),   # past the minimize's lines
+        wait(r"keyboard: resize ime 0 nav [1-9]\d* size"),
+        minimize(),
+        wait("nav: container dismissed home", "- onStop - yay!"),
+    ]),
+    # stateVisible: the keyboard comes with the dialog, which is placed above it. The first wanted line matches the
+    # first layout's too; the placed window's carry ime 0 (ATL-165), and a field left under the keyboard is forbidden
+    Scenario("dialogbottom-ios", start("DialogBottomActivity"), targets=("ios",),
+             forbid=(DIALOG_UNDER_KEYBOARD,), steps=[
+        wait(r"keyboard: dialogbottom ime [1-9]\d* ", r"keyboard: dialogbottom ime 0 .* above true"),
+        shows("dialogbottom field"),
+        absent("nav: window size"),   # the start doesn't resize the window
+        insert("dialogbottom field", "a"),
+        minimize(),
+        wait("nav: container dismissed home", "- onStop - yay!"),
     ]),
 ]

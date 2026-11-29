@@ -15,6 +15,7 @@
 #include "src/shared/host_linux.h"
 #include "src/shared/nav.h"
 #include "src/shared/startup.h"
+#include "src/shared/test_hooks.h"
 #include "src/slots/loop.h"
 #include "src/slots/ui.h"
 
@@ -153,7 +154,7 @@ static void command(struct atl_app *app, char *line)
 	else if (!strcmp(line, "night 0") || !strcmp(line, "night 1"))
 		atl_nav_set_night(app, line[6] == '1' ? /*UI_MODE_NIGHT_YES*/ 0x20 : /*UI_MODE_NIGHT_NO*/ 0x10);
 	else if (!strcmp(line, "dump"))
-		headless_dump(app->window);
+		atl_test_dump(app);
 	else if (!strncmp(line, "tap ", 4))
 		headless_tap(app->window, line + 4);
 	else if (!strncmp(line, "answer ", 7))
