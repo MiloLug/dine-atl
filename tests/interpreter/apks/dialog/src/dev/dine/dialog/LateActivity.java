@@ -15,7 +15,7 @@ import android.widget.TextView;
 /* An alert with three buttons that change while it is drawn: "No" keeps it open, disables "Yes" and
  * hides "Later"; before that "Later" closes it. Its dismissal finishes the only activity, so ATL
  * exits by itself. Its Application logs a night change ("late night <bits>"), for the phone's
- * two-app smoke. */
+ * apps:two-apps row. */
 public class LateActivity extends Activity {
 	private static final String TAG = "dialog";
 

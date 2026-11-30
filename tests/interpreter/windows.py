@@ -14,11 +14,13 @@ ATL_DIALOG_ANSWERS and a toast, in that order; KeyboardDialogActivity gives the 
 dialog a title and cancel-on-touch-outside, on a private D-Bus."""
 
 import re
+from pathlib import Path
 
-from scenario import (GOLDENS, Scenario, Start, absent, activate, back, check, dump, ends, expect, insert, insets,
+from scenario import (Scenario, Start, absent, activate, back, check, dump, ends, expect, insert, insets,
                       logged, minimize, restore, seek, shows, source, tap, text, touch, wait)
 
 WINDOWS = source("windows")
+BUS_CONFIG = Path(__file__).with_name("private-bus.conf")
 HOST = (re.compile(r"^host: (keep screen on|brightness|exclusion|task)"),)
 # system gestures 20 left and right, 15 at the top, 25 at the bottom, navigation bar 30 at the bottom
 # (dp; px at 160 dpi): the dialog reaches the left strip only
@@ -220,7 +222,7 @@ SCENARIOS = [
     # session bus, and one without activation (a default config's starts services that take over its
     # sockets in XDG_RUNTIME_DIR)
     Scenario("keyboard-dialog", Start(WINDOWS, "dev/dine/windows/KeyboardDialogActivity", wrap=(
-        "dbus-run-session", f"--config-file={GOLDENS / 'private-bus.conf'}", "--")), targets=("gtk",), steps=[
+        "dbus-run-session", f"--config-file={BUS_CONFIG}", "--")), targets=("gtk",), steps=[
         ends(0),
         logged("keyboard dialog configured"),
     ]),

@@ -9,7 +9,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /* A text that draws nothing and a button: a tap on "move" moves the text a screen to the right with
- * offsetLeftAndRight, and nothing else changes. The smoke run reads the phone's accessibility
+ * offsetLeftAndRight, and nothing else changes. frames:move reads the phone's accessibility
  * elements: with the frame pushed to UIKit the text is off screen and no longer listed. */
 public class FramesActivity extends Activity {
 	private static final String TAG = "widgets";

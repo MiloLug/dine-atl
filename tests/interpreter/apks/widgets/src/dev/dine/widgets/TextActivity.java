@@ -26,8 +26,8 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/* Text fields near the top of the screen, for the interpreter suite's text module (headless and gtk)
- * and smoke atl-text on iOS. Logged text escapes newlines and non-ASCII. */
+/* Text fields near the top of the screen, for the interpreter suite's text module (headless, gtk
+ * and the phone). Logged text escapes newlines and non-ASCII. */
 public class TextActivity extends Activity {
 	private static final String TAG = "edits";
 

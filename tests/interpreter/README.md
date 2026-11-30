@@ -3,7 +3,8 @@
 dine-atl's test APKs as scenarios: each one starts an APK, sends the system verbs and input, and
 checks the lines ATL prints. The engine is the superproject's `tests/harness/` (`interpreter.py`
 runs the suite, `scenario.py` holds the format); grading follows `tests/harness/README.md`
-"Baselines". The test APKs' sources are in `apks/`, the goldens in `goldens/`.
+"Baselines". The test APKs' sources are in `apks/`, the goldens in `goldens/`; `private-bus.conf` is
+`windows:keyboard-dialog`'s D-Bus config.
 
 ```sh
 tools/dine test interpreter [--gtk | --ios] [-f REGEX] [--update-expectations] [--update-goldens]

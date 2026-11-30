@@ -104,7 +104,7 @@ public class AlertsActivity extends Activity {
 				first.dismiss();
 				Log.i(TAG, "alerts first dismissed later");
 			}
-		}, 6000); // the smoke step that waits for it starts about 2.5 s after the tap: the line must land after its mark
+		}, 6000); // late enough for dialog:alerts-ios's checks of the rebuilt first
 	}
 
 	private void cover() {
