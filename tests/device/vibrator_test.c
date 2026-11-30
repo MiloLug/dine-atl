@@ -39,6 +39,8 @@ static struct {
 } calls[256];
 static int n_calls;
 static bool amplitude_control = true;
+static int on_takes_ms; // as Core Haptics' first on, which starts its engine
+static int perform_takes_ms;
 
 static void record(const char *format, ...)
 {
@@ -66,6 +68,7 @@ bool device_vibrator_amplitude_control(void)
 void device_vibrator_on(int ms)
 {
 	record("on %d", ms);
+	usleep(on_takes_ms * 1000);
 }
 
 void device_vibrator_off(void)
@@ -81,6 +84,7 @@ void device_vibrator_set_amplitude(int amplitude)
 int device_vibrator_perform(int effect, int strength)
 {
 	record("perform %d %d", effect, strength);
+	usleep(perform_takes_ms * 1000);
 	return effect == DEVICE_EFFECT_TICK ? 30 : -1;
 }
 
@@ -117,13 +121,18 @@ static void calls_are(int n, const char *want, const char *what)
 	}
 }
 
-// call i came at least ms after call 0
-static void late(int i, int64_t ms, const char *what)
+// call i came at least ms after call from
+static void after_call(int from, int i, int64_t ms, const char *what)
 {
 	pthread_mutex_lock(&lock);
-	bool ok = i < n_calls && calls[i].ms - calls[0].ms >= ms;
+	bool ok = i < n_calls && calls[i].ms - calls[from].ms >= ms;
 	pthread_mutex_unlock(&lock);
 	check(ok, what);
+}
+
+static void late(int i, int64_t ms, const char *what)
+{
+	after_call(0, i, ms, what);
 }
 
 static void quiet(int ms, const char *what)
@@ -176,6 +185,21 @@ static void timing(void)
 	calls_are(5, "off on 60 amplitude 100 amplitude 200 off", "two on segments: one on for both, the amplitude changed between");
 	late(3, 30, "the second segment's amplitude");
 	late(4, 60, "the end");
+	reset();
+
+	on_takes_ms = 100;
+	vibrate(app_a, 1, one_shot((int64_t[]){50}, (int[]){D}, false));
+	calls_are(4, "off on 50 amplitude 255 off", "a one-shot whose on takes long");
+	after_call(1, 3, 150, "a one-shot's length counts from its on's return");
+	reset();
+	vibrate(app_a, 1, waveform((int64_t[]){0, 50}, (int[]){0, 200}, 2, -1));
+	calls_are(4, "off on 50 amplitude 200 off", "a waveform whose on takes long");
+	after_call(1, 3, 150, "a segment's length counts from its on's return");
+	reset();
+	vibrate(app_a, 1, one_shot((int64_t[]){1100}, (int[]){D}, false));
+	calls_are(6, "off on 1000 amplitude 255 on 100 amplitude 255 off", "pieces whose on takes long");
+	after_call(1, 3, 1100, "the next piece counts from the last one's return");
+	on_takes_ms = 0;
 	reset();
 
 	amplitude_control = false;
@@ -283,6 +307,13 @@ static void prebaked(void)
 	vibrate(app_a, 1, effect_of(DEVICE_EFFECT_TICK, -1, DEVICE_EFFECT_STRENGTH_MEDIUM));
 	calls_are(3, "off perform 2 1 off", "a prebaked effect the device has, ended after its length");
 	late(2, 30, "the effect's length");
+	reset();
+
+	perform_takes_ms = 100;
+	vibrate(app_a, 1, effect_of(DEVICE_EFFECT_TICK, -1, DEVICE_EFFECT_STRENGTH_MEDIUM));
+	calls_are(3, "off perform 2 1 off", "an effect whose perform takes long");
+	after_call(1, 2, 130, "an effect's length counts from its perform's return");
+	perform_takes_ms = 0;
 	reset();
 
 	vibrate(app_a, 1, effect_of(DEVICE_EFFECT_TEXTURE_TICK, DEVICE_EFFECT_TICK, DEVICE_EFFECT_STRENGTH_STRONG));

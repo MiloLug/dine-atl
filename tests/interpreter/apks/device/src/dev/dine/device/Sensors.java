@@ -13,7 +13,8 @@ import java.util.Locale;
 
 /* The sensors section: the list, the null answers of a machine without an accelerometer, and on
  * one with the motion sensors (the phone) their events, read lying still and face up:
- * device:main-ios grades the numbers. The azimuth is logged: a frame error hides at some headings. */
+ * device:main-ios grades the numbers. The field's heading is logged beside the attitude's, not
+ * graded: a room's field (a PC, a desk) bends it by tens of degrees while its norm looks like Earth's. */
 class Sensors implements SensorEventListener {
 	private static final int COLLECT_MS = 1000;
 	private static final int QUIET_MS = 500; // unregister stops events within it
@@ -149,28 +150,29 @@ class Sensors implements SensorEventListener {
 		return accelerometer.size() + gravity.size() + linear.size() + rotation.size() + magnetic.size() + orientation.size();
 	}
 
-	// the rotation vector's and the orientation sensor's frame against the one gravity and the
-	// magnetic field give (SensorManager.getRotationMatrix)
+	private static double degrees(double azimuth) {
+		return azimuth < 0 ? azimuth + 360 : azimuth;
+	}
+
+	// the rotation vector's frame: its up axis against gravity's, and TYPE_ORIENTATION against it
 	private void frame() {
-		if (gravity.isEmpty() || magnetic.isEmpty())
+		if (rotation.isEmpty())
 			return;
 		float[] r = new float[9];
-		if (!SensorManager.getRotationMatrix(r, null, average(gravity), average(magnetic)))
-			return;
-		if (!rotation.isEmpty()) {
-			float[] fromVector = new float[9];
-			SensorManager.getRotationMatrixFromVector(fromVector, rotation.get(rotation.size() - 1));
-			float worst = 0;
-			for (int i = 0; i < 9; i++)
-				worst = Math.max(worst, Math.abs(fromVector[i] - r[i]));
-			MainActivity.log(format("sensors frame-error %.3f", worst));
+		SensorManager.getRotationMatrixFromVector(r, rotation.get(rotation.size() - 1));
+		if (!gravity.isEmpty()) {
+			float[] g = average(gravity);
+			double norm = Math.sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]);
+			double worst = 0;
+			for (int i = 0; i < 3; i++)
+				worst = Math.max(worst, Math.abs(r[6 + i] - g[i] / norm));
+			MainActivity.log(format("sensors tilt-error %.3f", worst));
 		}
-		// getOrientation's azimuth is TYPE_ORIENTATION's; its pitch and roll aren't, so those are
-		// AOSP's OrientationSensor's on that frame
-		double azimuth = Math.toDegrees(SensorManager.getOrientation(r, new float[3])[0]);
-		azimuth = azimuth < 0 ? azimuth + 360 : azimuth;
+		double azimuth = degrees(Math.toDegrees(SensorManager.getOrientation(r, new float[3])[0]));
 		MainActivity.log(format("sensors azimuth %.0f", azimuth));
 		if (!orientation.isEmpty()) {
+			// getOrientation's azimuth is TYPE_ORIENTATION's; its pitch and roll aren't, so those are
+			// AOSP's OrientationSensor's on that frame
 			double[] want = {azimuth, Math.toDegrees(Math.atan2(-r[7], r[8])), Math.toDegrees(Math.asin(r[6]))};
 			float[] got = orientation.get(orientation.size() - 1);
 			double worst = 0;
@@ -180,5 +182,10 @@ class Sensors implements SensorEventListener {
 			}
 			MainActivity.log(format("sensors orientation-error %.1f", worst));
 		}
+		float[] fromField = new float[9];
+		if (!gravity.isEmpty() && !magnetic.isEmpty()
+		    && SensorManager.getRotationMatrix(fromField, null, average(gravity), average(magnetic)))
+			MainActivity.log(format("sensors field-azimuth %.0f",
+			                        degrees(Math.toDegrees(SensorManager.getOrientation(fromField, new float[3])[0]))));
 	}
 }

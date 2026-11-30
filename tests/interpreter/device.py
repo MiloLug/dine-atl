@@ -1,9 +1,10 @@
 """The device APK (apks/device/): its sections log `device: <feature> <step> <result>`, then
 `device done`, and its only activity finishes, so ATL exits 0 by itself. headless answers as the
 `none` backend; gtk's answers depend on the PC; the phone's sensors are read lying still and face
-up. What lying still can't show is left to a person: the gyroscope's sign (a turn), TYPE_ORIENTATION's
-pitch and roll signs and the accelerometer's x and y (a tilt), the field's z sign (hemisphere); and a
-frame error near north, south or the diagonals (one run sees one heading, logged as `azimuth`)."""
+up. Nothing here needs the room's magnetic field, which bends its heading by tens of degrees: the
+rotation vector is graded against gravity and TYPE_ORIENTATION, not against the field. What this
+can't show (the heading frame, the field's axes, a turn's and a tilt's signs) `ByHandActivity`
+(the "device by hand" tile) shows a person."""
 
 from scenario import Scenario, Start, absent, check, ends, logged, only, source, wait
 
@@ -29,10 +30,9 @@ def phone_sensors(ctx) -> str | None:
         (r"^device: sensors rotation-norm ([\d.]+)$", 1, 0.01, "the rotation vector's norm"),
         (r"^device: sensors sum-error ([\d.]+)$", 0, 1, "accelerometer - gravity - linear acceleration, per axis"),
         (r"^device: sensors accelerometer-z (-?[\d.]+)$", 9.81, 1.5, "the accelerometer's z face up, m/s²"),
-        (r"^device: sensors frame-error ([\d.]+)$", 0, 0.1, "the rotation vector's matrix against gravity's and the field's"),
-        (r"^device: sensors magnetic-norm ([\d.]+)$", 50, 30, "|the field| in µT"),
-        (r"^device: sensors orientation-error ([\d.]+)$", 0, 10, "TYPE_ORIENTATION against gravity's and the field's frame, degrees"),
         (r"^device: sensors stamp-lag-ms (\d+)$", 0, 100, "the median event's timestamp against elapsedRealtimeNanos at receipt, ms"),
+        (r"^device: sensors tilt-error ([\d.]+)$", 0, 0.05, "the rotation vector's up axis against gravity's"),
+        (r"^device: sensors orientation-error ([\d.]+)$", 0, 1, "TYPE_ORIENTATION against the rotation vector's frame, degrees"),
     )
     for pattern, want, within, what in bounds:
         got = number(ctx, pattern)

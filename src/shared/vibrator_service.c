@@ -75,20 +75,22 @@ static void motor_set_amplitude(int amplitude)
 		atl_device_vibrator_set_amplitude(amplitude);
 }
 
-static void motor_piece(int64_t ms, int64_t now)
+// Times run from a device call's return, as VibratorService's postDelayed after doVibratorOn: an on
+// may take long (Core Haptics starts its engine in the first one).
+static void motor_piece(int64_t ms)
 {
 	int64_t piece = ms < DEVICE_VIBRATOR_ON_MAX_MS ? ms : DEVICE_VIBRATOR_ON_MAX_MS;
 	atl_device_vibrator_on(piece);
 	motor.left_ms = ms - piece;
-	motor.rearm_ns = motor.left_ms > 0 ? now + piece * NS_PER_MS : NEVER;
+	motor.rearm_ns = motor.left_ms > 0 ? now_ns() + piece * NS_PER_MS : NEVER;
 }
 
 /* Copyright (C) 2008 The Android Open Source Project */
-static void motor_on(int64_t ms, int amplitude, int64_t now) // doVibratorOn
+static void motor_on(int64_t ms, int amplitude) // doVibratorOn
 {
 	// on first, then the amplitude: many drivers reset their amplitude when turned on
 	motor.default_amplitude = playing.default_amplitude;
-	motor_piece(ms, now);
+	motor_piece(ms);
 	motor_set_amplitude(amplitude);
 }
 
@@ -151,11 +153,12 @@ static void waveform_continue(int64_t now)
 				if (playing.on_ms <= 0) {
 					// one on for the whole run: a motor resets at every on, which feels choppy
 					playing.on_ms = total_on_ms(playing.index - 1);
-					motor_on(playing.on_ms, amplitude, now);
+					motor_on(playing.on_ms, amplitude);
 				} else {
 					motor_set_amplitude(amplitude);
 				}
 			}
+			now = now_ns(); // delayLocked's bedtime, after the motor's calls
 			playing.segment_amplitude = amplitude;
 			playing.segment_start_ns = now;
 			playing.end_ns = after(now, duration);
@@ -180,7 +183,7 @@ static void *run(void *arg)
 	for (;;) {
 		int64_t now = now_ns();
 		if (motor.rearm_ns <= now) {
-			motor_piece(motor.left_ms, now);
+			motor_piece(motor.left_ms);
 			motor_set_amplitude(motor.amplitude);
 		} else if (playing.end_ns <= now) {
 			if (playing.kind == WAVEFORM)
@@ -224,7 +227,7 @@ static void start_thread(void)
 }
 
 /* Copyright (C) 2008 The Android Open Source Project */
-static void start(struct atl_app *owner, int64_t token, const struct vibration *vibration, int64_t now)
+static void start(struct atl_app *owner, int64_t token, const struct vibration *vibration)
 {
 	playing.owner = owner;
 	playing.token = token;
@@ -234,7 +237,7 @@ static void start(struct atl_app *owner, int64_t token, const struct vibration *
 		playing.duration_ms = -1;
 		int ms = atl_device_vibrator_perform(vibration->effects[i], vibration->strength);
 		if (ms > 0) {
-			playing.end_ns = after(now, ms);
+			playing.end_ns = after(now_ns(), ms);
 			return;
 		}
 	}
@@ -259,8 +262,8 @@ static void start(struct atl_app *owner, int64_t token, const struct vibration *
 		playing.kind = ONE_SHOT;
 		playing.duration_ms = playing.timings[0];
 		playing.amplitude = playing.amplitudes[0];
-		motor_on(playing.timings[0], playing.amplitude, now);
-		playing.end_ns = after(now, playing.timings[0]);
+		motor_on(playing.timings[0], playing.amplitude);
+		playing.end_ns = after(now_ns(), playing.timings[0]);
 		return;
 	}
 	playing.kind = WAVEFORM;
@@ -275,7 +278,7 @@ static void start(struct atl_app *owner, int64_t token, const struct vibration *
 	playing.index = 0;
 	playing.on_ms = 0;
 	playing.segment_amplitude = 0;
-	waveform_continue(now);
+	waveform_continue(now_ns());
 }
 
 static bool repeating(int64_t duration_ms)
@@ -309,7 +312,7 @@ void vibrator_service_vibrate(struct atl_app *owner, int64_t token, const struct
 	keep = keep || (!repeating(duration) && playing.kind != NOTHING && repeating(playing.duration_ms));
 	if (!keep) {
 		stop_playing();
-		start(owner, token, vibration, now_ns());
+		start(owner, token, vibration);
 		pthread_cond_signal(&wake);
 	}
 	pthread_mutex_unlock(&lock);

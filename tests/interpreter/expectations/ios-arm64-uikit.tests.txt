@@ -2,6 +2,7 @@ apps:two-apps
 config:appearance
 controls:main-ios
 demo:main-ios
+device:main-ios
 dialog:alerts-ios
 dialog:choice-ios
 dialog:content-ios
