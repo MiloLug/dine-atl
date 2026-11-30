@@ -77,6 +77,7 @@ public final class ATLLoadedApp {
 	private final Object device_lock = new Object();
 	private android.hardware.SensorManager sensor_manager; // under device_lock
 	private android.os.SystemVibrator vibrator; // under device_lock
+	private android.net.ConnectivityManager connectivity_manager; // under device_lock
 	public int mpris_notification_id = -1;
 	// ATLInput's: Android starts touch devices in touch mode (config_defaultInTouchMode)
 	public boolean touch_mode = true;
@@ -121,6 +122,15 @@ public final class ATLLoadedApp {
 			if (vibrator == null)
 				vibrator = new android.os.SystemVibrator(this);
 			return vibrator;
+		}
+	}
+
+	/** The app's ConnectivityManager, the same for each of its contexts. */
+	public android.net.ConnectivityManager connectivityManager() {
+		synchronized (device_lock) {
+			if (connectivity_manager == null)
+				connectivity_manager = new android.net.ConnectivityManager(this);
+			return connectivity_manager;
 		}
 	}
 

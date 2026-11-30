@@ -41,6 +41,23 @@ def phone_sensors(ctx) -> str | None:
     return None
 
 
+def one_network(ctx) -> str | None:
+    """The first reads and the default callback see the same network, whatever the machine's: a
+    backend that answers before its monitor settled reads offline, then calls back available."""
+    active = ctx.matches(r"^device: connectivity active (\S+)$")
+    info = ctx.matches(r"^device: connectivity info (\S+)")
+    available = ctx.matches(r"^device: connectivity default available (\d+)$")
+    if not active or not info:
+        return "no connectivity reads"
+    net, kind = active[-1][1], info[-1][1]
+    heard = available[-1][1] if available else None
+    if (net == "null") != (kind == "null"):
+        return f"active {net}, but info {kind}"
+    if net != (heard or "null"):
+        return f"active {net}, but the default callback heard {heard or 'no network'}"
+    return None
+
+
 SCENARIOS = [
     Scenario("main", START, targets=("headless", "gtk"), steps=[
         ends(0),
@@ -62,6 +79,25 @@ SCENARIOS = [
             "^device: none vibrator off$",
             "^device: none vibrator on$",
         )),
+        only("headless", logged(
+            "^device: none connectivity get$",
+            "^device: connectivity active 100$",
+            "^device: connectivity info WIFI true$",
+            r"^device: connectivity capabilities \[ Transports: WIFI Capabilities: NOT_METERED&INTERNET&NOT_RESTRICTED"
+            r"&TRUSTED&NOT_VPN&VALIDATED&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED\]$",
+            "^device: connectivity metered false$",
+            "^device: connectivity restrict-background 1$",
+            "^device: connectivity mobile-info DISCONNECTED$",
+            "^device: connectivity default available 100$",
+            "^device: connectivity default capabilities 100$",
+            "^device: connectivity default link 100$",
+            "^device: connectivity default blocked false$",
+            "^device: connectivity default unregistered$",
+            "^device: connectivity register-twice returned$",
+            "^device: connectivity unregister-twice returned$",
+            "^device: connectivity unregister-unknown IllegalArgumentException: NetworkCallback was not registered$",
+        )),
+        check(one_network),
     ]),
     Scenario("main-ios", START, targets=("ios",), steps=[
         wait("device done", "nav: container dismissed exit"),
@@ -70,6 +106,9 @@ SCENARIOS = [
                "^device: sensors after-unregister 0$"),
         logged("^device: vibrator has-vibrator true$", "^device: vibrator amplitude-control true$",
                "^device: vibrator one-shot returned$", "^device: vibrator haptic true$"),
+        logged(r"^device: connectivity active \d+$", r"^device: connectivity default available \d+$",
+               "^device: connectivity default blocked false$", "^device: connectivity default unregistered$"),
+        check(one_network),
         check(phone_sensors),
     ]),
 ]

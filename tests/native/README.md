@@ -16,6 +16,9 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   `tests/device/delivery_test.c`.
 - `device-hooks`: the device slot's test hooks in front of a fake backend (test sensors after the
   machine's, the test network, the test vibrator and its log); source `tests/device/hooks_test.c`.
+- `device-connectivity`: the shared connectivity service (each watch signalled at every network
+  change; an app's end releasing its own watches once, with no signal after; a watch made after its
+  app's end released at once); source `tests/device/connectivity_test.c`.
 - `device-sensors`: the shared sensor service on a fake backend (one stream per sensor at the
   shortest period of every app's queues, clamped to the sensor's delays; restarts and stops; one
   signal until a take; event order across sensors and flushes; the ring dropping its oldest; a

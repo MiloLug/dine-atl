@@ -91,7 +91,8 @@ public class VibratorTest extends android.test.InstrumentationTestCase {
 			if ((info.requestedPermissionsFlags[i] & PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0)
 				granted.append(info.requestedPermissions[i]).append(' ');
 		}
-		assertEquals("android.permission.VIBRATE android.permission.ACCESS_NETWORK_STATE dev.dine.framework.device.NORMAL ",
+		assertEquals("android.permission.VIBRATE android.permission.ACCESS_NETWORK_STATE "
+		             + "android.permission.CHANGE_NETWORK_STATE dev.dine.framework.device.NORMAL ",
 		             granted.toString());
 	}
 

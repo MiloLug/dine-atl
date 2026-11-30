@@ -2,9 +2,6 @@
 
 #include "none.h"
 
-#define TRANSPORT_WIFI 1 // NetworkCapabilities.TRANSPORT_WIFI
-#define NET_ID 100       // AOSP 10 ConnectivityService's MIN_NET_ID, its first network's id
-
 void device_connectivity_get(struct device_network *out)
 {
 	static atomic_bool logged;
@@ -12,7 +9,7 @@ void device_connectivity_get(struct device_network *out)
 	*out = (struct device_network){
 		.connected = true,
 		.validated = true,
-		.transports = 1u << TRANSPORT_WIFI,
-		.id = NET_ID,
+		.transports = 1u << DEVICE_TRANSPORT_WIFI,
+		.id = DEVICE_FIRST_NETWORK_ID,
 	};
 }

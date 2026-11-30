@@ -105,6 +105,14 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_clearNetwork
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    networkChanged
+ * Signature: ()V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_networkChanged
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    vibratorLog
  * Signature: ()Ljava/lang/String;
  */

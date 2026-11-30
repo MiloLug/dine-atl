@@ -7,29 +7,109 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_net_ConnectivityManager_TYPE_NONE
+#define android_net_ConnectivityManager_TYPE_NONE -1L
+#undef android_net_ConnectivityManager_TYPE_MOBILE
+#define android_net_ConnectivityManager_TYPE_MOBILE 0L
+#undef android_net_ConnectivityManager_TYPE_WIFI
+#define android_net_ConnectivityManager_TYPE_WIFI 1L
+#undef android_net_ConnectivityManager_TYPE_MOBILE_MMS
+#define android_net_ConnectivityManager_TYPE_MOBILE_MMS 2L
+#undef android_net_ConnectivityManager_TYPE_MOBILE_SUPL
+#define android_net_ConnectivityManager_TYPE_MOBILE_SUPL 3L
+#undef android_net_ConnectivityManager_TYPE_MOBILE_DUN
+#define android_net_ConnectivityManager_TYPE_MOBILE_DUN 4L
+#undef android_net_ConnectivityManager_TYPE_MOBILE_HIPRI
+#define android_net_ConnectivityManager_TYPE_MOBILE_HIPRI 5L
+#undef android_net_ConnectivityManager_TYPE_WIMAX
+#define android_net_ConnectivityManager_TYPE_WIMAX 6L
+#undef android_net_ConnectivityManager_TYPE_BLUETOOTH
+#define android_net_ConnectivityManager_TYPE_BLUETOOTH 7L
+#undef android_net_ConnectivityManager_TYPE_DUMMY
+#define android_net_ConnectivityManager_TYPE_DUMMY 8L
+#undef android_net_ConnectivityManager_TYPE_ETHERNET
+#define android_net_ConnectivityManager_TYPE_ETHERNET 9L
+#undef android_net_ConnectivityManager_TYPE_MOBILE_FOTA
+#define android_net_ConnectivityManager_TYPE_MOBILE_FOTA 10L
+#undef android_net_ConnectivityManager_TYPE_MOBILE_IMS
+#define android_net_ConnectivityManager_TYPE_MOBILE_IMS 11L
+#undef android_net_ConnectivityManager_TYPE_MOBILE_CBS
+#define android_net_ConnectivityManager_TYPE_MOBILE_CBS 12L
+#undef android_net_ConnectivityManager_TYPE_WIFI_P2P
+#define android_net_ConnectivityManager_TYPE_WIFI_P2P 13L
+#undef android_net_ConnectivityManager_TYPE_MOBILE_IA
+#define android_net_ConnectivityManager_TYPE_MOBILE_IA 14L
+#undef android_net_ConnectivityManager_TYPE_MOBILE_EMERGENCY
+#define android_net_ConnectivityManager_TYPE_MOBILE_EMERGENCY 15L
+#undef android_net_ConnectivityManager_TYPE_PROXY
+#define android_net_ConnectivityManager_TYPE_PROXY 16L
+#undef android_net_ConnectivityManager_TYPE_VPN
+#define android_net_ConnectivityManager_TYPE_VPN 17L
+#undef android_net_ConnectivityManager_TYPE_TEST
+#define android_net_ConnectivityManager_TYPE_TEST 18L
+#undef android_net_ConnectivityManager_MAX_RADIO_TYPE
+#define android_net_ConnectivityManager_MAX_RADIO_TYPE 18L
+#undef android_net_ConnectivityManager_MAX_NETWORK_TYPE
+#define android_net_ConnectivityManager_MAX_NETWORK_TYPE 18L
+#undef android_net_ConnectivityManager_MIN_NETWORK_TYPE
+#define android_net_ConnectivityManager_MIN_NETWORK_TYPE 0L
+#undef android_net_ConnectivityManager_DEFAULT_NETWORK_PREFERENCE
+#define android_net_ConnectivityManager_DEFAULT_NETWORK_PREFERENCE 1L
+#undef android_net_ConnectivityManager_REQUEST_ID_UNSET
+#define android_net_ConnectivityManager_REQUEST_ID_UNSET 0L
+#undef android_net_ConnectivityManager_NETID_UNSET
+#define android_net_ConnectivityManager_NETID_UNSET 0L
+#undef android_net_ConnectivityManager_MULTIPATH_PREFERENCE_HANDOVER
+#define android_net_ConnectivityManager_MULTIPATH_PREFERENCE_HANDOVER 1L
+#undef android_net_ConnectivityManager_MULTIPATH_PREFERENCE_RELIABILITY
+#define android_net_ConnectivityManager_MULTIPATH_PREFERENCE_RELIABILITY 2L
+#undef android_net_ConnectivityManager_MULTIPATH_PREFERENCE_PERFORMANCE
+#define android_net_ConnectivityManager_MULTIPATH_PREFERENCE_PERFORMANCE 4L
+#undef android_net_ConnectivityManager_RESTRICT_BACKGROUND_STATUS_DISABLED
+#define android_net_ConnectivityManager_RESTRICT_BACKGROUND_STATUS_DISABLED 1L
+#undef android_net_ConnectivityManager_RESTRICT_BACKGROUND_STATUS_WHITELISTED
+#define android_net_ConnectivityManager_RESTRICT_BACKGROUND_STATUS_WHITELISTED 2L
+#undef android_net_ConnectivityManager_RESTRICT_BACKGROUND_STATUS_ENABLED
+#define android_net_ConnectivityManager_RESTRICT_BACKGROUND_STATUS_ENABLED 3L
+#undef android_net_ConnectivityManager_CALLBACK_PRECHECK
+#define android_net_ConnectivityManager_CALLBACK_PRECHECK 524289L
+#undef android_net_ConnectivityManager_CALLBACK_AVAILABLE
+#define android_net_ConnectivityManager_CALLBACK_AVAILABLE 524290L
+#undef android_net_ConnectivityManager_CALLBACK_LOSING
+#define android_net_ConnectivityManager_CALLBACK_LOSING 524291L
+#undef android_net_ConnectivityManager_CALLBACK_LOST
+#define android_net_ConnectivityManager_CALLBACK_LOST 524292L
+#undef android_net_ConnectivityManager_CALLBACK_UNAVAIL
+#define android_net_ConnectivityManager_CALLBACK_UNAVAIL 524293L
+#undef android_net_ConnectivityManager_CALLBACK_CAP_CHANGED
+#define android_net_ConnectivityManager_CALLBACK_CAP_CHANGED 524294L
+#undef android_net_ConnectivityManager_CALLBACK_IP_CHANGED
+#define android_net_ConnectivityManager_CALLBACK_IP_CHANGED 524295L
+#undef android_net_ConnectivityManager_CALLBACK_SUSPENDED
+#define android_net_ConnectivityManager_CALLBACK_SUSPENDED 524297L
+#undef android_net_ConnectivityManager_CALLBACK_RESUMED
+#define android_net_ConnectivityManager_CALLBACK_RESUMED 524298L
+#undef android_net_ConnectivityManager_CALLBACK_BLK_CHANGED
+#define android_net_ConnectivityManager_CALLBACK_BLK_CHANGED 524299L
+#undef android_net_ConnectivityManager_LISTEN
+#define android_net_ConnectivityManager_LISTEN 1L
+#undef android_net_ConnectivityManager_REQUEST
+#define android_net_ConnectivityManager_REQUEST 2L
 /*
  * Class:     android_net_ConnectivityManager
- * Method:    registerNetworkCallback
- * Signature: (Landroid/net/NetworkRequest;Landroid/net/ConnectivityManager/NetworkCallback;)V
+ * Method:    nativeGetNetwork
+ * Signature: (Landroid/net/ConnectivityManager/DeviceNetwork;)V
  */
-JNIEXPORT void JNICALL Java_android_net_ConnectivityManager_registerNetworkCallback
-  (JNIEnv *, jobject, jobject, jobject);
+JNIEXPORT void JNICALL Java_android_net_ConnectivityManager_nativeGetNetwork
+  (JNIEnv *, jclass, jobject);
 
 /*
  * Class:     android_net_ConnectivityManager
- * Method:    isActiveNetworkMetered
- * Signature: ()Z
+ * Method:    nativeWatch
+ * Signature: (Landroid/atl/ATLLoadedApp;Landroid/net/ConnectivityManager;)V
  */
-JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_isActiveNetworkMetered
-  (JNIEnv *, jobject);
-
-/*
- * Class:     android_net_ConnectivityManager
- * Method:    nativeGetNetworkAvailable
- * Signature: ()Z
- */
-JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_nativeGetNetworkAvailable
-  (JNIEnv *, jobject);
+JNIEXPORT void JNICALL Java_android_net_ConnectivityManager_nativeWatch
+  (JNIEnv *, jclass, jobject, jobject);
 
 #ifdef __cplusplus
 }

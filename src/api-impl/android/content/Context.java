@@ -81,6 +81,7 @@ public abstract class Context {
 	public static final String ACTIVITY_SERVICE = "activity";
 	public static final String AUDIO_SERVICE = "audio";
 	public static final String CLIPBOARD_SERVICE = "clipboard";
+	public static final String CONNECTIVITY_SERVICE = "connectivity";
 	public static final String DISPLAY_SERVICE = "display";
 	public static final String INPUT_METHOD_SERVICE = "input_method";
 	public static final String LOCATION_SERVICE = "location";
@@ -162,7 +163,10 @@ public abstract class Context {
 	public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter) {
 		if (receiver == null)
 			return null;
-		atl_process_app().receivers.put(filter, receiver);
+		ATLLoadedApp app = atl_process_app();
+		app.receivers.put(filter, receiver);
+		if (filter.hasAction(ConnectivityManager.CONNECTIVITY_ACTION))
+			app.connectivityManager().watchForReceivers();
 		return new Intent();
 	}
 

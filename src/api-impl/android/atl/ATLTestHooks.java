@@ -62,6 +62,20 @@ public final class ATLTestHooks {
 	                                     int transports, String iface, int id);
 	/* The machine's network again. */
 	public static native void clearNetwork();
+	/* The device slot's network changed, as its backend says it (atl_upcall_network_changed). */
+	public static native void networkChanged();
+
+	private static final java.util.concurrent.Semaphore network_turn = new java.util.concurrent.Semaphore(1);
+	/* The VM has one network: the apps of a run take turns setting it, until releaseNetwork, which
+	 * gives back the machine's and tells the watching managers. */
+	public static void takeNetwork() throws InterruptedException {
+		network_turn.acquire();
+	}
+	public static void releaseNetwork() {
+		clearNetwork();
+		networkChanged();
+		network_turn.release();
+	}
 
 	private static final java.util.concurrent.Semaphore vibrator_turn = new java.util.concurrent.Semaphore(1);
 	/* A present test vibrator replaces the machine's in the device slot until releaseVibrator; it

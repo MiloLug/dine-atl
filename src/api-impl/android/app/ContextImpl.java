@@ -167,7 +167,7 @@ public final class ContextImpl extends Context {
 			case "sensor":
 				return process_app.sensorManager();
 			case "connectivity":
-				return new ConnectivityManager();
+				return process_app.connectivityManager();
 			case "keyguard":
 				return new KeyguardManager();
 			case "phone":
@@ -248,6 +248,8 @@ public final class ContextImpl extends Context {
 			return getSystemService("sensor");
 		if (serviceClass == Vibrator.class)
 			return getSystemService("vibrator");
+		if (serviceClass == ConnectivityManager.class)
+			return getSystemService("connectivity");
 		// services that take their Context
 		if (serviceClass == ActivityManager.class)
 			return getSystemService("activity");

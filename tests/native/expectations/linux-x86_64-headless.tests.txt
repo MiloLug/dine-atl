@@ -1,3 +1,4 @@
+device-connectivity
 device-delivery
 device-hooks
 device-none

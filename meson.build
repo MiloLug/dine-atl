@@ -118,6 +118,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/android_graphics_drawable_DrawableContainer.c',
 	'src/shared/android_graphics_drawable_NinePatchDrawable.c',
 	'src/shared/android_hardware_SystemSensorManager.c',
+	'src/shared/android_net_ConnectivityManager.c',
 	'src/shared/android_os_SystemVibrator.c',
 	'src/shared/android_text_Layout.c',
 	'src/shared/android_view_View.c',
@@ -133,6 +134,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/android_widget_TextView.c',
 	'src/shared/android_widget_Toast.c',
 	'src/shared/bitmap.c',
+	'src/shared/connectivity_service.c',
 	'src/shared/device_delivery.c',
 	'src/shared/input.c',
 	'src/shared/insets.c',
@@ -256,7 +258,6 @@ if desktop
     'src/api-impl-jni/media/android_media_MediaCodec.c',
     'src/api-impl-jni/media/android_media_MediaPlayer.c',
     'src/api-impl-jni/media/android_media_session_MediaSession.c',
-    'src/api-impl-jni/net/android_net_ConnectivityManager.c',
     'src/api-impl-jni/os/android_atl_GVariantBuilderParcel.c',
     'src/api-impl-jni/os/android_atl_GVariantIterParcel.c',
     'src/api-impl-jni/security/android_security_keystore_AndroidKeyStore.c',
@@ -377,6 +378,9 @@ if not apple
                                      dependencies: [jni_dep, dependency('threads')]))
   test('device-hooks', executable('device-hooks-test', ['tests/device/hooks_test.c', 'src/shared/device_hooks.c'],
                                   c_args: '-DATL_TEST_HOOKS', dependencies: dependency('threads')))
+  test('device-connectivity', executable('device-connectivity-test', ['tests/device/connectivity_test.c',
+                                                                    'src/shared/connectivity_service.c'],
+                                         dependencies: dependency('threads')))
   test('device-sensors', executable('device-sensors-test', ['tests/device/sensors_test.c', 'src/shared/sensor_service.c'],
                                     c_args: '-UATL_TEST_HOOKS', dependencies: dependency('threads')))
   test('device-vibrator', executable('device-vibrator-test', ['tests/device/vibrator_test.c', 'src/shared/vibrator_service.c'],

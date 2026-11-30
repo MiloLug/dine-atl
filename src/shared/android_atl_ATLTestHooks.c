@@ -156,6 +156,11 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_clearNetwork(JNIEnv *env, j
 	atl_test_device_set_network(NULL);
 }
 
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_networkChanged(JNIEnv *env, jclass class)
+{
+	atl_upcall_network_changed();
+}
+
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setVibrator(JNIEnv *env, jclass class, jboolean amplitude_control, jint perform_ms)
 {
 	atl_test_device_set_vibrator(&(struct atl_test_vibrator){.amplitude_control = amplitude_control, .perform_ms = perform_ms});

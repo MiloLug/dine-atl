@@ -52,14 +52,22 @@ enum {
  * caller plays a waveform instead. */
 int device_vibrator_perform(int effect, int strength);
 
+// the NetworkCapabilities.TRANSPORT_* values the backends report
+enum {
+	DEVICE_TRANSPORT_CELLULAR = 0,
+	DEVICE_TRANSPORT_WIFI = 1,
+	DEVICE_TRANSPORT_ETHERNET = 3,
+};
+#define DEVICE_FIRST_NETWORK_ID 100 // AOSP 10 ConnectivityService's MIN_NET_ID
 struct device_network {
 	bool connected, validated, metered, restricted; // restricted: data saver, Low Data Mode
 	unsigned transports; // a bit per NetworkCapabilities.TRANSPORT_*
 	char interface[16];  // "" when the host doesn't say
 	uint32_t id;         // changes when the default network is replaced
 };
-/* The default network; its changes come through atl_upcall_network_changed. May wait for the
- * backend's first answer (ios: up to 2 s after the first call). Never on UIKit's thread. */
+/* The default network; its changes come through atl_upcall_network_changed from the first call
+ * on. May wait for the backend's first answer (ios: up to 2 s after the first call). Never on
+ * UIKit's thread. */
 void device_connectivity_get(struct device_network *out);
 
 #endif
