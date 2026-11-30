@@ -10,6 +10,7 @@
 #include "src/slots/host.h"
 
 #include "app.h"
+#include "sensor_service.h"
 #include "upcall.h"
 
 struct atl_app *atl_app_new(void)
@@ -102,6 +103,7 @@ struct atl_app *atl_app_of_window(JNIEnv *env, jobject window)
 void atl_app_end(struct atl_app *app)
 {
 	app->running = false;
+	sensor_service_app_end(app);
 	host_app_end(app);
 }
 

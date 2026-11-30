@@ -43,10 +43,6 @@ struct handle_cache {
 	} motion_event;
 	struct {
 		jclass class;
-		jmethodID constructor;
-	} sensor_event;
-	struct {
-		jclass class;
 		jmethodID onPeriodicNotification;
 	} audio_track_periodic_listener;
 	struct {

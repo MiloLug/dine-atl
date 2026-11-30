@@ -8,7 +8,6 @@
 
 #include "defines.h"
 #include "util.h"
-#include "generated_headers/android_hardware_SensorManager.h"
 
 /* finds a feedbackd-recognized vibrator */
 char *find_vibrator(void)

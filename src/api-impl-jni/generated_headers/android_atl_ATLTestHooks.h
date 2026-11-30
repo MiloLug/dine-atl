@@ -73,6 +73,22 @@ JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_addSensor
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    sensorEvent
+ * Signature: (IJI[F)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_sensorEvent
+  (JNIEnv *, jclass, jint, jlong, jint, jfloatArray);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    sensorQueues
+ * Signature: (I)I
+ */
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_sensorQueues
+  (JNIEnv *, jclass, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    setNetwork
  * Signature: (ZZZZILjava/lang/String;I)V
  */

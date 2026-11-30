@@ -73,6 +73,8 @@ public final class ATLLoadedApp {
 	public final HashMap<String, Constructor<? extends View>> view_constructors = new HashMap<>(); // by class name
 	public final InputMethodManager input_method = new InputMethodManager();
 	public final Set<LocationListener> location_listeners = new HashSet<>();
+	private android.hardware.SensorManager sensor_manager; // under sensor_lock
+	private final Object sensor_lock = new Object();
 	public int mpris_notification_id = -1;
 	// ATLInput's: Android starts touch devices in touch mode (config_defaultInTouchMode)
 	public boolean touch_mode = true;
@@ -100,6 +102,15 @@ public final class ATLLoadedApp {
 			root = root.getParent();
 		this.group = new ThreadGroup(root, pkg.packageName);
 		this.cleanup_domain = new CleanupDomain(group);
+	}
+
+	/** The app's SensorManager, the same for each of its contexts. */
+	public android.hardware.SensorManager sensorManager() {
+		synchronized (sensor_lock) {
+			if (sensor_manager == null)
+				sensor_manager = new android.hardware.SystemSensorManager(this);
+			return sensor_manager;
+		}
 	}
 
 	/** The calling thread's app; null on a thread of no app. */

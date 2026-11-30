@@ -117,6 +117,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/android_graphics_drawable_Drawable.c',
 	'src/shared/android_graphics_drawable_DrawableContainer.c',
 	'src/shared/android_graphics_drawable_NinePatchDrawable.c',
+	'src/shared/android_hardware_SystemSensorManager.c',
 	'src/shared/android_text_Layout.c',
 	'src/shared/android_view_View.c',
 	'src/shared/android_view_ViewGroup.c',
@@ -139,6 +140,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/path.c',
 	'src/shared/pointers.c',
 	'src/shared/region.c',
+	'src/shared/sensor_service.c',
 	'src/shared/shader.c',
 	'src/shared/startup.c',
 	'src/shared/text.c',
@@ -257,7 +259,6 @@ if desktop
     'src/api-impl-jni/os/android_atl_GVariantBuilderParcel.c',
     'src/api-impl-jni/os/android_atl_GVariantIterParcel.c',
     'src/api-impl-jni/security/android_security_keystore_AndroidKeyStore.c',
-    'src/api-impl-jni/sensors/android_hardware_SensorManager.c',
     'src/api-impl-jni/views/android_view_inputmethod_InputMethodManager.c',
     'src/api-impl-jni/views/android_view_View.c',
     'src/api-impl-jni/widgets/WrapperWidget.c',
@@ -375,6 +376,13 @@ if not apple
                                      dependencies: [jni_dep, dependency('threads')]))
   test('device-hooks', executable('device-hooks-test', ['tests/device/hooks_test.c', 'src/shared/device_hooks.c'],
                                   c_args: '-DATL_TEST_HOOKS', dependencies: dependency('threads')))
+  test('device-sensors', executable('device-sensors-test', ['tests/device/sensors_test.c', 'src/shared/sensor_service.c'],
+                                    c_args: '-UATL_TEST_HOOKS', dependencies: dependency('threads')))
+  if device_backend == 'desktop-linux'
+    test('device-iio', executable('device-iio-test', ['tests/device/iio_test.c', 'src/backends/device/desktop-linux/sensors.c'],
+                                  c_args: '-DIIO_DEVICES="' + meson.current_build_dir() / 'iio-test' + '"',
+                                  dependencies: [dependency('glib-2.0'), graphene_dep, dependency('threads')]))
+  endif
 endif
 
 if host_backend == 'embedded'

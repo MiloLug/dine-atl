@@ -8,6 +8,8 @@
 #include "src/shared/nav.h"
 #include "src/shared/bitmap.h"
 #include "src/shared/device_hooks.h"
+#include "src/shared/sensor_service.h"
+#include "src/shared/upcall.h"
 #ifdef ATL_LIBANDROID
 #include "src/libandroid/bitmap.h"
 #endif
@@ -113,6 +115,21 @@ JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_addSensor(JNIEnv *env, jcla
 	free(name_utf8);
 	free(vendor_utf8);
 	return index;
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_sensorEvent(JNIEnv *env, jclass class, jint index, jlong timestamp_ns, jint accuracy, jfloatArray values)
+{
+	float copy[SENSOR_SERVICE_VALUES];
+	int n = (*env)->GetArrayLength(env, values);
+	if (n > SENSOR_SERVICE_VALUES)
+		n = SENSOR_SERVICE_VALUES;
+	(*env)->GetFloatArrayRegion(env, values, 0, n, copy);
+	atl_upcall_sensor_event(index, timestamp_ns, accuracy, copy, n);
+}
+
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_sensorQueues(JNIEnv *env, jclass class, jint index)
+{
+	return sensor_service_queues(index);
 }
 
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setNetwork(JNIEnv *env, jclass class, jboolean connected, jboolean validated,

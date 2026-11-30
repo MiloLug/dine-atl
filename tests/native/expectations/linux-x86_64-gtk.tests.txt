@@ -1,5 +1,7 @@
 device-delivery
 device-hooks
+device-iio
 device-none
+device-sensors
 loop
 pointers

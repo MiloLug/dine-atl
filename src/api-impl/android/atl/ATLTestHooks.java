@@ -49,6 +49,13 @@ public final class ATLTestHooks {
 	 * list is full. It starts no hardware. */
 	public static native int addSensor(int type, String name, String vendor, int version, float maxRange,
 	                                   float resolution, float powerMa, int minDelayUs, int maxDelayUs);
+	/* An event of the sensor at that index, as the device slot's backend sends it
+	 * (atl_upcall_sensor_event): timestampNs on SystemClock.elapsedRealtimeNanos's clock, a
+	 * SensorManager.SENSOR_STATUS_* accuracy, at most 16 values. */
+	public static native void sensorEvent(int index, long timestampNs, int accuracy, float[] values);
+	/* How many listener queues, of every app, have the sensor at that index enabled. */
+	public static native int sensorQueues(int index);
+
 	/* The network the device slot answers from now on instead of the machine's; transports has a
 	 * bit per NetworkCapabilities.TRANSPORT_*, iface is cut to 15 bytes. */
 	public static native void setNetwork(boolean connected, boolean validated, boolean metered, boolean restricted,
