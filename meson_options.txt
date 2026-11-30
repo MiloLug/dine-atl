@@ -10,6 +10,8 @@ option('ui', type: 'combo', choices: ['gtk', 'headless', 'uikit'], value: 'gtk',
        description: 'Windows and view nodes')
 option('gfx', type: 'combo', choices: ['gsk', 'record', 'coregraphics'], value: 'gsk',
        description: 'Paint, drawables and drawing')
+option('device', type: 'combo', choices: ['desktop-linux', 'ios', 'none'], value: 'desktop-linux',
+       description: 'The machine: sensors, vibrator, connectivity')
 
 option('test_hooks', type: 'boolean', value: true,
        description: 'Hooks for test scripts: ATL_DIALOG_ANSWERS, ATL_DUMP_VIEWTREE, ATL_DUMP_DISPLAYLIST and (gtk) ATL_DBG_AGENT')

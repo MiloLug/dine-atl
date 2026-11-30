@@ -3,6 +3,7 @@
 
 #include "generated_headers/android_os_SystemClock.h"
 #include "src/shared/input.h"
+#include "src/shared/upcall.h"
 
 // elapsedRealtime counts deep sleep, uptimeMillis doesn't; Darwin's CLOCK_MONOTONIC counts sleep
 #ifdef __APPLE__
@@ -13,12 +14,16 @@
 #define CLOCK_UPTIME  CLOCK_MONOTONIC
 #endif
 
-JNIEXPORT jlong JNICALL Java_android_os_SystemClock_elapsedRealtime(JNIEnv *env, jclass this)
+int64_t atl_elapsed_ns(void)
 {
 	struct timespec t;
 	clock_gettime(CLOCK_ELAPSED, &t);
-	jlong ret = t.tv_sec * 1000 + lround(t.tv_nsec / 1e6);
-	return ret;
+	return t.tv_sec * 1000000000LL + t.tv_nsec;
+}
+
+JNIEXPORT jlong JNICALL Java_android_os_SystemClock_elapsedRealtime(JNIEnv *env, jclass this)
+{
+	return (atl_elapsed_ns() + 500000) / 1000000;
 }
 
 int64_t atl_uptime_ms(void)
@@ -35,9 +40,7 @@ JNIEXPORT jlong JNICALL Java_android_os_SystemClock_uptimeMillis(JNIEnv *env, jc
 
 JNIEXPORT jlong JNICALL Java_android_os_SystemClock_elapsedRealtimeNanos(JNIEnv *env, jclass this)
 {
-	struct timespec t;
-	clock_gettime(CLOCK_ELAPSED, &t);
-	return t.tv_sec * 1000000000 + t.tv_nsec;
+	return atl_elapsed_ns();
 }
 
 JNIEXPORT jlong JNICALL Java_android_os_SystemClock_currentThreadTimeMillis(JNIEnv *env, jclass this)

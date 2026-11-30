@@ -1,0 +1,46 @@
+#ifndef SLOTS_DEVICE_H
+#define SLOTS_DEVICE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/* device slot: the machine itself, what it senses, actuates and links to; the same for every app,
+ * so no call names one. Events come back through upcall.h's device part. */
+
+struct device_sensor {
+	int type; // Sensor.TYPE_*
+	const char *name, *vendor;
+	int version;
+	float max_range, resolution, power_ma;
+	int min_delay_us, max_delay_us;
+};
+/* The machine's sensors, fixed for the process: their count. Any thread. */
+int device_sensors_list(const struct device_sensor **sensors);
+/* Starts the sensor at that index of the list, or changes its period; its events come through
+ * atl_upcall_sensor_event. Any thread. */
+void device_sensors_start(int index, int period_us);
+void device_sensors_stop(int index);
+
+/* The vibrator, as AOSP's vibrator HAL (IVibrator). Any thread. */
+bool device_vibrator_present(void);
+bool device_vibrator_amplitude_control(void);
+/* Vibrates for ms, then stops by itself. */
+void device_vibrator_on(int ms);
+void device_vibrator_off(void);
+/* 1 to 255; only with amplitude control. */
+void device_vibrator_set_amplitude(int amplitude);
+/* A predefined effect (VibrationEffect.EFFECT_*, at an EFFECT_STRENGTH_*): its length in ms, or -1
+ * when the machine has none, and the caller plays a waveform instead. */
+int device_vibrator_perform(int effect, int strength);
+
+struct device_network {
+	bool connected, validated, metered, restricted; // restricted: data saver, Low Data Mode
+	unsigned transports; // a bit per NetworkCapabilities.TRANSPORT_*
+	char interface[16];  // "" when the host doesn't say
+	uint32_t id;         // changes when the default network is replaced
+};
+/* The default network; its changes come through atl_upcall_network_changed. May wait for the
+ * backend's first answer (ios: up to 2 s after the first call). Never on UIKit's thread. */
+void device_connectivity_get(struct device_network *out);
+
+#endif

@@ -29,6 +29,7 @@ host_backend = get_option('host')
 loop_backend = get_option('loop')
 ui_backend = get_option('ui')
 gfx_backend = get_option('gfx')
+device_backend = get_option('device')
 
 # the legacy GTK natives need the whole desktop set: GTK host and ui, glib loop, GSK drawing
 desktop = ui_backend == 'gtk'
@@ -51,6 +52,12 @@ if ui_backend == 'uikit'
   add_languages('objc', native: false)
   add_project_dependencies(incdir_dep, language: 'objc')
   add_project_arguments('-fobjc-arc', language: 'objc')
+endif
+if device_backend == 'desktop-linux' and not desktop
+  error('device=desktop-linux needs the desktop build, ui=gtk')
+endif
+if device_backend == 'ios' and ui_backend != 'uikit'
+  error('device=ios needs ui=uikit')
 endif
 
 test_hooks = get_option('test_hooks')
@@ -124,6 +131,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/android_widget_TextView.c',
 	'src/shared/android_widget_Toast.c',
 	'src/shared/bitmap.c',
+	'src/shared/device_delivery.c',
 	'src/shared/input.c',
 	'src/shared/insets.c',
 	'src/shared/night.c',
@@ -136,7 +144,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/text.c',
 	'src/shared/upcall.c',
 	'src/shared/windows.c',
-] + (test_hooks ? ['src/shared/android_atl_ATLTestHooks.c', 'src/shared/test_hooks.c'] : []) + (desktop ? [] : ['src/shared/android_os_Vibrator.c']),
+] + (test_hooks ? ['src/shared/android_atl_ATLTestHooks.c', 'src/shared/device_hooks.c', 'src/shared/test_hooks.c'] : []) + (desktop ? [] : ['src/shared/android_os_Vibrator.c']),
    dependencies: [jni_dep, sqlite3_dep, art_incdir_dep, graphene_dep, jni_headers_dep],
    c_args: ['-D_LARGEFILE64_SOURCE'] + (desktop ? ['-DATL_LIBANDROID'] : []))
 
@@ -346,6 +354,27 @@ else
                                   'src/backends/gfx/gsk/container.c', 'src/backends/gfx/gsk/ninepatch.c', 'src/backends/gfx/gsk/paint.c',
                                   'src/backends/gfx/gsk/painter.c', 'src/backends/gfx/gsk/path.c', 'src/backends/gfx/gsk/text.c'],
                                  dependencies: [dependency('gtk4'), dependency('jni')])
+endif
+
+device_none_srcs = ['src/backends/device/none/connectivity.c', 'src/backends/device/none/log.c',
+                    'src/backends/device/none/sensors.c', 'src/backends/device/none/vibrator.c']
+if device_backend == 'desktop-linux'
+  backend_libs += static_library('atl_device_desktop_linux', ['src/backends/device/desktop-linux/connectivity.c',
+                                                             'src/backends/device/desktop-linux/sensors.c',
+                                                             'src/backends/device/desktop-linux/vibrator.c'],
+                                 dependencies: [dependency('glib-2.0'), dependency('gio-2.0'), dependency('gudev-1.0'), graphene_dep])
+elif device_backend == 'ios'
+  backend_libs += static_library('atl_device_ios', ['src/backends/device/ios/connectivity.m', 'src/backends/device/ios/sensors.m',
+                                                    'src/backends/device/ios/vibrator.m'])
+else
+  backend_libs += static_library('atl_device_none', device_none_srcs)
+endif
+if not apple
+  test('device-none', executable('device-none-test', ['tests/device/none_test.c'] + device_none_srcs))
+  test('device-delivery', executable('device-delivery-test', ['tests/device/delivery_test.c', 'src/shared/device_delivery.c'],
+                                     dependencies: [jni_dep, dependency('threads')]))
+  test('device-hooks', executable('device-hooks-test', ['tests/device/hooks_test.c', 'src/shared/device_hooks.c'],
+                                  c_args: '-DATL_TEST_HOOKS', dependencies: dependency('threads')))
 endif
 
 if host_backend == 'embedded'

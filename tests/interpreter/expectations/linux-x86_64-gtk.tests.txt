@@ -3,6 +3,7 @@ back:dialog
 back:drop-down
 back:menu
 back:modal-dialog
+device:main
 dialog:answers
 dialog:cancel
 dialog:choice

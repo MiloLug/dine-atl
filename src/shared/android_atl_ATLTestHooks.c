@@ -1,10 +1,13 @@
+#include <stdio.h>
 #include <stdlib.h>
 
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_atl_ATLTestHooks.h"
+#include "src/api-impl-jni/util.h"
 #include "src/shared/app.h"
 #include "src/shared/nav.h"
 #include "src/shared/bitmap.h"
+#include "src/shared/device_hooks.h"
 #ifdef ATL_LIBANDROID
 #include "src/libandroid/bitmap.h"
 #endif
@@ -88,4 +91,50 @@ JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_frameBackground(JNIEnv *env
 {
 	struct atl_app *app = atl_app_of(env, context);
 	return app && app->frame_sent ? (jint)app->frame.background : 0;
+}
+
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_addSensor(JNIEnv *env, jclass class, jint type, jstring name, jstring vendor,
+                                                               jint version, jfloat max_range, jfloat resolution, jfloat power_ma,
+                                                               jint min_delay_us, jint max_delay_us)
+{
+	char *name_utf8 = jstring_to_utf8(env, name), *vendor_utf8 = jstring_to_utf8(env, vendor);
+	struct device_sensor sensor = {
+		.type = type,
+		.name = name_utf8,
+		.vendor = vendor_utf8,
+		.version = version,
+		.max_range = max_range,
+		.resolution = resolution,
+		.power_ma = power_ma,
+		.min_delay_us = min_delay_us,
+		.max_delay_us = max_delay_us,
+	};
+	int index = atl_test_device_add_sensor(&sensor);
+	free(name_utf8);
+	free(vendor_utf8);
+	return index;
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setNetwork(JNIEnv *env, jclass class, jboolean connected, jboolean validated,
+                                                                jboolean metered, jboolean restricted, jint transports,
+                                                                jstring interface, jint id)
+{
+	struct device_network network = {
+		.connected = connected,
+		.validated = validated,
+		.metered = metered,
+		.restricted = restricted,
+		.transports = transports,
+		.id = id,
+	};
+	char *interface_utf8 = jstring_to_utf8(env, interface);
+	if (interface_utf8)
+		snprintf(network.interface, sizeof(network.interface), "%s", interface_utf8);
+	free(interface_utf8);
+	atl_test_device_set_network(&network);
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_clearNetwork(JNIEnv *env, jclass class)
+{
+	atl_test_device_set_network(NULL);
 }

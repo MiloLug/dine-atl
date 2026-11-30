@@ -9,6 +9,13 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   that yields to a post); source `tests/loop/loop_test.c`.
 - `pointers`: the pointer tracker gtk and uikit share (ids, action codes, a table that stays right
   when a gesture ends during a delivery); source `tests/loop/pointers_test.c`.
+- `device-none`: the device slot's `none` backend, every answer and each call's line printed once;
+  source `tests/device/none_test.c`.
+- `device-delivery`: the device slot's delivery thread on a fake VM (its attach in
+  `ThreadGroup.mainThreadGroup`, runs in signal order, coalesced signals, frees); source
+  `tests/device/delivery_test.c`.
+- `device-hooks`: the device slot's test hooks in front of a fake backend (test sensors after the
+  machine's, the test network); source `tests/device/hooks_test.c`.
 
 A row is a meson test (`meson.build`'s `test(...)`), graded on meson's result.
 `expectations/linux-x86_64-{headless,gtk}.json`: rows expected to fail; `.tests.txt` beside each:

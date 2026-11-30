@@ -63,6 +63,30 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setNight
 JNIEXPORT jboolean JNICALL Java_android_atl_ATLTestHooks_nativeDrawViewCanvas
   (JNIEnv *, jclass, jlong, jobject, jfloat);
 
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    addSensor
+ * Signature: (ILjava/lang/String;Ljava/lang/String;IFFFII)I
+ */
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_addSensor
+  (JNIEnv *, jclass, jint, jstring, jstring, jint, jfloat, jfloat, jfloat, jint, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    setNetwork
+ * Signature: (ZZZZILjava/lang/String;I)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setNetwork
+  (JNIEnv *, jclass, jboolean, jboolean, jboolean, jboolean, jint, jstring, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    clearNetwork
+ * Signature: ()V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_clearNetwork
+  (JNIEnv *, jclass);
+
 #ifdef __cplusplus
 }
 #endif

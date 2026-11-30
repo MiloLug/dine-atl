@@ -15,6 +15,7 @@ crash:resume
 crash:start
 demo:main
 demo:main-480
+device:main
 dialog:alerts
 dialog:answers
 dialog:cancel

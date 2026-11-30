@@ -4,6 +4,7 @@
 /* What backends call in shared code: upcalls into Java and app state. Backends see no JNI. */
 
 #include <stdbool.h>
+#include <stdint.h>
 
 struct atl_app;
 struct atl_ref;
@@ -77,5 +78,14 @@ bool atl_upcall_pre_draw(struct atl_ref *observer);
  * window, ui_dialog_free's, never traverses) and it lives as long as the app, so the pointer stays
  * valid until the frame comes. */
 void atl_upcall_frame_request(struct ui_window *window);
+
+/* The device slot's (src/slots/device.h). Any thread; shared code copies what it keeps. */
+/* A sensor's event: its index in device_sensors_list, the time on atl_elapsed_ns's clock, its
+ * SensorManager.SENSOR_STATUS_* accuracy, the values in Android's units and axes. */
+void atl_upcall_sensor_event(int index, int64_t timestamp_ns, int accuracy, const float *values, int n);
+/* The default network changed: shared code reads device_connectivity_get again. */
+void atl_upcall_network_changed(void);
+/* The time on SystemClock.elapsedRealtimeNanos's clock. */
+int64_t atl_elapsed_ns(void);
 
 #endif

@@ -44,4 +44,15 @@ public final class ATLTestHooks {
 	/* atl_nav_set_night for the context's app only: Configuration.UI_MODE_NIGHT_YES or _NO. */
 	public static native void setNight(android.content.Context context, int night);
 	private static native boolean nativeDrawViewCanvas(long canvas, Bitmap target, float scale);
+
+	/* A test sensor after the machine's in the device slot's list: its index there, -1 when the
+	 * list is full. It starts no hardware. */
+	public static native int addSensor(int type, String name, String vendor, int version, float maxRange,
+	                                   float resolution, float powerMa, int minDelayUs, int maxDelayUs);
+	/* The network the device slot answers from now on instead of the machine's; transports has a
+	 * bit per NetworkCapabilities.TRANSPORT_*, iface is cut to 15 bytes. */
+	public static native void setNetwork(boolean connected, boolean validated, boolean metered, boolean restricted,
+	                                     int transports, String iface, int id);
+	/* The machine's network again. */
+	public static native void clearNetwork();
 }
