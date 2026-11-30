@@ -15,11 +15,15 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   `ThreadGroup.mainThreadGroup`, runs in signal order, coalesced signals, frees); source
   `tests/device/delivery_test.c`.
 - `device-hooks`: the device slot's test hooks in front of a fake backend (test sensors after the
-  machine's, the test network); source `tests/device/hooks_test.c`.
+  machine's, the test network, the test vibrator and its log); source `tests/device/hooks_test.c`.
 - `device-sensors`: the shared sensor service on a fake backend (one stream per sensor at the
   shortest period of every app's queues, clamped to the sensor's delays; restarts and stops; one
   signal until a take; event order across sensors and flushes; the ring dropping its oldest; a
   failed post; app end and free); source `tests/device/sensors_test.c`.
+- `device-vibrator`: the shared vibrator service on a fake vibrator, as AOSP 10's VibratorService
+  (one-shots and waveforms as its VibrateThread plays them, an on longer than the slot takes as
+  pieces, the last vibration winning but for its two rules, prebaked effects and their fallbacks,
+  cancel by token, app end); source `tests/device/vibrator_test.c`.
 - `device-iio`, gtk only: the `desktop-linux` backend's IIO accelerometer on a fake sysfs tree in
   the build dir (its name, scale and range; values negated and turned by the mount matrix; the
   timer's period and stop); source `tests/device/iio_test.c`.

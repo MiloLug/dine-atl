@@ -1,6 +1,7 @@
-/* The device slot's test hooks in front of a fake backend with one sensor: test sensors after the
- * machine's, their strings copied, a full list; a test sensor's start reaching no backend; the test
- * network replacing the machine's and its removal. */
+/* The device slot's test hooks in front of a fake backend with one sensor and a vibrator: test
+ * sensors after the machine's, their strings copied, a full list; a test sensor's start reaching no
+ * backend; the test network and the test vibrator replacing the machine's, the vibrator's log, and
+ * their removal. */
 
 #include <stdio.h>
 #include <string.h>
@@ -44,6 +45,70 @@ void device_connectivity_get(struct device_network *out)
 	*out = (struct device_network){.connected = true, .id = 7};
 }
 
+static int machine_vibrator_calls;
+
+bool device_vibrator_present(void)
+{
+	return false;
+}
+
+bool device_vibrator_amplitude_control(void)
+{
+	return false;
+}
+
+void device_vibrator_on(int ms)
+{
+	machine_vibrator_calls++;
+}
+
+void device_vibrator_off(void)
+{
+	machine_vibrator_calls++;
+}
+
+void device_vibrator_set_amplitude(int amplitude)
+{
+	machine_vibrator_calls++;
+}
+
+int device_vibrator_perform(int effect, int strength)
+{
+	machine_vibrator_calls++;
+	return -1;
+}
+
+static void vibrator(void)
+{
+	char log[ATL_TEST_VIBRATOR_LOG + 64];
+	check(!atl_device_vibrator_present() && !atl_device_vibrator_amplitude_control(), "the machine's vibrator");
+	atl_device_vibrator_on(5);
+	check(machine_vibrator_calls == 1, "the machine's vibrator vibrates");
+
+	atl_test_device_set_vibrator(&(struct atl_test_vibrator){.amplitude_control = true, .perform_ms = 12});
+	check(atl_device_vibrator_present() && atl_device_vibrator_amplitude_control(), "the test vibrator instead");
+	atl_device_vibrator_on(20);
+	atl_device_vibrator_set_amplitude(255);
+	check(atl_device_vibrator_perform(0, 1) == 12, "the test vibrator's effect length");
+	atl_device_vibrator_off();
+	atl_test_device_take_vibrator_log(log, sizeof(log));
+	check(!strcmp(log, "on 20\namplitude 255\nperform 0 1\noff\n"), "the test vibrator's log");
+	check(machine_vibrator_calls == 1, "the machine's vibrator rests meanwhile");
+	atl_test_device_take_vibrator_log(log, sizeof(log));
+	check(!strcmp(log, ""), "a take empties the log");
+
+	for (int i = 0; i < ATL_TEST_VIBRATOR_LOG; i++)
+		atl_device_vibrator_off();
+	atl_test_device_take_vibrator_log(log, sizeof(log));
+	size_t len = strlen(log);
+	check(len > 9 && len <= ATL_TEST_VIBRATOR_LOG + 9 && !strcmp(log + len - 9, "overflow\n"), "a full log ends in overflow");
+
+	atl_test_device_set_vibrator(NULL);
+	check(!atl_device_vibrator_present(), "the machine's vibrator again");
+	atl_device_vibrator_off();
+	check(machine_vibrator_calls == 2, "the machine's vibrator again takes the calls");
+}
+
 int main(void)
 {
 	alarm(30);
@@ -82,6 +147,8 @@ int main(void)
 	atl_test_device_set_network(NULL);
 	atl_device_connectivity_get(&network);
 	check(network.connected && network.id == 7, "the machine's network again");
+
+	vibrator();
 
 	printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
 	return failures ? 1 : 0;

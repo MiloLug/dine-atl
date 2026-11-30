@@ -1846,6 +1846,12 @@ public class PackageManager {
 	 * @see #PERMISSION_DENIED
 	 */
 	public int checkPermission(String permName, String pkgName) {
+		return checkPermission(permName, pkgName, null);
+	}
+
+	// AOSP 10 grants a normal permission to the packages that request it; ATL's other grants are
+	// its own. pkg: pkgName's, or null to look it up.
+	private static int checkPermission(String permName, String pkgName, PackageParser.Package pkg) {
 		if (permName != null && permName.endsWith(".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"))
 			return PERMISSION_GRANTED;
 
@@ -1855,8 +1861,6 @@ public class PackageManager {
 			case "android.permission.WRITE_EXTERNAL_STORAGE":
 			case "android.permission.READ_EXTERNAL_STORAGE":
 			case "com.google.android.c2dm.permission.SEND":
-				return PERMISSION_GRANTED;
-			case "android.permission.ACCESS_NETWORK_STATE":
 				return PERMISSION_GRANTED;
 			// only tell the app that it can access location if it *actually* can
 			// (until we find apps that refuse to launch without being lied to anyway)
@@ -1872,9 +1876,48 @@ public class PackageManager {
 				else
 					return PERMISSION_DENIED;
 			default:
+				if (pkg == null && pkgName != null)
+					pkg = ATLLoadedAppManager.getPackageFromPackageName(pkgName);
+				if (pkg == null || !pkg.requestedPermissions.contains(permName))
+					return PERMISSION_DENIED;
+				if (protectionLevel(permName, pkg) == PermissionInfo.PROTECTION_NORMAL)
+					return PERMISSION_GRANTED;
 				System.out.println("PackageManager.checkPermission: >" + permName + "< not handled\n");
 				return PERMISSION_DENIED;
 		}
+	}
+
+	// a permission's base level: the platform's, else as pkg or another installed package declares
+	// it; -1 when none does. The scan of the installed packages decodes each one it hasn't yet.
+	private static int protectionLevel(String permName, PackageParser.Package pkg) {
+		int level = PlatformPermissions.protection(permName);
+		if (level != -1)
+			return level;
+		for (PackageParser.Permission perm : pkg.permissions) {
+			if (perm.info.name.equals(permName))
+				return perm.info.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE;
+		}
+		ATLRegistry registry = ATLRegistry.get();
+		for (ATLRegistry.Row row : registry.rows()) {
+			ATLRegistry.Entry entry = registry.entry(row);
+			if (entry == null || entry.pkg.packageName.equals(pkg.packageName))
+				continue;
+			for (PackageParser.Permission perm : entry.pkg.permissions) {
+				if (perm.info.name.equals(permName))
+					return perm.info.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE;
+			}
+		}
+		return -1;
+	}
+
+	// the requested permissions checkPermission grants
+	private static HashSet<String> grantedPermissions(PackageParser.Package pkg) {
+		HashSet<String> granted = new HashSet<>();
+		for (String permName : pkg.requestedPermissions) {
+			if (checkPermission(permName, pkg.packageName, pkg) == PERMISSION_GRANTED)
+				granted.add(permName);
+		}
+		return granted;
 	}
 
 	/**
@@ -3605,7 +3648,8 @@ public class PackageManager {
 	private static PackageInfo packageInfo(ATLRegistry.Entry entry, int flags) {
 		ATLRegistry.Row row = entry.row;
 		PackageParser.Package pkg = entry.pkg;
-		PackageInfo info = PackageParser.generatePackageInfo(pkg, null, flags, row.firstInstallTime, row.lastUpdateTime, null, new PackageUserState(), 0);
+		HashSet<String> granted = (flags & GET_PERMISSIONS) != 0 ? grantedPermissions(pkg) : null;
+		PackageInfo info = PackageParser.generatePackageInfo(pkg, null, flags, row.firstInstallTime, row.lastUpdateTime, granted, new PackageUserState(), 0);
 		if (info == null)
 			return null;
 		Signature[] signatures = pkg.mSignatures;

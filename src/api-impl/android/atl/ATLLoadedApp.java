@@ -73,8 +73,10 @@ public final class ATLLoadedApp {
 	public final HashMap<String, Constructor<? extends View>> view_constructors = new HashMap<>(); // by class name
 	public final InputMethodManager input_method = new InputMethodManager();
 	public final Set<LocationListener> location_listeners = new HashSet<>();
-	private android.hardware.SensorManager sensor_manager; // under sensor_lock
-	private final Object sensor_lock = new Object();
+	// its managers of the device slot, made at their first use
+	private final Object device_lock = new Object();
+	private android.hardware.SensorManager sensor_manager; // under device_lock
+	private android.os.SystemVibrator vibrator; // under device_lock
 	public int mpris_notification_id = -1;
 	// ATLInput's: Android starts touch devices in touch mode (config_defaultInTouchMode)
 	public boolean touch_mode = true;
@@ -106,11 +108,34 @@ public final class ATLLoadedApp {
 
 	/** The app's SensorManager, the same for each of its contexts. */
 	public android.hardware.SensorManager sensorManager() {
-		synchronized (sensor_lock) {
+		synchronized (device_lock) {
 			if (sensor_manager == null)
 				sensor_manager = new android.hardware.SystemSensorManager(this);
 			return sensor_manager;
 		}
+	}
+
+	/** The app's Vibrator, the same for each of its contexts. */
+	public android.os.SystemVibrator vibrator() {
+		synchronized (device_lock) {
+			if (vibrator == null)
+				vibrator = new android.os.SystemVibrator(this);
+			return vibrator;
+		}
+	}
+
+	/** PackageManager.checkPermission's answer for the app's package. */
+	public int checkPermission(String permission) {
+		return getPackageManager().checkPermission(permission, pkg.packageName);
+	}
+
+	/**
+	 * Throws the SecurityException an AOSP 10 system service throws for a permission the calling
+	 * app lacks (ContextImpl.enforceCallingOrSelfPermission's), message first when not null.
+	 */
+	public void enforcePermission(String permission, String message) {
+		if (checkPermission(permission) != PackageManager.PERMISSION_GRANTED)
+			throw new SecurityException((message != null ? (message + ": ") : "") + "Neither user " + pkg.applicationInfo.uid + " nor current process has " + permission + ".");
 	}
 
 	/** The calling thread's app; null on a thread of no app. */

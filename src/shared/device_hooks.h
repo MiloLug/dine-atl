@@ -1,12 +1,13 @@
 #ifndef SHARED_DEVICE_HOOKS_H
 #define SHARED_DEVICE_HOOKS_H
 
+#include <stddef.h>
+
 #include "src/slots/device.h"
 
-/* The device slot's sensors and network as shared code reads them; the vibrator has no hook, so
- * shared code calls device_vibrator_*. With test hooks (ATL_TEST_HOOKS), test sensors follow the
- * machine's in the list, which grows with them, and a test network replaces the machine's; else
- * these are the backend's calls. */
+/* The device slot as shared code reads and drives it. With test hooks (ATL_TEST_HOOKS), test
+ * sensors follow the machine's in the list, which grows with them, and a test network and a test
+ * vibrator replace the machine's; else these are the backend's calls. */
 
 #ifdef ATL_TEST_HOOKS
 int atl_device_sensors_list(const struct device_sensor **sensors);
@@ -14,6 +15,12 @@ int atl_device_sensors_list(const struct device_sensor **sensors);
 void atl_device_sensors_start(int index, int period_us);
 void atl_device_sensors_stop(int index);
 void atl_device_connectivity_get(struct device_network *out);
+bool atl_device_vibrator_present(void);
+bool atl_device_vibrator_amplitude_control(void);
+void atl_device_vibrator_on(int ms);
+void atl_device_vibrator_off(void);
+void atl_device_vibrator_set_amplitude(int amplitude);
+int atl_device_vibrator_perform(int effect, int strength);
 
 /* A copy of sensor, its strings too, appended to the list: its index, or -1 when the list is full.
  * Any thread. */
@@ -21,11 +28,29 @@ int atl_test_device_add_sensor(const struct device_sensor *sensor);
 /* The network atl_device_connectivity_get answers from now on; NULL: the machine's again. Any
  * thread. */
 void atl_test_device_set_network(const struct device_network *network);
+/* A present test vibrator from now on, with or without amplitude control, whose perform answers
+ * perform_ms; NULL: the machine's again. Any thread. */
+struct atl_test_vibrator {
+	bool amplitude_control;
+	int perform_ms;
+};
+void atl_test_device_set_vibrator(const struct atl_test_vibrator *vibrator);
+/* The test vibrator's calls since the last take, a line each ("on 20", "amplitude 255", "off",
+ * "perform 0 1"), cut to size; the log keeps the first ATL_TEST_VIBRATOR_LOG bytes, then
+ * "overflow". Any thread. */
+#define ATL_TEST_VIBRATOR_LOG 4096
+void atl_test_device_take_vibrator_log(char *out, size_t size);
 #else
 static inline int atl_device_sensors_list(const struct device_sensor **sensors) { return device_sensors_list(sensors); }
 static inline void atl_device_sensors_start(int index, int period_us) { device_sensors_start(index, period_us); }
 static inline void atl_device_sensors_stop(int index) { device_sensors_stop(index); }
 static inline void atl_device_connectivity_get(struct device_network *out) { device_connectivity_get(out); }
+static inline bool atl_device_vibrator_present(void) { return device_vibrator_present(); }
+static inline bool atl_device_vibrator_amplitude_control(void) { return device_vibrator_amplitude_control(); }
+static inline void atl_device_vibrator_on(int ms) { device_vibrator_on(ms); }
+static inline void atl_device_vibrator_off(void) { device_vibrator_off(); }
+static inline void atl_device_vibrator_set_amplitude(int amplitude) { device_vibrator_set_amplitude(amplitude); }
+static inline int atl_device_vibrator_perform(int effect, int strength) { return device_vibrator_perform(effect, strength); }
 #endif
 
 #endif

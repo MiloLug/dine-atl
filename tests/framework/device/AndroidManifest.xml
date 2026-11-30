@@ -3,5 +3,10 @@
 	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
 	<uses-permission android:name="android.permission.VIBRATE"/>
 	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-	<application android:label="framework device"/>
+	<!-- a normal permission the app declares itself -->
+	<permission android:name="dev.dine.framework.device.NORMAL" android:protectionLevel="normal"/>
+	<uses-permission android:name="dev.dine.framework.device.NORMAL"/>
+	<application android:label="framework device">
+		<activity android:name=".HapticActivity"/>
+	</application>
 </manifest>

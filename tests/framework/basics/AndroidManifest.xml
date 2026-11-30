@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.framework.basics">
 	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
+	<!-- PermissionTest's granted one: a normal permission is granted when requested -->
+	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
 	<application android:label="framework basics">
 		<activity android:name=".WindowActivity"/>
 		<activity android:name=".PermissionActivity"/>

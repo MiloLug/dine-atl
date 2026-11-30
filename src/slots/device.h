@@ -22,15 +22,34 @@ void device_sensors_start(int index, int period_us);
 void device_sensors_stop(int index);
 
 /* The vibrator, as AOSP's vibrator HAL (IVibrator). Any thread. */
+#ifndef DEVICE_VIBRATOR_ON_MAX_MS
+#define DEVICE_VIBRATOR_ON_MAX_MS 30000 // evdev's effects last at most 32767 ms (linux/input.h)
+#endif
 bool device_vibrator_present(void);
 bool device_vibrator_amplitude_control(void);
-/* Vibrates for ms, then stops by itself. */
+/* Vibrates for ms, at most DEVICE_VIBRATOR_ON_MAX_MS, then stops by itself. */
 void device_vibrator_on(int ms);
 void device_vibrator_off(void);
 /* 1 to 255; only with amplitude control. */
 void device_vibrator_set_amplitude(int amplitude);
-/* A predefined effect (VibrationEffect.EFFECT_*, at an EFFECT_STRENGTH_*): its length in ms, or -1
- * when the machine has none, and the caller plays a waveform instead. */
+/* The vibrator HAL's Effect and EffectStrength values, which VibrationEffect.EFFECT_* and
+ * EFFECT_STRENGTH_* take. */
+enum {
+	DEVICE_EFFECT_CLICK = 0,
+	DEVICE_EFFECT_DOUBLE_CLICK = 1,
+	DEVICE_EFFECT_TICK = 2,
+	DEVICE_EFFECT_THUD = 3,
+	DEVICE_EFFECT_POP = 4,
+	DEVICE_EFFECT_HEAVY_CLICK = 5,
+	DEVICE_EFFECT_TEXTURE_TICK = 21,
+};
+enum {
+	DEVICE_EFFECT_STRENGTH_LIGHT = 0,
+	DEVICE_EFFECT_STRENGTH_MEDIUM = 1,
+	DEVICE_EFFECT_STRENGTH_STRONG = 2,
+};
+/* A predefined effect at a strength: its length in ms, or -1 when the machine has none, and the
+ * caller plays a waveform instead. */
 int device_vibrator_perform(int effect, int strength);
 
 struct device_network {

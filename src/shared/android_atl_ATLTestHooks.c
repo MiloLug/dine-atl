@@ -155,3 +155,24 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_clearNetwork(JNIEnv *env, j
 {
 	atl_test_device_set_network(NULL);
 }
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setVibrator(JNIEnv *env, jclass class, jboolean amplitude_control, jint perform_ms)
+{
+	atl_test_device_set_vibrator(&(struct atl_test_vibrator){.amplitude_control = amplitude_control, .perform_ms = perform_ms});
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_clearVibrator(JNIEnv *env, jclass class)
+{
+	atl_test_device_set_vibrator(NULL);
+}
+
+JNIEXPORT jstring JNICALL Java_android_atl_ATLTestHooks_vibratorLog(JNIEnv *env, jclass class)
+{
+	char *log = malloc(ATL_TEST_VIBRATOR_LOG + sizeof("overflow\n"));
+	if (!log)
+		abort();
+	atl_test_device_take_vibrator_log(log, ATL_TEST_VIBRATOR_LOG + sizeof("overflow\n"));
+	jstring string = _JSTRING(log);
+	free(log);
+	return string;
+}

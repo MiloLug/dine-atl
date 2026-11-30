@@ -103,6 +103,30 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setNetwork
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_clearNetwork
   (JNIEnv *, jclass);
 
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    vibratorLog
+ * Signature: ()Ljava/lang/String;
+ */
+JNIEXPORT jstring JNICALL Java_android_atl_ATLTestHooks_vibratorLog
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    setVibrator
+ * Signature: (ZI)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setVibrator
+  (JNIEnv *, jclass, jboolean, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    clearVibrator
+ * Signature: ()V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_clearVibrator
+  (JNIEnv *, jclass);
+
 #ifdef __cplusplus
 }
 #endif

@@ -179,7 +179,7 @@ public final class ContextImpl extends Context {
 			case "usb":
 				return new UsbManager();
 			case "vibrator":
-				return (vibrator != null) ? vibrator : (vibrator = new Vibrator());
+				return process_app.vibrator();
 			case "power":
 				return new PowerManager();
 			case "display":
@@ -246,6 +246,8 @@ public final class ContextImpl extends Context {
 			return process_app.input_method;
 		if (serviceClass == SensorManager.class)
 			return getSystemService("sensor");
+		if (serviceClass == Vibrator.class)
+			return getSystemService("vibrator");
 		// services that take their Context
 		if (serviceClass == ActivityManager.class)
 			return getSystemService("activity");

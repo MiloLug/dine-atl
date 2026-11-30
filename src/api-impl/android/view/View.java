@@ -35,7 +35,6 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.Parcelable;
 import android.os.SystemClock;
-import android.os.Vibrator;
 import android.util.AttributeSet;
 import android.util.FloatProperty;
 import android.util.LayoutDirection;
@@ -993,6 +992,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 	// AOSP's view flags this port reads
 	private boolean clickable;
 	private boolean longClickable;
+	private boolean hapticFeedbackEnabled = true;
 	private int focusable = FOCUSABLE_AUTO;
 	private boolean focusableInTouchMode;
 	private boolean focused;
@@ -1093,6 +1093,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 		}
 		clickable = a.getBoolean(com.android.internal.R.styleable.View_clickable, false);
 		longClickable = a.getBoolean(com.android.internal.R.styleable.View_longClickable, false);
+		hapticFeedbackEnabled = a.getBoolean(com.android.internal.R.styleable.View_hapticFeedbackEnabled, true);
 		keepScreenOn = a.getBoolean(com.android.internal.R.styleable.View_keepScreenOn, false);
 		keyboardNavigationCluster = a.getBoolean(com.android.internal.R.styleable.View_keyboardNavigationCluster, false);
 		nextFocusLeftId = a.getResourceId(com.android.internal.R.styleable.View_nextFocusLeft, NO_ID);
@@ -2204,11 +2205,18 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 		return performHapticFeedback(feedbackConstant, 0);
 	}
 
+	// AOSP's; its window session's policy call is made here, as the app's vibrator's
 	public boolean performHapticFeedback(int feedbackConstant, int flags) {
-		// arbitrary; TODO: better mimic what AOSP does
-		Vibrator vibrator = (Vibrator)getContext().getSystemService("vibrator");
-		vibrator.vibrate(10);
-		return true; // FIXME why is it not void
+		if (!attachedToWindow) {
+			return false;
+		}
+		//noinspection SimplifiableIfStatement
+		if ((flags & HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING) == 0
+		    && !isHapticFeedbackEnabled()) {
+			return false;
+		}
+		return getContext().atl_process_app().vibrator().performHapticFeedback(getContext(), feedbackConstant,
+		                                                                        (flags & HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING) != 0);
 	}
 
 	public int getPaddingLeft() {
@@ -2350,12 +2358,14 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 		longClickY = Float.NaN;
 		return handled;
 	}
-	// AOSP also shows the context menu and gives haptic feedback: ATL has no context menu, and the
-	// vibrator is gtk-only
+	// AOSP also shows the context menu: ATL has none
 	private boolean performLongClickInternal(float x, float y) {
+		boolean handled = false;
 		if (on_long_click_listener != null)
-			return on_long_click_listener.onLongClick(this);
-		return false;
+			handled = on_long_click_listener.onLongClick(this);
+		if (handled)
+			performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+		return handled;
 	}
 	public void setOnLongClickListener(OnLongClickListener listener) {
 		if (!longClickable)
@@ -3268,7 +3278,13 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 		native_setTextAlignment(widget, alignment);
 	}
 
-	public void setHapticFeedbackEnabled(boolean hapticFeedbackEnabled) {}
+	public void setHapticFeedbackEnabled(boolean hapticFeedbackEnabled) {
+		this.hapticFeedbackEnabled = hapticFeedbackEnabled;
+	}
+
+	public boolean isHapticFeedbackEnabled() {
+		return hapticFeedbackEnabled;
+	}
 
 	public StateListAnimator getStateListAnimator() { return null; }
 

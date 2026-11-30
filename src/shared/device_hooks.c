@@ -1,5 +1,6 @@
 #include <pthread.h>
 #include <stdatomic.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -82,5 +83,104 @@ void atl_test_device_set_network(const struct device_network *test_network)
 	network_set = test_network != NULL;
 	if (test_network)
 		network = *test_network;
+	pthread_mutex_unlock(&lock);
+}
+
+static bool vibrator_set;
+static struct atl_test_vibrator vibrator;
+static char vibrator_log[ATL_TEST_VIBRATOR_LOG];
+static size_t vibrator_log_len;
+static bool vibrator_log_overflow;
+
+// under lock
+static void log_call(const char *format, int a, int b)
+{
+	char line[64];
+	int len = snprintf(line, sizeof(line), format, a, b);
+	if (vibrator_log_len + len > sizeof(vibrator_log)) {
+		vibrator_log_overflow = true;
+		return;
+	}
+	memcpy(vibrator_log + vibrator_log_len, line, len);
+	vibrator_log_len += len;
+}
+
+bool atl_device_vibrator_present(void)
+{
+	pthread_mutex_lock(&lock);
+	bool set = vibrator_set;
+	pthread_mutex_unlock(&lock);
+	return set || device_vibrator_present();
+}
+
+bool atl_device_vibrator_amplitude_control(void)
+{
+	pthread_mutex_lock(&lock);
+	bool set = vibrator_set, control = vibrator.amplitude_control;
+	pthread_mutex_unlock(&lock);
+	return set ? control : device_vibrator_amplitude_control();
+}
+
+void atl_device_vibrator_on(int ms)
+{
+	pthread_mutex_lock(&lock);
+	bool set = vibrator_set;
+	if (set)
+		log_call("on %d\n", ms, 0);
+	pthread_mutex_unlock(&lock);
+	if (!set)
+		device_vibrator_on(ms);
+}
+
+void atl_device_vibrator_off(void)
+{
+	pthread_mutex_lock(&lock);
+	bool set = vibrator_set;
+	if (set)
+		log_call("off\n", 0, 0);
+	pthread_mutex_unlock(&lock);
+	if (!set)
+		device_vibrator_off();
+}
+
+void atl_device_vibrator_set_amplitude(int amplitude)
+{
+	pthread_mutex_lock(&lock);
+	bool set = vibrator_set;
+	if (set)
+		log_call("amplitude %d\n", amplitude, 0);
+	pthread_mutex_unlock(&lock);
+	if (!set)
+		device_vibrator_set_amplitude(amplitude);
+}
+
+int atl_device_vibrator_perform(int effect, int strength)
+{
+	pthread_mutex_lock(&lock);
+	bool set = vibrator_set;
+	int ms = vibrator.perform_ms;
+	if (set)
+		log_call("perform %d %d\n", effect, strength);
+	pthread_mutex_unlock(&lock);
+	return set ? ms : device_vibrator_perform(effect, strength);
+}
+
+void atl_test_device_set_vibrator(const struct atl_test_vibrator *test_vibrator)
+{
+	pthread_mutex_lock(&lock);
+	vibrator_set = test_vibrator != NULL;
+	if (test_vibrator)
+		vibrator = *test_vibrator;
+	vibrator_log_len = 0;
+	vibrator_log_overflow = false;
+	pthread_mutex_unlock(&lock);
+}
+
+void atl_test_device_take_vibrator_log(char *out, size_t size)
+{
+	pthread_mutex_lock(&lock);
+	snprintf(out, size, "%.*s%s", (int)vibrator_log_len, vibrator_log, vibrator_log_overflow ? "overflow\n" : "");
+	vibrator_log_len = 0;
+	vibrator_log_overflow = false;
 	pthread_mutex_unlock(&lock);
 }

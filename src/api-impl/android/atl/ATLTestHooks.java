@@ -62,4 +62,21 @@ public final class ATLTestHooks {
 	                                     int transports, String iface, int id);
 	/* The machine's network again. */
 	public static native void clearNetwork();
+
+	private static final java.util.concurrent.Semaphore vibrator_turn = new java.util.concurrent.Semaphore(1);
+	/* A present test vibrator replaces the machine's in the device slot until releaseVibrator; it
+	 * logs its calls (vibratorLog). The VM has one vibrator: the apps of a run take turns. */
+	public static void takeVibrator(boolean amplitudeControl, int performMs) throws InterruptedException {
+		vibrator_turn.acquire();
+		setVibrator(amplitudeControl, performMs);
+	}
+	public static void releaseVibrator() {
+		clearVibrator();
+		vibrator_turn.release();
+	}
+	/* The test vibrator's calls since the last read, a line each: "on <ms>", "amplitude <1-255>",
+	 * "off", "perform <effect> <strength>"; "overflow" ends a log that outgrew its buffer. */
+	public static native String vibratorLog();
+	private static native void setVibrator(boolean amplitudeControl, int performMs);
+	private static native void clearVibrator();
 }

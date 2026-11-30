@@ -118,6 +118,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/android_graphics_drawable_DrawableContainer.c',
 	'src/shared/android_graphics_drawable_NinePatchDrawable.c',
 	'src/shared/android_hardware_SystemSensorManager.c',
+	'src/shared/android_os_SystemVibrator.c',
 	'src/shared/android_text_Layout.c',
 	'src/shared/android_view_View.c',
 	'src/shared/android_view_ViewGroup.c',
@@ -145,8 +146,9 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/startup.c',
 	'src/shared/text.c',
 	'src/shared/upcall.c',
+	'src/shared/vibrator_service.c',
 	'src/shared/windows.c',
-] + (test_hooks ? ['src/shared/android_atl_ATLTestHooks.c', 'src/shared/device_hooks.c', 'src/shared/test_hooks.c'] : []) + (desktop ? [] : ['src/shared/android_os_Vibrator.c']),
+] + (test_hooks ? ['src/shared/android_atl_ATLTestHooks.c', 'src/shared/device_hooks.c', 'src/shared/test_hooks.c'] : []),
    dependencies: [jni_dep, sqlite3_dep, art_incdir_dep, graphene_dep, jni_headers_dep],
    c_args: ['-D_LARGEFILE64_SOURCE'] + (desktop ? ['-DATL_LIBANDROID'] : []))
 
@@ -229,7 +231,6 @@ if desktop
     'src/api-impl-jni/android_opengl_GLES20.c',
     'src/api-impl-jni/android_opengl_GLUtils.c',
     'src/api-impl-jni/android_os_MemoryFile.c',
-    'src/api-impl-jni/android_os_Vibrator.c',
     'src/api-impl-jni/android_view_Window.c',
     'src/api-impl-jni/app/android_app_Activity.c',
     'src/api-impl-jni/app/android_app_NotificationManager.c',
@@ -282,7 +283,7 @@ if desktop
   	extra_deps,
   	dependency('gtk4', version: '>=4.22'), dependency('gl'), dependency('egl'), dependency('wayland-client'),
   	dependency('libportal'), dependency('libavcodec', version: '>=59'), dependency('libdrm'),
-  	dependency('gudev-1.0'), dependency('libswscale'), dependency('webkitgtk-6.0'), dependency('libsecret-1'),
+  	dependency('libswscale'), dependency('webkitgtk-6.0'), dependency('libsecret-1'),
   	wayland_protos_dep,
   ]
   legacy_link_with = [libandroid_so]
@@ -378,6 +379,9 @@ if not apple
                                   c_args: '-DATL_TEST_HOOKS', dependencies: dependency('threads')))
   test('device-sensors', executable('device-sensors-test', ['tests/device/sensors_test.c', 'src/shared/sensor_service.c'],
                                     c_args: '-UATL_TEST_HOOKS', dependencies: dependency('threads')))
+  test('device-vibrator', executable('device-vibrator-test', ['tests/device/vibrator_test.c', 'src/shared/vibrator_service.c'],
+                                     c_args: ['-UATL_TEST_HOOKS', '-DDEVICE_VIBRATOR_ON_MAX_MS=1000'],
+                                     dependencies: dependency('threads')))
   if device_backend == 'desktop-linux'
     test('device-iio', executable('device-iio-test', ['tests/device/iio_test.c', 'src/backends/device/desktop-linux/sensors.c'],
                                   c_args: '-DIIO_DEVICES="' + meson.current_build_dir() / 'iio-test' + '"',

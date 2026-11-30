@@ -17,9 +17,9 @@ public class MainActivity extends Activity {
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
-		new Sensors(this, new Handler(), () -> {
+		new Sensors(this, new Handler(), () -> new Vibration(this, () -> {
 			Log.i(TAG, "device done");
 			finish();
-		}).run();
+		}).run()).run();
 	}
 }

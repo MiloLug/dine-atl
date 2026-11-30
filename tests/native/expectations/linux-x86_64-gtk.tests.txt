@@ -3,5 +3,6 @@ device-hooks
 device-iio
 device-none
 device-sensors
+device-vibrator
 loop
 pointers

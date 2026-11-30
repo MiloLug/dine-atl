@@ -50,7 +50,6 @@ import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
 import android.os.RemoteException;
 import android.os.UserManager;
-import android.os.Vibrator;
 import android.telephony.TelephonyManager;
 import android.util.AttributeSet;
 import android.util.DisplayMetrics;
@@ -90,8 +89,6 @@ public abstract class Context {
 	public static final String SENSOR_SERVICE = "sensor";
 	public static final String VIBRATOR_SERVICE = "vibrator";
 	public static final String WINDOW_SERVICE = "window";
-
-	public static Vibrator vibrator;
 
 	// the display's configuration; each app has its copy (ATLLoadedApp.config)
 	public static Configuration sys_config;
