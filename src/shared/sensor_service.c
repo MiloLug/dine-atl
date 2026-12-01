@@ -44,6 +44,7 @@ static struct sensor_queue *queues;
 static uint64_t next_seq;
 static int *running; // the period each sensor's stream runs at, -1: stopped; by index
 static int n_running;
+// never shrinks; a pointer here names its ended app only because no atl_app is ever freed
 static struct atl_app **ended_apps; // a queue made for one later starts ended
 static int n_ended_apps;
 

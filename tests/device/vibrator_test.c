@@ -13,7 +13,7 @@
 #include "src/shared/vibrator_service.h"
 #include "src/slots/device.h"
 
-#define D VIBRATOR_DEFAULT_AMPLITUDE
+#define D VIBRATOR_SERVICE_DEFAULT_AMPLITUDE
 
 static int failures;
 

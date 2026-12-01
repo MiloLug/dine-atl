@@ -9,18 +9,19 @@
  * rules keep it. No JNI: SystemVibrator's natives build the vibrations
  * (android_os_SystemVibrator.c). Every call takes any thread. */
 
-#define VIBRATOR_DEFAULT_AMPLITUDE -1 // VibrationEffect.DEFAULT_AMPLITUDE
-#define VIBRATOR_EFFECTS 2           // a prebaked effect and the prebaked one it falls back to
+#define VIBRATOR_SERVICE_DEFAULT_AMPLITUDE -1 // VibrationEffect.DEFAULT_AMPLITUDE
+#define VIBRATOR_SERVICE_EFFECTS 2 // a prebaked effect and the prebaked one it falls back to
 
 struct atl_app;
 
 /* A VibrationEffect to play: prebaked effects, else the timings. */
 struct vibration {
-	int effects[VIBRATOR_EFFECTS]; // VibrationEffect.EFFECT_*, tried in turn; the first the device has plays
+	// VibrationEffect.EFFECT_*, tried in turn; the first the device has plays
+	int effects[VIBRATOR_SERVICE_EFFECTS];
 	int n_effects;
 	int strength; // VibrationEffect.EFFECT_STRENGTH_*
 	/* With no effect the device has: a VibrationEffect.OneShot (one_shot, n 1) or Waveform, none for
-	 * n 0. Amplitudes are 0 (off), 1 to 255 or VIBRATOR_DEFAULT_AMPLITUDE. */
+	 * n 0. Amplitudes are 0 (off), 1 to 255 or VIBRATOR_SERVICE_DEFAULT_AMPLITUDE. */
 	const int64_t *timings; // ms
 	const int *amplitudes;
 	int n;

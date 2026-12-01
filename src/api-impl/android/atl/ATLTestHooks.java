@@ -61,7 +61,7 @@ public final class ATLTestHooks {
 	public static native void setNetwork(boolean connected, boolean validated, boolean metered, boolean restricted,
 	                                     int transports, String iface, int id);
 	/* The machine's network again. */
-	public static native void clearNetwork();
+	private static native void clearNetwork();
 	/* The device slot's network changed, as its backend says it (atl_upcall_network_changed). */
 	public static native void networkChanged();
 

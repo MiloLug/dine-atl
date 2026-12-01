@@ -29,7 +29,8 @@ JNIEXPORT void JNICALL Java_android_os_SystemVibrator_nativeVibrate(JNIEnv *env,
 		.scaled = scaled,
 		.default_amplitude = default_amplitude,
 	};
-	if (vibration.n_effects > VIBRATOR_EFFECTS || (*env)->GetArrayLength(env, amplitudes) != vibration.n)
+	if (vibration.n_effects > VIBRATOR_SERVICE_EFFECTS
+	    || (*env)->GetArrayLength(env, amplitudes) != vibration.n)
 		abort();
 	(*env)->GetIntArrayRegion(env, effects, 0, vibration.n_effects, vibration.effects);
 	jlong *timing_elements = (*env)->GetLongArrayElements(env, timings, NULL);

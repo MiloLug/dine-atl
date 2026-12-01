@@ -15,6 +15,7 @@ struct connectivity_watch {
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static struct connectivity_watch *watches;
+// never shrinks; a pointer here names its ended app only because no atl_app is ever freed
 static struct atl_app **ended_apps; // a watch made for one is released at once
 static int n_ended_apps;
 

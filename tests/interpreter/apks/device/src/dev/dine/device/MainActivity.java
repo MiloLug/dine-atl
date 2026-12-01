@@ -6,7 +6,7 @@ import android.os.Handler;
 import android.util.Log;
 
 /* For the device:* rows: each section logs "device: <feature> <step> <result>", then "device done",
- * and the only activity finishes. */
+ * and MainActivity finishes. */
 public class MainActivity extends Activity {
 	private static final String TAG = "device";
 

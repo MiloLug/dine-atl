@@ -68,7 +68,7 @@ static int64_t after(int64_t now, int64_t ms)
 
 static void motor_set_amplitude(int amplitude)
 {
-	if (amplitude == VIBRATOR_DEFAULT_AMPLITUDE)
+	if (amplitude == VIBRATOR_SERVICE_DEFAULT_AMPLITUDE)
 		amplitude = motor.default_amplitude;
 	motor.amplitude = amplitude;
 	if (atl_device_vibrator_amplitude_control())
@@ -252,7 +252,7 @@ static void start(struct atl_app *owner, int64_t token, const struct vibration *
 	memcpy(playing.timings, vibration->timings, n * sizeof(*playing.timings));
 	for (int i = 0; i < n; i++) {
 		int amplitude = vibration->amplitudes[i];
-		bool resolve = vibration->scaled && amplitude == VIBRATOR_DEFAULT_AMPLITUDE;
+		bool resolve = vibration->scaled && amplitude == VIBRATOR_SERVICE_DEFAULT_AMPLITUDE;
 		playing.amplitudes[i] = resolve ? vibration->default_amplitude : amplitude;
 	}
 	playing.n = n;
