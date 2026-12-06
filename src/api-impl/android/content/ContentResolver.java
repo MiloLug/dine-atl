@@ -1,6 +1,7 @@
 /*
  * Portions Copyright (C) 2006 The Android Open Source Project, from
- * core/java/android/content/ContentResolver.java at android-security-10.0.0_r75; the rest is ATL's.
+ * core/java/android/content/ContentResolver.java and core/java/android/content/ContentProvider.java
+ * at android-security-10.0.0_r75; the rest is ATL's.
  */
 
 package android.content;
@@ -10,7 +11,6 @@ import android.atl.ATLLoadedApp;
 import android.content.res.AssetFileDescriptor;
 import android.database.ContentObserver;
 import android.database.Cursor;
-import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.CancellationSignal;
@@ -20,7 +20,6 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
@@ -29,6 +28,9 @@ public class ContentResolver {
 	public static final String SCHEME_CONTENT = "content";
 	public static final String SCHEME_ANDROID_RESOURCE = "android.resource";
 	public static final String SCHEME_FILE = "file";
+	public static final String QUERY_ARG_SQL_SELECTION = "android:query-arg-sql-selection";
+	public static final String QUERY_ARG_SQL_SELECTION_ARGS = "android:query-arg-sql-selection-args";
+	public static final String QUERY_ARG_SQL_SORT_ORDER = "android:query-arg-sql-sort-order";
 
 	private final Context context;
 	private final ATLLoadedApp app;
@@ -126,33 +128,18 @@ public class ContentResolver {
 		return fd != null ? new ParcelFileDescriptor.AutoCloseOutputStream(fd) : null;
 	}
 
+	/* Copyright (C) 2006 The Android Open Source Project: ContentProvider's query of a Bundle, for a
+	 * provider that answers the SQL-style query (ATL's ContentProvider has only that one) */
 	public Cursor query(Uri uri, String[] projection, Bundle queryArgs, CancellationSignal cancellationSignal) {
-		if ("file".equals(uri.getScheme())) {
-			MatrixCursor cursor = new MatrixCursor(projection);
-			Object[] row = new Object[projection.length];
-			native_query_file_info(uri.getPath(), projection, row);
-			cursor.addRow(row);
-			return cursor;
-		} else {
-			return null;
-		}
+		queryArgs = queryArgs != null ? queryArgs : Bundle.EMPTY;
+		return query(uri, projection, queryArgs.getString(QUERY_ARG_SQL_SELECTION), queryArgs.getStringArray(QUERY_ARG_SQL_SELECTION_ARGS),
+		             queryArgs.getString(QUERY_ARG_SQL_SORT_ORDER));
 	}
 
+	// a file:// uri answers null, as AOSP 10's
 	public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
 		ContentProvider provider = ContentProvider.atl_get_content_provider(processApp(), uri.getAuthority());
-		if (provider != null) {
-			return provider.query(uri, projection, selection, selectionArgs, sortOrder);
-		} else if ("file".equals(uri.getScheme())) {
-			if (projection == null)
-				projection = new String[] {"_display_name", "mime_type"};
-			MatrixCursor cursor = new MatrixCursor(projection);
-			Object[] row = new Object[projection.length];
-			native_query_file_info(uri.getPath(), projection, row);
-			cursor.addRow(row);
-			return cursor;
-		} else {
-			return null;
-		}
+		return provider != null ? provider.query(uri, projection, selection, selectionArgs, sortOrder) : null;
 	}
 
 	public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder, CancellationSignal cancellationSignal) {
@@ -196,8 +183,21 @@ public class ContentResolver {
 			return 0;
 	}
 
-	public List getPersistedUriPermissions() {
-		return Collections.emptyList();
+	/* Copyright (C) 2006 The Android Open Source Project: only the host picker's grants persist,
+	 * and only while the app runs */
+	public void takePersistableUriPermission(Uri uri, int modeFlags) {
+		Objects.requireNonNull(uri, "uri");
+		processApp().picked_files.takePersistable(uri, modeFlags);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public void releasePersistableUriPermission(Uri uri, int modeFlags) {
+		Objects.requireNonNull(uri, "uri");
+		processApp().picked_files.releasePersistable(uri, modeFlags);
+	}
+
+	public List<UriPermission> getPersistedUriPermissions() {
+		return processApp().picked_files.persisted();
 	}
 
 	public final ContentProviderClient acquireContentProviderClient(Uri uri) {
@@ -229,6 +229,4 @@ public class ContentResolver {
 	public static boolean isSyncActive(Account account, String authority) {
 		return false;
 	}
-
-	private static native void native_query_file_info(String path, String[] attributes, Object[] result);
 }

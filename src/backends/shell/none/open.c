@@ -40,3 +40,10 @@ void shell_share(struct atl_app *app, const struct shell_share *share)
 	static atomic_bool logged;
 	none_log_once(&logged, "shell", "share send");
 }
+
+bool shell_mime_of(const char *path, char **mime)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "shell", "mime query");
+	return false;
+}

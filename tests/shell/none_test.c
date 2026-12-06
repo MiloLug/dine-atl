@@ -1,5 +1,5 @@
-/* The none shell backend: it opens no scheme and no file and shares nothing, and prints each call's
- * line once per process. */
+/* The none shell backend: it opens no scheme and no file, shares nothing and has no type registry,
+ * and prints each call's line once per process. */
 
 #include <stdio.h>
 #include <string.h>
@@ -27,6 +27,8 @@ static void call_all(void)
 		shell_open_file(NULL, "/tmp/a.txt", "text/plain");
 		check(!shell_shares(), "nothing shares");
 		shell_share(NULL, &(struct shell_share){.text = "a"});
+		char *mime = "untouched";
+		check(!shell_mime_of("/tmp/a.txt", &mime) && !strcmp(mime, "untouched"), "no type registry");
 	}
 }
 
@@ -37,6 +39,7 @@ static const char *const LINES[] = {
 	"shell: none files open",
 	"shell: none share query",
 	"shell: none share send",
+	"shell: none mime query",
 };
 
 int main(void)

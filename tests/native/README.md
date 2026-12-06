@@ -37,6 +37,8 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   escaped, the log's overflow); source `tests/shell/hooks_test.c`.
 - `shell-fd-path`: `atl_fd_path` (a regular file's path; none for a pipe, a directory, a deleted
   file or a name that now belongs to another file); source `tests/shell/fd_path_test.c`.
+- `shell-picked-files`: the picked files' grants (ids from the clock, only the app a grant went to
+  finds it with its path and modes, none after the app ends); source `tests/shell/picked_files_test.c`.
 
 A row is a meson test (`meson.build`'s `test(...)`), graded on meson's result.
 `expectations/linux-x86_64-{headless,gtk}.json`: rows expected to fail; `.tests.txt` beside each:

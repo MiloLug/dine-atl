@@ -475,6 +475,17 @@ dev.dine.framework.lifecycle.StartSyncTest#testAComponentOfAnotherPackageThrows
 dev.dine.framework.lifecycle.StartSyncTest#testAnIntentAFilterMatchesStartsItsActivity
 dev.dine.framework.lifecycle.StartSyncTest#testAnIntentNothingResolvesThrows
 dev.dine.framework.lifecycle.TaskEndTest#testTheAppGoesOnAfterItsLastActivityFinishes
+dev.dine.framework.shell.PickedFilesTest#testAFileUriQueriesNull
+dev.dine.framework.shell.PickedFilesTest#testAGrantWithoutPersistableDoesntPersist
+dev.dine.framework.shell.PickedFilesTest#testAPersistableGrantPersistsUntilReleased
+dev.dine.framework.shell.PickedFilesTest#testAReadGrantDoesntWrite
+dev.dine.framework.shell.PickedFilesTest#testAWriteGrantWritesTheFile
+dev.dine.framework.shell.PickedFilesTest#testAnotherAppsGrantIsDenied
+dev.dine.framework.shell.PickedFilesTest#testMimeTypeMap
+dev.dine.framework.shell.PickedFilesTest#testTheQueryColumns
+dev.dine.framework.shell.PickedFilesTest#testTheTypesOfTheFiles
+dev.dine.framework.shell.PickedFilesTest#testTheUriNamesTheFile
+dev.dine.framework.shell.PickedFilesTest#testUrisOfNoGrantAreDenied
 dev.dine.framework.shell.ResolutionTest#testAFilterWithoutDefaultTakesNoImplicitStart
 dev.dine.framework.shell.ResolutionTest#testALinkTheHostDoesntOpenThrows
 dev.dine.framework.shell.ResolutionTest#testALinkTheHostOpensGoesToTheBrowser

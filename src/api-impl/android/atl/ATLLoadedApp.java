@@ -68,6 +68,7 @@ public final class ATLLoadedApp {
 	public final Map<IntentFilter, BroadcastReceiver> receivers = new ConcurrentHashMap<>();
 	public final Map<String, SharedPreferences> shared_prefs = new HashMap<>();
 	public final HashMap<String, ATLProvider> providers = new HashMap<>(); // by authority
+	public final ATLPickedFiles picked_files = new ATLPickedFiles(this); // among providers from the app's start
 	public final Map<Integer, JobInfo> pending_jobs = new ConcurrentHashMap<>(); // scheduled and cancelled on any thread, run on main
 	public final IdentityHashMap<Class<? extends JobService>, JobService> job_services = new IdentityHashMap<>();
 	public final HashMap<String, Constructor<? extends View>> view_constructors = new HashMap<>(); // by class name

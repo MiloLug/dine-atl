@@ -199,6 +199,14 @@ JNIEXPORT jstring JNICALL Java_android_atl_ATLTestHooks_shellLog
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setShell
   (JNIEnv *, jclass, jboolean);
 
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    nativeGrantPicked
+ * Signature: (Landroid/content/Context;Ljava/lang/String;I)J
+ */
+JNIEXPORT jlong JNICALL Java_android_atl_ATLTestHooks_nativeGrantPicked
+  (JNIEnv *, jclass, jobject, jstring, jint);
+
 #ifdef __cplusplus
 }
 #endif

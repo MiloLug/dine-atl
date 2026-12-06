@@ -19,10 +19,11 @@ public class MainActivity extends Activity {
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
-		Share share = new Share(this, new Handler(), () -> {
+		Mime mime = new Mime(this, new Handler(), () -> {
 			Log.i(TAG, "shell done");
 			finish();
 		});
+		Share share = new Share(this, new Handler(), mime::run);
 		open = new Open(this, new Handler(), share::run);
 		new Handler().post(open::run);
 	}

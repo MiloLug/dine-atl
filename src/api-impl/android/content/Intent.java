@@ -29,6 +29,11 @@ public class Intent implements Parcelable {
 	public static final int URI_ANDROID_APP_SCHEME = 1 << 1;
 	public static final int URI_ALLOW_UNSAFE = 1 << 2;
 
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public static final int FLAG_GRANT_READ_URI_PERMISSION = 0x00000001;
+	public static final int FLAG_GRANT_WRITE_URI_PERMISSION = 0x00000002;
+	public static final int FLAG_GRANT_PERSISTABLE_URI_PERMISSION = 0x00000040;
+
 	public static final int FLAG_ACTIVITY_CLEAR_TOP = 1 << 26;
 	public static final int FLAG_ACTIVITY_NEW_TASK = 1 << 28;
 

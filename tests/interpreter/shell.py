@@ -1,8 +1,10 @@
-"""The shell APK (apks/shell/): its sections log `shell: <feature> <step> <result>`, then `shell done`,
-and MainActivity finishes, so ATL exits 0 by itself. Past its first step each section runs on the
-test shell, which opens https, mailto and files, shares, and logs the host's calls instead of
-making them, on every target. What only a person can check (the host's apps opening a link and a
-file, the host's share sheet) `ByHandActivity` (the "shell by hand" tile) shows."""
+"""The shell APK (apks/shell/): its sections log `shell: <feature> <step> <result>`, then
+`shell done`, and MainActivity finishes, so ATL exits 0 by itself. Past its first step each open
+and share section runs on the test shell, which opens https, mailto and files, shares, and logs the
+host's calls instead of making them, on every target. The mime section asks the machine's shell
+for the types of files granted as the host's picker grants them. What only a person can check (the
+host's apps opening a link and a file, the host's share sheet) `ByHandActivity` (the "shell by
+hand" tile) shows."""
 
 from pathlib import Path
 
@@ -62,14 +64,26 @@ SHARE = logged(
     rf"^shell: share chooser-host {NO_SUBJECT}share text chosen$",
 )
 
+# <file> <authority> <name> <getType> then query's <display name> <type> <size>
+MIME = logged(
+    r"^shell: mime a\.png atl\.picked a\.png image/png a\.png image/png 33$",
+    r"^shell: mime b\.txt atl\.picked b\.txt text/plain b\.txt text/plain 10$",
+    r"^shell: mime c\.zzz atl\.picked c\.zzz null c\.zzz null 8$",
+)
+
 SCENARIOS = [
     Scenario("main", START, targets=("headless", "gtk"), steps=[
         ends(0),
         logged("^shell done$"),
         OPEN,
         SHARE,
+        MIME,
         absent("^shell: share target started"),
         only("headless", logged(
+            "^shell: none mime query$",
+            # no type registry: MimeTypeMap answers
+            r"^shell: mime d\.cdy atl\.picked d\.cdy application/vnd\.cinderella d\.cdy "
+            r"application/vnd\.cinderella 8$",
             "^shell: open machine-https null$",
             r"^shell: open machine-https-start ActivityNotFoundException No Activity found to handle Intent.*"
             r"https://example\.com/a",
@@ -79,7 +93,9 @@ SCENARIOS = [
             rf"^shell: share machine-start ActivityNotFoundException No Activity found to handle {SEND}$",
             "^shell: none share query$",
         )),
-        only("gtk", logged("^shell: share machine atl/atl.share$")),
+        # the registry has no .cdy: its unknown stays null, MimeTypeMap isn't asked
+        only("gtk", logged("^shell: share machine atl/atl.share$",
+                           r"^shell: mime d\.cdy atl\.picked d\.cdy null d\.cdy null 8$")),
     ]),
     # iOS's own share sheet: out of process, `ui ls` sees only its dimming view's "dismiss popup"
     Scenario("sheet-ios", SHEET, targets=("ios",), steps=[

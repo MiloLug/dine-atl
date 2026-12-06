@@ -138,4 +138,11 @@ public final class ATLTestHooks {
 	 * doubled; "overflow" ends a log that outgrew its buffer. */
 	public static native String shellLog();
 	private static native void setShell(boolean test);
+
+	/* A grant of the file at path with these Intent FLAG_GRANT_* modes, as the host's picker gives
+	 * one, to context's app; a null context grants it to an app that never runs. Its URI. */
+	public static android.net.Uri grantPicked(android.content.Context context, String path, int modes) {
+		return ATLPickedFiles.uriOf(nativeGrantPicked(context, path, modes), path);
+	}
+	private static native long nativeGrantPicked(android.content.Context context, String path, int modes);
 }

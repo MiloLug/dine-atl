@@ -119,6 +119,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/android_app_Dialog.c',
 	'src/shared/android_atl_ATLCanvas.c',
 	'src/shared/android_atl_ATLClipboard.c',
+	'src/shared/android_atl_ATLPickedFiles.c',
 	'src/shared/android_atl_ATLShell.c',
 	'src/shared/android_content_Context.c',
 	'src/shared/android_graphics_Bitmap.c',
@@ -159,6 +160,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/night.c',
 	'src/shared/ninepatch.c',
 	'src/shared/path.c',
+	'src/shared/picked_files.c',
 	'src/shared/pointers.c',
 	'src/shared/region.c',
 	'src/shared/sensor_service.c',
@@ -259,7 +261,6 @@ if desktop
     'src/api-impl-jni/audio/audio.c',
     'src/api-impl-jni/com_google_android_gles_jni_GLImpl.c',
     'src/api-impl-jni/content/android_atl_ATLMediaContentProvider.c',
-    'src/api-impl-jni/content/android_content_ContentResolver.c',
     'src/api-impl-jni/content/android_content_Context.c',
     'src/api-impl-jni/egl/com_google_android_gles_jni_EGLImpl.c',
     'src/api-impl-jni/gtk_util.c',
@@ -427,12 +428,13 @@ endif
 
 shell_none_srcs = ['src/backends/shell/none/open.c']
 if shell_backend == 'desktop-linux'
-  backend_libs += static_library('atl_shell_desktop_linux', ['src/backends/shell/desktop-linux/open.c',
+  backend_libs += static_library('atl_shell_desktop_linux', ['src/backends/shell/desktop-linux/mime.c',
+                                                            'src/backends/shell/desktop-linux/open.c',
                                                             'src/backends/shell/desktop-linux/share.c'],
                                  dependencies: [dependency('gtk4'), dependency('libportal')])
 elif shell_backend == 'ios'
-  backend_libs += static_library('atl_shell_ios', ['src/backends/shell/ios/open.m', 'src/backends/shell/ios/presenter.m',
-                                                  'src/backends/shell/ios/share.m'])
+  backend_libs += static_library('atl_shell_ios', ['src/backends/shell/ios/mime.m', 'src/backends/shell/ios/open.m',
+                                                  'src/backends/shell/ios/presenter.m', 'src/backends/shell/ios/share.m'])
 else
   backend_libs += static_library('atl_shell_none', shell_none_srcs)
 endif
@@ -441,6 +443,8 @@ if not apple
   test('shell-hooks', executable('shell-hooks-test', ['tests/shell/hooks_test.c', 'src/shared/shell_hooks.c'],
                                  c_args: '-DATL_TEST_HOOKS', dependencies: dependency('threads')))
   test('shell-fd-path', executable('shell-fd-path-test', ['tests/shell/fd_path_test.c', 'src/shared/fd_path.c']))
+  test('shell-picked-files', executable('shell-picked-files-test', ['tests/shell/picked_files_test.c', 'src/shared/picked_files.c'],
+                                        dependencies: dependency('threads')))
 endif
 
 if host_backend == 'embedded'

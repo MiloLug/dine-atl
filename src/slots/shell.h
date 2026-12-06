@@ -37,4 +37,8 @@ bool shell_shares(void);
  * the app. Logs "shell: share shown" and "shell: share dismissed <how>" when the sheet shows and goes. */
 void shell_share(struct atl_app *app, const struct shell_share *share);
 
+/* The MIME type the host's type registry gives the file at path, in *mime (malloc'd; NULL: the
+ * registry doesn't know it). False: the host has no type registry, *mime untouched. Any thread. */
+bool shell_mime_of(const char *path, char **mime);
+
 #endif

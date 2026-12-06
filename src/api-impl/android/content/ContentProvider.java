@@ -7,6 +7,7 @@ package android.content;
 
 import android.atl.ATLLoadedApp;
 import android.atl.ATLMediaContentProvider;
+import android.atl.ATLPickedFiles;
 import android.atl.ATLProvider;
 import android.content.pm.PackageParser;
 import android.content.pm.ProviderInfo;
@@ -29,6 +30,7 @@ public abstract class ContentProvider {
 	public static void createContentProviders(ATLLoadedApp app) {
 		HashMap<String, ATLProvider> atl_providers = app.providers;
 		atl_providers.put("media", new ATLProvider(new ATLMediaContentProvider()));
+		atl_providers.put(ATLPickedFiles.AUTHORITY, new ATLProvider(app.picked_files));
 		for (PackageParser.Provider provider_parsed : app.pkg.providers) {
 			String process_name = provider_parsed.info.processName;
 			if (process_name != null && process_name.contains(":")) {

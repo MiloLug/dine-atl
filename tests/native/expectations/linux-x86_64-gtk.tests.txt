@@ -10,5 +10,6 @@ pointers
 shell-fd-path
 shell-hooks
 shell-none
+shell-picked-files
 system-hooks
 system-none
