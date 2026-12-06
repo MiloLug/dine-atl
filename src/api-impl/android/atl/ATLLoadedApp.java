@@ -254,7 +254,7 @@ public final class ATLLoadedApp {
 	public PackageManager getPackageManager() {
 		synchronized (init_lock) {
 			if (package_manager == null)
-				package_manager = new PackageManager();
+				package_manager = new PackageManager(this);
 			return package_manager;
 		}
 	}
@@ -452,9 +452,9 @@ public final class ATLLoadedApp {
 				if (service.intents == null)
 					continue;
 				for (PackageParser.IntentInfo intentInfo : service.intents) {
-					if (intentInfo.matchAction(intent.getAction()) && intentInfo.priority > priority) {
+					if (intentInfo.matchAction(intent.getAction()) && intentInfo.getPriority() > priority) {
 						component = new ComponentName(pkg.packageName, service.className);
-						priority = intentInfo.priority;
+						priority = intentInfo.getPriority();
 						break;
 					}
 				}
@@ -507,7 +507,7 @@ public final class ATLLoadedApp {
 		return true;
 	}
 
-	public void receiveBroadcast(Context context, Intent intent) {
+	public void receiveBroadcast(Context context, Intent intent, String resolvedType) {
 		ComponentName target = intent.getComponent();
 		if ((target != null && !target.getPackageName().equals(pkg.packageName)) ||
 		    (intent.getPackage() != null && !intent.getPackage().equals(pkg.packageName)))
@@ -516,7 +516,7 @@ public final class ATLLoadedApp {
 			boolean matches = target != null ? target.getClassName().equals(receiver.className) : false;
 			if (target == null && receiver.intents != null) {
 				for (PackageParser.IntentInfo intentInfo : receiver.intents)
-					matches |= intentInfo.match(null, intent, false, TAG) >= 0;
+					matches |= intentInfo.match(intent.getAction(), resolvedType, intent.getScheme(), intent.getData(), intent.getCategories(), TAG) >= 0;
 			}
 			if (!matches)
 				continue;

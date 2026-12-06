@@ -2,5 +2,9 @@
   "dev.dine.framework.basics.LooperTest#testIdleHandlersRunAfterThePendingLayout": {
     "expect": "fail",
     "reason": "ATL-128: GTK lays out from its frame clock, which the loop can't see as waiting work"
+  },
+  "dev.dine.framework.intents.PatternMatcherTest#testConstructor": {
+    "expect": "fail",
+    "reason": "a Parcel read past its end throws; AOSP's answers 0 (ATL-209)"
   }
 }

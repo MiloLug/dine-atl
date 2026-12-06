@@ -468,14 +468,15 @@ public abstract class Context {
 		}
 		// the running app's receivers: an explicit broadcast reaches only its manifest receiver
 		ATLLoadedApp app = atl_process_app();
+		String resolvedType = intent.resolveTypeIfNeeded(getContentResolver());
 		if (intent.getComponent() == null) {
 			for (IntentFilter filter : app.receivers.keySet()) {
 				BroadcastReceiver receiver = app.receivers.get(filter);
-				if (receiver != null && filter.match(null, intent, false, TAG) >= 0)
+				if (receiver != null && filter.match(intent.getAction(), resolvedType, intent.getScheme(), intent.getData(), intent.getCategories(), TAG) >= 0)
 					receiver.onReceive(this, intent);
 			}
 		}
-		app.receiveBroadcast(this, intent);
+		app.receiveBroadcast(this, intent, resolvedType);
 	}
 
 	public void sendBroadcast(Intent intent, String receiverPermission) {

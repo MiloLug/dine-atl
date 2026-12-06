@@ -28,7 +28,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.PatternMatcher;
 import android.os.UserHandle;
-import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.util.Base64;
 import android.util.DisplayMetrics;
@@ -2232,8 +2231,14 @@ public class PackageParser {
 
 		outInfo.logo = sa.getResourceId(
 		    com.android.internal.R.styleable.AndroidManifestIntentFilter_logo, 0);
-		outInfo.priority = sa.getInt(
-		    com.android.internal.R.styleable.AndroidManifestIntentFilter_priority, 0);
+		outInfo.setPriority(sa.getInt(
+		    com.android.internal.R.styleable.AndroidManifestIntentFilter_priority, 0));
+		outInfo.setOrder(sa.getInt(
+		    com.android.internal.R.styleable.AndroidManifestIntentFilter_order, 0));
+		if (allowAutoVerify) {
+			outInfo.setAutoVerify(sa.getBoolean(
+			    com.android.internal.R.styleable.AndroidManifestIntentFilter_autoVerify, false));
+		}
 		sa.recycle();
 		int outerDepth = parser.getDepth();
 		int type;
@@ -2262,10 +2267,90 @@ public class PackageParser {
 				XmlUtils.skipCurrentTag(parser);
 				outInfo.addCategory(value);
 			} else if (nodeName.equals("data")) {
-				String scheme = parser.getAttributeValue(
-				    ANDROID_RESOURCES, "scheme");
-				if (!TextUtils.isEmpty(scheme))
-					outInfo.addDataScheme(scheme);
+				sa = res.obtainAttributes(attrs,
+				                          com.android.internal.R.styleable.AndroidManifestData);
+
+				String str = sa.getNonConfigurationString(
+				    com.android.internal.R.styleable.AndroidManifestData_mimeType, 0);
+				if (str != null) {
+					try {
+						outInfo.addDataType(str);
+					} catch (IntentFilter.MalformedMimeTypeException e) {
+						outError[0] = e.toString();
+						sa.recycle();
+						return false;
+					}
+				}
+
+				str = sa.getNonConfigurationString(
+				    com.android.internal.R.styleable.AndroidManifestData_scheme, 0);
+				if (str != null) {
+					outInfo.addDataScheme(str);
+				}
+
+				str = sa.getNonConfigurationString(
+				    com.android.internal.R.styleable.AndroidManifestData_ssp, 0);
+				if (str != null) {
+					outInfo.addDataSchemeSpecificPart(str, PatternMatcher.PATTERN_LITERAL);
+				}
+
+				str = sa.getNonConfigurationString(
+				    com.android.internal.R.styleable.AndroidManifestData_sspPrefix, 0);
+				if (str != null) {
+					outInfo.addDataSchemeSpecificPart(str, PatternMatcher.PATTERN_PREFIX);
+				}
+
+				str = sa.getNonConfigurationString(
+				    com.android.internal.R.styleable.AndroidManifestData_sspPattern, 0);
+				if (str != null) {
+					if (!allowGlobs) {
+						outError[0] = "sspPattern not allowed here; ssp must be literal";
+						return false;
+					}
+					outInfo.addDataSchemeSpecificPart(str, PatternMatcher.PATTERN_SIMPLE_GLOB);
+				}
+
+				String host = sa.getNonConfigurationString(
+				    com.android.internal.R.styleable.AndroidManifestData_host, 0);
+				String port = sa.getNonConfigurationString(
+				    com.android.internal.R.styleable.AndroidManifestData_port, 0);
+				if (host != null) {
+					outInfo.addDataAuthority(host, port);
+				}
+
+				str = sa.getNonConfigurationString(
+				    com.android.internal.R.styleable.AndroidManifestData_path, 0);
+				if (str != null) {
+					outInfo.addDataPath(str, PatternMatcher.PATTERN_LITERAL);
+				}
+
+				str = sa.getNonConfigurationString(
+				    com.android.internal.R.styleable.AndroidManifestData_pathPrefix, 0);
+				if (str != null) {
+					outInfo.addDataPath(str, PatternMatcher.PATTERN_PREFIX);
+				}
+
+				str = sa.getNonConfigurationString(
+				    com.android.internal.R.styleable.AndroidManifestData_pathPattern, 0);
+				if (str != null) {
+					if (!allowGlobs) {
+						outError[0] = "pathPattern not allowed here; path must be literal";
+						return false;
+					}
+					outInfo.addDataPath(str, PatternMatcher.PATTERN_SIMPLE_GLOB);
+				}
+
+				str = sa.getNonConfigurationString(
+				    com.android.internal.R.styleable.AndroidManifestData_pathAdvancedPattern, 0);
+				if (str != null) {
+					if (!allowGlobs) {
+						outError[0] = "pathAdvancedPattern not allowed here; path must be literal";
+						return false;
+					}
+					outInfo.addDataPath(str, PatternMatcher.PATTERN_ADVANCED_GLOB);
+				}
+
+				sa.recycle();
 				XmlUtils.skipCurrentTag(parser);
 			} else if (!RIGID_PARSER) {
 				Slog.w(TAG, "Unknown element under <intent-filter>: "
@@ -2277,6 +2362,8 @@ public class PackageParser {
 				return false;
 			}
 		}
+
+		outInfo.hasDefault = outInfo.hasCategory(Intent.CATEGORY_DEFAULT);
 		return true;
 	}
 
@@ -3061,7 +3148,7 @@ public class PackageParser {
 
 			if (parser.getName().equals("intent-filter")) {
 				ServiceIntentInfo intent = new ServiceIntentInfo(s);
-				if (!parseIntent(res, parser, attrs, true /*allowGlobs*/, true /*allowAutoVerify*/,
+				if (!parseIntent(res, parser, attrs, true /*allowGlobs*/, false /*allowAutoVerify*/,
 				                 intent, outError)) {
 					return null;
 				}
@@ -3928,7 +4015,6 @@ public class PackageParser {
 		public int icon;
 		public int logo;
 		public int preferred;
-		public int priority;
 	}
 
 	public final static class ActivityIntentInfo extends IntentInfo {

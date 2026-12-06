@@ -34,6 +34,7 @@ dev.dine.pkg.tests.PackageContextTest#testUnknownPackage
 dev.dine.pkg.tests.QueryTest#testBrowserResolves
 dev.dine.pkg.tests.QueryTest#testCategoriesAndDefaultOnly
 dev.dine.pkg.tests.QueryTest#testCheckSignatures
+dev.dine.pkg.tests.QueryTest#testDataParts
 dev.dine.pkg.tests.QueryTest#testFakeSignature
 dev.dine.pkg.tests.QueryTest#testInstalledApplications
 dev.dine.pkg.tests.QueryTest#testInstalledPackagesReqFeatures

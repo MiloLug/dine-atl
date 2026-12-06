@@ -183,6 +183,25 @@ public class QueryTest extends android.test.InstrumentationTestCase {
 		assertEquals(explicit, new Intent().setComponent(explicit).resolveActivity(pm()));
 	}
 
+	private static Intent typed(String uri, String type) {
+		return new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(uri), type);
+	}
+
+	// a typed intent passes over Viewer's scheme-only filter to its second, whose data parts all count
+	public void testDataParts() {
+		java.util.Set<String> both = new java.util.HashSet<>(Arrays.asList(APP, "dev.dine.pkg.plain"));
+		List<ResolveInfo> docs = pm().queryIntentActivities(typed("dineapp://dine.example:8080/docs/a", "text/plain"), PackageManager.GET_RESOLVED_FILTER);
+		assertEquals(both, packages(docs));
+		assertEquals(APP + ".Viewer", docs.get(0).activityInfo.name);
+		assertEquals(7, docs.get(0).priority);
+		assertEquals(2, docs.get(0).filter.countDataPaths());
+		assertEquals(both, packages(pm().queryIntentActivities(typed("dineapp://dine.example:8080/files/a.txt", "text/html"), 0)));
+		assertEquals(both, packages(pm().queryIntentActivities(typed("dineapp://ssp-1", "text/plain"), 0)));
+		assertTrue(pm().queryIntentActivities(typed("dineapp://dine.example:8081/docs/a", "text/plain"), 0).isEmpty());
+		assertTrue(pm().queryIntentActivities(typed("dineapp://dine.example:8080/blog", "text/plain"), 0).isEmpty());
+		assertTrue(pm().queryIntentActivities(typed("dineapp://dine.example:8080/docs/a", "image/png"), 0).isEmpty());
+	}
+
 	// an intent's categories must all be in the filter; MATCH_DEFAULT_ONLY wants CATEGORY_DEFAULT in it
 	public void testCategoriesAndDefaultOnly() {
 		assertTrue(pm().queryIntentActivities(new Intent(Intent.ACTION_VIEW, Uri.parse("dineapp:x")).addCategory(Intent.CATEGORY_BROWSABLE), 0).isEmpty());

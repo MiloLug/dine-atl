@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.framework.intents">
+	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
+	<application android:label="framework intents">
+		<activity android:name=".MockActivity">
+			<meta-data android:name="android.app.intent.filter" android:resource="@xml/intentfilter"/>
+		</activity>
+		<activity android:name=".Targets$Link">
+			<intent-filter android:priority="3">
+				<action android:name="android.intent.action.VIEW"/>
+				<category android:name="android.intent.category.DEFAULT"/>
+				<category android:name="android.intent.category.BROWSABLE"/>
+				<data android:scheme="https" android:host="dine.example" android:port="8443" android:pathPrefix="/docs"/>
+				<data android:host="*.files.dine.example" android:pathPattern="/f/.*\\.txt"/>
+			</intent-filter>
+		</activity>
+		<activity android:name=".Targets$Note">
+			<intent-filter>
+				<action android:name="android.intent.action.VIEW"/>
+				<category android:name="android.intent.category.DEFAULT"/>
+				<data android:scheme="dinenote" android:sspPrefix="note-"/>
+			</intent-filter>
+		</activity>
+		<activity android:name=".Targets$Text">
+			<intent-filter>
+				<action android:name="android.intent.action.VIEW"/>
+				<category android:name="android.intent.category.DEFAULT"/>
+				<data android:mimeType="text/plain"/>
+			</intent-filter>
+		</activity>
+		<activity android:name=".Targets$Image">
+			<intent-filter>
+				<action android:name="android.intent.action.VIEW"/>
+				<category android:name="android.intent.category.DEFAULT"/>
+				<data android:scheme="content" android:mimeType="image/*"/>
+			</intent-filter>
+		</activity>
+		<receiver android:name=".TextReceiver">
+			<intent-filter>
+				<action android:name="dev.dine.framework.intents.TEXT"/>
+				<data android:mimeType="text/plain"/>
+			</intent-filter>
+		</receiver>
+		<provider android:name=".TypedProvider" android:authorities="dev.dine.framework.intents.typed" android:exported="false"/>
+	</application>
+</manifest>

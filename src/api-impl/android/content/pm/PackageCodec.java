@@ -4,6 +4,7 @@ import android.content.IntentFilter;
 import android.os.Bundle;
 import android.os.Parcel;
 import android.os.Parcelable;
+import android.os.PatternMatcher;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.security.MessageDigest;
@@ -21,12 +22,12 @@ import java.util.List;
  */
 public final class PackageCodec {
 	/** Rows written with another value are parsed again. Bump it with any change to the format. */
-	public static final int PARSE_VERSION = 1;
+	public static final int PARSE_VERSION = 2;
 	/**
 	 * fieldsHash() when PARSE_VERSION was last bumped. When it differs, a field of CLASSES changed:
 	 * write and read it here (or add it to SKIPPED), bump PARSE_VERSION, then update this value.
 	 */
-	public static final String FIELDS_HASH = "33d1a91d15f46a21d6c25856ae9b77fe475e3607c7955a7896faa0b8a3829f47";
+	public static final String FIELDS_HASH = "89b53f92c094fb83ecdd33a0c88084ff8f657266162184e605a60cc428928866";
 
 	/** Fields not written: caches, and install-time state that only the parser itself reads. */
 	public static final List<String> SKIPPED = Arrays.asList(
@@ -40,7 +41,8 @@ public final class PackageCodec {
 		PackageParser.Service.class, PackageParser.Provider.class, PackageParser.Instrumentation.class,
 		PackageParser.Permission.class, PackageParser.PermissionGroup.class, PackageParser.IntentInfo.class,
 		PackageParser.ActivityIntentInfo.class, PackageParser.ServiceIntentInfo.class,
-		PackageParser.ProviderIntentInfo.class, IntentFilter.class, PackageItemInfo.class,
+		PackageParser.ProviderIntentInfo.class, IntentFilter.class, IntentFilter.AuthorityEntry.class,
+		PatternMatcher.class, PackageItemInfo.class,
 		ApplicationInfo.class, ComponentInfo.class, ActivityInfo.class, ServiceInfo.class,
 		ProviderInfo.class, PermissionInfo.class, PermissionGroupInfo.class, InstrumentationInfo.class,
 		FeatureInfo.class, ConfigurationInfo.class, Signature.class,
@@ -288,7 +290,6 @@ public final class PackageCodec {
 		p.writeInt(intent.icon);
 		p.writeInt(intent.logo);
 		p.writeInt(intent.preferred);
-		p.writeInt(intent.priority);
 	}
 
 	private static <T extends PackageParser.IntentInfo> T readIntentInfo(Parcel p, T intent) {
@@ -299,7 +300,6 @@ public final class PackageCodec {
 		intent.icon = p.readInt();
 		intent.logo = p.readInt();
 		intent.preferred = p.readInt();
-		intent.priority = p.readInt();
 		return intent;
 	}
 

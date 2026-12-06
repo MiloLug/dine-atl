@@ -24,6 +24,7 @@ import android.atl.ATLLoadedApp;
 import android.atl.ATLLoadedAppManager;
 import android.atl.ATLRegistry;
 import android.content.ComponentName;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -1356,7 +1357,15 @@ public class PackageManager {
 	 */
 	public static final String EXTRA_REQUEST_PERMISSION_PERMISSION_LIST = "android.content.pm.extra.PERMISSION_LIST";
 
+	private final ATLLoadedApp app;
+
 	public PackageManager() {
+		this(null);
+	}
+
+	/** @hide app: whose providers give a content URI's type for intent resolution */
+	public PackageManager(ATLLoadedApp app) {
+		this.app = app;
 	}
 
 	/**
@@ -2846,7 +2855,7 @@ public class PackageManager {
 	 * data.  Returns null if the xml resource could not be found for any
 	 * reason.
 	 */
-	public XmlResourceParser getXml(String packageName, int resid, ApplicationInfo appInfo) throws Exception {
+	public XmlResourceParser getXml(String packageName, int resid, ApplicationInfo appInfo) {
 		ATLLoadedApp app = ATLLoadedAppManager.getAppFromPackageName(packageName);
 		if (app == null)
 			return null;
@@ -3715,8 +3724,8 @@ public class PackageManager {
 		BROWSER.addDataScheme("https");
 	}
 
-	private static ResolveInfo browser(Intent intent, int flags) {
-		int match = BROWSER.match(null, intent, false, TAG);
+	private static ResolveInfo browser(Intent intent, String resolvedType, int flags) {
+		int match = BROWSER.match(intent.getAction(), resolvedType, intent.getScheme(), intent.getData(), intent.getCategories(), TAG);
 		if (match < 0)
 			return null;
 		ResolveInfo info = new ResolveInfo();
@@ -3738,7 +3747,8 @@ public class PackageManager {
 	 * intent's component, else its package, else the packages whose filters name its action; best
 	 * match first, as Android orders them.
 	 */
-	private static List<ResolveInfo> query(Intent intent, int flags, String kind) {
+	private List<ResolveInfo> query(Intent intent, int flags, String kind) {
+		String resolvedType = intent.resolveTypeIfNeeded(new ContentResolver(app));
 		ATLRegistry registry = ATLRegistry.get();
 		ComponentName target = intent.getComponent();
 		Collection<String> names;
@@ -3765,7 +3775,7 @@ public class PackageManager {
 					continue;
 				}
 				for (PackageParser.IntentInfo filter : component.intents) {
-					int match = filter.match(null, intent, false, TAG);
+					int match = filter.match(intent.getAction(), resolvedType, intent.getScheme(), intent.getData(), intent.getCategories(), TAG);
 					if (match >= 0 && ((flags & MATCH_DEFAULT_ONLY) == 0 || filter.hasCategory(Intent.CATEGORY_DEFAULT))) {
 						ResolveInfo info = resolveInfo(component, filter, flags);
 						info.match = match;
@@ -3776,7 +3786,7 @@ public class PackageManager {
 			}
 		}
 		if (kind.equals("activity") && target == null && intent.getPackage() == null) {
-			ResolveInfo browser = browser(intent, flags);
+			ResolveInfo browser = browser(intent, resolvedType, flags);
 			if (browser != null)
 				infos.add(browser);
 		}
@@ -3791,7 +3801,7 @@ public class PackageManager {
 		info.serviceInfo = component instanceof PackageParser.Service ? PackageParser.generateServiceInfo((PackageParser.Service)component, flags, state, 0) : null;
 		info.providerInfo = component instanceof PackageParser.Provider ? PackageParser.generateProviderInfo((PackageParser.Provider)component, flags, state, 0) : null;
 		info.filter = (flags & GET_RESOLVED_FILTER) != 0 ? filter : null;
-		info.priority = filter != null ? filter.priority : 0;
+		info.priority = filter != null ? filter.getPriority() : 0;
 		info.isDefault = filter != null && filter.hasCategory(Intent.CATEGORY_DEFAULT);
 		return info;
 	}

@@ -6,6 +6,7 @@
 package android.content;
 
 import android.accounts.Account;
+import android.atl.ATLLoadedApp;
 import android.content.res.AssetFileDescriptor;
 import android.database.ContentObserver;
 import android.database.Cursor;
@@ -14,6 +15,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.os.ParcelFileDescriptor;
+import android.util.Log;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.InputStream;
@@ -23,14 +25,27 @@ import java.util.List;
 import java.util.Objects;
 
 public class ContentResolver {
+	private static final String TAG = "ContentResolver";
 	public static final String SCHEME_CONTENT = "content";
 	public static final String SCHEME_ANDROID_RESOURCE = "android.resource";
 	public static final String SCHEME_FILE = "file";
 
 	private final Context context;
+	private final ATLLoadedApp app;
 
 	public ContentResolver(Context context) {
 		this.context = context;
+		this.app = null;
+	}
+
+	/** @hide over app's own providers, for a caller with no Context */
+	public ContentResolver(ATLLoadedApp app) {
+		this.context = null;
+		this.app = app;
+	}
+
+	private ATLLoadedApp processApp() {
+		return context != null ? context.atl_process_app() : app;
 	}
 
 	public static final String SYNC_EXTRAS_IGNORE_SETTINGS = "ignore_settings";
@@ -51,7 +66,7 @@ public class ContentResolver {
 		if ("file".equals(uri.getScheme())) {
 			return ParcelFileDescriptor.open(new File(uri.getPath()), ParcelFileDescriptor.parseMode(mode));
 		} else {
-			ContentProvider provider = ContentProvider.atl_get_content_provider(context.atl_process_app(), uri.getAuthority());
+			ContentProvider provider = ContentProvider.atl_get_content_provider(processApp(), uri.getAuthority());
 			if (provider != null)
 				return provider.openFile(uri, mode);
 			else
@@ -67,7 +82,7 @@ public class ContentResolver {
 		if ("file".equals(uri.getScheme())) {
 			return new AssetFileDescriptor(ParcelFileDescriptor.open(new File(uri.getPath()), ParcelFileDescriptor.parseMode(mode)), 0, AssetFileDescriptor.UNKNOWN_LENGTH);
 		} else {
-			ContentProvider provider = ContentProvider.atl_get_content_provider(context.atl_process_app(), uri.getAuthority());
+			ContentProvider provider = ContentProvider.atl_get_content_provider(processApp(), uri.getAuthority());
 			if (provider != null)
 				return provider.openAssetFile(uri, mode);
 			else
@@ -83,7 +98,7 @@ public class ContentResolver {
 	public final AssetFileDescriptor openTypedAssetFileDescriptor(Uri uri, String mimeType, Bundle opts) throws FileNotFoundException {
 		Objects.requireNonNull(uri, "uri");
 		Objects.requireNonNull(mimeType, "mimeType");
-		ContentProvider provider = ContentProvider.atl_get_content_provider(context.atl_process_app(), uri.getAuthority());
+		ContentProvider provider = ContentProvider.atl_get_content_provider(processApp(), uri.getAuthority());
 		if (provider == null)
 			throw new FileNotFoundException("No content provider: " + uri);
 		return provider.openTypedAssetFile(uri, mimeType, opts);
@@ -93,7 +108,7 @@ public class ContentResolver {
 	public String[] getStreamTypes(Uri uri, String mimeTypeFilter) {
 		Objects.requireNonNull(uri, "uri");
 		Objects.requireNonNull(mimeTypeFilter, "mimeTypeFilter");
-		ContentProvider provider = ContentProvider.atl_get_content_provider(context.atl_process_app(), uri.getAuthority());
+		ContentProvider provider = ContentProvider.atl_get_content_provider(processApp(), uri.getAuthority());
 		return provider != null ? provider.getStreamTypes(uri, mimeTypeFilter) : null;
 	}
 
@@ -124,7 +139,7 @@ public class ContentResolver {
 	}
 
 	public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
-		ContentProvider provider = ContentProvider.atl_get_content_provider(context.atl_process_app(), uri.getAuthority());
+		ContentProvider provider = ContentProvider.atl_get_content_provider(processApp(), uri.getAuthority());
 		if (provider != null) {
 			return provider.query(uri, projection, selection, selectionArgs, sortOrder);
 		} else if ("file".equals(uri.getScheme())) {
@@ -145,7 +160,7 @@ public class ContentResolver {
 	}
 
 	public int delete(Uri uri, String selection, String[] selectionArgs) {
-		ContentProvider provider = ContentProvider.atl_get_content_provider(context.atl_process_app(), uri.getAuthority());
+		ContentProvider provider = ContentProvider.atl_get_content_provider(processApp(), uri.getAuthority());
 		if (provider != null)
 			return provider.delete(uri, selection, selectionArgs);
 		else
@@ -153,23 +168,28 @@ public class ContentResolver {
 	}
 
 	public Uri insert(Uri uri, ContentValues values) {
-		ContentProvider provider = ContentProvider.atl_get_content_provider(context.atl_process_app(), uri.getAuthority());
+		ContentProvider provider = ContentProvider.atl_get_content_provider(processApp(), uri.getAuthority());
 		if (provider != null)
 			return provider.insert(uri, values);
 		else
 			return null;
 	}
 
+	/* Copyright (C) 2006 The Android Open Source Project: the provider's failure answers null */
 	public String getType(Uri uri) {
-		ContentProvider provider = ContentProvider.atl_get_content_provider(context.atl_process_app(), uri.getAuthority());
-		if (provider != null)
-			return provider.getType(uri);
-		else
+		ContentProvider provider = ContentProvider.atl_get_content_provider(processApp(), uri.getAuthority());
+		if (provider == null)
 			return null;
+		try {
+			return provider.getType(uri);
+		} catch (java.lang.Exception e) {
+			Log.w(TAG, "Failed to get type for: " + uri + " (" + e.getMessage() + ")");
+			return null;
+		}
 	}
 
 	public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
-		ContentProvider provider = ContentProvider.atl_get_content_provider(context.atl_process_app(), uri.getAuthority());
+		ContentProvider provider = ContentProvider.atl_get_content_provider(processApp(), uri.getAuthority());
 		if (provider != null)
 			return provider.update(uri, values, selection, selectionArgs);
 		else
@@ -185,7 +205,7 @@ public class ContentResolver {
 	}
 
 	public final ContentProviderClient acquireContentProviderClient(String name) {
-		ContentProvider provider = ContentProvider.atl_get_content_provider(context.atl_process_app(), name);
+		ContentProvider provider = ContentProvider.atl_get_content_provider(processApp(), name);
 		return provider != null ? new ContentProviderClient(provider) : null;
 	}
 

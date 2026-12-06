@@ -555,7 +555,9 @@ public class Intent implements Parcelable {
 		return this;
 	}
 
+	/* Copyright (C) 2006 The Android Open Source Project */
 	public Intent setType(String type) {
+		this.data = null;
 		this.type = type;
 		return this;
 	}
@@ -968,8 +970,10 @@ public class Intent implements Parcelable {
 		return type;
 	}
 
+	/* Copyright (C) 2006 The Android Open Source Project */
 	public Intent setData(Uri uri) {
 		this.data = uri;
+		this.type = null;
 		return this;
 	}
 
@@ -1011,8 +1015,12 @@ public class Intent implements Parcelable {
 		return this;
 	}
 
+	/* Copyright (C) 2006 The Android Open Source Project */
 	public String resolveTypeIfNeeded(ContentResolver resolver) {
-		return type;
+		if (component != null) {
+			return type;
+		}
+		return resolveType(resolver);
 	}
 
 	public Set<String> getCategories() {
@@ -1077,8 +1085,22 @@ public class Intent implements Parcelable {
 		clipData = clip;
 	}
 
+	/* Copyright (C) 2006 The Android Open Source Project */
 	public String resolveType(Context context) {
-		return type;
+		return resolveType(context.getContentResolver());
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public String resolveType(ContentResolver resolver) {
+		if (type != null) {
+			return type;
+		}
+		if (data != null) {
+			if ("content".equals(data.getScheme())) {
+				return resolver.getType(data);
+			}
+		}
+		return null;
 	}
 
 	public Intent getSelector() {

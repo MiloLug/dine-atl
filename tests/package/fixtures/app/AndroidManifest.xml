@@ -15,6 +15,14 @@
 				<category android:name="android.intent.category.DEFAULT"/>
 				<data android:scheme="dineapp"/>
 			</intent-filter>
+			<intent-filter android:priority="7">
+				<action android:name="android.intent.action.VIEW"/>
+				<category android:name="android.intent.category.DEFAULT"/>
+				<data android:scheme="dineapp" android:host="dine.example" android:port="8080" android:pathPrefix="/docs"/>
+				<data android:pathPattern="/files/.*\\.txt"/>
+				<data android:sspPrefix="//ssp"/>
+				<data android:mimeType="text/*"/>
+			</intent-filter>
 		</activity>
 		<receiver android:name=".Recv">
 			<intent-filter>
