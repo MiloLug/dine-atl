@@ -1,5 +1,4 @@
 #include <gtk/gtk.h>
-#include <libportal/portal.h>
 
 #include <jni.h>
 #include <string.h>
@@ -8,20 +7,6 @@
 #include "../util.h"
 #include "../generated_headers/android_app_Activity.h"
 #include "android_app_Activity.h"
-
-extern GtkWindow *window;
-
-JNIEXPORT void JNICALL Java_android_app_Activity_nativeOpenURI(JNIEnv *env, jclass class, jstring uriString)
-{
-	static XdpPortal *portal = NULL;
-	if (!portal) {
-		portal = xdp_portal_new();
-	}
-
-	const char *uri = (*env)->GetStringUTFChars(env, uriString, NULL);
-	xdp_portal_open_uri(portal, NULL, uri, XDP_OPEN_URI_FLAG_NONE, NULL, NULL, NULL);
-	(*env)->ReleaseStringUTFChars(env, uriString, uri);
-}
 
 extern GtkWindow *window; // TODO: get this in a better way
 

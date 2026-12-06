@@ -115,4 +115,23 @@ public final class ATLTestHooks {
 	 * uri}; null when empty. */
 	public static native String[] hostItem();
 	private static native void setClipboard(boolean test);
+
+	private static final java.util.concurrent.Semaphore shell_turn = new java.util.concurrent.Semaphore(1);
+	/* A test shell replaces the machine's in the shell slot until releaseShell: it opens nothing
+	 * until shellOpens, and logs its opening calls (shellLog) instead of making them. The VM has one
+	 * shell: the apps of a run take turns. */
+	public static void takeShell() throws InterruptedException {
+		shell_turn.acquire();
+		setShell(true);
+	}
+	public static void releaseShell() {
+		setShell(false);
+		shell_turn.release();
+	}
+	/* What the test shell opens from now on: links of these schemes, and files or not. */
+	public static native void shellOpens(String[] schemes, boolean files);
+	/* The test shell's opening calls since the last read, a line each: "links open <uri>", "files
+	 * open <path> <mime or null>"; "overflow" ends a log that outgrew its buffer. */
+	public static native String shellLog();
+	private static native void setShell(boolean test);
 }

@@ -42,7 +42,12 @@ public class AlarmManager {
 			@Override
 			public void run() {
 				Slog.i(TAG, "delivering repeating alarm: " + operation);
-				operation.send();
+				try {
+					operation.send();
+				} catch (PendingIntent.CanceledException e) {
+					Slog.w(TAG, "PendingIntent canceled, the alarm stops: " + operation);
+					return;
+				}
 				handler.postDelayed(this, interval);
 			}
 		}, delay);
@@ -56,7 +61,11 @@ public class AlarmManager {
 			@Override
 			public void run() {
 				Slog.i(TAG, "delivering alarm: " + operation);
-				operation.send();
+				try {
+					operation.send();
+				} catch (PendingIntent.CanceledException e) {
+					Slog.w(TAG, "PendingIntent canceled: " + operation);
+				}
 			}
 		}, delay);
 	}

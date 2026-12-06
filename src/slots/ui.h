@@ -77,6 +77,9 @@ void ui_window_set_back_enabled(struct ui_window *window, bool enabled);
 void ui_window_close(struct ui_window *window);
 /* The app of a window or a Dialog's window. Any thread. */
 struct atl_app *ui_window_app(struct ui_window *window);
+/* The platform view of an app's window, for what another slot shows over it: gtk its GtkWindow, uikit
+ * the surface UIView (ui_window_new's); NULL for a Dialog's window and where there is none. */
+void *ui_window_host_view(struct ui_window *window);
 /* The window's current size, px. */
 void ui_window_get_size(struct ui_window *window, int *width, int *height);
 /* The window shares the screen with others (Activity.isInMultiWindowMode). */

@@ -1,3 +1,8 @@
+/*
+ * Portions Copyright (C) 2006 The Android Open Source Project, from
+ * core/java/android/app/Instrumentation.java at android-security-10.0.0_r75, Apache License 2.0;
+ * see doc/AOSP.md.
+ */
 package android.app;
 
 import android.annotation.Nullable;
@@ -7,11 +12,12 @@ import android.app.job.JobScheduler;
 import android.atl.ATLInstallerUi;
 import android.atl.ATLLoadedApp;
 import android.atl.ATLLoadedAppManager;
+import android.atl.ATLShell;
 import android.bluetooth.BluetoothManager;
 import android.content.*;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
-import android.content.pm.PackageParser;
+import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.hardware.SensorManager;
@@ -351,97 +357,111 @@ public final class ContextImpl extends Context {
 	@Override
 	public void startActivity(Intent intent) {
 		Slog.i(TAG, "startActivity(" + intent + ") called");
-		if (ATLInstallerUi.startActivity(this, intent, null, -1))
-			return;
-		if (intent.getAction() != null && intent.getAction().equals("android.intent.action.CHOOSER")) {
-			intent = (Intent)intent.getExtras().get("android.intent.extra.INTENT");
-		}
+		atlStartActivity(this, atl_loaded_app, process_app, process_app.getNativeWindow(), intent, null, -1);
+	}
 
-		String className = null;
-		if (intent.getComponent() != null) {
-			className = intent.getComponent().getClassName();
-		} else {
-			if (intent.getAction() != null && intent.getAction().equals("android.intent.action.SEND")) {
-				Slog.i(TAG, "sharing intent via composeMail: " + intent);
-				String text = intent.getStringExtra("android.intent.extra.TEXT");
-				ParcelFileDescriptor fd = null;
-				if (intent.hasExtra(Intent.EXTRA_STREAM)) {
-					try {
-						fd = getContentResolver().openFileDescriptor((Uri)intent.getParcelableExtra(Intent.EXTRA_STREAM), "r");
-					} catch (FileNotFoundException e) {
-						e.printStackTrace();
-					}
-				}
-				final ParcelFileDescriptor fd_final = fd;
-				Runnable runnable = new Runnable() {
-					@Override
-					public void run() {
-						nativeShareFile(text, fd_final != null ? fd_final.getFd() : -1);
-						if (fd_final != null) {
-							try {
-								fd_final.close();
-							} catch (IOException e) {
-								e.printStackTrace();
-							}
-						}
-					}
-				};
-				if (Looper.myLooper() == getMainLooper()) {
-					runnable.run();
-				} else {
-					new Handler(getMainLooper()).post(runnable);
-				}
-				return;
-			} else if (intent.getData() != null) {
-				Slog.i(TAG, "starting extern activity with intent: " + intent);
-				if (intent.getData().getScheme().equals("content")) {
-					try (ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(intent.getData(), "r")) {
-						if (fd != null) {
-							nativeOpenFile(fd.getFd());
-							return;
-						}
-					} catch (IOException e) {
-						e.printStackTrace();
-					}
-				}
-				Activity.nativeOpenURI(String.valueOf(intent.getData()));
-				return;
-			}
-			for (PackageParser.Activity activity : this.atl_loaded_app.pkg.activities) {
-				for (PackageParser.IntentInfo intentInfo : activity.intents) {
-					if (intentInfo.matchAction(intent.getAction())) {
-						className = activity.className;
-						break;
-					}
-				}
-			}
-		}
-		if (className == null) {
-			Slog.w(TAG, "startActivity: intent could not be handled.");
+	/**
+	 * startActivity and startActivityForResult (resultTo null for the former): the first entry resolution
+	 * answers of the app's own or the host's (ATLShell); another package's waits for multi-app MA7.
+	 */
+	static void atlStartActivity(Context context, ATLLoadedApp app, ATLLoadedApp processApp, long nativeWindow, Intent intent,
+	                             Activity resultTo, int requestCode) {
+		final Activity answerTo = requestCode >= 0 ? resultTo : null; // as AOSP: a negative code asks for none
+		if (ATLInstallerUi.startActivity(context, intent, answerTo, requestCode))
+			return;
+		if (Intent.ACTION_CHOOSER.equals(intent.getAction()))
+			intent = (Intent)intent.getExtras().get(Intent.EXTRA_INTENT);
+		if (intent.getComponent() == null && Intent.ACTION_SEND.equals(intent.getAction())) {
+			legacyShare(context, intent);
+			cancelResult(context, answerTo, requestCode);
 			return;
 		}
-		final String className_ = className;
-		final Intent intent_ = intent;
-		new Handler(getMainLooper()).post(new Runnable() {
+		ResolveInfo target = resolveStart(app, intent);
+		if (target.activityInfo.packageName.equals(ATLShell.PACKAGE)) {
+			ATLShell.start(context, processApp, target.activityInfo.name, intent);
+			cancelResult(context, answerTo, requestCode);
+			return;
+		}
+		final Intent started = intent.getComponent() != null ? intent
+		    : new Intent(intent).setComponent(new ComponentName(target.activityInfo.packageName, target.activityInfo.name));
+		final String className = target.activityInfo.targetActivity != null ? target.activityInfo.targetActivity : target.activityInfo.name;
+		// posted: Android starts no activity inside the caller's call
+		new Handler(context.getMainLooper()).post(new Runnable() {
 			@Override
 			public void run() {
 				try {
-					if ((intent_.getFlags() & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0 && intent_.getComponent() != null) {
-						boolean found = Activity.nativeResumeActivity(ContextImpl.this,
-						    ContextImpl.this.atl_loaded_app.loadClass(intent_.getComponent().getClassName())
-							.asSubclass(Activity.class),
-						    intent_);
+					if (answerTo == null && (started.getFlags() & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0) {
+						boolean found = Activity.nativeResumeActivity(context, app.loadClass(className).asSubclass(Activity.class), started);
 						if (found)
 							return;
 					}
-					Activity activity = Activity.internalCreateActivity(ContextImpl.this.atl_loaded_app, process_app,
-					    className_, process_app.getNativeWindow(), intent_);
+					Activity activity = Activity.internalCreateActivity(app, processApp, className, nativeWindow, started);
+					if (answerTo != null)
+						activity.atlResultTo(answerTo, requestCode);
 					Activity.nativeStartActivity(activity);
 				} catch (Exception e) {
 					e.printStackTrace();
 				}
 			}
 		});
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project: Instrumentation.checkStartActivityResult's
+	 * messages for START_CLASS_NOT_FOUND and START_INTENT_NOT_RESOLVED */
+	private static ResolveInfo resolveStart(ATLLoadedApp app, Intent intent) {
+		PackageManager pm = app.getPackageManager();
+		if (intent.getComponent() != null) {
+			ResolveInfo info = pm.resolveActivity(intent, 0);
+			if (info == null)
+				throw new ActivityNotFoundException("Unable to find explicit activity class " + intent.getComponent().toShortString()
+				                                    + "; have you declared this activity in your AndroidManifest.xml?");
+			return info;
+		}
+		for (ResolveInfo info : pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)) {
+			String pkg = info.activityInfo.packageName;
+			if (pkg.equals(app.pkg.packageName) || pkg.equals(ATLShell.PACKAGE))
+				return info;
+		}
+		throw new ActivityNotFoundException("No Activity found to handle " + intent);
+	}
+
+	// an activity of another task ends the wait for its result at once, as AOSP's ActivityStarter does
+	private static void cancelResult(Context context, Activity resultTo, int requestCode) {
+		if (resultTo != null)
+			new Handler(context.getMainLooper()).post(() -> resultTo.dispatchActivityResult(requestCode, Activity.RESULT_CANCELED, null));
+	}
+
+	// the gtk build's share dialog; headless and iOS throw UnsatisfiedLinkError
+	private static void legacyShare(Context context, Intent intent) {
+		Slog.i(TAG, "sharing intent via composeMail: " + intent);
+		String text = intent.getStringExtra("android.intent.extra.TEXT");
+		ParcelFileDescriptor fd = null;
+		if (intent.hasExtra(Intent.EXTRA_STREAM)) {
+			try {
+				fd = context.getContentResolver().openFileDescriptor((Uri)intent.getParcelableExtra(Intent.EXTRA_STREAM), "r");
+			} catch (FileNotFoundException e) {
+				e.printStackTrace();
+			}
+		}
+		final ParcelFileDescriptor fd_final = fd;
+		Runnable runnable = new Runnable() {
+			@Override
+			public void run() {
+				nativeShareFile(text, fd_final != null ? fd_final.getFd() : -1);
+				if (fd_final != null) {
+					try {
+						fd_final.close();
+					} catch (IOException e) {
+						e.printStackTrace();
+					}
+				}
+			}
+		};
+		if (Looper.myLooper() == context.getMainLooper()) {
+			runnable.run();
+		} else {
+			new Handler(context.getMainLooper()).post(runnable);
+		}
 	}
 
 	@Override

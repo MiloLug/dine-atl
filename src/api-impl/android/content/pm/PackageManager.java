@@ -23,6 +23,7 @@ import android.atl.ATLInstaller;
 import android.atl.ATLLoadedApp;
 import android.atl.ATLLoadedAppManager;
 import android.atl.ATLRegistry;
+import android.atl.ATLShell;
 import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.Context;
@@ -3715,37 +3716,11 @@ public class PackageManager {
 		return c1.packageName.compareTo(c2.packageName);
 	};
 
-	// ATL's browser: the host opens http and https links (ContextImpl.startActivity)
-	private static final IntentFilter BROWSER = new IntentFilter(Intent.ACTION_VIEW);
-	static {
-		BROWSER.addCategory(Intent.CATEGORY_DEFAULT);
-		BROWSER.addCategory(Intent.CATEGORY_BROWSABLE);
-		BROWSER.addDataScheme("http");
-		BROWSER.addDataScheme("https");
-	}
-
-	private static ResolveInfo browser(Intent intent, String resolvedType, int flags) {
-		int match = BROWSER.match(intent.getAction(), resolvedType, intent.getScheme(), intent.getData(), intent.getCategories(), TAG);
-		if (match < 0)
-			return null;
-		ResolveInfo info = new ResolveInfo();
-		info.serviceInfo = null;
-		info.activityInfo.name = "atl.browser";
-		info.activityInfo.packageName = "atl";
-		info.activityInfo.exported = true;
-		info.activityInfo.applicationInfo = new ApplicationInfo();
-		info.activityInfo.applicationInfo.packageName = "atl";
-		info.filter = (flags & GET_RESOLVED_FILTER) != 0 ? BROWSER : null;
-		info.priority = 0;
-		info.isDefault = true;
-		info.match = match;
-		return info;
-	}
-
 	/**
 	 * Components of one kind (activity, receiver, service, provider) across installed packages: by the
 	 * intent's component, else its package, else the packages whose filters name its action; best
-	 * match first, as Android orders them.
+	 * match first, as Android orders them. The host's activities (ATLShell) follow the packages', or
+	 * lead for the actions where the host plays Android's chooser or DocumentsUI.
 	 */
 	private List<ResolveInfo> query(Intent intent, int flags, String kind) {
 		String resolvedType = intent.resolveTypeIfNeeded(new ContentResolver(app));
@@ -3785,12 +3760,13 @@ public class PackageManager {
 				}
 			}
 		}
-		if (kind.equals("activity") && target == null && intent.getPackage() == null) {
-			ResolveInfo browser = browser(intent, resolvedType, flags);
-			if (browser != null)
-				infos.add(browser);
-		}
 		infos.sort(RESOLVE_PRIORITY_SORTER);
+		String pkg = target != null ? target.getPackageName() : intent.getPackage();
+		if (kind.equals("activity") && (pkg == null || pkg.equals(ATLShell.PACKAGE))) {
+			List<ResolveInfo> host = ATLShell.query(intent, resolvedType, (flags & GET_RESOLVED_FILTER) != 0,
+			                                        target != null ? target.getClassName() : null);
+			infos.addAll(ATLShell.hostFirst(intent.getAction()) ? 0 : infos.size(), host);
+		}
 		return infos;
 	}
 

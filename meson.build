@@ -31,6 +31,7 @@ ui_backend = get_option('ui')
 gfx_backend = get_option('gfx')
 device_backend = get_option('device')
 system_backend = get_option('system')
+shell_backend = get_option('shell')
 
 # the legacy GTK natives need the whole desktop set: GTK host and ui, glib loop, GSK drawing
 desktop = ui_backend == 'gtk'
@@ -65,6 +66,12 @@ if system_backend == 'desktop-linux' and not desktop
 endif
 if system_backend == 'ios' and ui_backend != 'uikit'
   error('system=ios needs ui=uikit')
+endif
+if shell_backend == 'desktop-linux' and not desktop
+  error('shell=desktop-linux needs the desktop build, ui=gtk')
+endif
+if shell_backend == 'ios' and ui_backend != 'uikit'
+  error('shell=ios needs ui=uikit')
 endif
 
 test_hooks = get_option('test_hooks')
@@ -112,6 +119,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/android_app_Dialog.c',
 	'src/shared/android_atl_ATLCanvas.c',
 	'src/shared/android_atl_ATLClipboard.c',
+	'src/shared/android_atl_ATLShell.c',
 	'src/shared/android_content_Context.c',
 	'src/shared/android_graphics_Bitmap.c',
 	'src/shared/android_graphics_BitmapFactory.c',
@@ -145,6 +153,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/clipboard_service.c',
 	'src/shared/connectivity_service.c',
 	'src/shared/device_delivery.c',
+	'src/shared/fd_path.c',
 	'src/shared/input.c',
 	'src/shared/insets.c',
 	'src/shared/night.c',
@@ -160,7 +169,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/vibrator_service.c',
 	'src/shared/windows.c',
 ] + (test_hooks ? ['src/shared/android_atl_ATLTestHooks.c', 'src/shared/device_hooks.c', 'src/shared/system_hooks.c',
-                    'src/shared/test_hooks.c'] : []),
+                    'src/shared/shell_hooks.c', 'src/shared/test_hooks.c'] : []),
    dependencies: [jni_dep, sqlite3_dep, art_incdir_dep, graphene_dep, jni_headers_dep],
    c_args: ['-D_LARGEFILE64_SOURCE'] + (desktop ? ['-DATL_LIBANDROID'] : []))
 
@@ -183,9 +192,6 @@ if desktop
   mpris = gnome.gdbus_codegen('mpris-dbus',
                               'src/api-impl-jni/media/org.mpris.MediaPlayer2.xml',
                               interface_prefix: 'org.mpris')
-  portal_openuri = gnome.gdbus_codegen('portal-openuri',
-                                       'src/api-impl-jni/content/org.freedesktop.portal.OpenURI.xml',
-                                       interface_prefix: 'org.freedesktop.portal')
   portal_email = gnome.gdbus_codegen('portal-email',
                                      'src/api-impl-jni/content/org.freedesktop.portal.Email.xml',
                                      interface_prefix: 'org.freedesktop.portal')
@@ -280,7 +286,6 @@ if desktop
     'src/api-impl-jni/widgets/android_widget_SeekBar.c',
     'src/api-impl-jni/widgets/android_widget_TimePicker.c',
     mpris,
-    portal_openuri,
     portal_email,
     unifiedpush_distributor,
     unifiedpush_connector,
@@ -369,7 +374,7 @@ else
 endif
 
 # one copy for every slot's none backend: each lib listing it would define it twice under link_whole
-if 'none' in [device_backend, system_backend]
+if 'none' in [device_backend, system_backend, shell_backend]
   backend_libs += static_library('atl_none_log', 'src/backends/none_log.c')
 endif
 
@@ -421,6 +426,22 @@ if not apple
                                  dependencies: dependency('threads')))
   test('system-hooks', executable('system-hooks-test', ['tests/system/hooks_test.c', 'src/shared/system_hooks.c'],
                                   c_args: '-DATL_TEST_HOOKS', dependencies: dependency('threads')))
+endif
+
+shell_none_srcs = ['src/backends/shell/none/open.c']
+if shell_backend == 'desktop-linux'
+  backend_libs += static_library('atl_shell_desktop_linux', 'src/backends/shell/desktop-linux/open.c',
+                                 dependencies: [dependency('gio-2.0'), dependency('libportal')])
+elif shell_backend == 'ios'
+  backend_libs += static_library('atl_shell_ios', 'src/backends/shell/ios/open.m')
+else
+  backend_libs += static_library('atl_shell_none', shell_none_srcs)
+endif
+if not apple
+  test('shell-none', executable('shell-none-test', ['tests/shell/none_test.c', 'src/backends/none_log.c'] + shell_none_srcs))
+  test('shell-hooks', executable('shell-hooks-test', ['tests/shell/hooks_test.c', 'src/shared/shell_hooks.c'],
+                                 c_args: '-DATL_TEST_HOOKS', dependencies: dependency('threads')))
+  test('shell-fd-path', executable('shell-fd-path-test', ['tests/shell/fd_path_test.c', 'src/shared/fd_path.c']))
 endif
 
 if host_backend == 'embedded'

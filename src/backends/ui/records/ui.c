@@ -404,6 +404,11 @@ struct atl_app *ui_window_app(struct ui_window *window)
 	return window->app;
 }
 
+void *ui_window_host_view(struct ui_window *window)
+{
+	return window->surface;
+}
+
 void ui_window_get_size(struct ui_window *window, int *width, int *height)
 {
 	atl_app_window_size(window->app, width, height);

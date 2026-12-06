@@ -1,0 +1,29 @@
+#include "src/backends/none_log.h"
+#include "src/slots/shell.h"
+
+// nothing outside opens anything, so resolution never offers the opening calls
+bool shell_opens_scheme(const char *scheme)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "shell", "links query");
+	return false;
+}
+
+void shell_open_uri(struct atl_app *app, const char *uri)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "shell", "links open");
+}
+
+bool shell_opens_files(void)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "shell", "files query");
+	return false;
+}
+
+void shell_open_file(struct atl_app *app, const char *path, const char *mime)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "shell", "files open");
+}

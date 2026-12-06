@@ -1,11 +1,18 @@
+/*
+ * Portions Copyright (C) 2006 The Android Open Source Project, from
+ * core/java/android/app/PendingIntent.java at android-security-10.0.0_r75, Apache License 2.0;
+ * see doc/AOSP.md.
+ */
 package android.app;
 
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.os.Bundle;
 import android.os.Parcelable;
 import android.os.Process;
+import android.util.AndroidException;
 import android.view.GestureDetector;
 
 public class PendingIntent implements Parcelable {
@@ -29,14 +36,21 @@ public class PendingIntent implements Parcelable {
 		return new IntentSender(this);
 	}
 
-	/** fillIn's extras are added to a copy of the intent; the creator's context sends it. */
-	public void send(Context context, int code, Intent fillIn) {
+	/**
+	 * fillIn's extras are added to a copy of the intent; the creator's context sends it. An activity
+	 * intent nothing starts is CanceledException, as AOSP 10's negative start result.
+	 */
+	public void send(Context context, int code, Intent fillIn) throws CanceledException {
 		Intent sent = new Intent(intent);
 		if (fillIn != null && fillIn.getExtras() != null)
 			sent.getExtras().putAll(fillIn.getExtras());
 		Context sender = this.context != null ? this.context : android.atl.ATLLoadedApp.ofCurrentThreadOrThrow().getApplication();
 		if (type == 0) { // type Activity
-			sender.startActivity(sent);
+			try {
+				sender.startActivity(sent);
+			} catch (ActivityNotFoundException e) {
+				throw new CanceledException();
+			}
 		} else if (type == 1) { // type Service
 			sender.startService(sent);
 		} else if (type == 2) { // type Broadcast
@@ -44,7 +58,7 @@ public class PendingIntent implements Parcelable {
 		}
 	}
 
-	public void send() {
+	public void send() throws CanceledException {
 		send(null, 0, null);
 	}
 
@@ -67,7 +81,17 @@ public class PendingIntent implements Parcelable {
 
 	public void cancel() {}
 
-	public class CanceledException extends Exception {
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public static class CanceledException extends AndroidException {
+		public CanceledException() {}
+
+		public CanceledException(String name) {
+			super(name);
+		}
+
+		public CanceledException(Exception cause) {
+			super(cause);
+		}
 	}
 
 	public String getCreatorPackage() {

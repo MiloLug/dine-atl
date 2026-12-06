@@ -216,6 +216,11 @@ struct atl_app *ui_window_app(struct ui_window *window)
 	return host_app;
 }
 
+void *ui_window_host_view(struct ui_window *window)
+{
+	return GTK_IS_WINDOW(window) && !g_object_get_data(G_OBJECT(window), "atl-dialog") ? window : NULL;
+}
+
 void ui_window_get_size(struct ui_window *window, int *width, int *height)
 {
 	gtk_window_get_default_size(GTK_WINDOW(window), width, height);

@@ -30,6 +30,13 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
 - `device-iio`, gtk only: the `desktop-linux` backend's IIO accelerometer on a fake sysfs tree in
   the build dir (its name, scale and range; values negated and turned by the mount matrix; the
   timer's period and stop); source `tests/device/iio_test.c`.
+- `shell-none`: the shell slot's `none` backend, every answer and each call's line printed once;
+  source `tests/shell/none_test.c`.
+- `shell-hooks`: the shell slot's test hooks in front of a fake backend (scripted schemes and files,
+  the opening calls logged and kept from the machine, the log's overflow); source
+  `tests/shell/hooks_test.c`.
+- `shell-fd-path`: `atl_fd_path` (a regular file's path; none for a pipe, a directory, a deleted
+  file or a name that now belongs to another file); source `tests/shell/fd_path_test.c`.
 
 A row is a meson test (`meson.build`'s `test(...)`), graded on meson's result.
 `expectations/linux-x86_64-{headless,gtk}.json`: rows expected to fail; `.tests.txt` beside each:

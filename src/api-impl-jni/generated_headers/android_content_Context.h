@@ -31,14 +31,6 @@ JNIEXPORT void JNICALL Java_android_content_Context_native_1updateConfig
 
 /*
  * Class:     android_content_Context
- * Method:    nativeOpenFile
- * Signature: (I)V
- */
-JNIEXPORT void JNICALL Java_android_content_Context_nativeOpenFile
-  (JNIEnv *, jclass, jint);
-
-/*
- * Class:     android_content_Context
  * Method:    nativeShareFile
  * Signature: (Ljava/lang/String;I)V
  */

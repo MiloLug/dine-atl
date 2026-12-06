@@ -167,6 +167,30 @@ JNIEXPORT jobjectArray JNICALL Java_android_atl_ATLTestHooks_hostItem
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setClipboard
   (JNIEnv *, jclass, jboolean);
 
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    shellOpens
+ * Signature: ([Ljava/lang/String;Z)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_shellOpens
+  (JNIEnv *, jclass, jobjectArray, jboolean);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    shellLog
+ * Signature: ()Ljava/lang/String;
+ */
+JNIEXPORT jstring JNICALL Java_android_atl_ATLTestHooks_shellLog
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    setShell
+ * Signature: (Z)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setShell
+  (JNIEnv *, jclass, jboolean);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.framework.shell">
+	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
+	<application android:label="framework shell">
+		<activity android:name=".Caller"/>
+		<activity android:name=".Links">
+			<intent-filter android:priority="-10">
+				<action android:name="android.intent.action.VIEW"/>
+				<category android:name="android.intent.category.DEFAULT"/>
+				<category android:name="android.intent.category.BROWSABLE"/>
+				<data android:scheme="https" android:host="own.dine.example"/>
+			</intent-filter>
+			<intent-filter>
+				<action android:name="android.intent.action.VIEW"/>
+				<category android:name="android.intent.category.DEFAULT"/>
+				<data android:scheme="dineframework"/>
+			</intent-filter>
+		</activity>
+		<activity android:name=".Answer">
+			<intent-filter>
+				<action android:name="dev.dine.framework.shell.ANSWER"/>
+				<category android:name="android.intent.category.DEFAULT"/>
+			</intent-filter>
+		</activity>
+		<activity-alias android:name=".AnswerAlias" android:targetActivity=".Answer">
+			<intent-filter>
+				<action android:name="dev.dine.framework.shell.ALIAS"/>
+				<category android:name="android.intent.category.DEFAULT"/>
+			</intent-filter>
+		</activity-alias>
+		<activity android:name=".Hidden">
+			<intent-filter>
+				<action android:name="dev.dine.framework.shell.HIDDEN"/>
+			</intent-filter>
+		</activity>
+		<provider android:name=".Notes" android:authorities="dev.dine.framework.shell.notes" android:exported="false"/>
+	</application>
+</manifest>

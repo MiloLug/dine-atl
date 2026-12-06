@@ -106,6 +106,9 @@ name another project.
 | `app/Dialog.java` | `core/java/android/app/Dialog.java` | `dispatchTouchEvent`, `dispatchKeyEvent`, `onKeyDown`, `onKeyUp`, `onBackPressed`; the constructor's `dialogTheme` wrapper and `Gravity.CENTER`; `onTouchEvent`; `dismiss`, `dismissDialog`, `hide`, `isShowing` and `cancel` |
 | `app/AlertDialog.java` | `core/java/android/app/AlertDialog.java` | `resolveDialogTheme` without the `THEME_*` constants; the Builder's and AlertDialog's public API (content set up in `onCreate`, as AlertController installs it; its views' ids; `FLAG_ALT_FOCUSABLE_IM` for an alert without a field) |
 | `app/Instrumentation.java` | `core/java/android/app/Instrumentation.java` | `startActivitySync`'s order (copy the intent, resolve, refuse another process, set the component) and the text of its two messages, a package standing for the process; the blocks marked in the file. Its resolution is looser (ATL-181 in `notes/bug-tracker.md`) |
+| `app/ContextImpl.java` | `core/java/android/app/Instrumentation.java` | the text of `checkStartActivityResult`'s messages for `START_CLASS_NOT_FOUND` and `START_INTENT_NOT_RESOLVED`; the block marked in the file |
+| `app/PendingIntent.java` | `core/java/android/app/PendingIntent.java` | `CanceledException`; the block marked in the file |
+| `atl/ATLShell.java` | `packages/apps/Browser2`: `AndroidManifest.xml` | the MIME types of the browser's typed http(s) VIEW filter |
 | `app/ProgressDialog.java` | `core/java/android/app/ProgressDialog.java` | the public API and `show`'s order of setters; the spinner style spins |
 | `widget/ScrollView.java` | `core/java/android/widget/ScrollView.java` | `scrollTo` and `clamp`, scrolling a focused child or a rectangle into view (`computeScrollDeltaToGetChildRectOnScreen`), `onSizeChanged`'s scroll to a focused child that showed |
 | `widget/HorizontalScrollView.java` | `core/java/android/widget/HorizontalScrollView.java` | the same across |

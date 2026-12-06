@@ -5,43 +5,16 @@
 #include <string.h>
 
 #include "portal-email.h"
-#include "portal-openuri.h"
 #include "unifiedpush-connector.h"
 #include "unifiedpush-distributor.h"
 
 #include "../defines.h"
 #include "../gtk_util.h"
+#include "src/shared/fd_path.h"
 
 #include "../generated_headers/android_content_Context.h"
 
 #include "android_content_Context.h"
-
-JNIEXPORT void JNICALL Java_android_content_Context_nativeOpenFile(JNIEnv *env, jclass class, jint fd)
-{
-	GDBusConnection *connection = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
-	OpenURI *openuri = open_uri_proxy_new_sync(connection, 0, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", NULL, NULL);
-	GVariantBuilder opt_builder;
-	g_variant_builder_init(&opt_builder, G_VARIANT_TYPE_VARDICT);
-	GUnixFDList *fd_list = g_unix_fd_list_new_from_array(&fd, 1);
-	open_uri_call_open_file_sync(openuri, "", g_variant_new("h", 0), g_variant_builder_end(&opt_builder), fd_list, NULL, NULL, NULL, NULL);
-	g_object_unref(fd_list);
-	g_object_unref(openuri);
-	g_object_unref(connection);
-}
-
-char *fd_get_path(int fd)
-{
-	char *fdlink = g_strdup_printf("/proc/self/fd/%d", fd);
-	char *buf = g_malloc(PATH_MAX);
-
-	ssize_t len = readlink(fdlink, buf, PATH_MAX - 1);
-	g_free(fdlink);
-	if (len < 0)
-		return NULL;
-
-	buf[len] = '\0';
-	return buf;
-}
 
 extern GtkWindow *window;
 
@@ -58,11 +31,13 @@ static void share_dialog_callback(GObject *dialog, GAsyncResult *result, gpointe
 		printf("Copy\n");
 		GdkClipboard *clipboard = gdk_display_get_clipboard(gtk_root_get_display(GTK_ROOT(window)));
 		if (fd) {
-			char *path = fd_get_path(fd);
-			GFile *file = g_file_new_for_path(path);
-			gdk_clipboard_set(clipboard, G_TYPE_FILE, file);
-			g_object_unref(file);
-			g_free(path);
+			char *path = atl_fd_path(fd);
+			if (path) {
+				GFile *file = g_file_new_for_path(path);
+				gdk_clipboard_set(clipboard, G_TYPE_FILE, file);
+				g_object_unref(file);
+			}
+			free(path);
 		}
 		if (text) {
 			gdk_clipboard_set_text(clipboard, text);
@@ -86,9 +61,10 @@ static void share_dialog_callback(GObject *dialog, GAsyncResult *result, gpointe
 			g_variant_builder_add(&fd_array_builder, "h", fd_handle);
 			g_variant_builder_add(&opt_builder, "{sv}", "attachment_fds", g_variant_builder_end(&fd_array_builder));
 			/* The `attachment_fds` option is ignored by most email applications, so we also set the file path as subject */
-			char *path = fd_get_path(fd);
-			g_variant_builder_add(&opt_builder, "{sv}", "subject", g_variant_new_string(path));
-			g_free(path);
+			char *path = atl_fd_path(fd);
+			if (path)
+				g_variant_builder_add(&opt_builder, "{sv}", "subject", g_variant_new_string(path));
+			free(path);
 		}
 		email_call_compose_email_sync(email, "", g_variant_builder_end(&opt_builder), fd_list, NULL, NULL, NULL, NULL);
 		g_object_unref(fd_list);
@@ -110,9 +86,9 @@ JNIEXPORT void JNICALL Java_android_content_Context_nativeShareFile(JNIEnv *env,
 {
 	GtkAlertDialog *dialog = gtk_alert_dialog_new("Share");
 	if (fd != -1) {
-		char *path = fd_get_path(fd);
-		gtk_alert_dialog_set_detail(dialog, path);
-		g_free(path);
+		char *path = atl_fd_path(fd);
+		gtk_alert_dialog_set_detail(dialog, path ? path : "");
+		free(path);
 		g_object_set_data(G_OBJECT(dialog), "fd", GINT_TO_POINTER(dup(fd)));
 	} else if (text_jstr) {
 		const char *text = (*env)->GetStringUTFChars(env, text_jstr, NULL);

@@ -17,7 +17,11 @@ public class IntentSender {
 	}
 
 	public void sendIntent(Context context, int code, Intent intent, OnFinished onFinished, Handler handler, String requiredPermission) throws SendIntentException {
-		target.send(context, code, intent);
+		try {
+			target.send(context, code, intent);
+		} catch (PendingIntent.CanceledException e) {
+			throw new SendIntentException();
+		}
 		if (onFinished != null)
 			onFinished.onSendFinished(this, intent, code, null, null);
 	}

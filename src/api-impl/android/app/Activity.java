@@ -6,7 +6,6 @@
 package android.app;
 
 import android.app.ActionBar;
-import android.atl.ATLInstallerUi;
 import android.atl.ATLLoadedApp;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -444,30 +443,15 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
 
 	public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
 		Slog.i(TAG, "startActivityForResult(" + intent + ", " + requestCode + "," + options + ") called");
-		if (ATLInstallerUi.startActivity(this, intent, this, requestCode)) {
-			return;
-		} else if (intent.getComponent() != null) {
-			try {
-				final Activity activity = internalCreateActivity(get_atl_loaded_app(), atl_process_app(), intent.getComponent().getClassName(), getWindow().native_window, intent);
-				activity.resultRequestCode = requestCode;
-				activity.resultActivity = this;
-				// posted, as Context.startActivity: Android starts no activity inside the caller's callback
-				new Handler(getMainLooper()).post(new Runnable() {
-					@Override
-					public void run() {
-						nativeStartActivity(activity);
-					}
-				});
-			} catch (ReflectiveOperationException e) {
-				onActivityResult(requestCode, 0 /*RESULT_CANCELED*/, new Intent());
-			}
-		} else if (FILE_CHOOSER_ACTIONS.contains(intent.getAction())) {
+		if (Intent.ACTION_CHOOSER.equals(intent.getAction()))
+			intent = (Intent)intent.getExtras().get(Intent.EXTRA_INTENT);
+		// the gtk build's file chooser; headless and iOS throw UnsatisfiedLinkError
+		if (intent.getComponent() == null && FILE_CHOOSER_ACTIONS.contains(intent.getAction())) {
 			nativeFileChooser(FILE_CHOOSER_ACTIONS.indexOf(intent.getAction()), intent.getType(), intent.getStringExtra("android.intent.extra.TITLE"), requestCode);
-		} else if (Intent.ACTION_GET_CONTENT.equals(intent.getAction())) {
+		} else if (intent.getComponent() == null && Intent.ACTION_GET_CONTENT.equals(intent.getAction())) {
 			nativeFileChooser(0 /*GTK_FILE_CHOOSER_ACTION_OPEN*/, intent.getType(), intent.getStringExtra(Intent.EXTRA_TITLE), requestCode);
 		} else {
-			Slog.i(TAG, "startActivityForResult: intent was not handled. Calling onActivityResult(RESULT_CANCELED).");
-			onActivityResult(requestCode, 0 /*RESULT_CANCELED*/, new Intent());
+			ContextImpl.atlStartActivity(this, get_atl_loaded_app(), atl_process_app(), getWindow().native_window, intent, this, requestCode);
 		}
 	}
 	public void startActivityForResult(Intent intent, int requestCode) {
@@ -488,6 +472,12 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
 			this.resultCode = resultCode;
 			this.data = data;
 		}
+	}
+
+	/** The activity a started one answers when it finishes (startActivityForResult). */
+	final void atlResultTo(Activity caller, int requestCode) {
+		resultActivity = caller;
+		resultRequestCode = requestCode;
 	}
 
 	/** Marks the activity finishing; its result waits at its caller, as AOSP's
@@ -777,7 +767,6 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
 	private native void nativeEndIfEmpty();
 	public static native void nativeStartActivity(Activity activity);
 	public static native boolean nativeResumeActivity(Context context, Class<? extends Activity> activityClass, Intent intent);
-	public static native void nativeOpenURI(String uri);
 	public native void nativeFileChooser(int action, String type, String title, int requestCode);
 	public void reportFullyDrawn() {}
 	public void setVisible(boolean visible) {}

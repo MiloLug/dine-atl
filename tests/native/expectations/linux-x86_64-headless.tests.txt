@@ -6,5 +6,8 @@ device-sensors
 device-vibrator
 loop
 pointers
+shell-fd-path
+shell-hooks
+shell-none
 system-hooks
 system-none

@@ -1,5 +1,6 @@
 package dev.dine.pkg.tests;
 
+import android.atl.ATLTestHooks;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -166,14 +167,21 @@ public class QueryTest extends android.test.InstrumentationTestCase {
 		assertEquals(Arrays.asList(APP, "dev.dine.pkg.plain"), ordered(pm().queryBroadcastReceivers(new Intent("dev.dine.pkg.PING"), 0)));
 	}
 
-	// ATL's browser answers http and https VIEW intents (the host opens the link)
-	public void testBrowserResolves() {
-		Intent https = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org"));
-		ResolveInfo browser = pm().resolveActivity(https, PackageManager.MATCH_DEFAULT_ONLY);
-		assertNotNull(browser);
-		assertEquals("atl.browser", browser.activityInfo.name);
-		assertEquals("atl.browser", pm().queryIntentActivities(https, 0).get(0).activityInfo.name);
-		assertEquals(new ComponentName("atl", "atl.browser"), https.resolveActivity(pm()));
+	// ATL's browser answers a link of a scheme the shell opens (the host opens the link)
+	public void testBrowserResolves() throws InterruptedException {
+		ATLTestHooks.takeShell();
+		try {
+			ATLTestHooks.shellOpens(new String[] {"https"}, false);
+			Intent https = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org"));
+			ResolveInfo browser = pm().resolveActivity(https, PackageManager.MATCH_DEFAULT_ONLY);
+			assertNotNull(browser);
+			assertEquals("atl.browser", browser.activityInfo.name);
+			assertEquals("atl.browser", pm().queryIntentActivities(https, 0).get(0).activityInfo.name);
+			assertEquals(new ComponentName("atl", "atl.browser"), https.resolveActivity(pm()));
+			assertNull(new Intent(Intent.ACTION_VIEW, Uri.parse("http://example.org")).resolveActivity(pm()));
+		} finally {
+			ATLTestHooks.releaseShell();
+		}
 	}
 
 	public void testIntentResolveActivity() {

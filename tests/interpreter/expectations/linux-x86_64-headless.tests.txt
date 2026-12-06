@@ -74,6 +74,7 @@ nav:touch-pointers
 nav:touch-start
 nav:touch-tap
 pan:main
+shell:main
 system:main
 text:main
 views:main

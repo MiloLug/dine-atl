@@ -100,6 +100,7 @@ srcs = [
 	'android/atl/ATLPaths.java',
 	'android/atl/ATLProvider.java',
 	'android/atl/ATLRegistry.java',
+	'android/atl/ATLShell.java',
 	'android/atl/ATLSigHelper.java',
 	'android/atl/ATLTestHooks.java',
 	'android/atl/ATLToggles.java',
