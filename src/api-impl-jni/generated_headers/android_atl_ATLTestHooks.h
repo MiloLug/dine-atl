@@ -177,6 +177,14 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_shellOpens
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    shellShares
+ * Signature: (Z)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_shellShares
+  (JNIEnv *, jclass, jboolean);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    shellLog
  * Signature: ()Ljava/lang/String;
  */

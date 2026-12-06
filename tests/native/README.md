@@ -32,9 +32,9 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   timer's period and stop); source `tests/device/iio_test.c`.
 - `shell-none`: the shell slot's `none` backend, every answer and each call's line printed once;
   source `tests/shell/none_test.c`.
-- `shell-hooks`: the shell slot's test hooks in front of a fake backend (scripted schemes and files,
-  the opening calls logged and kept from the machine, the log's overflow); source
-  `tests/shell/hooks_test.c`.
+- `shell-hooks`: the shell slot's test hooks in front of a fake backend (scripted schemes, files and
+  shares, the calls logged and kept from the machine, each logged value's newlines and backslashes
+  escaped, the log's overflow); source `tests/shell/hooks_test.c`.
 - `shell-fd-path`: `atl_fd_path` (a regular file's path; none for a pipe, a directory, a deleted
   file or a name that now belongs to another file); source `tests/shell/fd_path_test.c`.
 

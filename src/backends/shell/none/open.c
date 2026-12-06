@@ -27,3 +27,16 @@ void shell_open_file(struct atl_app *app, const char *path, const char *mime)
 	static atomic_bool logged;
 	none_log_once(&logged, "shell", "files open");
 }
+
+bool shell_shares(void)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "shell", "share query");
+	return false;
+}
+
+void shell_share(struct atl_app *app, const struct shell_share *share)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "shell", "share send");
+}

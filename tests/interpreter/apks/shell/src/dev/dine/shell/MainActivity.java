@@ -19,10 +19,11 @@ public class MainActivity extends Activity {
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
-		open = new Open(this, new Handler(), () -> {
+		Share share = new Share(this, new Handler(), () -> {
 			Log.i(TAG, "shell done");
 			finish();
 		});
+		open = new Open(this, new Handler(), share::run);
 		new Handler().post(open::run);
 	}
 

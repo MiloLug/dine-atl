@@ -10,6 +10,7 @@
 		</activity>
 		<activity android:name=".ByHandActivity"/>
 		<activity android:name=".ServiceActivity"/>
+		<activity android:name=".SheetActivity"/>
 		<activity android:name=".LinkActivity">
 			<intent-filter>
 				<action android:name="android.intent.action.VIEW"/>
@@ -22,6 +23,13 @@
 				<category android:name="android.intent.category.DEFAULT"/>
 				<category android:name="android.intent.category.BROWSABLE"/>
 				<data android:scheme="https" android:host="shell.dine.example"/>
+			</intent-filter>
+		</activity>
+		<activity android:name=".ShareTarget">
+			<intent-filter>
+				<action android:name="android.intent.action.SEND"/>
+				<category android:name="android.intent.category.DEFAULT"/>
+				<data android:mimeType="application/x-dine-shell"/>
 			</intent-filter>
 		</activity>
 		<provider android:name=".Files" android:authorities="dev.dine.shell.files" android:exported="false"/>

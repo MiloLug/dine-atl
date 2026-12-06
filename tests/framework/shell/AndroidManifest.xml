@@ -33,6 +33,13 @@
 				<action android:name="dev.dine.framework.shell.HIDDEN"/>
 			</intent-filter>
 		</activity>
+		<activity android:name=".Target">
+			<intent-filter>
+				<action android:name="android.intent.action.SEND"/>
+				<category android:name="android.intent.category.DEFAULT"/>
+				<data android:mimeType="application/x-dine-framework"/>
+			</intent-filter>
+		</activity>
 		<provider android:name=".Notes" android:authorities="dev.dine.framework.shell.notes" android:exported="false"/>
 	</application>
 </manifest>

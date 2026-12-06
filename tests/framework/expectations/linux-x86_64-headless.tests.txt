@@ -489,6 +489,14 @@ dev.dine.framework.shell.ResolutionTest#testTheAppsOwnLinkComesFirst
 dev.dine.framework.shell.ResolutionTest#testTheHostByComponentOrPackage
 dev.dine.framework.shell.ResolutionTest#testTheOtherActionsOnTheHostsSchemes
 dev.dine.framework.shell.ResolutionTest#testTypedLinks
+dev.dine.framework.shell.ShareTest#testAShareForAResultIsCanceled
+dev.dine.framework.shell.ShareTest#testAnUntypedSendAndChoosers
+dev.dine.framework.shell.ShareTest#testFilesTheirPathsTypesAndNames
+dev.dine.framework.shell.ShareTest#testNothingToShareCallsNoSheet
+dev.dine.framework.shell.ShareTest#testTheSheetByComponent
+dev.dine.framework.shell.ShareTest#testTheSheetComesBeforeTheAppsOwnTarget
+dev.dine.framework.shell.ShareTest#testTheTextAndSubject
+dev.dine.framework.shell.ShareTest#testWithoutASheetASendThrows
 dev.dine.framework.system.ClipDataTest#testAnIntentKeepsItsClip
 dev.dine.framework.system.ClipDataTest#testDescriptionsMatchTypes
 dev.dine.framework.system.ClipDataTest#testFactoriesSetTheirTypes

@@ -184,10 +184,15 @@ public class ResolutionTest extends android.test.InstrumentationTestCase {
 		start(content);
 		String wanted = "files open " + note.getCanonicalPath() + " text/plain\n";
 		assertEquals(wanted, calls(wanted));
-		Intent png = new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("file:///tmp/dine-shell.png"), "image/png");
+		File image = new File(context.getFilesDir(), "dine-shell.png");
+		try (OutputStream out = new FileOutputStream(image)) {
+			out.write("png".getBytes());
+		}
+		Intent png = new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("file://" + image.getPath()), "image/png");
 		assertEquals(VIEWER, resolved(png));
 		start(png);
-		assertEquals("files open /tmp/dine-shell.png image/png\n", calls("files open /tmp/dine-shell.png image/png\n"));
+		wanted = "files open " + image.getPath() + " image/png\n";
+		assertEquals(wanted, calls(wanted));
 		assertEquals(VIEWER, resolved(view("file:///tmp/dine-shell")));
 		assertNull(resolved(new Intent(Intent.ACTION_EDIT, Notes.uri("note.txt"))));
 	}

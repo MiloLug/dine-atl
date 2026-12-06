@@ -118,8 +118,8 @@ public final class ATLTestHooks {
 
 	private static final java.util.concurrent.Semaphore shell_turn = new java.util.concurrent.Semaphore(1);
 	/* A test shell replaces the machine's in the shell slot until releaseShell: it opens nothing
-	 * until shellOpens, and logs its opening calls (shellLog) instead of making them. The VM has one
-	 * shell: the apps of a run take turns. */
+	 * until shellOpens and shares nothing until shellShares, and logs its calls (shellLog) instead of
+	 * making them. The VM has one shell: the apps of a run take turns. */
 	public static void takeShell() throws InterruptedException {
 		shell_turn.acquire();
 		setShell(true);
@@ -130,8 +130,12 @@ public final class ATLTestHooks {
 	}
 	/* What the test shell opens from now on: links of these schemes, and files or not. */
 	public static native void shellOpens(String[] schemes, boolean files);
-	/* The test shell's opening calls since the last read, a line each: "links open <uri>", "files
-	 * open <path> <mime or null>"; "overflow" ends a log that outgrew its buffer. */
+	/* Whether the test shell shares from now on. */
+	public static native void shellShares(boolean shares);
+	/* The test shell's calls since the last read, a line each: "links open <uri>", "files open <path>
+	 * <mime or null>"; a share's "share subject <subject or null>", "share file <path> <mime or null>
+	 * <name>" per file, "share text <text or null>"; in each value a newline is \n and a backslash
+	 * doubled; "overflow" ends a log that outgrew its buffer. */
 	public static native String shellLog();
 	private static native void setShell(boolean test);
 }

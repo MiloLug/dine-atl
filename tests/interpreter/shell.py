@@ -1,16 +1,17 @@
 """The shell APK (apks/shell/): its sections log `shell: <feature> <step> <result>`, then `shell done`,
-and MainActivity finishes, so ATL exits 0 by itself. Past its first step the open section runs on
-the test shell, which opens https, mailto and files and logs the host's calls instead of making
-them, on every target. What only a person can check (the host's apps opening a link and a file)
-`ByHandActivity` (the "shell by hand" tile) shows."""
+and MainActivity finishes, so ATL exits 0 by itself. Past its first step each section runs on the
+test shell, which opens https, mailto and files, shares, and logs the host's calls instead of
+making them, on every target. What only a person can check (the host's apps opening a link and a
+file, the host's share sheet) `ByHandActivity` (the "shell by hand" tile) shows."""
 
 from pathlib import Path
 
-from scenario import Scenario, Start, ends, logged, only, source
+from scenario import Scenario, Start, absent, activate, back, ends, logged, only, source, wait
 
 START = Start(source("shell"), "dev/dine/shell/MainActivity")
 SERVICE = Start(source("shell"), "dev/dine/shell/ServiceActivity")
 BUS_CONFIG = Path(__file__).with_name("private-bus.conf")
+SHEET = Start(source("shell"), "dev/dine/shell/SheetActivity")
 SERVICE_GTK = Start(SERVICE.apk, SERVICE.activity, wrap=("dbus-run-session", f"--config-file={BUS_CONFIG}", "--"))
 
 OPEN = logged(
@@ -37,18 +38,58 @@ OPEN = logged(
     r"^shell: open result 7 0 null links open https://example\.com/c$",
 )
 
+SEND = (r"Intent \[component=null, extras=Bundle\[\{android\.intent\.extra\.TEXT=dine text\}\], "
+        r"action=android\.intent\.action\.SEND, type=text/plain, uri=null\]")
+NO_SUBJECT = r"share subject null\|"
+NO_TEXT = r"\|share text null$"
+PIPE = r"share file <cache>/atl-shell/pipe\.txt text/plain pipe\.txt"
+
+SHARE = logged(
+    "^shell: share text atl/atl.share$",
+    "^shell: share multiple atl/atl.share$",
+    rf"^shell: share text-host share subject dine subject\|share text dine text\\nline two$",
+    rf"^shell: share file-host {NO_SUBJECT}share file <files>/note\.txt text/plain note\.txt{NO_TEXT}",
+    rf"^shell: share pipe-host {NO_SUBJECT}{PIPE}{NO_TEXT}",
+    rf"^shell: share multiple-host {NO_SUBJECT}{PIPE}\|share file <files>/raw null raw"
+    rf"\|share file <cache>/atl-shell/pipe \(1\)\.txt text/plain pipe \(1\)\.txt{NO_TEXT}",
+    rf"^shell: share typed-raw-host {NO_SUBJECT}share file <files>/raw application/octet-stream raw{NO_TEXT}",
+    "^shell: share own-target-all atl/atl.share,dev.dine.shell/dev.dine.shell.ShareTarget$",
+    "^shell: share own-target atl/atl.share$",
+    rf"^shell: share own-target-host {NO_SUBJECT}share text own$",
+    "^shell: share untyped atl/atl.share$",
+    rf"^shell: share untyped-host {NO_SUBJECT}share text untyped$",
+    "^shell: share chooser atl/atl.share$",
+    rf"^shell: share chooser-host {NO_SUBJECT}share text chosen$",
+)
+
 SCENARIOS = [
     Scenario("main", START, targets=("headless", "gtk"), steps=[
         ends(0),
         logged("^shell done$"),
         OPEN,
+        SHARE,
+        absent("^shell: share target started"),
         only("headless", logged(
             "^shell: open machine-https null$",
             r"^shell: open machine-https-start ActivityNotFoundException No Activity found to handle Intent.*"
             r"https://example\.com/a",
             "^shell: none links query$",
             "^shell: none files query$",
+            "^shell: share machine null$",
+            rf"^shell: share machine-start ActivityNotFoundException No Activity found to handle {SEND}$",
+            "^shell: none share query$",
         )),
+        only("gtk", logged("^shell: share machine atl/atl.share$")),
+    ]),
+    # iOS's own share sheet: out of process, `ui ls` sees only its dimming view's "dismiss popup"
+    Scenario("sheet-ios", SHEET, targets=("ios",), steps=[
+        wait("shell: share shown"),
+        activate("dismiss popup"),
+        wait("shell: share dismissed cancel"),
+        activate("share"),
+        wait("shell: share shown"),
+        back(),   # over the app: its container goes, and the sheet with it
+        wait("nav: container dismissed back", "shell: share dismissed cancel"),
     ]),
     # another app's service: headless has no host to send it to; gtk sends it over a private bus,
     # never the user's, where no app answers

@@ -1,5 +1,5 @@
-/* The none shell backend: it opens no scheme and no file, and prints each call's line once per
- * process. */
+/* The none shell backend: it opens no scheme and no file and shares nothing, and prints each call's
+ * line once per process. */
 
 #include <stdio.h>
 #include <string.h>
@@ -25,6 +25,8 @@ static void call_all(void)
 		shell_open_uri(NULL, "https://example.com");
 		check(!shell_opens_files(), "no file opens");
 		shell_open_file(NULL, "/tmp/a.txt", "text/plain");
+		check(!shell_shares(), "nothing shares");
+		shell_share(NULL, &(struct shell_share){.text = "a"});
 	}
 }
 
@@ -33,6 +35,8 @@ static const char *const LINES[] = {
 	"shell: none links open",
 	"shell: none files query",
 	"shell: none files open",
+	"shell: none share query",
+	"shell: none share send",
 };
 
 int main(void)

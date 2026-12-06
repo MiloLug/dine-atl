@@ -192,9 +192,6 @@ if desktop
   mpris = gnome.gdbus_codegen('mpris-dbus',
                               'src/api-impl-jni/media/org.mpris.MediaPlayer2.xml',
                               interface_prefix: 'org.mpris')
-  portal_email = gnome.gdbus_codegen('portal-email',
-                                     'src/api-impl-jni/content/org.freedesktop.portal.Email.xml',
-                                     interface_prefix: 'org.freedesktop.portal')
   unifiedpush_distributor = gnome.gdbus_codegen('unifiedpush-distributor',
                                                 'src/api-impl-jni/content/org.unifiedpush.Distributor1.xml',
                                                 interface_prefix: 'org.unifiedpush')
@@ -284,7 +281,6 @@ if desktop
     'src/api-impl-jni/widgets/android_widget_SeekBar.c',
     'src/api-impl-jni/widgets/android_widget_TimePicker.c',
     mpris,
-    portal_email,
     unifiedpush_distributor,
     unifiedpush_connector,
     wl_proto_headers,
@@ -431,10 +427,12 @@ endif
 
 shell_none_srcs = ['src/backends/shell/none/open.c']
 if shell_backend == 'desktop-linux'
-  backend_libs += static_library('atl_shell_desktop_linux', 'src/backends/shell/desktop-linux/open.c',
-                                 dependencies: [dependency('gio-2.0'), dependency('libportal')])
+  backend_libs += static_library('atl_shell_desktop_linux', ['src/backends/shell/desktop-linux/open.c',
+                                                            'src/backends/shell/desktop-linux/share.c'],
+                                 dependencies: [dependency('gtk4'), dependency('libportal')])
 elif shell_backend == 'ios'
-  backend_libs += static_library('atl_shell_ios', 'src/backends/shell/ios/open.m')
+  backend_libs += static_library('atl_shell_ios', ['src/backends/shell/ios/open.m', 'src/backends/shell/ios/presenter.m',
+                                                  'src/backends/shell/ios/share.m'])
 else
   backend_libs += static_library('atl_shell_none', shell_none_srcs)
 endif

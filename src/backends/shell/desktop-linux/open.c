@@ -1,13 +1,14 @@
 #include <gio/gio.h>
-#include <libportal/portal.h>
 #include <stdio.h>
 
 #include "src/slots/shell.h"
 
+#include "portal.h"
+
 /* The OpenURI portal, no parent window (no libportal-gtk4); libportal sends a file:// URI as
  * OpenFile with an fd it opens on the path. */
 
-static XdpPortal *portal(void)
+XdpPortal *shell_portal(void)
 {
 	static XdpPortal *portal;
 	if (!portal)
@@ -36,7 +37,7 @@ bool shell_opens_scheme(const char *scheme)
 
 void shell_open_uri(struct atl_app *app, const char *uri)
 {
-	xdp_portal_open_uri(portal(), NULL, uri, XDP_OPEN_URI_FLAG_NONE, NULL, opened, g_strdup(uri));
+	xdp_portal_open_uri(shell_portal(), NULL, uri, XDP_OPEN_URI_FLAG_NONE, NULL, opened, g_strdup(uri));
 }
 
 bool shell_opens_files(void)
@@ -53,5 +54,5 @@ void shell_open_file(struct atl_app *app, const char *path, const char *mime)
 		g_error_free(error);
 		return;
 	}
-	xdp_portal_open_uri(portal(), NULL, uri, XDP_OPEN_URI_FLAG_NONE, NULL, opened, uri);
+	xdp_portal_open_uri(shell_portal(), NULL, uri, XDP_OPEN_URI_FLAG_NONE, NULL, opened, uri);
 }

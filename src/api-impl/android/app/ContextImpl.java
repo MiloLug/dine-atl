@@ -30,7 +30,6 @@ import android.location.LocationManager;
 import android.media.AudioManager;
 import android.media.MediaRouter;
 import android.net.ConnectivityManager;
-import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.*;
 import android.os.storage.StorageManager;
@@ -44,8 +43,6 @@ import android.view.WindowManagerImpl;
 import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.CaptioningManager;
 import android.view.inputmethod.InputMethodManager;
-import java.io.FileNotFoundException;
-import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 
 public final class ContextImpl extends Context {
@@ -374,11 +371,6 @@ public final class ContextImpl extends Context {
 			return;
 		if (Intent.ACTION_CHOOSER.equals(intent.getAction()))
 			intent = (Intent)intent.getExtras().get(Intent.EXTRA_INTENT);
-		if (intent.getComponent() == null && Intent.ACTION_SEND.equals(intent.getAction())) {
-			legacyShare(context, intent);
-			cancelResult(context, answerTo, requestCode);
-			return;
-		}
 		ResolveInfo target = resolveStart(app, intent);
 		if (target.activityInfo.packageName.equals(ATLShell.PACKAGE)) {
 			ATLShell.start(context, processApp, target.activityInfo.name, intent);
@@ -432,39 +424,6 @@ public final class ContextImpl extends Context {
 	private static void cancelResult(Context context, Activity resultTo, int requestCode) {
 		if (resultTo != null)
 			new Handler(context.getMainLooper()).post(() -> resultTo.dispatchActivityResult(requestCode, Activity.RESULT_CANCELED, null));
-	}
-
-	// the gtk build's share dialog; headless and iOS throw UnsatisfiedLinkError
-	private static void legacyShare(Context context, Intent intent) {
-		Slog.i(TAG, "sharing intent via composeMail: " + intent);
-		String text = intent.getStringExtra("android.intent.extra.TEXT");
-		ParcelFileDescriptor fd = null;
-		if (intent.hasExtra(Intent.EXTRA_STREAM)) {
-			try {
-				fd = context.getContentResolver().openFileDescriptor((Uri)intent.getParcelableExtra(Intent.EXTRA_STREAM), "r");
-			} catch (FileNotFoundException e) {
-				e.printStackTrace();
-			}
-		}
-		final ParcelFileDescriptor fd_final = fd;
-		Runnable runnable = new Runnable() {
-			@Override
-			public void run() {
-				nativeShareFile(text, fd_final != null ? fd_final.getFd() : -1);
-				if (fd_final != null) {
-					try {
-						fd_final.close();
-					} catch (IOException e) {
-						e.printStackTrace();
-					}
-				}
-			}
-		};
-		if (Looper.myLooper() == context.getMainLooper()) {
-			runnable.run();
-		} else {
-			new Handler(context.getMainLooper()).post(runnable);
-		}
 	}
 
 	@Override

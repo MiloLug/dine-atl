@@ -35,6 +35,39 @@ JNIEXPORT void JNICALL Java_android_atl_ATLShell_nativeOpenFile(JNIEnv *env, jcl
 	free(mime_utf8);
 }
 
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLShell_nativeShares(JNIEnv *env, jclass class)
+{
+	return atl_shell_shares();
+}
+
+// one file per index of paths, names and mimes
+JNIEXPORT void JNICALL Java_android_atl_ATLShell_nativeShare(JNIEnv *env, jclass class, jlong app, jstring text, jstring subject,
+                                                             jobjectArray paths, jobjectArray names, jobjectArray mimes)
+{
+	int n = (*env)->GetArrayLength(env, paths);
+	struct shell_share_file *files = calloc(n + 1, sizeof(*files));
+	if (!files)
+		abort();
+	for (int i = 0; i < n; i++) {
+		jstring path = (*env)->GetObjectArrayElement(env, paths, i), name = (*env)->GetObjectArrayElement(env, names, i),
+		        mime = (*env)->GetObjectArrayElement(env, mimes, i);
+		files[i] = (struct shell_share_file){jstring_to_utf8(env, path), jstring_to_utf8(env, name), jstring_to_utf8(env, mime)};
+		(*env)->DeleteLocalRef(env, path);
+		(*env)->DeleteLocalRef(env, name);
+		(*env)->DeleteLocalRef(env, mime);
+	}
+	struct shell_share share = {jstring_to_utf8(env, text), jstring_to_utf8(env, subject), files, n};
+	atl_shell_share(_PTR(app), &share);
+	for (int i = 0; i < n; i++) {
+		free((char *)files[i].path);
+		free((char *)files[i].name);
+		free((char *)files[i].mime);
+	}
+	free(files);
+	free((char *)share.text);
+	free((char *)share.subject);
+}
+
 JNIEXPORT jstring JNICALL Java_android_atl_ATLShell_nativeFdPath(JNIEnv *env, jclass class, jint fd)
 {
 	char *path = atl_fd_path(fd);
@@ -64,6 +97,11 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_shellOpens(JNIEnv *env, jcl
 	for (int i = 0; i < n; i++)
 		free(utf8[i]);
 	free(utf8);
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_shellShares(JNIEnv *env, jclass class, jboolean shares)
+{
+	atl_test_shell_shares(shares);
 }
 
 JNIEXPORT jstring JNICALL Java_android_atl_ATLTestHooks_shellLog(JNIEnv *env, jclass class)

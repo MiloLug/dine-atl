@@ -17,4 +17,24 @@ bool shell_opens_files(void);
 /* Offers the file at path, of the MIME type mime (NULL: unknown), to the host's apps that open it. */
 void shell_open_file(struct atl_app *app, const char *path, const char *mime);
 
+struct shell_share_file {
+	const char *path;
+	const char *name; // what the person sees
+	const char *mime; // NULL: unknown
+};
+
+/* NULL text or subject: none. */
+struct shell_share {
+	const char *text;
+	const char *subject;
+	const struct shell_share_file *files;
+	int n_files;
+};
+
+/* Whether the host has a sheet that shares text and files with its apps. */
+bool shell_shares(void);
+/* Shows the host's share sheet for share, which is valid for the call only; nothing comes back to
+ * the app. Logs "shell: share shown" and "shell: share dismissed <how>" when the sheet shows and goes. */
+void shell_share(struct atl_app *app, const struct shell_share *share);
+
 #endif

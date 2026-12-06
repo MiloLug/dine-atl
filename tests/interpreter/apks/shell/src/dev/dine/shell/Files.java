@@ -12,8 +12,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 
-/* The app's own files for the host to open: content://dev.dine.shell.files/<name> is <name> in the
- * files dir; "pipe.txt" is a pipe the provider writes, with no file behind it. */
+/* The app's own files for the host to open and share: content://dev.dine.shell.files/<name> is
+ * <name> in the files dir; "pipe.txt", in any folder, is a pipe the provider writes, with no file
+ * behind it. */
 public class Files extends ContentProvider {
 	static final String AUTHORITY = "dev.dine.shell.files";
 	static final String PIPED = "piped text";
@@ -29,7 +30,8 @@ public class Files extends ContentProvider {
 
 	@Override
 	public String getType(Uri uri) {
-		return uri.getLastPathSegment().endsWith(".txt") ? "text/plain" : null;
+		String name = uri.getLastPathSegment();
+		return name.endsWith(".txt") ? "text/plain" : name.endsWith(".png") ? "image/png" : null;
 	}
 
 	@Override

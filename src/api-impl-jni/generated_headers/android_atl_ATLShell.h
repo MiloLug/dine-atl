@@ -41,6 +41,22 @@ JNIEXPORT void JNICALL Java_android_atl_ATLShell_nativeOpenFile
 
 /*
  * Class:     android_atl_ATLShell
+ * Method:    nativeShares
+ * Signature: ()Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLShell_nativeShares
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLShell
+ * Method:    nativeShare
+ * Signature: (JLjava/lang/String;Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLShell_nativeShare
+  (JNIEnv *, jclass, jlong, jstring, jstring, jobjectArray, jobjectArray, jobjectArray);
+
+/*
+ * Class:     android_atl_ATLShell
  * Method:    nativeFdPath
  * Signature: (I)Ljava/lang/String;
  */

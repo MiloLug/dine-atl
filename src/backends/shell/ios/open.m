@@ -7,6 +7,8 @@
 #include "src/slots/shell.h"
 #include "src/slots/ui.h"
 
+#include "presenter.h"
+
 // the schemes iOS's own apps open, per Apple's URL Scheme Reference; canOpenURL would need
 // LSApplicationQueriesSchemes in Info.plist
 static const char *const SCHEMES[] = {"http", "https", "mailto", "tel", "facetime", "facetime-audio", "sms"};
@@ -24,21 +26,6 @@ static ATLOpenIn *delegate; // the controllers' delegate is weak
 	[shown removeObject:controller];
 }
 @end
-
-/* The controller to present over for the app's surface, on UIKit's thread: its container's, or what
- * that one presents on top; nil while the surface is in no window (the app isn't in front). */
-static UIViewController *presenter(UIView *surface)
-{
-	if (!surface.window)
-		return nil;
-	UIResponder *responder = surface;
-	while (responder && ![responder isKindOfClass:UIViewController.class])
-		responder = responder.nextResponder;
-	UIViewController *top = (UIViewController *)responder;
-	while (top.presentedViewController && !top.presentedViewController.isBeingDismissed)
-		top = top.presentedViewController;
-	return top;
-}
 
 bool shell_opens_scheme(const char *scheme)
 {
@@ -78,7 +65,7 @@ void shell_open_file(struct atl_app *app, const char *path, const char *mime)
 		NSURL *url = [NSURL fileURLWithPath:@(path)];
 		NSString *type = mime ? [UTType typeWithMIMEType:@(mime)].identifier : nil;
 		dispatch_async(dispatch_get_main_queue(), ^{
-			UIViewController *over = presenter(surface);
+			UIViewController *over = shell_presenter(surface);
 			if (!over) {
 				NSLog(@"shell: %@ not offered: the app has no window", url.path);
 				return;
