@@ -91,6 +91,14 @@ void host_app_end(struct atl_app *app)
 	loop_main_quit(app->loop);
 }
 
+// no calls between Dine's apps yet
+bool host_starts_external_services(void)
+{
+	return false;
+}
+
+void host_start_external_service(struct atl_app *app, struct atl_ref *intent) {}
+
 static int exited(struct atl_app *app, int status)
 {
 	if (app->listener && app->listener->exited)

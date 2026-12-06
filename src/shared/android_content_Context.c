@@ -1,8 +1,10 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_content_Context.h"
 #include "src/api-impl-jni/util.h"
+#include "src/slots/host.h"
 #include "src/slots/ui.h"
 
+#include "app.h"
 #include "display.h"
 #include "upcall.h"
 
@@ -41,4 +43,14 @@ JNIEXPORT void JNICALL Java_android_content_Context_native_1updateConfig(JNIEnv 
 	struct ui_display display = {.width = UI_DISPLAY_UNKNOWN, .height = UI_DISPLAY_UNKNOWN, .night = UI_DISPLAY_UNKNOWN, .keys = UI_DISPLAY_UNKNOWN};
 	ui_display_get(&display);
 	atl_display_apply(env, config, &display);
+}
+
+JNIEXPORT jboolean JNICALL Java_android_content_Context_nativeStartsExternalServices(JNIEnv *env, jclass this)
+{
+	return host_starts_external_services();
+}
+
+JNIEXPORT void JNICALL Java_android_content_Context_nativeStartExternalService(JNIEnv *env, jclass this, jobject context, jobject intent)
+{
+	host_start_external_service(atl_app_of(env, context), (struct atl_ref *)intent);
 }

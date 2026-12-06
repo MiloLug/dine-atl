@@ -75,6 +75,7 @@ nav:touch-start
 nav:touch-tap
 pan:main
 shell:main
+shell:service
 system:main
 text:main
 views:main

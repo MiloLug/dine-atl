@@ -55,11 +55,19 @@ JNIEXPORT void JNICALL Java_android_content_Context_nativeRegisterUnifiedPush
 
 /*
  * Class:     android_content_Context
+ * Method:    nativeStartsExternalServices
+ * Signature: ()Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_content_Context_nativeStartsExternalServices
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_content_Context
  * Method:    nativeStartExternalService
- * Signature: (Landroid/content/Intent;)V
+ * Signature: (Landroid/content/Context;Landroid/content/Intent;)V
  */
 JNIEXPORT void JNICALL Java_android_content_Context_nativeStartExternalService
-  (JNIEnv *, jclass, jobject);
+  (JNIEnv *, jclass, jobject, jobject);
 
 #ifdef __cplusplus
 }

@@ -51,3 +51,10 @@ void host_app_end(struct atl_app *app)
 {
 	loop_main_quit(atl_app_loop(app));
 }
+
+bool host_starts_external_services(void)
+{
+	return false;
+}
+
+void host_start_external_service(struct atl_app *app, struct atl_ref *intent) {}

@@ -273,8 +273,6 @@ if desktop
     'src/api-impl-jni/media/android_media_MediaCodec.c',
     'src/api-impl-jni/media/android_media_MediaPlayer.c',
     'src/api-impl-jni/media/android_media_session_MediaSession.c',
-    'src/api-impl-jni/os/android_atl_GVariantBuilderParcel.c',
-    'src/api-impl-jni/os/android_atl_GVariantIterParcel.c',
     'src/api-impl-jni/security/android_security_keystore_AndroidKeyStore.c',
     'src/api-impl-jni/views/android_view_inputmethod_InputMethodManager.c',
     'src/api-impl-jni/views/android_view_View.c',
@@ -327,7 +325,10 @@ if not apple
 endif
 
 if host_backend == 'gtk'
-  backend_libs += static_library('atl_host_gtk', 'src/backends/host/gtk/host.c', dependencies: dependency('gtk4'))
+  backend_libs += static_library('atl_host_gtk', ['src/backends/host/gtk/host.c', 'src/backends/host/gtk/intents.c',
+                                                  'src/backends/host/gtk/android_atl_GVariantBuilderParcel.c',
+                                                  'src/backends/host/gtk/android_atl_GVariantIterParcel.c'],
+                                 dependencies: [dependency('gtk4'), jni_dep, jni_headers_dep])
 elif host_backend == 'cli'
   backend_libs += static_library('atl_host_cli', 'src/backends/host/cli/host.c')
 endif

@@ -26,6 +26,7 @@ input:outlives-activity
 input:outside-touch
 input:popup-outside
 shell:main
+shell:service-gtk
 system:main
 text:input-state
 text:inserting

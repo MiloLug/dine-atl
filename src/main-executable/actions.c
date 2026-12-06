@@ -2,7 +2,8 @@
 #include <jni.h>
 
 #include "../api-impl-jni/defines.h"
-#include "../api-impl-jni/gtk_util.h"
+#include "../api-impl-jni/util.h"
+#include "../backends/host/gtk/intents.h"
 #include "../shared/app.h"
 
 /* user_data: the gtk host's struct atl_app ** */

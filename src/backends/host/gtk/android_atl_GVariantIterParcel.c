@@ -1,8 +1,8 @@
 #include <glib.h>
 
-#include "../defines.h"
+#include "src/api-impl-jni/defines.h"
 
-#include "../generated_headers/android_atl_GVariantIterParcel.h"
+#include "src/api-impl-jni/generated_headers/android_atl_GVariantIterParcel.h"
 
 JNIEXPORT jbyte JNICALL Java_android_atl_GVariantIterParcel_native_1readByte(JNIEnv *env, jclass clazz, jlong iter_ptr)
 {

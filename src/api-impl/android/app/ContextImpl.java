@@ -302,11 +302,11 @@ public final class ContextImpl extends Context {
 			}, new IntentFilter("com.google.android.c2dm.intent.REGISTRATION"));
 		}
 		ATLLoadedApp targetApp = this.atl_get_intent_target(intent);
-		// Cloud Messaging (c2dm) intents should always be started using DBus. Delivering them to the in process gstub is pointless
+		// Cloud Messaging (c2dm) intents always go to the host: delivering them to the in process gstub is pointless
 		if (targetApp == null || (intent.getAction() != null && intent.getAction().startsWith("com.google.android.c2dm"))) {
-			// External package. Try to start using DBus Action
+			// another app's service, outside the VM: the host sends no ComponentName back
 			if (intent.getPackage() != null)
-				nativeStartExternalService(intent);
+				nativeStartExternalService(this, intent);
 			return null;
 		}
 		return targetApp.startOrBindService(intent, null, process_app);
@@ -317,6 +317,9 @@ public final class ContextImpl extends Context {
 		// Two way Messenger interface for GCM. Request and response are send over Messenger.
 		// Wrap it on top of the old intent interface for compatibility with our gcm_service
 		if ("com.google.android.c2dm.intent.REGISTER".equals(intent.getAction())) {
+			// AOSP 10 bindServiceCommon: false when no app has the service
+			if (!nativeStartsExternalServices())
+				return false;
 			Messenger requestMessenger = new Messenger(new Handler(getMainLooper()) {
 				@Override
 				public void handleMessage(Message requestMessage) {
@@ -341,7 +344,7 @@ public final class ContextImpl extends Context {
 					Intent requestIntent = new Intent("com.google.android.c2dm.intent.REGISTER");
 					requestIntent.setPackage("com.google.android.gms");
 					requestIntent.putExtras(requestMessage.getData().getBundle("data"));
-					nativeStartExternalService(requestIntent);
+					nativeStartExternalService(ContextImpl.this, requestIntent);
 				}
 			});
 			serviceConnection.onServiceConnected(intent.getComponent(), requestMessenger.getBinder());

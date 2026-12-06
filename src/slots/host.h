@@ -24,4 +24,12 @@ void host_gesture_exclusion_changed(struct atl_app *app, const struct atl_gestur
  * thread. */
 void host_app_end(struct atl_app *app);
 
+struct atl_ref;
+/* Whether the host starts services of apps outside the VM: bindService answers with it before any
+ * start. Any thread. */
+bool host_starts_external_services(void);
+/* Starts the service an intent names, in the app of the intent's package, outside the VM; a host
+ * that starts none does nothing. intent: the Intent, valid for the call. Any thread. */
+void host_start_external_service(struct atl_app *app, struct atl_ref *intent);
+
 #endif

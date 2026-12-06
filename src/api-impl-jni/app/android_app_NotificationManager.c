@@ -3,7 +3,8 @@
 
 #include "../../shared/app.h"
 #include "../defines.h"
-#include "../gtk_util.h"
+#include "../util.h"
+#include "src/backends/host/gtk/intents.h"
 
 #include "mpris-dbus.h"
 

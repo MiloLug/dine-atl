@@ -130,7 +130,8 @@ public abstract class Context {
 	protected static native void nativeShareFile(String text, int fd);
 	private static native void nativeExportUnifiedPush(String packageName, ATLLoadedApp app);
 	private static native void nativeRegisterUnifiedPush(String token, String application);
-	protected static native void nativeStartExternalService(Intent service);
+	protected static native boolean nativeStartsExternalServices();
+	protected static native void nativeStartExternalService(Context context, Intent service);
 
 	public Context() {
 		if (Log.isLoggable(TAG, Log.VERBOSE))

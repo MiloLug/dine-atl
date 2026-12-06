@@ -4,9 +4,14 @@ the test shell, which opens https, mailto and files and logs the host's calls in
 them, on every target. What only a person can check (the host's apps opening a link and a file)
 `ByHandActivity` (the "shell by hand" tile) shows."""
 
+from pathlib import Path
+
 from scenario import Scenario, Start, ends, logged, only, source
 
 START = Start(source("shell"), "dev/dine/shell/MainActivity")
+SERVICE = Start(source("shell"), "dev/dine/shell/ServiceActivity")
+BUS_CONFIG = Path(__file__).with_name("private-bus.conf")
+SERVICE_GTK = Start(SERVICE.apk, SERVICE.activity, wrap=("dbus-run-session", f"--config-file={BUS_CONFIG}", "--"))
 
 OPEN = logged(
     r"^shell: open own-scheme dev\.dine\.shell/dev\.dine\.shell\.LinkActivity$",
@@ -44,5 +49,15 @@ SCENARIOS = [
             "^shell: none links query$",
             "^shell: none files query$",
         )),
+    ]),
+    # another app's service: headless has no host to send it to; gtk sends it over a private bus,
+    # never the user's, where no app answers
+    Scenario("service", SERVICE, targets=("headless",), steps=[
+        ends(0),
+        logged("^shell: service start null$", "^shell: service bind false connected false$"),
+    ]),
+    Scenario("service-gtk", SERVICE_GTK, targets=("gtk",), steps=[
+        ends(0),
+        logged("^shell: service start null$", "^shell: service bind true connected true$"),
     ]),
 ]
