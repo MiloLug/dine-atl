@@ -23,9 +23,9 @@ import java.io.OutputStream;
 import java.util.zip.CRC32;
 import java.util.zip.DeflaterOutputStream;
 
-/* For the checks a person makes (no row starts it): a link and a file of the app's own, opened by
- * the host's apps; text, a file and an image shared through the host's sheet; files picked, a
- * document created and a folder picked through the host's picker. Lines start "shell: by-hand ". */
+/* For the checks a person makes (only shell:picker-ios's "pick a file" is a row): a link and a file
+ * of its own opened by the host's apps; text, a file and an image shared through the host's sheet;
+ * files picked, a document created and a folder picked through its picker. Lines: "shell: by-hand ". */
 public class ByHandActivity extends Activity {
 	private TextView readout;
 

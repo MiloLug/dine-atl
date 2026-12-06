@@ -29,6 +29,12 @@ public class PackageContextTest extends android.test.InstrumentationTestCase {
 		assertEquals(new File(extDataDir(), "files"), ext().getFilesDir());
 	}
 
+	public void testCacheDirIsThePackages() throws Exception {
+		File cache = ext().getCacheDir();
+		assertEquals(new File(extDataDir(), "cache"), cache);
+		assertTrue(cache.isDirectory());
+	}
+
 	public void testPreferencesAreThePackages() throws Exception {
 		SharedPreferences prefs = ext().getSharedPreferences("context_test", 0);
 		assertTrue(prefs.edit().putInt("written", 1).commit());

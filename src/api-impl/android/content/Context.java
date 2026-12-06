@@ -263,18 +263,11 @@ public abstract class Context {
 
 	public File getCacheDir() {
 		if (cache_dir == null) {
-			cache_dir = new File("/tmp/atl_cache/" + getPackageName());
+			cache_dir = new File(getDataDirFile(), "cache");
 		}
-		if (!cache_dir.exists()) {
-			if (!cache_dir.mkdirs()) {
-				if (cache_dir.exists()) {
-					// spurious failure; probably racing with another process for this app
-					return cache_dir;
-				}
-				Slog.w(TAG, "Unable to create cache directory >" + cache_dir.getPath() + "<");
-				return null;
-			}
-		}
+		// AOSP makes the dir on every call and returns it when that fails
+		if (!cache_dir.mkdirs() && !cache_dir.exists())
+			Slog.w(TAG, "Failed to ensure " + cache_dir);
 		return cache_dir;
 	}
 

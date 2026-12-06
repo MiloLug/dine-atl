@@ -9,12 +9,13 @@ sheet and picker) `ByHandActivity` (the "shell by hand" tile) shows."""
 
 from pathlib import Path
 
-from scenario import Scenario, Start, absent, activate, back, ends, logged, only, source, wait
+from scenario import Scenario, Start, absent, activate, back, ends, logged, only, shows, source, wait
 
 START = Start(source("shell"), "dev/dine/shell/MainActivity")
 SERVICE = Start(source("shell"), "dev/dine/shell/ServiceActivity")
 BUS_CONFIG = Path(__file__).with_name("private-bus.conf")
 SHEET = Start(source("shell"), "dev/dine/shell/SheetActivity")
+BY_HAND = Start(source("shell"), "dev/dine/shell/ByHandActivity")
 SERVICE_GTK = Start(SERVICE.apk, SERVICE.activity, wrap=("dbus-run-session", f"--config-file={BUS_CONFIG}", "--"))
 
 OPEN = logged(
@@ -72,6 +73,12 @@ MIME = logged(
     r"^shell: mime c\.zzz atl\.picked c\.zzz null c\.zzz null 8$",
 )
 
+# the app's end gives back each token its grants hold, 6 went back at once; gtk exits with the last
+# activity, before an app end
+RELEASED = logged(*(f"^shell: test release {n}$" for n in (1, 2, 3, 4, 5, 7, 8)))
+# a type registry without .cdy: its unknown stays null, MimeTypeMap isn't asked
+NO_CDY = r"^shell: mime d\.cdy atl\.picked d\.cdy null d\.cdy null 8$"
+
 PICKED = r"atl\.picked/pick-{}\.txt read picked {}"
 ANY = r"\*/\*"
 
@@ -113,11 +120,9 @@ SCENARIOS = [
         MIME,
         PICK,
         absent("^shell: share target started", "no pick to answer"),
+        only("headless", RELEASED),
         only("headless", logged(
             "^shell: none pick$",
-            # the app's end gives back each token its grants hold, 6 went back at once; gtk exits
-            # with the last activity, before an app end
-            *(f"^shell: test release {n}$" for n in (1, 2, 3, 4, 5, 7, 8)),
             # the start returned before the cancel came
             "^shell: pick machine-result true 0 null$",
             "^shell: none mime query$",
@@ -133,9 +138,18 @@ SCENARIOS = [
             rf"^shell: share machine-start ActivityNotFoundException No Activity found to handle {SEND}$",
             "^shell: none share query$",
         )),
-        # the registry has no .cdy: its unknown stays null, MimeTypeMap isn't asked
-        only("gtk", logged("^shell: share machine atl/atl.share$",
-                           r"^shell: mime d\.cdy atl\.picked d\.cdy null d\.cdy null 8$")),
+        only("gtk", logged("^shell: share machine atl/atl.share$", NO_CDY)),
+    ]),
+    Scenario("main-ios", START, targets=("ios",), steps=[
+        wait("shell done", "nav: container dismissed exit"),
+        ends(0),
+        OPEN,
+        SHARE,
+        MIME,
+        PICK,
+        absent("^shell: share target started", "no pick to answer"),
+        RELEASED,
+        logged("^shell: open machine-https atl/atl.browser$", "^shell: share machine atl/atl.share$", NO_CDY),
     ]),
     # iOS's own share sheet: out of process, `ui ls` sees only its dimming view's "dismiss popup"
     Scenario("sheet-ios", SHEET, targets=("ios",), steps=[
@@ -146,6 +160,15 @@ SCENARIOS = [
         wait("shell: share shown"),
         back(),   # over the app: its container goes, and the sheet with it
         wait("nav: container dismissed back", "shell: share dismissed cancel"),
+    ]),
+    # iOS's picker: out of process, the agent's taps don't reach its Cancel; going back ends the
+    # app's container and the picker with it, with no delegate call
+    Scenario("picker-ios", BY_HAND, targets=("ios",), steps=[
+        shows("pick a file"),
+        activate("pick a file"),
+        wait("shell: by-hand pick started", "shell: pick shown"),
+        back(),
+        wait("nav: container dismissed back", "shell: pick dismissed gone", "shell: by-hand pick result 0$"),
     ]),
     # another app's service: headless has no host to send it to; gtk sends it over a private bus,
     # never the user's, where no app answers
