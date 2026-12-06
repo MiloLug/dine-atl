@@ -15,7 +15,7 @@ option('device', type: 'combo', choices: ['desktop-linux', 'ios', 'none'], value
 option('system', type: 'combo', choices: ['desktop-linux', 'ios', 'none'], value: 'desktop-linux',
        description: 'What the OS keeps for apps: the clipboard')
 option('shell', type: 'combo', choices: ['desktop-linux', 'ios', 'none'], value: 'desktop-linux',
-       description: 'What the OS opens for apps: links and files')
+       description: 'What the OS opens for apps: links and files, the share sheet, the file picker, MIME types')
 
 option('test_hooks', type: 'boolean', value: true,
        description: 'Hooks for test scripts: ATL_DIALOG_ANSWERS, ATL_DUMP_VIEWTREE, ATL_DUMP_DISPLAYLIST and (gtk) ATL_DBG_AGENT')

@@ -30,6 +30,13 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
 - `device-iio`, gtk only: the `desktop-linux` backend's IIO accelerometer on a fake sysfs tree in
   the build dir (its name, scale and range; values negated and turned by the mount matrix; the
   timer's period and stop); source `tests/device/iio_test.c`.
+- `system-none`: the system slot's `none` backend (a write moves the count and returns it, the
+  kinds and item read back, a clear), each call's line printed once; source
+  `tests/system/none_test.c`.
+- `system-hooks`: the system slot's test hooks in front of a fake backend (the machine's clipboard
+  first; a take, a test write and another app's copy each moving the count up and calling the
+  upcall; the item Dine wrote; a release back to the machine's clipboard, past every count before);
+  source `tests/system/hooks_test.c`.
 - `shell-none`: the shell slot's `none` backend, every answer and each call's line printed once,
   each pick cancelled in its call; source `tests/shell/none_test.c`.
 - `shell-hooks`: the shell slot's test hooks in front of a fake backend (scripted schemes, files and
