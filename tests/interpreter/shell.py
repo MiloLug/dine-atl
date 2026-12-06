@@ -2,9 +2,10 @@
 `shell done`, and MainActivity finishes, so ATL exits 0 by itself. Past its first step each open
 and share section runs on the test shell, which opens https, mailto and files, shares, and logs the
 host's calls instead of making them, on every target. The mime section asks the machine's shell
-for the types of files granted as the host's picker grants them. What only a person can check (the
-host's apps opening a link and a file, the host's share sheet) `ByHandActivity` (the "shell by
-hand" tile) shows."""
+for the types of files granted as the host's picker grants them. The pick section's picks go to
+the test shell, which answers them with the app's own files; ending the app gives back their
+tokens. What only a person can check (the host's apps opening a link and a file, the host's share
+sheet and picker) `ByHandActivity` (the "shell by hand" tile) shows."""
 
 from pathlib import Path
 
@@ -71,6 +72,38 @@ MIME = logged(
     r"^shell: mime c\.zzz atl\.picked c\.zzz null c\.zzz null 8$",
 )
 
+PICKED = r"atl\.picked/pick-{}\.txt read picked {}"
+ANY = r"\*/\*"
+
+PICK = logged(
+    "^shell: pick machine atl/atl.picker$",
+    "^shell: pick untyped null$",
+    "^shell: pick untyped-start ActivityNotFoundException$",
+    "^shell: pick open atl/atl.picker$",
+    "^shell: pick open-host pick open text/plain null one$",
+    rf"^shell: pick open-result true -1 {PICKED.format('a', 'a')} flags 43 clip null$",
+    "^shell: pick multiple-host pick open text/plain,image/png null multiple$",
+    rf"^shell: pick multiple-result true -1 null flags 43 clip text/plain,image/png \| {PICKED.format('a', 'a')}"
+    rf" \| {PICKED.format('b', 'b')}$",
+    rf"^shell: pick get-content-host pick open {ANY} null one$",
+    rf"^shell: pick get-content-result true -1 {PICKED.format('a', 'a')} flags 1 clip null write SecurityException$",
+    "^shell: pick create-host pick create text/plain made.txt one$",
+    r"^shell: pick create-result true -1 atl\.picked/made\.txt read dine flags 43 clip null$",
+    "^shell: pick cancel-result true 0 null$",
+    "^shell: pick tree atl/atl.picker$",
+    "^shell: pick tree-result true 0 null$",
+    "a folder pick answers RESULT_CANCELED until ATL-103",
+    "^shell: pick no-caller atl/atl.picker$",
+    # only this pick's line: the folder pick before it never reached the host
+    r"^shell: pick no-caller-host pick open \*/\* null one$",
+    "^shell: pick no-caller-after release 6$",
+    r"^shell: pick recreated-host pick open \*/\* null one$",
+    rf"^shell: pick recreated-result 2 5 -1 {PICKED.format('b', 'b')} flags 43 clip null$",
+    rf"^shell: pick media-host pick open {ANY} null one$",
+    r"^shell: pick media-result media\.png 5$",
+    "^shell: pick media-cancel-result null$",
+)
+
 SCENARIOS = [
     Scenario("main", START, targets=("headless", "gtk"), steps=[
         ends(0),
@@ -78,8 +111,15 @@ SCENARIOS = [
         OPEN,
         SHARE,
         MIME,
-        absent("^shell: share target started"),
+        PICK,
+        absent("^shell: share target started", "no pick to answer"),
         only("headless", logged(
+            "^shell: none pick$",
+            # the app's end gives back each token its grants hold, 6 went back at once; gtk exits
+            # with the last activity, before an app end
+            *(f"^shell: test release {n}$" for n in (1, 2, 3, 4, 5, 7, 8)),
+            # the start returned before the cancel came
+            "^shell: pick machine-result true 0 null$",
             "^shell: none mime query$",
             # no type registry: MimeTypeMap answers
             r"^shell: mime d\.cdy atl\.picked d\.cdy application/vnd\.cinderella d\.cdy "

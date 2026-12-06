@@ -29,7 +29,7 @@ public abstract class ContentProvider {
 	/** @hide the app's own providers, at its start */
 	public static void createContentProviders(ATLLoadedApp app) {
 		HashMap<String, ATLProvider> atl_providers = app.providers;
-		atl_providers.put("media", new ATLProvider(new ATLMediaContentProvider()));
+		atl_providers.put("media", new ATLProvider(new ATLMediaContentProvider(app)));
 		atl_providers.put(ATLPickedFiles.AUTHORITY, new ATLProvider(app.picked_files));
 		for (PackageParser.Provider provider_parsed : app.pkg.providers) {
 			String process_name = provider_parsed.info.processName;

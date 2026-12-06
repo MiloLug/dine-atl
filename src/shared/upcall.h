@@ -92,4 +92,13 @@ int64_t atl_elapsed_ns(void);
 /* The host clipboard changed: shared code reads system_clipboard_count again. */
 void atl_upcall_clipboard_changed(void);
 
+/* The shell slot's (src/slots/shell.h). Any thread. */
+struct shell_picked {
+	const char *path;
+	uint64_t token; // for shell_release; 0: nothing to give back
+};
+/* shell_pick's answer for request: the n files picked (valid for the call), none when cancelled.
+ * Shared code releases every token, also of an answer nobody waits for any more. */
+void atl_upcall_shell_picked(uint64_t request, const struct shell_picked *files, int n);
+
 #endif

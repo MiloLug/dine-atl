@@ -5,7 +5,11 @@
 #include "src/api-impl-jni/util.h"
 
 #include "fd_path.h"
+#include "picked_files.h"
 #include "shell_hooks.h"
+
+_Static_assert(SHELL_PICK_OPEN == android_atl_ATLShell_PICK_OPEN && SHELL_PICK_CREATE == android_atl_ATLShell_PICK_CREATE,
+               "ATLShell's pick kinds are the slot's");
 
 JNIEXPORT jboolean JNICALL Java_android_atl_ATLShell_nativeOpensScheme(JNIEnv *env, jclass class, jstring scheme)
 {
@@ -68,6 +72,46 @@ JNIEXPORT void JNICALL Java_android_atl_ATLShell_nativeShare(JNIEnv *env, jclass
 	free((char *)share.subject);
 }
 
+// false: the app ended, nothing shows
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLShell_nativePick(JNIEnv *env, jclass class, jlong app, jlong request, jint kind,
+                                                                jobjectArray mimes, jstring name, jboolean multiple, jint modes)
+{
+	if (!picked_files_ask(_PTR(app), request, modes))
+		return false;
+	int n = (*env)->GetArrayLength(env, mimes);
+	char **utf8 = calloc(n + 1, sizeof(*utf8));
+	if (!utf8)
+		abort();
+	for (int i = 0; i < n; i++) {
+		jstring mime = (*env)->GetObjectArrayElement(env, mimes, i);
+		utf8[i] = jstring_to_utf8(env, mime);
+		(*env)->DeleteLocalRef(env, mime);
+	}
+	char *name_utf8 = jstring_to_utf8(env, name);
+	atl_shell_pick(_PTR(app), request, kind, (const char *const *)utf8, n, name_utf8, multiple);
+	for (int i = 0; i < n; i++)
+		free(utf8[i]);
+	free(utf8);
+	free(name_utf8);
+	return true;
+}
+
+void picked_files_deliver(struct atl_app *app, uint64_t request, const uint64_t *ids, char *const *paths, int n)
+{
+	JNIEnv *env = get_jni_env();
+	(*env)->PushLocalFrame(env, n + 8); // posted callbacks run in the base JNI frame, which never pops
+	jlongArray id_array = (*env)->NewLongArray(env, n);
+	(*env)->SetLongArrayRegion(env, id_array, 0, n, (const jlong *)ids);
+	jobjectArray path_array = (*env)->NewObjectArray(env, n, (*env)->FindClass(env, "java/lang/String"), NULL);
+	for (int i = 0; i < n; i++)
+		(*env)->SetObjectArrayElement(env, path_array, i, utf8_to_jstring(env, paths[i]));
+	jclass class = (*env)->FindClass(env, "android/atl/ATLShell");
+	(*env)->CallStaticVoidMethod(env, class, _STATIC_METHOD(class, "picked", "(J[J[Ljava/lang/String;)V"), (jlong)request, id_array,
+	                             path_array);
+	exit_on_exception(env);
+	(*env)->PopLocalFrame(env, NULL);
+}
+
 JNIEXPORT jstring JNICALL Java_android_atl_ATLShell_nativeFdPath(JNIEnv *env, jclass class, jint fd)
 {
 	char *path = atl_fd_path(fd);
@@ -102,6 +146,24 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_shellOpens(JNIEnv *env, jcl
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_shellShares(JNIEnv *env, jclass class, jboolean shares)
 {
 	atl_test_shell_shares(shares);
+}
+
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLTestHooks_shellAnswerPick(JNIEnv *env, jclass class, jobjectArray paths)
+{
+	int n = paths ? (*env)->GetArrayLength(env, paths) : 0;
+	char **utf8 = calloc(n + 1, sizeof(*utf8));
+	if (!utf8)
+		abort();
+	for (int i = 0; i < n; i++) {
+		jstring path = (*env)->GetObjectArrayElement(env, paths, i);
+		utf8[i] = jstring_to_utf8(env, path);
+		(*env)->DeleteLocalRef(env, path);
+	}
+	bool answered = atl_test_shell_answer_pick((const char *const *)utf8, n);
+	for (int i = 0; i < n; i++)
+		free(utf8[i]);
+	free(utf8);
+	return answered;
 }
 
 JNIEXPORT jstring JNICALL Java_android_atl_ATLTestHooks_shellLog(JNIEnv *env, jclass class)

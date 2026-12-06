@@ -46,7 +46,7 @@ JNIEXPORT jlong JNICALL Java_android_atl_ATLTestHooks_nativeGrantPicked(JNIEnv *
 	static char other;
 	struct atl_app *app = context ? atl_app_of(env, context) : (struct atl_app *)&other;
 	char *utf8 = jstring_to_utf8(env, path);
-	uint64_t id = picked_files_grant(app, utf8, modes);
+	uint64_t id = picked_files_grant(app, utf8, modes, 0);
 	free(utf8);
 	return id;
 }

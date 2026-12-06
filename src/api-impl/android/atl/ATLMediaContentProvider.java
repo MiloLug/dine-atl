@@ -5,8 +5,6 @@ import android.content.ContentValues;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -14,13 +12,16 @@ import java.io.IOException;
 import java.nio.file.Files;
 
 public class ATLMediaContentProvider extends ContentProvider {
-
+	private final ATLLoadedApp app;
 	boolean waitingForFileChooser = false;
 	File selectedFile = null;
 	long timestamp = 0;
 
-	// called from native
-	void setSelectedFile(String selectedFile) {
+	public ATLMediaContentProvider(ATLLoadedApp app) {
+		this.app = app;
+	}
+
+	private void setSelectedFile(String selectedFile) {
 		this.selectedFile = selectedFile == null ? null : new File(selectedFile);
 		this.waitingForFileChooser = false;
 		this.timestamp = System.currentTimeMillis();
@@ -29,15 +30,11 @@ public class ATLMediaContentProvider extends ContentProvider {
 		}
 	}
 
+	// waits for the pick on the calling thread: on the app's main thread it never ends (ATL-213)
 	private void openFileChooser() {
 		if (!waitingForFileChooser) {
 			waitingForFileChooser = true;
-			new Handler(Looper.getMainLooper()).post(new Runnable() {
-				@Override
-				public void run() {
-					native_open_media_folder();
-				}
-			});
+			ATLShell.pickFile(app, app.getApplication().getMainLooper(), this::setSelectedFile);
 		}
 		synchronized (this) {
 			try {
@@ -60,6 +57,8 @@ public class ATLMediaContentProvider extends ContentProvider {
 		if (!"0".equals(uri.getLastPathSegment()) && timestamp + 1000 < System.currentTimeMillis()) {
 			openFileChooser();
 		}
+		if (selectedFile == null)
+			return null; // cancelled
 		MatrixCursor cursor = new MatrixCursor(projection);
 		Object[] row = new Object[projection.length];
 		if (uri.getQueryParameter("distinct") != null) {
@@ -115,6 +114,8 @@ public class ATLMediaContentProvider extends ContentProvider {
 
 	@Override
 	public String getType(Uri uri) {
+		if (selectedFile == null)
+			return null;
 		try {
 			return Files.probeContentType(selectedFile.toPath());
 		} catch (IOException e) {
@@ -125,6 +126,8 @@ public class ATLMediaContentProvider extends ContentProvider {
 
 	@Override
 	public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+		if (selectedFile == null)
+			throw new FileNotFoundException("no file picked for " + uri);
 		return ParcelFileDescriptor.open(selectedFile, ParcelFileDescriptor.parseMode(mode));
 	}
 
@@ -145,6 +148,4 @@ public class ATLMediaContentProvider extends ContentProvider {
 		// TODO Auto-generated method stub
 		throw new UnsupportedOperationException("Unimplemented method 'delete'");
 	}
-
-	private native void native_open_media_folder();
 }

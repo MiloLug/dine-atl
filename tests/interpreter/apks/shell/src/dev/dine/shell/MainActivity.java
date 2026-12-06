@@ -11,6 +11,7 @@ import android.util.Log;
 public class MainActivity extends Activity {
 	private static final String TAG = "shell";
 	private Open open;
+	private Pick pick;
 
 	static void log(String line) {
 		Log.i(TAG, "shell: " + line);
@@ -19,10 +20,11 @@ public class MainActivity extends Activity {
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
-		Mime mime = new Mime(this, new Handler(), () -> {
+		pick = new Pick(this, new Handler(), () -> {
 			Log.i(TAG, "shell done");
 			finish();
 		});
+		Mime mime = new Mime(this, new Handler(), pick::run);
 		Share share = new Share(this, new Handler(), mime::run);
 		open = new Open(this, new Handler(), share::run);
 		new Handler().post(open::run);
@@ -30,6 +32,9 @@ public class MainActivity extends Activity {
 
 	@Override
 	protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-		open.result(requestCode, resultCode, data);
+		if (requestCode == Pick.CODE)
+			pick.result(resultCode, data);
+		else
+			open.result(requestCode, resultCode, data);
 	}
 }

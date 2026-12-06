@@ -30,15 +30,19 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
 - `device-iio`, gtk only: the `desktop-linux` backend's IIO accelerometer on a fake sysfs tree in
   the build dir (its name, scale and range; values negated and turned by the mount matrix; the
   timer's period and stop); source `tests/device/iio_test.c`.
-- `shell-none`: the shell slot's `none` backend, every answer and each call's line printed once;
-  source `tests/shell/none_test.c`.
+- `shell-none`: the shell slot's `none` backend, every answer and each call's line printed once,
+  each pick cancelled in its call; source `tests/shell/none_test.c`.
 - `shell-hooks`: the shell slot's test hooks in front of a fake backend (scripted schemes, files and
   shares, the calls logged and kept from the machine, each logged value's newlines and backslashes
-  escaped, the log's overflow); source `tests/shell/hooks_test.c`.
+  escaped, the log's overflow; picks waiting for their answer, oldest first, cancelled when the test
+  shell goes; its tokens given back to it, the machine's to the machine); source
+  `tests/shell/hooks_test.c`.
 - `shell-fd-path`: `atl_fd_path` (a regular file's path; none for a pipe, a directory, a deleted
   file or a name that now belongs to another file); source `tests/shell/fd_path_test.c`.
 - `shell-picked-files`: the picked files' grants (ids from the clock, only the app a grant went to
-  finds it with its path and modes, none after the app ends); source `tests/shell/picked_files_test.c`.
+  finds it with its path and modes, none after the app ends, which gives back their tokens) and
+  picks (an answer posted to the asking app once; a second answer, one to nothing asked, one whose
+  app ended or whose post failed gives back its tokens); source `tests/shell/picked_files_test.c`.
 
 A row is a meson test (`meson.build`'s `test(...)`), graded on meson's result.
 `expectations/linux-x86_64-{headless,gtk}.json`: rows expected to fail; `.tests.txt` beside each:

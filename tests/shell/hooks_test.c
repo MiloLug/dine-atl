@@ -1,12 +1,13 @@
 /* The shell slot's test hooks in front of a fake backend: the machine's answers and calls until a
- * take; then the test shell's, which opens and shares only what it is told, ignoring case, and logs
- * its calls without reaching the machine; the machine's again after. */
+ * take; then the test shell's, which opens and shares only what it is told, ignoring case, logs its
+ * calls without reaching the machine and answers picks when told; the machine's again after. */
 
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 
 #include "src/shared/shell_hooks.h"
+#include "src/shared/upcall.h"
 
 static int failures;
 
@@ -18,7 +19,34 @@ static void check(bool ok, const char *what)
 	}
 }
 
-static int machine_uris, machine_files, machine_shares;
+static int machine_uris, machine_files, machine_shares, machine_picks, machine_releases;
+
+void shell_pick(struct atl_app *app, uint64_t request, enum shell_pick_kind kind, const char *const *mimes, int n_mimes,
+                const char *name, bool multiple)
+{
+	machine_picks++;
+}
+
+void shell_release(uint64_t token)
+{
+	machine_releases++;
+}
+
+static uint64_t answered[8], answer_tokens[8];
+static int n_answered, answer_files[8];
+static char answer_path[64];
+
+void atl_upcall_shell_picked(uint64_t request, const struct shell_picked *files, int n)
+{
+	if (n_answered < 8) {
+		answered[n_answered] = request;
+		answer_files[n_answered] = n;
+		answer_tokens[n_answered] = n ? files[0].token : 0;
+		if (n)
+			snprintf(answer_path, sizeof(answer_path), "%s", files[n - 1].path);
+	}
+	n_answered++;
+}
 
 bool shell_opens_scheme(const char *scheme)
 {
@@ -68,7 +96,10 @@ int main(void)
 	atl_shell_open_uri(NULL, "machine:a");
 	atl_shell_open_file(NULL, "/a", NULL);
 	atl_shell_share(NULL, &(struct shell_share){.text = "a"});
-	check(machine_uris == 1 && machine_files == 1 && machine_shares == 1, "the machine's calls before a take");
+	atl_shell_pick(NULL, 1, SHELL_PICK_OPEN, NULL, 0, NULL, false);
+	atl_shell_release(5);
+	check(machine_uris == 1 && machine_files == 1 && machine_shares == 1 && machine_picks == 1 && machine_releases == 1,
+	      "the machine's calls before a take");
 
 	atl_test_shell_set(true);
 	check(!atl_shell_opens_scheme("machine") && !atl_shell_opens_files() && !atl_shell_shares(),
@@ -115,11 +146,32 @@ int main(void)
 	atl_test_shell_opens((const char *const[]){"dine"}, 1, false);
 	check(atl_shell_opens_scheme("dine") && !atl_shell_opens_scheme("https") && !atl_shell_opens_files(), "a new answer replaces the last");
 
+	check(log_is("") && !atl_test_shell_answer_pick(NULL, 0) && n_answered == 0, "no pick waits");
+	atl_shell_pick(NULL, 11, SHELL_PICK_OPEN, (const char *const[]){"image/*", "text/plain"}, 2, NULL, true);
+	atl_shell_pick(NULL, 12, SHELL_PICK_CREATE, NULL, 0, "a\nb.txt", false);
+	atl_shell_pick(NULL, 13, SHELL_PICK_OPEN, (const char *const[]){"*/*"}, 1, NULL, false);
+	check(machine_picks == 1 && n_answered == 0, "no pick reaches the machine or is answered unasked");
+	check(log_is("pick open image/*,text/plain null multiple\npick create null a\\nb.txt one\npick open */* null one\n"),
+	      "the picks logged");
+	check(atl_test_shell_answer_pick((const char *const[]){"/p/1", "/p/2"}, 2) && n_answered == 1 && answered[0] == 11
+	          && answer_files[0] == 2 && !strcmp(answer_path, "/p/2"),
+	      "an answer goes to the oldest pick, with its files");
+	uint64_t test_token = answer_tokens[0];
+	check(test_token && test_token != 1, "the test shell's files hold tokens");
+	check(atl_test_shell_answer_pick(NULL, 0) && n_answered == 2 && answered[1] == 12 && !answer_files[1], "an answer of none cancels");
+	atl_shell_release(test_token);
+	atl_shell_release(7);
+	check(machine_releases == 2 && log_is("release 1\n"), "the test shell's token goes back to it, the machine's to the machine");
+
 	atl_test_shell_set(false);
+	check(n_answered == 3 && answered[2] == 13 && !answer_files[2], "giving the test shell back cancels the picks that wait");
+	atl_shell_release(test_token);
+	check(machine_releases == 2 && log_is("release 1\n"), "a test shell's token goes back to it after the take too");
 	check(atl_shell_opens_scheme("machine") && atl_shell_opens_files() && atl_shell_shares(), "the machine's answers again");
 	atl_shell_open_uri(NULL, "machine:b");
 	atl_shell_share(NULL, &(struct shell_share){.text = "b"});
-	check(machine_uris == 2 && machine_shares == 2 && log_is(""), "the machine's calls again, unlogged");
+	atl_shell_pick(NULL, 14, SHELL_PICK_OPEN, NULL, 0, NULL, false);
+	check(machine_uris == 2 && machine_shares == 2 && machine_picks == 2 && log_is(""), "the machine's calls again, unlogged");
 
 	atl_test_shell_set(true);
 	check(!atl_shell_shares(), "a new take shares nothing");

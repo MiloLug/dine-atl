@@ -7,6 +7,7 @@ package android.app;
 
 import android.app.ActionBar;
 import android.atl.ATLLoadedApp;
+import android.atl.ATLShell;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -38,7 +39,6 @@ import android.view.WindowManagerImpl;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -429,30 +429,9 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
 		onActivityResult(requestCode, resultCode, data);
 	}
 
-	// the order must match GtkFileChooserAction enum
-	private static final List<String> FILE_CHOOSER_ACTIONS = Arrays.asList(
-	    "android.intent.action.OPEN_DOCUMENT",     // (0) GTK_FILE_CHOOSER_ACTION_OPEN
-	    "android.intent.action.CREATE_DOCUMENT",   // (1) GTK_FILE_CHOOSER_ACTION_SAVE
-	    "android.intent.action.OPEN_DOCUMENT_TREE" // (2) GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER
-	);
-
-	// callback from native code
-	protected void fileChooserResultCallback(int requestCode, int resultCode, int action, String uri) {
-		onActivityResult(requestCode, resultCode, new Intent(FILE_CHOOSER_ACTIONS.get(action), uri != null ? Uri.parse(uri) : null));
-	}
-
 	public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
 		Slog.i(TAG, "startActivityForResult(" + intent + ", " + requestCode + "," + options + ") called");
-		if (Intent.ACTION_CHOOSER.equals(intent.getAction()))
-			intent = (Intent)intent.getExtras().get(Intent.EXTRA_INTENT);
-		// the gtk build's file chooser; headless and iOS throw UnsatisfiedLinkError
-		if (intent.getComponent() == null && FILE_CHOOSER_ACTIONS.contains(intent.getAction())) {
-			nativeFileChooser(FILE_CHOOSER_ACTIONS.indexOf(intent.getAction()), intent.getType(), intent.getStringExtra("android.intent.extra.TITLE"), requestCode);
-		} else if (intent.getComponent() == null && Intent.ACTION_GET_CONTENT.equals(intent.getAction())) {
-			nativeFileChooser(0 /*GTK_FILE_CHOOSER_ACTION_OPEN*/, intent.getType(), intent.getStringExtra(Intent.EXTRA_TITLE), requestCode);
-		} else {
-			ContextImpl.atlStartActivity(this, get_atl_loaded_app(), atl_process_app(), getWindow().native_window, intent, this, requestCode);
-		}
+		ContextImpl.atlStartActivity(this, get_atl_loaded_app(), atl_process_app(), getWindow().native_window, intent, this, requestCode);
 	}
 	public void startActivityForResult(Intent intent, int requestCode) {
 		startActivityForResult(intent, requestCode, null);
@@ -702,6 +681,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
 			activity.resultActivity = resultActivity; // the new instance answers the caller
 			activity.resultRequestCode = resultRequestCode;
 			resultActivity = null;
+			ATLShell.recreated(this, activity);
 			activity.pendingResults = pendingResults;
 			new Handler().post(new Runnable() {
 				@Override
@@ -767,7 +747,6 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
 	private native void nativeEndIfEmpty();
 	public static native void nativeStartActivity(Activity activity);
 	public static native boolean nativeResumeActivity(Context context, Class<? extends Activity> activityClass, Intent intent);
-	public native void nativeFileChooser(int action, String type, String title, int requestCode);
 	public void reportFullyDrawn() {}
 	public void setVisible(boolean visible) {}
 	public Uri getReferrer() { return null; }

@@ -193,6 +193,14 @@ JNIEXPORT jstring JNICALL Java_android_atl_ATLTestHooks_shellLog
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    shellAnswerPick
+ * Signature: ([Ljava/lang/String;)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLTestHooks_shellAnswerPick
+  (JNIEnv *, jclass, jobjectArray);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    setShell
  * Signature: (Z)V
  */

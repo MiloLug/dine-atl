@@ -134,9 +134,14 @@ public final class ATLTestHooks {
 	public static native void shellShares(boolean shares);
 	/* The test shell's calls since the last read, a line each: "links open <uri>", "files open <path>
 	 * <mime or null>"; a share's "share subject <subject or null>", "share file <path> <mime or null>
-	 * <name>" per file, "share text <text or null>"; in each value a newline is \n and a backslash
-	 * doubled; "overflow" ends a log that outgrew its buffer. */
+	 * <name>" per file, "share text <text or null>"; a pick's "pick <open|create> <mimes,
+	 * comma-separated, or null> <name or null> <one|multiple>", which waits for shellAnswerPick;
+	 * "release <n>" when the nth file the test shell picked is given back; in each value a newline is
+	 * \n and a backslash doubled; "overflow" ends a log that outgrew its buffer. */
 	public static native String shellLog();
+	/* Answers the oldest pick that waits for the test shell with these paths (none: cancelled), as
+	 * the host's picker answers. False when no pick waits. releaseShell cancels the ones left. */
+	public static native boolean shellAnswerPick(String[] paths);
 	private static native void setShell(boolean test);
 
 	/* A grant of the file at path with these Intent FLAG_GRANT_* modes, as the host's picker gives

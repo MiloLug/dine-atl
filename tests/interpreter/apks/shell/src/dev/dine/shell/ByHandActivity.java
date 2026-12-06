@@ -1,10 +1,15 @@
 package dev.dine.shell;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.ParcelFileDescriptor;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -13,19 +18,22 @@ import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.zip.CRC32;
 import java.util.zip.DeflaterOutputStream;
 
 /* For the checks a person makes (no row starts it): a link and a file of the app's own, opened by
- * the host's apps; text, a file and an image shared through the host's sheet. Lines start
- * "shell: by-hand ". */
+ * the host's apps; text, a file and an image shared through the host's sheet; files picked, a
+ * document created and a folder picked through the host's picker. Lines start "shell: by-hand ". */
 public class ByHandActivity extends Activity {
 	private TextView readout;
 
 	private static void log(String line) {
 		MainActivity.log("by-hand " + line);
 	}
+
+	private static final int PICK = 1, CREATE = 2, FOLDER = 3;
 
 	private Button button(String title, Runnable action) {
 		Button button = new Button(this);
@@ -51,6 +59,84 @@ public class ByHandActivity extends Activity {
 		} catch (IOException e) {
 			throw new RuntimeException(e);
 		}
+	}
+
+	private void startForResult(String what, Intent intent, int code) {
+		try {
+			startActivityForResult(intent, code);
+			log(what + " started");
+			readout.setText(what + " started");
+		} catch (ActivityNotFoundException e) {
+			log(what + " " + e.getMessage());
+			readout.setText(e.getMessage());
+		}
+	}
+
+	private static String hex(byte[] bytes, int n) {
+		StringBuilder hex = new StringBuilder();
+		for (int i = 0; i < n; i++)
+			hex.append(String.format("%02x", bytes[i]));
+		return hex.toString();
+	}
+
+	// name, type, size and first bytes as the app reads them; then whether it opens for writing
+	private String describe(Uri uri) {
+		StringBuilder line = new StringBuilder(uri.toString());
+		try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+			if (cursor != null && cursor.moveToFirst()) {
+				for (String column : new String[] {"_display_name", "mime_type", "_size"})
+					line.append(' ').append(cursor.getString(cursor.getColumnIndex(column)));
+			}
+		} catch (RuntimeException e) {
+			line.append(" query ").append(e);
+		}
+		try (InputStream in = getContentResolver().openInputStream(uri)) {
+			byte[] bytes = new byte[16];
+			int n = Math.max(in.read(bytes), 0);
+			line.append(" first ").append(hex(bytes, n));
+		} catch (IOException | RuntimeException e) {
+			line.append(" read ").append(e);
+		}
+		try (ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(uri, "rw")) {
+			line.append(" rw ok");
+		} catch (IOException | RuntimeException e) {
+			line.append(" rw ").append(e);
+		}
+		return line.toString();
+	}
+
+	private String writeAndRead(Uri uri) {
+		try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+			out.write("dine".getBytes());
+		} catch (IOException | RuntimeException e) {
+			return uri + " write " + e;
+		}
+		return describe(uri);
+	}
+
+	@Override
+	protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+		String what = requestCode == PICK ? "pick" : requestCode == CREATE ? "create" : "folder";
+		StringBuilder line = new StringBuilder(what + " result " + resultCode);
+		if (data != null && data.getData() != null)
+			line.append(" | ").append(requestCode == CREATE ? writeAndRead(data.getData()) : describe(data.getData()));
+		ClipData clip = data != null ? data.getClipData() : null;
+		for (int i = 0; clip != null && i < clip.getItemCount(); i++)
+			line.append(" | ").append(describe(clip.getItemAt(i).getUri()));
+		log(line.toString());
+		readout.setText(line);
+	}
+
+	// the picker over a dialog the app closes while the picker shows: the pick ends cancelled
+	private void pickOverDialog() {
+		AlertDialog dialog = new AlertDialog.Builder(this).setTitle("a dialog under the picker").setMessage("closes in 4 s").create();
+		dialog.show();
+		Handler handler = new Handler();
+		handler.postDelayed(() -> startForResult("pick", new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK), 1000);
+		handler.postDelayed(() -> {
+			dialog.dismiss();
+			log("dialog closed");
+		}, 5000);
 	}
 
 	private void openFile() {
@@ -119,6 +205,11 @@ public class ByHandActivity extends Activity {
 			write("dine.png", png());
 			shareFile("image", "dine.png", "image/png");
 		}));
+		layout.addView(button("pick a file", () -> startForResult("pick", new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK)));
+		layout.addView(button("pick files", () -> startForResult("pick", new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK)));
+		layout.addView(button("create a document", () -> startForResult("create", new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE, "dine.txt"), CREATE)));
+		layout.addView(button("pick over a dialog", this::pickOverDialog));
+		layout.addView(button("pick a folder", () -> startForResult("folder", new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), FOLDER)));
 		layout.addView(readout);
 		setContentView(layout);
 	}

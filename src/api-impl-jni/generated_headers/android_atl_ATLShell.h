@@ -7,6 +7,10 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_atl_ATLShell_PICK_OPEN
+#define android_atl_ATLShell_PICK_OPEN 0L
+#undef android_atl_ATLShell_PICK_CREATE
+#define android_atl_ATLShell_PICK_CREATE 1L
 /*
  * Class:     android_atl_ATLShell
  * Method:    nativeOpensScheme
@@ -46,6 +50,14 @@ JNIEXPORT void JNICALL Java_android_atl_ATLShell_nativeOpenFile
  */
 JNIEXPORT jboolean JNICALL Java_android_atl_ATLShell_nativeShares
   (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLShell
+ * Method:    nativePick
+ * Signature: (JJI[Ljava/lang/String;Ljava/lang/String;ZI)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLShell_nativePick
+  (JNIEnv *, jclass, jlong, jlong, jint, jobjectArray, jstring, jboolean, jint);
 
 /*
  * Class:     android_atl_ATLShell

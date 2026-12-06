@@ -11,6 +11,7 @@
 		<activity android:name=".ByHandActivity"/>
 		<activity android:name=".ServiceActivity"/>
 		<activity android:name=".SheetActivity"/>
+		<activity android:name=".RecreateActivity"/>
 		<activity android:name=".LinkActivity">
 			<intent-filter>
 				<action android:name="android.intent.action.VIEW"/>

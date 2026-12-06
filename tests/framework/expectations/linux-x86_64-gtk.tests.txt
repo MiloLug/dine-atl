@@ -475,6 +475,9 @@ dev.dine.framework.lifecycle.StartSyncTest#testAComponentOfAnotherPackageThrows
 dev.dine.framework.lifecycle.StartSyncTest#testAnIntentAFilterMatchesStartsItsActivity
 dev.dine.framework.lifecycle.StartSyncTest#testAnIntentNothingResolvesThrows
 dev.dine.framework.lifecycle.TaskEndTest#testTheAppGoesOnAfterItsLastActivityFinishes
+dev.dine.framework.shell.PickTest#testBadMimeTypesAreLeftOut
+dev.dine.framework.shell.PickTest#testTheDocumentActionsResolveAsDocumentsUi
+dev.dine.framework.shell.PickTest#testThePickerComesBeforeTheAppsOwn
 dev.dine.framework.shell.PickedFilesTest#testAFileUriQueriesNull
 dev.dine.framework.shell.PickedFilesTest#testAGrantWithoutPersistableDoesntPersist
 dev.dine.framework.shell.PickedFilesTest#testAPersistableGrantPersistsUntilReleased

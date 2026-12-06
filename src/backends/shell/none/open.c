@@ -1,4 +1,7 @@
+#include <stddef.h>
+
 #include "src/backends/none_log.h"
+#include "src/shared/upcall.h"
 #include "src/slots/shell.h"
 
 // nothing outside opens anything, so resolution never offers the opening calls
@@ -47,3 +50,14 @@ bool shell_mime_of(const char *path, char **mime)
 	none_log_once(&logged, "shell", "mime query");
 	return false;
 }
+
+// no picker: every pick is cancelled
+void shell_pick(struct atl_app *app, uint64_t request, enum shell_pick_kind kind, const char *const *mimes, int n_mimes,
+                const char *name, bool multiple)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "shell", "pick");
+	atl_upcall_shell_picked(request, NULL, 0);
+}
+
+void shell_release(uint64_t token) {}

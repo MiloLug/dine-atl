@@ -170,6 +170,7 @@ public final class ATLLoadedApp {
 	/** Ends the app (its instrumentation finished): its main loop stops; the other apps run on. */
 	public void end() {
 		nativeEnd(native_app);
+		ATLShell.appEnded(this);
 	}
 
 	/** The calling thread's app, for the APIs that have no answer without one. */

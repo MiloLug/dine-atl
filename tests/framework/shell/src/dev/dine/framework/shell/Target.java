@@ -4,7 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 
-// the app's own SEND target; the last start's intent, for the test to read
+// the app's own SEND and OPEN_DOCUMENT target; the last start's intent, for the test to read
 public class Target extends Activity {
 	static volatile Intent started;
 

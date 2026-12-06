@@ -372,6 +372,10 @@ public final class ContextImpl extends Context {
 		if (Intent.ACTION_CHOOSER.equals(intent.getAction()))
 			intent = (Intent)intent.getExtras().get(Intent.EXTRA_INTENT);
 		ResolveInfo target = resolveStart(app, intent);
+		if (target.activityInfo.packageName.equals(ATLShell.PACKAGE) && target.activityInfo.name.equals(ATLShell.PICKER)) {
+			ATLShell.pick(context, processApp, intent, answerTo, requestCode);
+			return;
+		}
 		if (target.activityInfo.packageName.equals(ATLShell.PACKAGE)) {
 			ATLShell.start(context, processApp, target.activityInfo.name, intent);
 			cancelResult(context, answerTo, requestCode);
