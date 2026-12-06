@@ -88,4 +88,8 @@ void atl_upcall_network_changed(void);
 /* The time on SystemClock.elapsedRealtimeNanos's clock. */
 int64_t atl_elapsed_ns(void);
 
+/* The system slot's (src/slots/system.h). Any thread. */
+/* The host clipboard changed: shared code reads system_clipboard_count again. */
+void atl_upcall_clipboard_changed(void);
+
 #endif

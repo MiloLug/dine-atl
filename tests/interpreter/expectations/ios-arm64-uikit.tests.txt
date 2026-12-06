@@ -24,6 +24,7 @@ lists:scroll
 looper:main-ios
 nav:immersive-ios
 nav:main-ios
+system:main-ios
 text:main-ios
 views:main-ios
 widgets:fullscreen

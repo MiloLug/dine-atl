@@ -352,6 +352,11 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
 		if (windowFocus == hasFocus)
 			return;
 		windowFocus = hasFocus;
+		ATLLoadedApp app = atl_process_app();
+		if (hasFocus)
+			app.focused_activity = this;
+		else if (app.focused_activity == this)
+			app.focused_activity = null;
 		onWindowFocusChanged(hasFocus);
 		if (hasFocus) { // after the callbacks, as ViewRootImpl calls onPostWindowFocus
 			boolean forward = soft_forward;

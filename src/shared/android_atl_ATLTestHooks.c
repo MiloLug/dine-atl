@@ -89,6 +89,11 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setNight(JNIEnv *env, jclas
 	atl_nav_set_night(atl_app_of(env, context), night);
 }
 
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_taskToFront(JNIEnv *env, jclass class, jobject context)
+{
+	atl_nav_front(atl_app_of(env, context));
+}
+
 JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_frameBackground(JNIEnv *env, jclass class, jobject context)
 {
 	struct atl_app *app = atl_app_of(env, context);

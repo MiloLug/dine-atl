@@ -12,24 +12,25 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/content/ClipboardManager.java at android-security-10.0.0_r75, modified
+ * for ATL: one manager per app over ATLClipboard, the process's clipboard service; its changes
+ * reach the manager on the app's main thread, so the listeners are called there directly.
  */
+
 package android.content;
-import android.app.Activity;
-import android.content.Context;
-import android.os.Handler;
-import android.os.IBinder;
-import android.os.Message;
-import android.os.RemoteException;
-import android.util.Log;
+
+import android.annotation.NonNull;
+import android.annotation.Nullable;
+import android.atl.ATLClipboard;
+import android.atl.ATLLoadedApp;
+
 import java.util.ArrayList;
+import java.util.Objects;
 
 /**
  * Interface to the clipboard service, for placing and retrieving text in
  * the global clipboard.
- *
- * <p>
- * You do not instantiate this class directly; instead, retrieve it through
- * {@link android.content.Context#getSystemService}.
  *
  * <p>
  * The ClipboardManager API itself is very simple: it consists of methods
@@ -43,88 +44,172 @@ import java.util.ArrayList;
  * <a href="{@docRoot}guide/topics/clipboard/copy-paste.html">Copy and Paste</a>
  * developer guide.</p>
  * </div>
- *
- * @see android.content.Context#getSystemService
  */
 public class ClipboardManager extends android.text.ClipboardManager {
-	static final int MSG_REPORT_PRIMARY_CLIP_CHANGED = 1;
-	/**
-	 * Defines a listener callback that is invoked when the primary clip on the clipboard changes.
-	 * Objects that want to register a listener call
-	 * {@link android.content.ClipboardManager#addPrimaryClipChangedListener(OnPrimaryClipChangedListener)
-	 * addPrimaryClipChangedListener()} with an
-	 * object that implements OnPrimaryClipChangedListener.
-	 *
-	 */
-	public interface OnPrimaryClipChangedListener {
-		/**
-		 * Callback that is invoked by {@link android.content.ClipboardManager} when the primary
-		 * clip changes.
-		 */
-		void onPrimaryClipChanged();
-	}
-	/**
-	 * {@hide}
-	 */
-	public ClipboardManager(Context context, Handler handler) {
-	}
-	public ClipboardManager() {
-	}
-	/**
-	 * Sets the current primary clip on the clipboard.  This is the clip that
-	 * is involved in normal cut and paste operations.
-	 *
-	 * @param clip The clipped data item to set.
-	 */
-	public void setPrimaryClip(ClipData clip) {
-		// this is not the primary clipboard in UNIX sense (not middle click paste)
-		native_set_clipboard(clip.text);
-	}
-	/**
-	 * Returns the current primary clip on the clipboard.
-	 */
-	public ClipData getPrimaryClip() {
-		return null;
-	}
-	/**
-	 * Returns a description of the current primary clip on the clipboard
-	 * but not a copy of its data.
-	 */
-	public ClipDescription getPrimaryClipDescription() {
-		return null;
-	}
-	/**
-	 * Returns true if there is currently a primary clip on the clipboard.
-	 */
-	public boolean hasPrimaryClip() {
-		return false;
-	}
-	public void addPrimaryClipChangedListener(OnPrimaryClipChangedListener what) {
-	}
-	public void removePrimaryClipChangedListener(OnPrimaryClipChangedListener what) {
-	}
-	/**
-	 * @deprecated Use {@link #getPrimaryClip()} instead.  This retrieves
-	 * the primary clip and tries to coerce it to a string.
-	 */
-	public CharSequence getText() {
-		return null;
-	}
-	/**
-	 * @deprecated Use {@link #setPrimaryClip(ClipData)} instead.  This
-	 * creates a ClippedItem holding the given text and sets it as the
-	 * primary clip.  It has no label or icon.
-	 */
-	public void setText(CharSequence text) {
-	}
-	/**
-	 * @deprecated Use {@link #hasPrimaryClip()} instead.
-	 */
-	public boolean hasText() {
-		return false;
-	}
-	void reportPrimaryClipChanged() {
-	}
+    private final ATLLoadedApp mApp;
 
-	public static native void native_set_clipboard(String text);
+    private final ArrayList<OnPrimaryClipChangedListener> mPrimaryClipChangedListeners
+             = new ArrayList<OnPrimaryClipChangedListener>();
+    // the host clipboard's count the listeners last heard of; under mPrimaryClipChangedListeners
+    private long mHeardCount;
+
+    /**
+     * Defines a listener callback that is invoked when the primary clip on the clipboard changes.
+     * Objects that want to register a listener call
+     * {@link android.content.ClipboardManager#addPrimaryClipChangedListener(OnPrimaryClipChangedListener)
+     * addPrimaryClipChangedListener()} with an
+     * object that implements OnPrimaryClipChangedListener.
+     *
+     */
+    public interface OnPrimaryClipChangedListener {
+
+        /**
+         * Callback that is invoked by {@link android.content.ClipboardManager} when the primary
+         * clip changes.
+         */
+        void onPrimaryClipChanged();
+    }
+
+    /** {@hide} The app's manager: ATLLoadedApp.clipboardManager. */
+    public ClipboardManager(ATLLoadedApp app) {
+        mApp = app;
+        ATLClipboard.prime();
+    }
+
+    /**
+     * Sets the current primary clip on the clipboard.  This is the clip that
+     * is involved in normal cut and paste operations.
+     *
+     * @param clip The clipped data item to set.
+     * @see #getPrimaryClip()
+     * @see #clearPrimaryClip()
+     */
+    public void setPrimaryClip(@NonNull ClipData clip) {
+        Objects.requireNonNull(clip);
+        ATLClipboard.setPrimaryClip(mApp, clip);
+    }
+
+    /**
+     * Clears any current primary clip on the clipboard.
+     *
+     * @see #setPrimaryClip(ClipData)
+     */
+    public void clearPrimaryClip() {
+        ATLClipboard.clearPrimaryClip();
+    }
+
+    /**
+     * Returns the current primary clip on the clipboard.
+     *
+     * <em>If the application is not the default IME or does not have input focus this return
+     * {@code null}.</em>
+     *
+     * @see #setPrimaryClip(ClipData)
+     */
+    public @Nullable ClipData getPrimaryClip() {
+        return ATLClipboard.getPrimaryClip(mApp);
+    }
+
+    /**
+     * Returns a description of the current primary clip on the clipboard
+     * but not a copy of its data.
+     *
+     * <em>If the application is not the default IME or does not have input focus this return
+     * {@code null}.</em>
+     *
+     * @see #setPrimaryClip(ClipData)
+     */
+    public @Nullable ClipDescription getPrimaryClipDescription() {
+        return ATLClipboard.getPrimaryClipDescription(mApp);
+    }
+
+    /**
+     * Returns true if there is currently a primary clip on the clipboard.
+     *
+     * <em>If the application is not the default IME or the does not have input focus this will
+     * return {@code false}.</em>
+     */
+    public boolean hasPrimaryClip() {
+        return ATLClipboard.hasPrimaryClip(mApp);
+    }
+
+    public void addPrimaryClipChangedListener(OnPrimaryClipChangedListener what) {
+        synchronized (mPrimaryClipChangedListeners) {
+            if (mPrimaryClipChangedListeners.isEmpty()) {
+                mHeardCount = ATLClipboard.watch(mApp, true);
+            }
+            mPrimaryClipChangedListeners.add(what);
+        }
+    }
+
+    public void removePrimaryClipChangedListener(OnPrimaryClipChangedListener what) {
+        synchronized (mPrimaryClipChangedListeners) {
+            mPrimaryClipChangedListeners.remove(what);
+            if (mPrimaryClipChangedListeners.isEmpty()) {
+                ATLClipboard.watch(mApp, false);
+            }
+        }
+    }
+
+    /**
+     * @deprecated Use {@link #getPrimaryClip()} instead.  This retrieves
+     * the primary clip and tries to coerce it to a string.
+     */
+    @Deprecated
+    public CharSequence getText() {
+        ClipData clip = getPrimaryClip();
+        if (clip != null && clip.getItemCount() > 0) {
+            return clip.getItemAt(0).coerceToText(mApp.getApplication());
+        }
+        return null;
+    }
+
+    /**
+     * @deprecated Use {@link #setPrimaryClip(ClipData)} instead.  This
+     * creates a ClippedItem holding the given text and sets it as the
+     * primary clip.  It has no label or icon.
+     */
+    @Deprecated
+    public void setText(CharSequence text) {
+        setPrimaryClip(ClipData.newPlainText(null, text));
+    }
+
+    /**
+     * @deprecated Use {@link #hasPrimaryClip()} instead.
+     */
+    @Deprecated
+    public boolean hasText() {
+        return ATLClipboard.hasClipboardText(mApp);
+    }
+
+    /** {@hide} ATLClipboard's, on the app's main thread: the host clipboard was at count. A count
+     * past the one the listeners heard of reaches them while the app may read the clipboard; counts
+     * only grow, so an older one is a change they already heard of. */
+    public void atlHostChanged(long count) {
+        synchronized (mPrimaryClipChangedListeners) {
+            if (mPrimaryClipChangedListeners.isEmpty() || count <= mHeardCount) {
+                return;
+            }
+            mHeardCount = count;
+        }
+        if (ATLClipboard.readAllowed(mApp)) {
+            reportPrimaryClipChanged();
+        }
+    }
+
+    void reportPrimaryClipChanged() {
+        Object[] listeners;
+
+        synchronized (mPrimaryClipChangedListeners) {
+            final int N = mPrimaryClipChangedListeners.size();
+            if (N <= 0) {
+                return;
+            }
+            listeners = mPrimaryClipChangedListeners.toArray();
+        }
+
+        for (int i=0; i<listeners.length; i++) {
+            ((OnPrimaryClipChangedListener)listeners[i]).onPrimaryClipChanged();
+        }
+    }
 }

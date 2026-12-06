@@ -78,6 +78,10 @@ public final class ATLLoadedApp {
 	private android.hardware.SensorManager sensor_manager; // under device_lock
 	private android.os.SystemVibrator vibrator; // under device_lock
 	private android.net.ConnectivityManager connectivity_manager; // under device_lock
+	private android.content.ClipboardManager clipboard_manager; // under device_lock
+	/** The activity with window focus, null while none has: whether the app is in focus, as AOSP's
+	 * WindowManager.isUidFocused answers; set before onWindowFocusChanged. */
+	public volatile Activity focused_activity;
 	public int mpris_notification_id = -1;
 	// ATLInput's: Android starts touch devices in touch mode (config_defaultInTouchMode)
 	public boolean touch_mode = true;
@@ -131,6 +135,15 @@ public final class ATLLoadedApp {
 			if (connectivity_manager == null)
 				connectivity_manager = new android.net.ConnectivityManager(this);
 			return connectivity_manager;
+		}
+	}
+
+	/** The app's ClipboardManager, the same for each of its contexts. */
+	public android.content.ClipboardManager clipboardManager() {
+		synchronized (device_lock) {
+			if (clipboard_manager == null)
+				clipboard_manager = new android.content.ClipboardManager(this);
+			return clipboard_manager;
 		}
 	}
 

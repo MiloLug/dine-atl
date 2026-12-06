@@ -1,11 +1,11 @@
 #include "src/slots/device.h"
 
-#include "none.h"
+#include "src/backends/none_log.h"
 
 void device_connectivity_get(struct device_network *out)
 {
 	static atomic_bool logged;
-	device_none_log_once(&logged, "connectivity get");
+	none_log_once(&logged, "device", "connectivity get");
 	*out = (struct device_network){
 		.connected = true,
 		.validated = true,

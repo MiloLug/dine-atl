@@ -1,0 +1,59 @@
+"""The system APK (apks/system/): its sections log `system: <feature> <step> <result>`, then
+`system done`, and MainActivity finishes, so ATL exits 0 by itself. The clipboard section writes
+before it reads, so on the phone no read shows iOS's paste prompt; its host part runs on the test
+host clipboard on every target. What only a person can check (pasting into and from other apps)
+`ByHandActivity` (the "system by hand" tile) shows."""
+
+from scenario import Scenario, Start, ends, logged, only, source, wait
+
+START = Start(source("system"), "dev/dine/system/MainActivity")
+
+OWN = r"dine label\|dine text\|<b>dine</b> text\|https://example\.com/dine\|#Intent;action=dev\.dine\.system\.PASTE;end"
+
+CLIPBOARD = logged(
+    "^system: clipboard same-manager true$",
+    rf"^system: clipboard own-read {OWN}\|text/html,text/uri-list,text/vnd\.android\.intent items 1$",
+    "^system: clipboard own-timestamp-set true$",
+    "^system: clipboard has true$",
+    "^system: clipboard has-text true$",
+    "^system: clipboard get-text dine text$",
+    "^system: clipboard description dine label$",
+    "^system: clipboard listener-calls 1$",
+    "^system: clipboard cleared-has false$",
+    "^system: clipboard cleared-read null$",
+    "^system: clipboard listener-calls 2$",
+    r"^system: clipboard set-text null\|plain\|null\|null\|null\|text/plain items 1$",
+    "^system: clipboard listener-calls 3$",
+    "^system: clipboard host listener-calls 1$",
+    "^system: clipboard host description null text/html 2$",
+    r"^system: clipboard host read null\|outside text\|<i>outside</i> text\|https://example\.com/outside\|null"
+    r"\|text/html,text/uri-list items 1$",
+    r"^system: clipboard host html-only null\|only html\|<b>only html</b>\|null\|null\|text/html items 1$",
+    r"^system: clipboard host item dine text\|<b>dine</b> text\|https://example\.com/dine$",
+    "^system: clipboard host content-item null$",
+    r"^system: clipboard host content-read content\|null\|null\|content://dev\.dine\.system\.none/a\|null"
+    r"\|text/uri-list items 1$",
+    "^system: clipboard host listener-calls 4$",
+    "^system: clipboard after-host has true$",
+    r"^system: clipboard after-host read null\|dine text\|<b>dine</b> text\|https://example\.com/dine\|null"
+    r"\|text/html,text/uri-list items 1$",
+)
+
+SCENARIOS = [
+    Scenario("main", START, targets=("headless", "gtk"), steps=[
+        ends(0),
+        logged("^system done$"),
+        CLIPBOARD,
+        only("headless", logged(
+            "^system: none clipboard count$",
+            "^system: none clipboard kinds$",
+            "^system: none clipboard read$",
+            "^system: none clipboard write$",
+        )),
+    ]),
+    Scenario("main-ios", START, targets=("ios",), steps=[
+        wait("system done", "nav: container dismissed exit"),
+        ends(0),
+        CLIPBOARD,
+    ]),
+]

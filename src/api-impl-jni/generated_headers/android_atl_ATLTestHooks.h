@@ -57,6 +57,14 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setNight
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    taskToFront
+ * Signature: (Landroid/content/Context;)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_taskToFront
+  (JNIEnv *, jclass, jobject);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    nativeDrawViewCanvas
  * Signature: (JLandroid/graphics/Bitmap;F)Z
  */
@@ -134,6 +142,30 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setVibrator
  */
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_clearVibrator
   (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    hostCopy
+ * Signature: (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_hostCopy
+  (JNIEnv *, jclass, jstring, jstring, jstring);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    hostItem
+ * Signature: ()[Ljava/lang/String;
+ */
+JNIEXPORT jobjectArray JNICALL Java_android_atl_ATLTestHooks_hostItem
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    setClipboard
+ * Signature: (Z)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setClipboard
+  (JNIEnv *, jclass, jboolean);
 
 #ifdef __cplusplus
 }

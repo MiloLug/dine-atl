@@ -12,6 +12,8 @@ option('gfx', type: 'combo', choices: ['gsk', 'record', 'coregraphics'], value: 
        description: 'Paint, drawables and drawing')
 option('device', type: 'combo', choices: ['desktop-linux', 'ios', 'none'], value: 'desktop-linux',
        description: 'The machine: sensors, vibrator, connectivity')
+option('system', type: 'combo', choices: ['desktop-linux', 'ios', 'none'], value: 'desktop-linux',
+       description: 'What the OS keeps for apps: the clipboard')
 
 option('test_hooks', type: 'boolean', value: true,
        description: 'Hooks for test scripts: ATL_DIALOG_ANSWERS, ATL_DUMP_VIEWTREE, ATL_DUMP_DISPLAYLIST and (gtk) ATL_DBG_AGENT')

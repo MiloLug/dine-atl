@@ -1,42 +1,42 @@
 #include "src/slots/device.h"
 
-#include "none.h"
+#include "src/backends/none_log.h"
 
 bool device_vibrator_present(void)
 {
 	static atomic_bool logged;
-	device_none_log_once(&logged, "vibrator present");
+	none_log_once(&logged, "device", "vibrator present");
 	return false;
 }
 
 bool device_vibrator_amplitude_control(void)
 {
 	static atomic_bool logged;
-	device_none_log_once(&logged, "vibrator amplitude_control");
+	none_log_once(&logged, "device", "vibrator amplitude_control");
 	return false;
 }
 
 void device_vibrator_on(int ms)
 {
 	static atomic_bool logged;
-	device_none_log_once(&logged, "vibrator on");
+	none_log_once(&logged, "device", "vibrator on");
 }
 
 void device_vibrator_off(void)
 {
 	static atomic_bool logged;
-	device_none_log_once(&logged, "vibrator off");
+	none_log_once(&logged, "device", "vibrator off");
 }
 
 void device_vibrator_set_amplitude(int amplitude)
 {
 	static atomic_bool logged;
-	device_none_log_once(&logged, "vibrator set_amplitude");
+	none_log_once(&logged, "device", "vibrator set_amplitude");
 }
 
 int device_vibrator_perform(int effect, int strength)
 {
 	static atomic_bool logged;
-	device_none_log_once(&logged, "vibrator perform");
+	none_log_once(&logged, "device", "vibrator perform");
 	return -1;
 }

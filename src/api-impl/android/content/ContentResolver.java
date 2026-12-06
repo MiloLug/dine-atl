@@ -1,3 +1,8 @@
+/*
+ * Portions Copyright (C) 2006 The Android Open Source Project, from
+ * core/java/android/content/ContentResolver.java at android-security-10.0.0_r75; the rest is ATL's.
+ */
+
 package android.content;
 
 import android.accounts.Account;
@@ -15,9 +20,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 public class ContentResolver {
 	public static final String SCHEME_CONTENT = "content";
+	public static final String SCHEME_ANDROID_RESOURCE = "android.resource";
+	public static final String SCHEME_FILE = "file";
 
 	private final Context context;
 
@@ -71,9 +79,22 @@ public class ContentResolver {
 		return openAssetFileDescriptor(uri, mode);
 	}
 
+	/* Copyright (C) 2006 The Android Open Source Project: a provider of its own app, or none */
 	public final AssetFileDescriptor openTypedAssetFileDescriptor(Uri uri, String mimeType, Bundle opts) throws FileNotFoundException {
-		/* FIXME */
-		return openAssetFileDescriptor(uri, "r");
+		Objects.requireNonNull(uri, "uri");
+		Objects.requireNonNull(mimeType, "mimeType");
+		ContentProvider provider = ContentProvider.atl_get_content_provider(context.atl_process_app(), uri.getAuthority());
+		if (provider == null)
+			throw new FileNotFoundException("No content provider: " + uri);
+		return provider.openTypedAssetFile(uri, mimeType, opts);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public String[] getStreamTypes(Uri uri, String mimeTypeFilter) {
+		Objects.requireNonNull(uri, "uri");
+		Objects.requireNonNull(mimeTypeFilter, "mimeTypeFilter");
+		ContentProvider provider = ContentProvider.atl_get_content_provider(context.atl_process_app(), uri.getAuthority());
+		return provider != null ? provider.getStreamTypes(uri, mimeTypeFilter) : null;
 	}
 
 	public final AssetFileDescriptor openTypedAssetFileDescriptor(Uri uri, String mimeType, Bundle opts, CancellationSignal cancellationSignal) throws FileNotFoundException {

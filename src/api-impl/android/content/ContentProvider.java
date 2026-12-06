@@ -1,3 +1,8 @@
+/*
+ * Portions Copyright (C) 2006 The Android Open Source Project, from
+ * core/java/android/content/ContentProvider.java at android-security-10.0.0_r75; the rest is ATL's.
+ */
+
 package android.content;
 
 import android.atl.ATLLoadedApp;
@@ -8,6 +13,8 @@ import android.content.pm.ProviderInfo;
 import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.ParcelFileDescriptor;
 import java.io.FileNotFoundException;
 import java.util.HashMap;
@@ -75,6 +82,31 @@ public abstract class ContentProvider {
 	public AssetFileDescriptor openAssetFile(Uri uri, String mode) throws FileNotFoundException {
 		ParcelFileDescriptor fd = openFile(uri, mode);
 		return fd != null ? new AssetFileDescriptor(fd, 0, -1) : null;
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public String[] getStreamTypes(Uri uri, String mimeTypeFilter) {
+		return null;
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public AssetFileDescriptor openTypedAssetFile(Uri uri, String mimeTypeFilter, Bundle opts) throws FileNotFoundException {
+		if ("*/*".equals(mimeTypeFilter)) {
+			// If they can take anything, the untyped open call is good enough.
+			return openAssetFile(uri, "r");
+		}
+		String baseType = getType(uri);
+		if (baseType != null && ClipDescription.compareMimeTypes(baseType, mimeTypeFilter)) {
+			// Use old untyped open call if this provider has a type for this
+			// URI and it matches the request.
+			return openAssetFile(uri, "r");
+		}
+		throw new FileNotFoundException("Can't open " + uri + " as type " + mimeTypeFilter);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public AssetFileDescriptor openTypedAssetFile(Uri uri, String mimeTypeFilter, Bundle opts, CancellationSignal signal) throws FileNotFoundException {
+		return openTypedAssetFile(uri, mimeTypeFilter, opts);
 	}
 
 	public void attachInfo(Context context, ProviderInfo provider) {

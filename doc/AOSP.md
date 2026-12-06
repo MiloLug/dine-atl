@@ -22,6 +22,14 @@ name another project.
 | File | AOSP file | Ported |
 |---|---|---|
 | `content/ActivityNotFoundException.java` | `core/java/android/content/ActivityNotFoundException.java` | the whole file |
+| `content/ClipData.java` | `core/java/android/content/ClipData.java` | the whole file; no parceling, proto dumps or cross-process URI preparation; an item's intent prints whole |
+| `content/ClipDescription.java` | `core/java/android/content/ClipDescription.java` | the whole file; no parceling or proto dumps; the timestamp printed with `String.format`; later API levels' constants |
+| `content/ClipboardManager.java` | `core/java/android/content/ClipboardManager.java` | the whole file, one per app over `ATLClipboard`; its change calls come on the app's main thread |
+| `text/ClipboardManager.java` | `core/java/android/text/ClipboardManager.java` | the whole file |
+| `atl/ATLClipboard.java` | `services/core/java/com/android/server/clipboard/ClipboardService.java` | `setPrimaryClip`'s and `setPrimaryClipInternal`'s rules, `clipboardAccessAllowed`'s `OP_READ_CLIPBOARD` rule (focus from the app's activities, as `isUidFocused`) and its denial log, `hasClipboardText` |
+| `content/Intent.java` | `core/java/android/content/Intent.java` | `URI_INTENT_SCHEME`, `URI_ANDROID_APP_SCHEME`, `URI_ALLOW_UNSAFE`, `toURI`, `toUri`, `toUriFragment`, `toUriInner`; no identifier or source bounds |
+| `content/ContentResolver.java` | `core/java/android/content/ContentResolver.java` | `SCHEME_ANDROID_RESOURCE`, `SCHEME_FILE`, `openTypedAssetFileDescriptor`'s and `getStreamTypes`' checks; the app's own providers only |
+| `content/ContentProvider.java` | `core/java/android/content/ContentProvider.java` | `getStreamTypes`, `openTypedAssetFile` |
 | `content/pm/PackageManager.java` | `services/core/java/com/android/server/pm/ComponentResolver.java` | `RESOLVE_PRIORITY_SORTER`, less preferredOrder and system |
 | `content/pm/` `ApplicationInfo`, `PackageItemInfo`, `ComponentInfo`, `ActivityInfo`, `ServiceInfo`, `ProviderInfo`, `PermissionInfo`, `PermissionGroupInfo`, `InstrumentationInfo`, `FeatureInfo`, `ConfigurationInfo` | the same files in `core/java/android/content/pm/`, AOSP 8.1 (multi-app MA1's plan) | `writeToParcel` and `CREATOR` where ATL's fields match; compared only for `ServiceInfo`, which matches `android-8.1.0_r81` (AOSP 10 adds `mForegroundServiceType`) |
 | `hardware/` `Sensor`, `SensorEvent`, `SensorEventListener`, `SensorEventListener2`, `SensorEventCallback`, `SensorListener`, `TriggerEvent`, `TriggerEventListener`, `SensorAdditionalInfo`, `SensorDirectChannel` | the same files in `core/java/android/hardware/` | the whole files |

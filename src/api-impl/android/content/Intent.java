@@ -1,3 +1,8 @@
+/*
+ * Portions Copyright (C) 2006 The Android Open Source Project, from
+ * core/java/android/content/Intent.java at android-security-10.0.0_r75; the rest is ATL's.
+ */
+
 package android.content;
 
 import android.content.pm.PackageManager;
@@ -19,6 +24,11 @@ import java.util.Set;
 import org.xmlpull.v1.XmlPullParser;
 
 public class Intent implements Parcelable {
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public static final int URI_INTENT_SCHEME = 1 << 0;
+	public static final int URI_ANDROID_APP_SCHEME = 1 << 1;
+	public static final int URI_ALLOW_UNSAFE = 1 << 2;
+
 	public static final int FLAG_ACTIVITY_CLEAR_TOP = 1 << 26;
 	public static final int FLAG_ACTIVITY_NEW_TASK = 1 << 28;
 
@@ -494,6 +504,7 @@ public class Intent implements Parcelable {
 	private String packageName;
 	private Intent selector;
 	private HashSet<String> categories;
+	private ClipData clipData;
 
 	public Intent() {}
 	public Intent(Intent o) {
@@ -507,6 +518,8 @@ public class Intent implements Parcelable {
 		this.selector = o.selector;
 		if (o.categories != null)
 			this.categories = new HashSet<>(o.categories);
+		if (o.clipData != null)
+			this.clipData = new ClipData(o.clipData);
 	}
 	public Intent(String action) {
 		this.action = action;
@@ -776,6 +789,155 @@ public class Intent implements Parcelable {
 		return "Intent [component=" + component + ", extras=" + extras + ", action=" + action + ", type=" + type + ", uri=" + data + "]";
 	}
 
+	/* Copyright (C) 2006 The Android Open Source Project; no identifier or source bounds, which ATL
+	 * keeps none of */
+	@Deprecated
+	public String toURI() {
+		return toUri(0);
+	}
+
+	public String toUri(int flags) {
+		StringBuilder uri = new StringBuilder(128);
+		if ((flags & URI_ANDROID_APP_SCHEME) != 0) {
+			if (packageName == null) {
+				throw new IllegalArgumentException(
+				    "Intent must include an explicit package name to build an android-app: " + this);
+			}
+			uri.append("android-app://");
+			uri.append(packageName);
+			String scheme = null;
+			if (data != null) {
+				scheme = data.getScheme();
+				if (scheme != null) {
+					uri.append('/');
+					uri.append(scheme);
+					String authority = data.getEncodedAuthority();
+					if (authority != null) {
+						uri.append('/');
+						uri.append(authority);
+						String path = data.getEncodedPath();
+						if (path != null) {
+							uri.append(path);
+						}
+						String queryParams = data.getEncodedQuery();
+						if (queryParams != null) {
+							uri.append('?');
+							uri.append(queryParams);
+						}
+						String fragment = data.getEncodedFragment();
+						if (fragment != null) {
+							uri.append('#');
+							uri.append(fragment);
+						}
+					}
+				}
+			}
+			toUriFragment(uri, null, scheme == null ? Intent.ACTION_MAIN : Intent.ACTION_VIEW, packageName, flags);
+			return uri.toString();
+		}
+		String scheme = null;
+		if (data != null) {
+			String data = this.data.toString();
+			if ((flags & URI_INTENT_SCHEME) != 0) {
+				final int N = data.length();
+				for (int i = 0; i < N; i++) {
+					char c = data.charAt(i);
+					if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '+') {
+						continue;
+					}
+					if (c == ':' && i > 0) {
+						// Valid scheme.
+						scheme = data.substring(0, i);
+						uri.append("intent:");
+						data = data.substring(i + 1);
+						break;
+					}
+
+					// No scheme.
+					break;
+				}
+			}
+			uri.append(data);
+
+		} else if ((flags & URI_INTENT_SCHEME) != 0) {
+			uri.append("intent:");
+		}
+
+		toUriFragment(uri, scheme, Intent.ACTION_VIEW, null, flags);
+
+		return uri.toString();
+	}
+
+	private void toUriFragment(StringBuilder uri, String scheme, String defAction, String defPackage, int flags) {
+		StringBuilder frag = new StringBuilder(128);
+
+		toUriInner(frag, scheme, defAction, defPackage, flags);
+		if (selector != null) {
+			frag.append("SEL;");
+			// Note that for now we are not going to try to handle the
+			// data part; not clear how to represent this as a URI, and
+			// not much utility in it.
+			selector.toUriInner(frag, selector.data != null ? selector.data.getScheme() : null, null, null, flags);
+		}
+
+		if (frag.length() > 0) {
+			uri.append("#Intent;");
+			uri.append(frag);
+			uri.append("end");
+		}
+	}
+
+	private void toUriInner(StringBuilder uri, String scheme, String defAction, String defPackage, int flags) {
+		if (scheme != null) {
+			uri.append("scheme=").append(scheme).append(';');
+		}
+		if (action != null && !action.equals(defAction)) {
+			uri.append("action=").append(Uri.encode(action)).append(';');
+		}
+		if (categories != null) {
+			for (String category : categories) {
+				uri.append("category=").append(Uri.encode(category)).append(';');
+			}
+		}
+		if (type != null) {
+			uri.append("type=").append(Uri.encode(type, "/")).append(';');
+		}
+		if (this.flags != 0) {
+			uri.append("launchFlags=0x").append(Integer.toHexString(this.flags)).append(';');
+		}
+		if (packageName != null && !packageName.equals(defPackage)) {
+			uri.append("package=").append(Uri.encode(packageName)).append(';');
+		}
+		if (component != null) {
+			uri.append("component=").append(Uri.encode(component.flattenToShortString(), "/")).append(';');
+		}
+		if (extras != null) {
+			for (String key : extras.keySet()) {
+				final Object value = extras.get(key);
+				char entryType =
+				    value instanceof String ? 'S' :
+				    value instanceof Boolean ? 'B' :
+				    value instanceof Byte ? 'b' :
+				    value instanceof Character ? 'c' :
+				    value instanceof Double ? 'd' :
+				    value instanceof Float ? 'f' :
+				    value instanceof Integer ? 'i' :
+				    value instanceof Long ? 'l' :
+				    value instanceof Short ? 's' :
+				    '\0';
+
+				if (entryType != '\0') {
+					uri.append(entryType);
+					uri.append('.');
+					uri.append(Uri.encode(key));
+					uri.append('=');
+					uri.append(Uri.encode(value.toString()));
+					uri.append(';');
+				}
+			}
+		}
+	}
+
 	public static Intent createChooser(Intent target, CharSequence title) {
 		return target;
 	}
@@ -833,7 +995,7 @@ public class Intent implements Parcelable {
 	}
 
 	public ClipData getClipData() {
-		return null;
+		return clipData;
 	}
 
 	public static class ShortcutIconResource {
@@ -911,7 +1073,9 @@ public class Intent implements Parcelable {
 		this.selector = selector;
 	}
 
-	public void setClipData(ClipData clip) {}
+	public void setClipData(ClipData clip) {
+		clipData = clip;
+	}
 
 	public String resolveType(Context context) {
 		return type;

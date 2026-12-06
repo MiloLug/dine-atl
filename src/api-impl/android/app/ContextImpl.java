@@ -163,7 +163,7 @@ public final class ContextImpl extends Context {
 			case "window":
 				return window_manager;
 			case "clipboard":
-				return new ClipboardManager();
+				return process_app.clipboardManager();
 			case "sensor":
 				return process_app.sensorManager();
 			case "connectivity":
@@ -250,6 +250,8 @@ public final class ContextImpl extends Context {
 			return getSystemService("vibrator");
 		if (serviceClass == ConnectivityManager.class)
 			return getSystemService("connectivity");
+		if (serviceClass == ClipboardManager.class)
+			return getSystemService("clipboard");
 		// services that take their Context
 		if (serviceClass == ActivityManager.class)
 			return getSystemService("activity");

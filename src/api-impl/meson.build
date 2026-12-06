@@ -88,6 +88,7 @@ srcs = [
 	'android/appwidget/AppWidgetManager.java',
 	'android/appwidget/AppWidgetProvider.java',
 	'android/atl/ATLClassLoader.java',
+	'android/atl/ATLClipboard.java',
 	'android/atl/ATLGStub.java',
 	'android/atl/ATLInstaller.java',
 	'android/atl/ATLInstallerUi.java',

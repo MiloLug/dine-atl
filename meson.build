@@ -30,6 +30,7 @@ loop_backend = get_option('loop')
 ui_backend = get_option('ui')
 gfx_backend = get_option('gfx')
 device_backend = get_option('device')
+system_backend = get_option('system')
 
 # the legacy GTK natives need the whole desktop set: GTK host and ui, glib loop, GSK drawing
 desktop = ui_backend == 'gtk'
@@ -58,6 +59,12 @@ if device_backend == 'desktop-linux' and not desktop
 endif
 if device_backend == 'ios' and ui_backend != 'uikit'
   error('device=ios needs ui=uikit')
+endif
+if system_backend == 'desktop-linux' and not desktop
+  error('system=desktop-linux needs the desktop build, ui=gtk')
+endif
+if system_backend == 'ios' and ui_backend != 'uikit'
+  error('system=ios needs ui=uikit')
 endif
 
 test_hooks = get_option('test_hooks')
@@ -104,6 +111,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/app.c',
 	'src/shared/android_app_Dialog.c',
 	'src/shared/android_atl_ATLCanvas.c',
+	'src/shared/android_atl_ATLClipboard.c',
 	'src/shared/android_content_Context.c',
 	'src/shared/android_graphics_Bitmap.c',
 	'src/shared/android_graphics_BitmapFactory.c',
@@ -134,6 +142,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/android_widget_TextView.c',
 	'src/shared/android_widget_Toast.c',
 	'src/shared/bitmap.c',
+	'src/shared/clipboard_service.c',
 	'src/shared/connectivity_service.c',
 	'src/shared/device_delivery.c',
 	'src/shared/input.c',
@@ -150,7 +159,8 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/upcall.c',
 	'src/shared/vibrator_service.c',
 	'src/shared/windows.c',
-] + (test_hooks ? ['src/shared/android_atl_ATLTestHooks.c', 'src/shared/device_hooks.c', 'src/shared/test_hooks.c'] : []),
+] + (test_hooks ? ['src/shared/android_atl_ATLTestHooks.c', 'src/shared/device_hooks.c', 'src/shared/system_hooks.c',
+                    'src/shared/test_hooks.c'] : []),
    dependencies: [jni_dep, sqlite3_dep, art_incdir_dep, graphene_dep, jni_headers_dep],
    c_args: ['-D_LARGEFILE64_SOURCE'] + (desktop ? ['-DATL_LIBANDROID'] : []))
 
@@ -246,7 +256,6 @@ if desktop
     'src/api-impl-jni/audio/audio.c',
     'src/api-impl-jni/com_google_android_gles_jni_GLImpl.c',
     'src/api-impl-jni/content/android_atl_ATLMediaContentProvider.c',
-    'src/api-impl-jni/content/android_content_ClipboardManager.c',
     'src/api-impl-jni/content/android_content_ContentResolver.c',
     'src/api-impl-jni/content/android_content_Context.c',
     'src/api-impl-jni/egl/com_google_android_gles_jni_EGLImpl.c',
@@ -359,8 +368,13 @@ else
                                  dependencies: [dependency('gtk4'), dependency('jni')])
 endif
 
-device_none_srcs = ['src/backends/device/none/connectivity.c', 'src/backends/device/none/log.c',
-                    'src/backends/device/none/sensors.c', 'src/backends/device/none/vibrator.c']
+# one copy for every slot's none backend: each lib listing it would define it twice under link_whole
+if 'none' in [device_backend, system_backend]
+  backend_libs += static_library('atl_none_log', 'src/backends/none_log.c')
+endif
+
+device_none_srcs = ['src/backends/device/none/connectivity.c', 'src/backends/device/none/sensors.c',
+                    'src/backends/device/none/vibrator.c']
 if device_backend == 'desktop-linux'
   backend_libs += static_library('atl_device_desktop_linux', ['src/backends/device/desktop-linux/connectivity.c',
                                                              'src/backends/device/desktop-linux/sensors.c',
@@ -373,7 +387,7 @@ else
   backend_libs += static_library('atl_device_none', device_none_srcs)
 endif
 if not apple
-  test('device-none', executable('device-none-test', ['tests/device/none_test.c'] + device_none_srcs))
+  test('device-none', executable('device-none-test', ['tests/device/none_test.c', 'src/backends/none_log.c'] + device_none_srcs))
   test('device-delivery', executable('device-delivery-test', ['tests/device/delivery_test.c', 'src/shared/device_delivery.c'],
                                      dependencies: [jni_dep, dependency('threads')]))
   test('device-hooks', executable('device-hooks-test', ['tests/device/hooks_test.c', 'src/shared/device_hooks.c'],
@@ -391,6 +405,22 @@ if not apple
                                   c_args: '-DIIO_DEVICES="' + meson.current_build_dir() / 'iio-test' + '"',
                                   dependencies: [dependency('glib-2.0'), graphene_dep, dependency('threads')]))
   endif
+endif
+
+system_none_srcs = ['src/backends/system/none/clipboard.c']
+if system_backend == 'desktop-linux'
+  backend_libs += static_library('atl_system_desktop_linux', 'src/backends/system/desktop-linux/clipboard.c',
+                                 dependencies: dependency('gtk4'))
+elif system_backend == 'ios'
+  backend_libs += static_library('atl_system_ios', 'src/backends/system/ios/clipboard.m')
+else
+  backend_libs += static_library('atl_system_none', system_none_srcs)
+endif
+if not apple
+  test('system-none', executable('system-none-test', ['tests/system/none_test.c', 'src/backends/none_log.c'] + system_none_srcs,
+                                 dependencies: dependency('threads')))
+  test('system-hooks', executable('system-hooks-test', ['tests/system/hooks_test.c', 'src/shared/system_hooks.c'],
+                                  c_args: '-DATL_TEST_HOOKS', dependencies: dependency('threads')))
 endif
 
 if host_backend == 'embedded'

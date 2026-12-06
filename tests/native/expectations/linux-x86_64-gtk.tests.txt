@@ -7,3 +7,5 @@ device-sensors
 device-vibrator
 loop
 pointers
+system-hooks
+system-none

@@ -43,6 +43,8 @@ public final class ATLTestHooks {
 
 	/* atl_nav_set_night for the context's app only: Configuration.UI_MODE_NIGHT_YES or _NO. */
 	public static native void setNight(android.content.Context context, int night);
+	/* atl_nav_front for the context's app: its task, moved to the back, comes to the front. */
+	public static native void taskToFront(android.content.Context context);
 	private static native boolean nativeDrawViewCanvas(long canvas, Bitmap target, float scale);
 
 	/* A test sensor after the machine's in the device slot's list: its index there, -1 when the
@@ -93,4 +95,24 @@ public final class ATLTestHooks {
 	public static native String vibratorLog();
 	private static native void setVibrator(boolean amplitudeControl, int performMs);
 	private static native void clearVibrator();
+
+	private static final java.util.concurrent.Semaphore clipboard_turn = new java.util.concurrent.Semaphore(1);
+	/* An empty test host clipboard replaces the machine's in the system slot until releaseClipboard.
+	 * Each switch tells the watching managers, as a copy would. The VM has one clipboard: the apps of
+	 * a run take turns. */
+	public static void takeClipboard() throws InterruptedException {
+		clipboard_turn.acquire();
+		setClipboard(true);
+	}
+	public static void releaseClipboard() {
+		setClipboard(false);
+		clipboard_turn.release();
+	}
+	/* Another app's copy on the test host clipboard: its item (null fields absent), as the host's
+	 * text, HTML and URI. */
+	public static native void hostCopy(String text, String html, String uri);
+	/* The test host clipboard's item, what Dine last wrote unless hostCopy came since: {text, html,
+	 * uri}; null when empty. */
+	public static native String[] hostItem();
+	private static native void setClipboard(boolean test);
 }
