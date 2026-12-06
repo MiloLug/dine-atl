@@ -30,7 +30,7 @@ public class ATLMediaContentProvider extends ContentProvider {
 		}
 	}
 
-	// waits for the pick on the calling thread: on the app's main thread it never ends (ATL-213)
+	// waits for the pick on the calling thread: on the app's main thread it never ends
 	private void openFileChooser() {
 		if (!waitingForFileChooser) {
 			waitingForFileChooser = true;

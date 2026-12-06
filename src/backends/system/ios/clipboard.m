@@ -4,7 +4,7 @@
 #include "src/slots/system.h"
 
 /* UIPasteboard.generalPasteboard, on the calling thread: a read of another app's copy shows iOS's
- * paste prompt and waits for the person's answer while UIKit's thread runs (probed in M7b T1). */
+ * paste prompt and waits for the person's answer while UIKit's thread runs. */
 
 static NSString *const TEXT = @"public.utf8-plain-text";
 static NSString *const HTML = @"public.html";
