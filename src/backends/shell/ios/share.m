@@ -89,8 +89,6 @@ void shell_share(struct atl_app *app, const struct shell_share *share)
 				return;
 			}
 			UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil];
-			// Dine has no Info.plist privacy texts: iOS ends an app that saves to Photos without one
-			sheet.excludedActivityTypes = @[UIActivityTypeSaveToCameraRoll];
 			sheet.completionWithItemsHandler = ^(UIActivityType activity, BOOL completed, NSArray *returned, NSError *error) {
 				log_line(activity ? [NSString stringWithFormat:@"dismissed %@ %s", activity, completed ? "completed" : "cancelled"]
 				                  : @"dismissed cancel");

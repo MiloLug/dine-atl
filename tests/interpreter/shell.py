@@ -9,7 +9,7 @@ sheet and picker) `ByHandActivity` (the "shell by hand" tile) shows."""
 
 from pathlib import Path
 
-from scenario import Scenario, Start, absent, activate, back, ends, logged, only, shows, source, wait
+from scenario import Scenario, Start, absent, activate, back, drag, ends, logged, only, shows, source, wait
 
 START = Start(source("shell"), "dev/dine/shell/MainActivity")
 SERVICE = Start(source("shell"), "dev/dine/shell/ServiceActivity")
@@ -151,10 +151,11 @@ SCENARIOS = [
         RELEASED,
         logged("^shell: open machine-https atl/atl.browser$", "^shell: share machine atl/atl.share$", NO_CDY),
     ]),
-    # iOS's own share sheet: out of process, `ui ls` sees only its dimming view's "dismiss popup"
+    # iOS's own share sheet: out of process; `ui ls` sees only its dimming view, whose label follows
+    # the phone's language, so a tap above the sheet dismisses it
     Scenario("sheet-ios", SHEET, targets=("ios",), steps=[
         wait("shell: share shown"),
-        activate("dismiss popup"),
+        drag((195, 120), (195, 120), 60),
         wait("shell: share dismissed cancel"),
         activate("share"),
         wait("shell: share shown"),
