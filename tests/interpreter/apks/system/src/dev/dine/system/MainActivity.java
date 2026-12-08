@@ -37,9 +37,9 @@ public class MainActivity extends Activity {
 			return;
 		started = true;
 		Handler handler = new Handler();
-		new Clipboard(this, handler, () -> {
+		new Clipboard(this, handler, () -> new Keystore(() -> {
 			Log.i(TAG, "system done");
 			finish();
-		}).run();
+		}).run()).run();
 	}
 }

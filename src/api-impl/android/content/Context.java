@@ -50,6 +50,7 @@ import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
 import android.os.RemoteException;
 import android.os.UserManager;
+import android.security.keystore.AndroidKeyStoreProvider;
 import android.telephony.TelephonyManager;
 import android.util.AttributeSet;
 import android.util.DisplayMetrics;
@@ -69,8 +70,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
-import java.security.Provider;
-import java.security.Security;
 import java.util.Map;
 
 public abstract class Context {
@@ -105,11 +104,7 @@ public abstract class Context {
 		sys_config = new Configuration();
 		native_updateConfig(sys_config);
 
-		Provider provider = new Provider("AndroidKeyStore", 1.0, "Android KeyStore provider") {};
-		provider.put("KeyStore.AndroidKeyStore", "android.security.keystore.AndroidKeyStore");
-		provider.put("KeyGenerator.AES", "android.security.keystore.KeyGenerator$AES");
-		provider.put("KeyGenerator.HmacSHA512", "android.security.keystore.KeyGenerator$HmacSHA512");
-		Security.addProvider(provider);
+		AndroidKeyStoreProvider.install();
 	}
 
 	/** @hide at the app's start: a UnifiedPush receiver gets the app its connector */

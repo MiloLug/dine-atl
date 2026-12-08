@@ -5,8 +5,9 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-/* system slot: what the OS keeps or runs on an app's behalf; the same for every app, so no call
- * names one. Changes come back through upcall.h's system part. Every call takes any thread. */
+/* system slot: what the OS keeps or runs on an app's behalf. The clipboard is the same for every
+ * app; the keystore's calls name the app's package, its store being per app. Changes come back
+ * through upcall.h's system part. Every call takes any thread. */
 
 /* One item of the host clipboard: UTF-8, malloc'd; NULL fields are absent. */
 struct system_clip {
@@ -31,5 +32,26 @@ bool system_clipboard_read(struct system_clip *out);
 /* Replaces the host clipboard with clip, or empties it when all three fields are NULL: the count
  * after the write. This write never shows up later as another change. */
 uint64_t system_clipboard_write(const struct system_clip *clip);
+
+/* The keystore: opaque blobs per package and alias. false and SYSTEM_KEYSTORE_FAILED: the host's
+ * store refused or failed, its reason logged. */
+enum system_keystore_found {
+	SYSTEM_KEYSTORE_ABSENT,
+	SYSTEM_KEYSTORE_FOUND,
+	SYSTEM_KEYSTORE_FAILED,
+};
+
+/* Stores blob under alias in place of what alias held, created now. */
+bool system_keystore_put(const char *pkg, const char *alias, const void *blob, size_t len);
+/* FOUND: *blob malloc'd; *created_ms its creation time in ms since the epoch, -1 when the host
+ * doesn't know it. */
+enum system_keystore_found system_keystore_get(const char *pkg, const char *alias, void **blob, size_t *len,
+                                               int64_t *created_ms);
+/* true: alias holds nothing now, whether it held something before or not. */
+bool system_keystore_delete(const char *pkg, const char *alias);
+/* The package's aliases, in no order: *aliases and each of them malloc'd. */
+bool system_keystore_aliases(const char *pkg, char ***aliases, size_t *n);
+/* Deletes every blob of pkg. */
+bool system_keystore_clear(const char *pkg);
 
 #endif

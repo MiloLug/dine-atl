@@ -141,6 +141,18 @@ name another project.
 | `text/method/DialerKeyListener.java` | `core/java/android/text/method/DialerKeyListener.java` | the whole file without `lookup` |
 | `text/method/DateKeyListener.java`, `TimeKeyListener.java`, `DateTimeKeyListener.java` | `core/java/android/text/method/` at android-10.0.0_r47 | the whole files without `@GuardedBy` |
 | `src/api-impl/com/android/internal/util/ArrayUtils.java` | `core/java/com/android/internal/util/ArrayUtils.java` | `contains(char[], char)`, `containsAll(char[], char[])` |
+| `security/keystore/AndroidKeyStoreProvider.java` | `keystore/java/android/security/keystore/AndroidKeyStoreProvider.java` | the whole file: the KeyStore and the AES and HMAC key generators (no key pairs, key factories or DESede), `install()` alone of its methods |
+| `security/keystore/AndroidKeyStoreBCWorkaroundProvider.java` | `keystore/java/android/security/keystore/AndroidKeyStoreBCWorkaroundProvider.java` | the whole file: AES ciphers and HMACs (no DESede, RSA, EC or signatures) |
+| `security/keystore/AndroidKeyStoreKey.java`, `AndroidKeyStoreSecretKey.java` | `keystore/java/android/security/keystore/` | the whole files; a key names its app by package, not uid, and carries its stored bytes |
+| `security/keystore/AndroidKeyStoreCipherSpiBase.java`, `AndroidKeyStoreUnauthenticatedAESCipherSpi.java`, `AndroidKeyStoreAuthenticatedAESCipherSpi.java` | `keystore/java/android/security/keystore/` (the same three) | init's opmode and key checks; the modes and paddings with their IV and tag rules and messages; GCM's 12-byte IV. Bouncy Castle does the cipher work with the key's bytes |
+| `security/keystore/AndroidKeyStoreHmacSpi.java` | `keystore/java/android/security/keystore/AndroidKeyStoreHmacSpi.java` | the algorithms and init's checks; Bouncy Castle's MAC with the key's bytes |
+| `security/keystore/AndroidKeyStoreSpi.java` | `keystore/java/android/security/keystore/AndroidKeyStoreSpi.java` | `setSecretKeyEntry`'s checks, `load`'s, `store`'s, `setEntry`'s; no private keys or certificates |
+| `security/keystore/AndroidKeyStoreKeyGeneratorSpi.java` | `keystore/java/android/security/keystore/AndroidKeyStoreKeyGeneratorSpi.java` | the AES and HMAC generators, their default sizes and init's checks; of the spec, the alias, the size and StrongBox; no DESede |
+| `security/keystore/KeyProperties.java` | `keystore/java/android/security/keystore/KeyProperties.java` | the whole file without the conversions to and from keymaster's values |
+| `security/keystore/KeyGenParameterSpec.java`, `KeyProtection.java` | `keystore/java/android/security/keystore/` | the whole files, `GateKeeper`'s and `KeyStore`'s constants inline |
+| `security/keystore/StrongBoxUnavailableException.java`, `SecureKeyImportUnavailableException.java` | `keystore/java/android/security/keystore/` | the whole files without an `android.security.KeyStoreException` cause |
+| `security/keystore/UserAuthArgs.java`, `ArrayUtils.java`, `Utils.java`, `KeyExpiredException.java`, `KeyNotYetValidException.java`, `KeyPermanentlyInvalidatedException.java`, `UserNotAuthenticatedException.java`, `UserPresenceUnavailableException.java` | `keystore/java/android/security/keystore/` | the whole files |
+| `annotation/StringDef.java`, `annotation/TestApi.java` | `core/java/android/annotation/` | the whole files |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 

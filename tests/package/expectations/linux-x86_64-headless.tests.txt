@@ -21,6 +21,10 @@ dev.dine.pkg.tests.CodecTest#testFieldsHash
 dev.dine.pkg.tests.CodecTest#testSpoof
 dev.dine.pkg.tests.CodecTest#testSystem
 dev.dine.pkg.tests.CodecTest#testUnsigned
+dev.dine.pkg.tests.KeystoreTest#testInstallOverAStubClears
+dev.dine.pkg.tests.KeystoreTest#testNewInstallClears
+dev.dine.pkg.tests.KeystoreTest#testReplaceKeeps
+dev.dine.pkg.tests.KeystoreTest#testUninstallClears
 dev.dine.pkg.tests.PackageContextTest#testCacheDirIsThePackages
 dev.dine.pkg.tests.PackageContextTest#testDatabaseIsInTheDatabasesDir
 dev.dine.pkg.tests.PackageContextTest#testDirIsInTheDataDir

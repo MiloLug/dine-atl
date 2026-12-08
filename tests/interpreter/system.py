@@ -2,7 +2,8 @@
 `system done`, and MainActivity finishes, so ATL exits 0 by itself. The clipboard section writes
 before it reads, so on the phone no read shows iOS's paste prompt; its host part runs on the test
 host clipboard on every target. What only a person can check (pasting into and from other apps)
-`ByHandActivity` (the "system by hand" tile) shows."""
+`ByHandActivity` (the "system by hand" tile) shows. The keystore section generates keys in the
+host's store, AndroidKeyStore's ciphers and MACs taking them, Bouncy Castle a plain key."""
 
 from scenario import Scenario, Start, ends, logged, only, source, wait
 
@@ -39,21 +40,41 @@ CLIPBOARD = logged(
     r"\|text/html,text/uri-list items 1$",
 )
 
+KEYSTORE = logged(
+    "^system: keystore cleared contains false false$",
+    "^system: keystore aes-key AES encoded null$",
+    "^system: keystore aes-encrypt AndroidKeyStoreBCWorkaround iv 12$",
+    "^system: keystore aes-decrypt dine secret$",
+    "^system: keystore hmac AndroidKeyStoreBCWorkaround tag 32 same true$",
+    "^system: keystore aliases true true size true$",
+    "^system: keystore contains true false$",
+    "^system: keystore created recent true$",
+    "^system: keystore deleted contains false key null size 1$",
+    "^system: keystore plain-key BC$",
+)
+
 SCENARIOS = [
     Scenario("main", START, targets=("headless", "gtk"), steps=[
         ends(0),
         logged("^system done$"),
         CLIPBOARD,
+        KEYSTORE,
         only("headless", logged(
             "^system: none clipboard count$",
             "^system: none clipboard kinds$",
             "^system: none clipboard read$",
             "^system: none clipboard write$",
+            "^system: none keystore delete$",
+            "^system: none keystore get$",
+            "^system: none keystore put$",
+            "^system: none keystore aliases$",
+            "^system: none keystore clear$",
         )),
     ]),
     Scenario("main-ios", START, targets=("ios",), steps=[
         wait("system done", "nav: container dismissed exit"),
         ends(0),
         CLIPBOARD,
+        KEYSTORE,
     ]),
 ]

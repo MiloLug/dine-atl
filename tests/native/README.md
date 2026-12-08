@@ -31,7 +31,8 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   the build dir (its name, scale and range; values negated and turned by the mount matrix; the
   timer's period and stop); source `tests/device/iio_test.c`.
 - `system-none`: the system slot's `none` backend (a write moves the count and returns it, the
-  kinds and item read back, a clear), each call's line printed once; source
+  kinds and item read back, a clear; the keystore's put over an alias, the same alias in two
+  packages, aliases, delete, a clear of one package), each call's line printed once; source
   `tests/system/none_test.c`.
 - `system-hooks`: the system slot's test hooks in front of a fake backend (the machine's clipboard
   first; a take, a test write and another app's copy each moving the count up and calling the

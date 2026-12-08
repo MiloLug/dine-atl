@@ -11,6 +11,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.security.KeyStoreException;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.function.BooleanSupplier;
@@ -203,6 +204,8 @@ public final class ATLInstaller {
 						registry.putRow(pkg, uid, apks.toString(), false, fakeSignature, installer,
 						                old != null && !old.generated ? old.firstInstallTime : now, now, serial);
 						new File(registry.dataDir(name), "lib").mkdirs();
+						if (old == null || old.generated)
+							clearKeys(name);
 						registry.db.setTransactionSuccessful();
 						result = new Result(PackageInstaller.STATUS_SUCCESS, name, null, uid, old != null);
 					} else {
@@ -234,6 +237,15 @@ public final class ATLInstaller {
 			ATLRegistry.deleteTree(registry.file(old.apks[0]).getParentFile());
 		Slog.i(TAG, "installed " + name + " " + pkg.mVersionName + " (" + pkg.mVersionCode + ") uid " + result.uid);
 		return result;
+	}
+
+	// on a new install or one over a generated stub too: the host's store outlives a wiped prefix. A failed clear only logs
+	private static void clearKeys(String name) {
+		try {
+			ATLKeystore.clear(name);
+		} catch (KeyStoreException | RuntimeException e) {
+			Slog.w(TAG, "keys of " + name + " not cleared", e);
+		}
 	}
 
 	/** Under the write lock: why Android refuses this install, or null. */
@@ -345,6 +357,7 @@ public final class ATLInstaller {
 				return result;
 		}
 		ATLRegistry.deleteTree(trash);
+		clearKeys(name);
 		Slog.i(TAG, "uninstalled " + name);
 		return result;
 	}

@@ -1,7 +1,9 @@
 /* The none system backend: the clipboard kept in the process, each write moving the count, an
- * all-NULL write emptying it, and each call's line printed once per process. */
+ * all-NULL write emptying it; the keystore's blobs per package and alias; each call's line printed
+ * once per process. */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -20,6 +22,47 @@ static void check(bool ok, const char *what)
 static bool same(const char *a, const char *b)
 {
 	return a == b || (a && b && !strcmp(a, b));
+}
+
+static bool holds(const char *pkg, const char *alias, const char *blob)
+{
+	void *got = NULL;
+	size_t len = 0;
+	int64_t created = -1;
+	enum system_keystore_found found = system_keystore_get(pkg, alias, &got, &len, &created);
+	bool ok = blob ? found == SYSTEM_KEYSTORE_FOUND && len == strlen(blob) && !memcmp(got, blob, len) && created > 0
+	               : found == SYSTEM_KEYSTORE_ABSENT;
+	free(got);
+	return ok;
+}
+
+static size_t count_aliases(const char *pkg)
+{
+	char **aliases;
+	size_t n;
+	if (!system_keystore_aliases(pkg, &aliases, &n))
+		return (size_t)-1;
+	for (size_t i = 0; i < n; i++)
+		free(aliases[i]);
+	free(aliases);
+	return n;
+}
+
+static void call_keystore(void)
+{
+	check(system_keystore_put("a.pkg", "k", "one", 3) && system_keystore_put("a.pkg", "k", "two", 3),
+	      "a put over an alias");
+	check(holds("a.pkg", "k", "two"), "a get gives the last put, with its creation time");
+	check(system_keystore_put("a.pkg", "z", "", 0) && holds("a.pkg", "z", ""), "an empty blob");
+	check(system_keystore_put("b.pkg", "k", "other", 5) && holds("a.pkg", "k", "two") && holds("b.pkg", "k", "other"),
+	      "the same alias in another package is another key");
+	check(count_aliases("a.pkg") == 2 && count_aliases("b.pkg") == 1, "aliases per package");
+	check(system_keystore_delete("a.pkg", "z") && holds("a.pkg", "z", NULL) && system_keystore_delete("a.pkg", "z"),
+	      "a delete, again on nothing");
+	check(system_keystore_clear("a.pkg") && holds("a.pkg", "k", NULL) && count_aliases("a.pkg") == 0,
+	      "a clear empties the package");
+	check(holds("b.pkg", "k", "other"), "a clear leaves other packages");
+	check(system_keystore_clear("b.pkg") && count_aliases("b.pkg") == 0, "the second package cleared");
 }
 
 // each call twice
@@ -43,6 +86,7 @@ static void call_all(void)
 		system_clipboard_kinds(&has_text, &has_html, &has_uri);
 		check(!has_text && !has_html && !has_uri, "nothing after a clear");
 		check(!system_clipboard_read(&read) && !read.text && !read.html && !read.uri, "an empty read");
+		call_keystore();
 	}
 }
 
@@ -51,6 +95,11 @@ static const char *const LINES[] = {
 	"system: none clipboard write",
 	"system: none clipboard kinds",
 	"system: none clipboard read",
+	"system: none keystore put",
+	"system: none keystore get",
+	"system: none keystore aliases",
+	"system: none keystore delete",
+	"system: none keystore clear",
 };
 
 int main(void)

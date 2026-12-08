@@ -119,6 +119,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/android_app_Dialog.c',
 	'src/shared/android_atl_ATLCanvas.c',
 	'src/shared/android_atl_ATLClipboard.c',
+	'src/shared/android_atl_ATLKeystore.c',
 	'src/shared/android_atl_ATLPickedFiles.c',
 	'src/shared/android_atl_ATLShell.c',
 	'src/shared/android_content_Context.c',
@@ -269,7 +270,6 @@ if desktop
     'src/api-impl-jni/media/android_media_MediaCodec.c',
     'src/api-impl-jni/media/android_media_MediaPlayer.c',
     'src/api-impl-jni/media/android_media_session_MediaSession.c',
-    'src/api-impl-jni/security/android_security_keystore_AndroidKeyStore.c',
     'src/api-impl-jni/views/android_view_inputmethod_InputMethodManager.c',
     'src/api-impl-jni/views/android_view_View.c',
     'src/api-impl-jni/widgets/WrapperWidget.c',
@@ -291,7 +291,7 @@ if desktop
   	extra_deps,
   	dependency('gtk4', version: '>=4.22'), dependency('gl'), dependency('egl'), dependency('wayland-client'),
   	dependency('libportal'), dependency('libavcodec', version: '>=59'), dependency('libdrm'),
-  	dependency('libswscale'), dependency('webkitgtk-6.0'), dependency('libsecret-1'),
+  	dependency('libswscale'), dependency('webkitgtk-6.0'),
   	wayland_protos_dep,
   ]
   legacy_link_with = [libandroid_so]
@@ -408,12 +408,13 @@ if not apple
   endif
 endif
 
-system_none_srcs = ['src/backends/system/none/clipboard.c']
+system_none_srcs = ['src/backends/system/none/clipboard.c', 'src/backends/system/none/keystore.c']
 if system_backend == 'desktop-linux'
-  backend_libs += static_library('atl_system_desktop_linux', 'src/backends/system/desktop-linux/clipboard.c',
-                                 dependencies: dependency('gtk4'))
+  backend_libs += static_library('atl_system_desktop_linux', ['src/backends/system/desktop-linux/clipboard.c',
+                                                             'src/backends/system/desktop-linux/keystore.c'],
+                                 dependencies: [dependency('gtk4'), dependency('libsecret-1')])
 elif system_backend == 'ios'
-  backend_libs += static_library('atl_system_ios', 'src/backends/system/ios/clipboard.m')
+  backend_libs += static_library('atl_system_ios', ['src/backends/system/ios/clipboard.m', 'src/backends/system/ios/keystore.m'])
 else
   backend_libs += static_library('atl_system_none', system_none_srcs)
 endif
