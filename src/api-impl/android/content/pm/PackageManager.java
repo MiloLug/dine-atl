@@ -22,6 +22,7 @@ import android.annotation.SdkConstant.SdkConstantType;
 import android.atl.ATLInstaller;
 import android.atl.ATLLoadedApp;
 import android.atl.ATLLoadedAppManager;
+import android.atl.ATLPermissions;
 import android.atl.ATLPush;
 import android.atl.ATLRegistry;
 import android.atl.ATLShell;
@@ -223,6 +224,11 @@ public class PackageManager {
 	 * if the permission has not been granted to the given package.
 	 */
 	public static final int PERMISSION_DENIED = -1;
+
+	/** @hide AOSP 10's (a SystemApi): the user answered the permission's question with a denial */
+	public static final int FLAG_PERMISSION_USER_SET = 1 << 0;
+	/** @hide AOSP 10's (a SystemApi): the user denied it and asked not to be asked again */
+	public static final int FLAG_PERMISSION_USER_FIXED = 1 << 1;
 
 	/**
 	 * Signature check result: this is returned by {@link #checkSignatures}
@@ -1873,14 +1879,6 @@ public class PackageManager {
 			case "android.permission.READ_EXTERNAL_STORAGE":
 			case "com.google.android.c2dm.permission.SEND":
 				return PERMISSION_GRANTED;
-			// only tell the app that it can access location if it *actually* can
-			// (until we find apps that refuse to launch without being lied to anyway)
-			case "android.permission.ACCESS_FINE_LOCATION":
-			case "android.permission.ACCESS_COARSE_LOCATION":
-				if (System.getenv("ATL_UGLY_ENABLE_LOCATION") != null)
-					return PERMISSION_GRANTED;
-				else
-					return PERMISSION_DENIED;
 			case "android.permission.RECORD_AUDIO":
 				if (System.getenv("ATL_UGLY_ENABLE_MICROPHONE") != null)
 					return PERMISSION_GRANTED;
@@ -1891,6 +1889,8 @@ public class PackageManager {
 					pkg = ATLLoadedAppManager.getPackageFromPackageName(pkgName);
 				if (pkg == null || !pkg.requestedPermissions.contains(permName))
 					return PERMISSION_DENIED;
+				if (ATLPermissions.handles(permName))
+					return ATLPermissions.check(permName, pkg);
 				if (protectionLevel(permName, pkg) == PermissionInfo.PROTECTION_NORMAL)
 					return PERMISSION_GRANTED;
 				System.out.println("PackageManager.checkPermission: >" + permName + "< not handled\n");

@@ -14,6 +14,10 @@ public final class Manifest {
 		 */
 		public static final String ACCESS_ALL_EXTERNAL_STORAGE = "android.permission.ACCESS_ALL_EXTERNAL_STORAGE";
 		/**
+		 Allows an app to access location in the background.
+		 */
+		public static final String ACCESS_BACKGROUND_LOCATION = "android.permission.ACCESS_BACKGROUND_LOCATION";
+		/**
 		 Allow an application to read and write the cache partition.
 		 @hide
 		 */
@@ -95,6 +99,10 @@ public final class Manifest {
 	    <p>Not for use by third-party applications.
 		 */
 		public static final String ACCOUNT_MANAGER = "android.permission.ACCOUNT_MANAGER";
+		/**
+		 Allows an application to recognize physical activity.
+		 */
+		public static final String ACTIVITY_RECOGNITION = "android.permission.ACTIVITY_RECOGNITION";
 		/**
 		 * Allows an application to add voicemails into the system.
 		 */

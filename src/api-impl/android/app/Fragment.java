@@ -37,6 +37,6 @@ public class Fragment {
 	public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {}
 
 	public boolean shouldShowRequestPermissionRationale(String permission) {
-		return false;
+		return activity != null && activity.shouldShowRequestPermissionRationale(permission);
 	}
 }

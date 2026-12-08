@@ -7,6 +7,7 @@ package android.app;
 
 import android.app.ActionBar;
 import android.atl.ATLLoadedApp;
+import android.atl.ATLPermissions;
 import android.atl.ATLShell;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -234,6 +235,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
 	final void atlPerformPostResume() {
 		onPostResume();
 		dispatch(c -> c.onActivityPostResumed(this), false, false);
+		ATLPermissions.review(this);
 	}
 
 	final void atlPerformPause() {
@@ -862,8 +864,8 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
 	public void onUserInteraction() {}
 
 	/* Copyright (C) 2006 The Android Open Source Project: requestPermissions to
-	 * shouldShowRequestPermissionRationale. No dialog asks the user: each permission is answered
-	 * from checkSelfPermission, after the call returns, as the permission activity's result would. */
+	 * shouldShowRequestPermissionRationale. ATLPermissions asks and answers, always after the call
+	 * returns, as the permission activity's result comes. */
 	public final void requestPermissions(String[] permissions, int requestCode) {
 		request_permissions(permissions, requestCode, null);
 	}
@@ -878,16 +880,13 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
 			return;
 		}
 		has_permissions_request = true;
-		final int[] results = new int[permissions.length];
-		for (int i = 0; i < permissions.length; i++)
-			results[i] = checkSelfPermission(permissions[i]);
-		new Handler(getMainLooper()).post(new Runnable() {
-			@Override
-			public void run() {
-				has_permissions_request = false;
-				dispatch_permissions_result(fragment, requestCode, permissions, results);
-			}
-		});
+		ATLPermissions.request(this, permissions, requestCode, fragment);
+	}
+
+	/** @hide ATLPermissions' answer to the request in flight */
+	public final void atlPermissionsResult(Fragment fragment, int requestCode, String[] permissions, int[] results) {
+		has_permissions_request = false;
+		dispatch_permissions_result(fragment, requestCode, permissions, results);
 	}
 
 	private void dispatch_permissions_result(Fragment fragment, int requestCode, String[] permissions, int[] results) {
@@ -900,7 +899,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
 	public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {}
 
 	public boolean shouldShowRequestPermissionRationale(String permission) {
-		return false;
+		return ATLPermissions.shouldShowRationale(permission, getPackageName());
 	}
 
 	/* Copyright (C) 2006 The Android Open Source Project: initWindowDecorActionBar */

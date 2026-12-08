@@ -6,6 +6,7 @@
 #include "src/api-impl-jni/util.h"
 #include "src/shared/app.h"
 #include "src/shared/nav.h"
+#include "src/shared/permissions_reset.h"
 #include "src/shared/bitmap.h"
 #include "src/shared/device_hooks.h"
 #include "src/shared/sensor_service.h"
@@ -185,4 +186,34 @@ JNIEXPORT jstring JNICALL Java_android_atl_ATLTestHooks_vibratorLog(JNIEnv *env,
 	jstring string = _JSTRING(log);
 	free(log);
 	return string;
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setAccess(JNIEnv *env, jclass class, jint kind, jint access)
+{
+	atl_test_device_set_access(kind, access);
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_clearAccess(JNIEnv *env, jclass class, jint kind)
+{
+	atl_test_device_clear_access(kind);
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setForeground(JNIEnv *env, jclass class, jboolean foreground)
+{
+	atl_test_device_set_foreground(foreground);
+}
+
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_accessRequests(JNIEnv *env, jclass class, jint kind)
+{
+	return atl_test_device_take_access_requests(kind);
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_requireHooks(JNIEnv *env, jclass class)
+{
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_writePermissionsReset(JNIEnv *env, jclass class)
+{
+	if (atl_permissions_reset(get_prefix_dir()))
+		perror("permissions reset");
 }

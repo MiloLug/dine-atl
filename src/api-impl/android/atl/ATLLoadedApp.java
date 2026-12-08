@@ -54,6 +54,9 @@ public final class ATLLoadedApp {
 	public final ThreadGroup group;
 	private final CleanupDomain cleanup_domain;
 	long native_app; // struct atl_app, 0 while no host runs this app; set once per VM
+	// ATLPermissions', on the main thread: requests waiting for the host by id, a legacy app's review
+	final HashMap<Integer, ATLPermissions.Request> permission_requests = new HashMap<>();
+	ATLPermissions.Request permission_review;
 	/** @hide Looper's; written under Looper.class */
 	public volatile Looper main_looper;
 	/** Whether a host started the app (its Application, providers, onCreate); else it is only loaded. */

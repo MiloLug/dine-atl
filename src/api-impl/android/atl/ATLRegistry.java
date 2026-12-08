@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -125,6 +126,9 @@ public final class ATLRegistry {
 		db.execSQL("CREATE INDEX IF NOT EXISTS component_actions_pkg ON component_actions(pkg)");
 		db.execSQL("CREATE TABLE IF NOT EXISTS authorities(pkg TEXT NOT NULL, authority TEXT NOT NULL)");
 		db.execSQL("CREATE INDEX IF NOT EXISTS authorities_authority ON authorities(authority)");
+		// runtime permission answers (ATLPermissions' flags); an older build of the same schema ignores it
+		db.execSQL("CREATE TABLE IF NOT EXISTS permissions(pkg TEXT NOT NULL, name TEXT NOT NULL, flags INTEGER NOT NULL, " +
+		           "PRIMARY KEY(pkg, name))");
 		Long version = meta("schema_version");
 		if (version == null) {
 			setMeta("schema_version", SCHEMA_VERSION);
@@ -188,6 +192,24 @@ public final class ATLRegistry {
 	void deleteRow(String name) {
 		db.execSQL("DELETE FROM packages WHERE name = ?", new Object[] {name});
 		deleteIndex(name);
+	}
+
+	/** Inside a write transaction; flags 0 deletes the row. */
+	void putPermissionFlags(String pkg, String name, int flags) {
+		if (flags == 0)
+			db.execSQL("DELETE FROM permissions WHERE pkg = ? AND name = ?", new Object[] {pkg, name});
+		else
+			db.execSQL("INSERT OR REPLACE INTO permissions(pkg, name, flags) VALUES(?, ?, ?)", new Object[] {pkg, name, flags});
+	}
+
+	/** Inside a write transaction. */
+	void deletePermissions(String pkg) {
+		db.execSQL("DELETE FROM permissions WHERE pkg = ?", new Object[] {pkg});
+	}
+
+	/** Temporary (DINE-18): inside a write transaction, every package's. */
+	void deleteAllPermissions() {
+		db.execSQL("DELETE FROM permissions");
 	}
 
 	private void deleteIndex(String name) {
@@ -258,6 +280,16 @@ public final class ATLRegistry {
 		try (Cursor c = db.rawQuery("SELECT pkg FROM authorities WHERE authority = ? AND pkg <> ?", new String[] {authority, exceptPkg})) {
 			return c.moveToFirst() ? c.getString(0) : null;
 		}
+	}
+
+	/** The package's stored permission flags by permission name; read them through ATLPermissions. */
+	public synchronized Map<String, Integer> permissionFlags(String pkg) {
+		Map<String, Integer> flags = new HashMap<>();
+		try (Cursor c = db.rawQuery("SELECT name, flags FROM permissions WHERE pkg = ?", new String[] {pkg})) {
+			while (c.moveToNext())
+				flags.put(c.getString(0), c.getInt(1));
+		}
+		return flags;
 	}
 
 	public synchronized String packageForAuthority(String authority) {

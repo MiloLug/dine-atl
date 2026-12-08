@@ -36,6 +36,10 @@ dev.dine.pkg.tests.PackageContextTest#testMainLooperIsTheCreators
 dev.dine.pkg.tests.PackageContextTest#testNoApplicationWhileNotRunning
 dev.dine.pkg.tests.PackageContextTest#testPreferencesAreThePackages
 dev.dine.pkg.tests.PackageContextTest#testUnknownPackage
+dev.dine.pkg.tests.PermissionsTest#testInstallOverAStubClears
+dev.dine.pkg.tests.PermissionsTest#testNewInstallClears
+dev.dine.pkg.tests.PermissionsTest#testReplaceKeeps
+dev.dine.pkg.tests.PermissionsTest#testUninstallClears
 dev.dine.pkg.tests.QueryTest#testBrowserResolves
 dev.dine.pkg.tests.QueryTest#testCategoriesAndDefaultOnly
 dev.dine.pkg.tests.QueryTest#testCheckSignatures

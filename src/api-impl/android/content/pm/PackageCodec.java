@@ -21,8 +21,11 @@ import java.util.List;
  * @hide
  */
 public final class PackageCodec {
-	/** Rows written with another value are parsed again. Bump it with any change to the format. */
-	public static final int PARSE_VERSION = 2;
+	/**
+	 * Rows written with another value are parsed again. Bump it with any change to the format or to
+	 * what the parser makes of a manifest.
+	 */
+	public static final int PARSE_VERSION = 3;
 	/**
 	 * fieldsHash() when PARSE_VERSION was last bumped. When it differs, a field of CLASSES changed:
 	 * write and read it here (or add it to SKIPPED), bump PARSE_VERSION, then update this value.

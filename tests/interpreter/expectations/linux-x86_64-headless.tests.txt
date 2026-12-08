@@ -74,6 +74,10 @@ nav:touch-pointers
 nav:touch-start
 nav:touch-tap
 pan:main
+permissions:end-while-waiting
+permissions:legacy-host-again
+permissions:legacy-review
+permissions:legacy-splash
 shell:main
 shell:service
 system:main

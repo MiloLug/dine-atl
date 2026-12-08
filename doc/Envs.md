@@ -19,7 +19,7 @@ The following environment variables are recognized by the main executable:
 
 ---
 
-`ATL_UGLY_ENABLE_LOCATION=` - if set, apps will be able to get location data using the relevant android APIs. (TODO: use bubblewrap)  
+`ATL_UGLY_ENABLE_LOCATION=` - gtk: if set, the host allows location (`desktop-linux`'s access), so `checkPermission` grants it to an app whose permission question was answered "Allow", and apps can get location data through the relevant android APIs. (TODO: use bubblewrap)  
 
 ---
 

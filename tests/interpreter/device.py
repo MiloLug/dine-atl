@@ -6,9 +6,13 @@ rotation vector is graded against gravity and TYPE_ORIENTATION, not against the 
 can't show (the heading frame, the field's axes, a turn's and a tilt's signs) `ByHandActivity`
 (the "device by hand" tile) shows a person."""
 
-from scenario import Scenario, Start, absent, check, ends, logged, only, source, wait
+import re
+
+from scenario import Scenario, Start, absent, activate, check, ends, logged, only, source, wait
 
 START = Start(source("device"), "dev/dine/device/MainActivity")
+ALLOW_LOCATION = "Allow only while using the app"
+LOCATION = r"\[android.permission.ACCESS_FINE_LOCATION, android.permission.ACCESS_COARSE_LOCATION\]"
 
 # the sensor types of ios's device backend: accelerometer, gyroscope, magnetic field, gravity,
 # linear acceleration, rotation vector, game rotation vector, orientation
@@ -59,9 +63,19 @@ def one_network(ctx) -> str | None:
 
 
 SCENARIOS = [
-    Scenario("main", START, targets=("headless", "gtk"), steps=[
+    Scenario("main", Start(START.apk, START.activity, env={"ATL_DIALOG_ANSWERS": ALLOW_LOCATION}),
+             targets=("headless", "gtk"), steps=[
         ends(0),
         logged("^device done$"),
+        logged("^device: permissions check-fine denied$", "^device: permissions check-coarse denied$",
+               "^device: permissions rationale-before false$", "^device: permissions rationale-after false$"),
+        only("headless", logged(
+            "^" + re.escape('dialog: show title="Allow device to access this device\'s location?" '
+                            f'positive="{ALLOW_LOCATION}" negative="Deny"') + "$",
+            f"^device: permissions result {LOCATION} granted,granted$",
+        )),
+        # ATL_UGLY_ENABLE_LOCATION unset: desktop-linux's host denies location
+        only("gtk", logged(f"^device: permissions result {LOCATION} denied,denied$")),
         only("headless", logged(
             "^device: none sensors list$",
             "^device: sensors list 0$",
@@ -99,7 +113,10 @@ SCENARIOS = [
         )),
         check(one_network),
     ]),
+    # Deny: iOS's own prompt never shows
     Scenario("main-ios", START, targets=("ios",), steps=[
+        wait("dialog: presented"),
+        activate("Deny"),
         wait("device done", "nav: container dismissed exit"),
         ends(0),
         logged(f"^device: sensors list 8 {IOS_SENSORS}$", "^device: sensors register-null false$",
@@ -108,6 +125,7 @@ SCENARIOS = [
                "^device: vibrator one-shot returned$", "^device: vibrator haptic true$"),
         logged(r"^device: connectivity active \d+$", r"^device: connectivity default available \d+$",
                "^device: connectivity default blocked false$", "^device: connectivity default unregistered$"),
+        logged(f"^device: permissions result {LOCATION} denied,denied$", "^device: permissions rationale-after true$"),
         check(one_network),
         check(phone_sensors),
     ]),

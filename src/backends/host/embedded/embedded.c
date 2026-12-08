@@ -3,6 +3,7 @@
 
 #include "src/api-impl-jni/app/android_app_Activity.h"
 #include "src/shared/app.h"
+#include "src/shared/permissions_reset.h"
 #include "src/shared/startup.h"
 #include "src/shared/test_hooks.h"
 #include "src/slots/host.h"
@@ -128,6 +129,11 @@ int atl_embedded_main(JNIEnv *env, const struct atl_embedded_config *config)
 	(*env)->DeleteLocalRef(env, activity); // this frame lasts the app's lifetime
 	loop_main_run(app->loop);
 	return exited(app, 0);
+}
+
+int atl_embedded_reset_permissions(const char *prefix)
+{
+	return atl_permissions_reset(prefix);
 }
 
 #ifdef ATL_TEST_HOOKS

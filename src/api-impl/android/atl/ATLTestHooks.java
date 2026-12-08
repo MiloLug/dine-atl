@@ -170,4 +170,93 @@ public final class ATLTestHooks {
 		return ATLPickedFiles.uriOf(nativeGrantPicked(context, path, modes), path);
 	}
 	private static native long nativeGrantPicked(android.content.Context context, String path, int modes);
+
+	/* The device slot's access for kind (ATLPermissions.KIND_*) from now on: a test host that asks
+	 * as iOS does, its answer access (ATLPermissions.ACCESS_*); a set to a determined access ends
+	 * the requests waiting on it. */
+	public static native void setAccess(int kind, int access);
+	private static native void clearAccess(int kind);
+	/* Dine on the test host in the foreground or not: the background ends every waiting request. */
+	public static native void setForeground(boolean foreground);
+	/* The test host's requests for kind since the last call. */
+	public static native int accessRequests(int kind);
+
+	private static final java.util.concurrent.Semaphore access_turn = new java.util.concurrent.Semaphore(1);
+	/* The VM has one host: the apps of a run take turns setting it, until releaseAccess, which gives
+	 * back the machine's access for each kind with Dine in the foreground. */
+	public static void takeAccess() throws InterruptedException {
+		access_turn.acquire();
+	}
+	public static void releaseAccess() {
+		clearAccess(ATLPermissions.KIND_LOCATION);
+		clearAccess(ATLPermissions.KIND_MOTION);
+		setForeground(true);
+		access_turn.release();
+	}
+
+	// runtime permissions: the Java ones call it first, as this class ships in every build
+	private static native void requireHooks();
+	private static final java.util.HashMap<String, java.util.ArrayDeque<String>> permission_answers = new java.util.HashMap<>();
+	private static final java.util.HashMap<String, java.util.ArrayList<String>> permission_dialogs = new java.util.HashMap<>();
+
+	/* The package's next permission questions are answered with these button labels, in order,
+	 * in place of any earlier script; resetPermissions ends the script. */
+	public static void answerPermissions(String pkg, String... labels) {
+		requireHooks();
+		synchronized (permission_answers) {
+			permission_answers.put(pkg, new java.util.ArrayDeque<>(java.util.Arrays.asList(labels)));
+			permission_dialogs.put(pkg, new java.util.ArrayList<>());
+		}
+	}
+
+	/* The questions shown to the package since the last call, once it has had answers, each as
+	 * "title | positive | negative | neutral" ("-": no such button), and "missing <label>" when it
+	 * lacked the scripted answer, which was then "Deny". */
+	public static java.util.List<String> permissionDialogs(String pkg) {
+		requireHooks();
+		synchronized (permission_answers) {
+			java.util.ArrayList<String> dialogs = permission_dialogs.get(pkg);
+			if (dialogs == null)
+				return new java.util.ArrayList<>();
+			java.util.ArrayList<String> taken = new java.util.ArrayList<>(dialogs);
+			dialogs.clear();
+			return taken;
+		}
+	}
+
+	// ATLPermissions': the question it shows to pkg; the scripted button's label, or null with no script
+	static String permissionShown(String pkg, String title, String positive, String negative, String neutral) {
+		synchronized (permission_answers) {
+			java.util.ArrayDeque<String> answers = permission_answers.get(pkg);
+			if (answers == null)
+				return null;
+			java.util.ArrayList<String> dialogs = permission_dialogs.get(pkg);
+			dialogs.add(title + " | " + positive + " | " + negative + " | " + (neutral != null ? neutral : "-"));
+			String answer = answers.poll();
+			if (answer == null || !(answer.equals(positive) || answer.equals(negative) || answer.equals(neutral))) {
+				dialogs.add("missing " + answer);
+				return negative;
+			}
+			return answer;
+		}
+	}
+
+	/* Deletes the package's stored permission answers and its answer script. */
+	public static void resetPermissions(String pkg) {
+		requireHooks();
+		synchronized (permission_answers) {
+			permission_answers.remove(pkg);
+			permission_dialogs.remove(pkg);
+		}
+		ATLInstaller.clearPermissions(pkg);
+	}
+
+	/* Stores flags (ATLPermissions.GRANTED, PackageManager.FLAG_PERMISSION_*) for the package's permission. */
+	public static void setPermissionFlags(String pkg, String permission, int flags) {
+		requireHooks();
+		ATLInstaller.setPermissionFlags(pkg, java.util.Collections.singletonMap(permission, flags));
+	}
+
+	/* What Dine's launcher button does (DINE-18): the reset marker in the prefix, by ATL's C. */
+	public static native void writePermissionsReset();
 }

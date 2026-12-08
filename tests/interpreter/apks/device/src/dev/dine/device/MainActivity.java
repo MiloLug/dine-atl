@@ -9,6 +9,7 @@ import android.util.Log;
  * and MainActivity finishes. */
 public class MainActivity extends Activity {
 	private static final String TAG = "device";
+	Permissions permissions;
 
 	static void log(String line) {
 		Log.i(TAG, "device: " + line);
@@ -18,9 +19,15 @@ public class MainActivity extends Activity {
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
 		Handler handler = new Handler();
-		new Sensors(this, handler, () -> new Vibration(this, () -> new Connectivity(this, handler, () -> {
+		new Sensors(this, handler, () -> new Vibration(this, () -> new Connectivity(this, handler, () -> new Permissions(this, () -> {
 			Log.i(TAG, "device done");
 			finish();
-		}).run()).run()).run();
+		}).run()).run()).run()).run();
+	}
+
+	@Override
+	public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+		if (requestCode == Permissions.REQUEST)
+			this.permissions.result(permissions, grantResults);
 	}
 }

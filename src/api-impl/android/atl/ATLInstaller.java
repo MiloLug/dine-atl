@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.security.KeyStoreException;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -204,8 +205,10 @@ public final class ATLInstaller {
 						registry.putRow(pkg, uid, apks.toString(), false, fakeSignature, installer,
 						                old != null && !old.generated ? old.firstInstallTime : now, now, serial);
 						new File(registry.dataDir(name), "lib").mkdirs();
-						if (old == null || old.generated)
+						if (old == null || old.generated) {
+							registry.deletePermissions(name);
 							clearKeys(name);
+						}
 						registry.db.setTransactionSuccessful();
 						result = new Result(PackageInstaller.STATUS_SUCCESS, name, null, uid, old != null);
 					} else {
@@ -245,6 +248,49 @@ public final class ATLInstaller {
 			ATLKeystore.clear(name);
 		} catch (KeyStoreException | RuntimeException e) {
 			Slog.w(TAG, "keys of " + name + " not cleared", e);
+		}
+	}
+
+	/** Stores runtime permission flags (ATLPermissions'), one transaction for all. */
+	static void setPermissionFlags(String pkg, Map<String, Integer> flags) {
+		ATLRegistry registry = ATLRegistry.get();
+		synchronized (registry) {
+			registry.db.beginTransactionNonExclusive();
+			try {
+				for (Map.Entry<String, Integer> flag : flags.entrySet())
+					registry.putPermissionFlags(pkg, flag.getKey(), flag.getValue());
+				registry.db.setTransactionSuccessful();
+			} finally {
+				registry.db.endTransaction();
+			}
+		}
+	}
+
+	/** Deletes the package's runtime permission answers. */
+	static void clearPermissions(String pkg) {
+		ATLRegistry registry = ATLRegistry.get();
+		synchronized (registry) {
+			registry.db.beginTransactionNonExclusive();
+			try {
+				registry.deletePermissions(pkg);
+				registry.db.setTransactionSuccessful();
+			} finally {
+				registry.db.endTransaction();
+			}
+		}
+	}
+
+	/** Temporary (DINE-18): deletes every package's runtime permission answers. */
+	static void resetPermissions() {
+		ATLRegistry registry = ATLRegistry.get();
+		synchronized (registry) {
+			registry.db.beginTransactionNonExclusive();
+			try {
+				registry.deleteAllPermissions();
+				registry.db.setTransactionSuccessful();
+			} finally {
+				registry.db.endTransaction();
+			}
 		}
 	}
 
@@ -326,6 +372,7 @@ public final class ATLInstaller {
 						result = toTrash(apps, data, trash, name);
 						if (result == null) {
 							registry.deleteRow(name);
+							registry.deletePermissions(name);
 							if (ATLGStub.PACKAGES.contains(name)) {
 								long now = System.currentTimeMillis();
 								registry.putRow(ATLGStub.makePackage(name), old.uid, null, true, false, null, now, now, serial);

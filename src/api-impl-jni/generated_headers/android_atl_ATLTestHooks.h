@@ -247,6 +247,54 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setShell
 JNIEXPORT jlong JNICALL Java_android_atl_ATLTestHooks_nativeGrantPicked
   (JNIEnv *, jclass, jobject, jstring, jint);
 
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    setAccess
+ * Signature: (II)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setAccess
+  (JNIEnv *, jclass, jint, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    clearAccess
+ * Signature: (I)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_clearAccess
+  (JNIEnv *, jclass, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    setForeground
+ * Signature: (Z)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setForeground
+  (JNIEnv *, jclass, jboolean);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    accessRequests
+ * Signature: (I)I
+ */
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_accessRequests
+  (JNIEnv *, jclass, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    requireHooks
+ * Signature: ()V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_requireHooks
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    writePermissionsReset
+ * Signature: ()V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_writePermissionsReset
+  (JNIEnv *, jclass);
+
 #ifdef __cplusplus
 }
 #endif

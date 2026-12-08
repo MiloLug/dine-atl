@@ -139,6 +139,10 @@ public class PackageParser {
 		    new PackageParser.SplitPermissionInfo(android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
 	                                                  new String[] {android.Manifest.permission.READ_EXTERNAL_STORAGE},
 	                                                  android.os.Build.VERSION_CODES.CUR_DEVELOPMENT + 1),
+		    // AOSP 10's platform.xml: fine location comes with coarse, for every target
+		    new PackageParser.SplitPermissionInfo(android.Manifest.permission.ACCESS_FINE_LOCATION,
+	                                                  new String[] {android.Manifest.permission.ACCESS_COARSE_LOCATION},
+	                                                  android.os.Build.VERSION_CODES.CUR_DEVELOPMENT + 1),
 		    new PackageParser.SplitPermissionInfo(android.Manifest.permission.READ_CONTACTS,
 	                                                  new String[] {android.Manifest.permission.READ_CALL_LOG},
 	                                                  android.os.Build.VERSION_CODES.JELLY_BEAN),
