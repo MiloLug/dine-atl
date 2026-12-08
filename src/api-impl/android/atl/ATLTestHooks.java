@@ -116,6 +116,26 @@ public final class ATLTestHooks {
 	public static native String[] hostItem();
 	private static native void setClipboard(boolean test);
 
+	private static final java.util.concurrent.Semaphore wallpaper_turn = new java.util.concurrent.Semaphore(1);
+	/* A test wallpaper replaces the machine's in the system slot until releaseWallpaper: allowed, it
+	 * keeps what is set instead of setting it. The VM has one wallpaper: the apps of a run take turns. */
+	public static void takeWallpaper() throws InterruptedException {
+		wallpaper_turn.acquire();
+		setWallpaper(true);
+	}
+	public static void releaseWallpaper() {
+		setWallpaper(false);
+		wallpaper_turn.release();
+	}
+	/* The PNG last set on the test wallpaper since the take; null: none. */
+	public static native byte[] wallpaperPng();
+	private static native void setWallpaper(boolean test);
+
+	/* What the system slot's backend calls when the host's distributor answers
+	 * (atl_upcall_push_endpoint, atl_upcall_push_message): the app that exported pkg gets it. */
+	public static native void pushEndpoint(String pkg, String token, String endpoint);
+	public static native void pushMessage(String pkg, String token, byte[] message);
+
 	private static final java.util.concurrent.Semaphore shell_turn = new java.util.concurrent.Semaphore(1);
 	/* A test shell replaces the machine's in the shell slot until releaseShell: it opens nothing
 	 * until shellOpens and shares nothing until shellShares, and logs its calls (shellLog) instead of

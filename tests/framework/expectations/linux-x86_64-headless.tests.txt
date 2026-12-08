@@ -543,6 +543,11 @@ dev.dine.framework.system.KeyStoreTest#testNullAliasThrows
 dev.dine.framework.system.KeyStoreTest#testPkcs5PaddingTakesNoKeystoreKey
 dev.dine.framework.system.KeyStoreTest#testServicesTakeOnlyKeystoreKeys
 dev.dine.framework.system.KeyStoreTest#testWorkaroundComesJustBeforeBouncyCastle
+dev.dine.framework.system.WallpaperManagerTest#testGetSystemServiceGivesTheManager
+dev.dine.framework.system.WallpaperManagerTest#testPermissionComesBeforeTheBitmap
+dev.dine.framework.system.WallpaperManagerTest#testPermissionComesBeforeTheHostsAnswer
+dev.dine.framework.system.WallpaperManagerTest#testSetBitmapNeedsSetWallpaper
+dev.dine.framework.system.WallpaperManagerTest#testTestWallpaperIsAllowed
 dev.dine.framework.text.EditTextTest#testEditsToTheEditableNotify
 dev.dine.framework.text.EditTextTest#testFiltersApply
 dev.dine.framework.text.EditTextTest#testGetTextIsTheEditable

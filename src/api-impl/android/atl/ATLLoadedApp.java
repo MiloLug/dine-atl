@@ -213,7 +213,7 @@ public final class ATLLoadedApp {
 		Application application = getApplication();
 		application.native_window = native_window;
 		ContentProvider.createContentProviders(this);
-		Context.exportUnifiedPush(this);
+		ATLPush.export(this);
 		application.onCreate();
 		return application;
 	}

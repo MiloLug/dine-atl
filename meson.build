@@ -117,10 +117,12 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/alert.c',
 	'src/shared/app.c',
 	'src/shared/android_app_Dialog.c',
+	'src/shared/android_app_WallpaperManager.c',
 	'src/shared/android_atl_ATLCanvas.c',
 	'src/shared/android_atl_ATLClipboard.c',
 	'src/shared/android_atl_ATLKeystore.c',
 	'src/shared/android_atl_ATLPickedFiles.c',
+	'src/shared/android_atl_ATLPush.c',
 	'src/shared/android_atl_ATLShell.c',
 	'src/shared/android_content_Context.c',
 	'src/shared/android_graphics_Bitmap.c',
@@ -163,6 +165,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/path.c',
 	'src/shared/picked_files.c',
 	'src/shared/pointers.c',
+	'src/shared/push_service.c',
 	'src/shared/region.c',
 	'src/shared/sensor_service.c',
 	'src/shared/shader.c',
@@ -195,12 +198,6 @@ if desktop
   mpris = gnome.gdbus_codegen('mpris-dbus',
                               'src/api-impl-jni/media/org.mpris.MediaPlayer2.xml',
                               interface_prefix: 'org.mpris')
-  unifiedpush_distributor = gnome.gdbus_codegen('unifiedpush-distributor',
-                                                'src/api-impl-jni/content/org.unifiedpush.Distributor1.xml',
-                                                interface_prefix: 'org.unifiedpush')
-  unifiedpush_connector = gnome.gdbus_codegen('unifiedpush-connector',
-                                              'src/api-impl-jni/content/org.unifiedpush.Connector1.xml',
-                                              interface_prefix: 'org.unifiedpush')
 
   extra_deps = []
   extra_jni_srcs = []
@@ -251,7 +248,6 @@ if desktop
     'src/api-impl-jni/android_os_MemoryFile.c',
     'src/api-impl-jni/android_view_Window.c',
     'src/api-impl-jni/app/android_app_NotificationManager.c',
-    'src/api-impl-jni/app/android_app_WallpaperManager.c',
     'src/api-impl-jni/android_inputmethodservice_InputMethodService.c',
     'src/api-impl-jni/AssetInputStream.c',
     'src/api-impl-jni/audio/android_media_AudioManager.c',
@@ -260,7 +256,6 @@ if desktop
     'src/api-impl-jni/audio/android_media_SoundPool.c',
     'src/api-impl-jni/audio/audio.c',
     'src/api-impl-jni/com_google_android_gles_jni_GLImpl.c',
-    'src/api-impl-jni/content/android_content_Context.c',
     'src/api-impl-jni/egl/com_google_android_gles_jni_EGLImpl.c',
     'src/api-impl-jni/gtk_util.c',
     'src/api-impl-jni/graphics/android_atl_ATLCanvas.c',
@@ -280,8 +275,6 @@ if desktop
     'src/api-impl-jni/widgets/android_widget_SeekBar.c',
     'src/api-impl-jni/widgets/android_widget_TimePicker.c',
     mpris,
-    unifiedpush_distributor,
-    unifiedpush_connector,
     wl_proto_headers,
     wl_proto_sources,
     extra_jni_srcs,
@@ -408,13 +401,24 @@ if not apple
   endif
 endif
 
-system_none_srcs = ['src/backends/system/none/clipboard.c', 'src/backends/system/none/keystore.c']
+system_none_srcs = ['src/backends/system/none/clipboard.c', 'src/backends/system/none/keystore.c',
+                    'src/backends/system/none/push.c', 'src/backends/system/none/wallpaper.c']
 if system_backend == 'desktop-linux'
+  unifiedpush_distributor = gnome.gdbus_codegen('unifiedpush-distributor',
+                                                'src/backends/system/desktop-linux/org.unifiedpush.Distributor1.xml',
+                                                interface_prefix: 'org.unifiedpush')
+  unifiedpush_connector = gnome.gdbus_codegen('unifiedpush-connector',
+                                              'src/backends/system/desktop-linux/org.unifiedpush.Connector1.xml',
+                                              interface_prefix: 'org.unifiedpush')
   backend_libs += static_library('atl_system_desktop_linux', ['src/backends/system/desktop-linux/clipboard.c',
-                                                             'src/backends/system/desktop-linux/keystore.c'],
-                                 dependencies: [dependency('gtk4'), dependency('libsecret-1')])
+                                                             'src/backends/system/desktop-linux/keystore.c',
+                                                             'src/backends/system/desktop-linux/push.c',
+                                                             'src/backends/system/desktop-linux/wallpaper.c',
+                                                             unifiedpush_distributor, unifiedpush_connector],
+                                 dependencies: [dependency('gtk4'), dependency('libsecret-1'), dependency('libportal')])
 elif system_backend == 'ios'
-  backend_libs += static_library('atl_system_ios', ['src/backends/system/ios/clipboard.m', 'src/backends/system/ios/keystore.m'])
+  backend_libs += static_library('atl_system_ios', ['src/backends/system/ios/clipboard.m', 'src/backends/system/ios/keystore.m',
+                                                    'src/backends/system/ios/push.c', 'src/backends/system/ios/wallpaper.c'])
 else
   backend_libs += static_library('atl_system_none', system_none_srcs)
 endif

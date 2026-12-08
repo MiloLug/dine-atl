@@ -37,9 +37,12 @@ public class MainActivity extends Activity {
 			return;
 		started = true;
 		Handler handler = new Handler();
-		new Clipboard(this, handler, () -> new Keystore(() -> {
+		Runnable done = () -> {
 			Log.i(TAG, "system done");
 			finish();
-		}).run()).run();
+		};
+		Runnable push = () -> new Push(this, handler, done).run();
+		Runnable wallpaper = () -> new Wallpaper(this, push).run();
+		new Clipboard(this, handler, () -> new Keystore(wallpaper).run()).run();
 	}
 }

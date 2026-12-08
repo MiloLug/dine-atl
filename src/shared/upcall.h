@@ -4,6 +4,7 @@
 /* What backends call in shared code: upcalls into Java and app state. Backends see no JNI. */
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 struct atl_app;
@@ -91,6 +92,10 @@ int64_t atl_elapsed_ns(void);
 /* The system slot's (src/slots/system.h). Any thread. */
 /* The host clipboard changed: shared code reads system_clipboard_count again. */
 void atl_upcall_clipboard_changed(void);
+/* The distributor gave pkg's registration token an endpoint, or brought it a message; the
+ * arguments are valid for the call. The app that exported pkg gets it on its main thread. */
+void atl_upcall_push_endpoint(const char *pkg, const char *token, const char *endpoint);
+void atl_upcall_push_message(const char *pkg, const char *token, const void *message, size_t len);
 
 /* The shell slot's (src/slots/shell.h). Any thread. */
 struct shell_picked {

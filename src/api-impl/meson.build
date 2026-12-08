@@ -102,6 +102,7 @@ srcs = [
 	'android/atl/ATLMediaContentProvider.java',
 	'android/atl/ATLPaths.java',
 	'android/atl/ATLPickedFiles.java',
+	'android/atl/ATLPush.java',
 	'android/atl/ATLProvider.java',
 	'android/atl/ATLRegistry.java',
 	'android/atl/ATLShell.java',

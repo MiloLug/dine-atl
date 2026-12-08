@@ -1,8 +1,10 @@
 /* The system slot's test hooks in front of a fake backend: the machine's clipboard until a take,
  * then the test host's, empty, whose writes and another app's copies move the count and call the
- * upcall; each switch moving the count past any the other side gave; the machine's again after. */
+ * upcall; each switch moving the count past any the other side gave; the machine's again after.
+ * The machine's wallpaper until a take, then the test one, allowed, keeping a copy of each PNG. */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -55,6 +57,42 @@ void atl_upcall_clipboard_changed(void)
 	upcalls++;
 }
 
+static int machine_wallpaper_sets;
+
+bool system_wallpaper_allowed(void)
+{
+	return false;
+}
+
+void system_wallpaper_set_png(const void *png, size_t len)
+{
+	machine_wallpaper_sets++;
+}
+
+static void wallpaper(void)
+{
+	size_t len;
+	check(!atl_system_wallpaper_allowed(), "the machine's wallpaper first");
+	atl_system_wallpaper_set_png("png", 3);
+	check(machine_wallpaper_sets == 1 && !atl_test_system_wallpaper_png(&len), "a set reaches the machine's");
+
+	atl_test_system_set_wallpaper(true);
+	check(atl_system_wallpaper_allowed(), "the test wallpaper is allowed");
+	check(!atl_test_system_wallpaper_png(&len), "nothing set since the take");
+	char png[] = "one";
+	atl_system_wallpaper_set_png(png, 3);
+	png[0] = 'X';
+	void *got = atl_test_system_wallpaper_png(&len);
+	check(got && len == 3 && !memcmp(got, "one", 3), "the test wallpaper keeps a copy of the PNG");
+	free(got);
+	check(machine_wallpaper_sets == 1, "the machine's wallpaper rests meanwhile");
+
+	atl_test_system_set_wallpaper(false);
+	check(!atl_system_wallpaper_allowed() && !atl_test_system_wallpaper_png(&len), "the machine's wallpaper again");
+	atl_system_wallpaper_set_png("two", 3);
+	check(machine_wallpaper_sets == 2, "a set reaches the machine's again");
+}
+
 int main(void)
 {
 	alarm(30);
@@ -103,6 +141,8 @@ int main(void)
 	system_clip_free(&clip);
 	atl_test_system_host_copy(&(struct system_clip){.text = "lost"});
 	check(upcalls == 5, "another app's copy needs the test host");
+
+	wallpaper();
 
 	printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
 	return failures ? 1 : 0;

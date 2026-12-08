@@ -1,6 +1,6 @@
 /* The none system backend: the clipboard kept in the process, each write moving the count, an
- * all-NULL write emptying it; the keystore's blobs per package and alias; each call's line printed
- * once per process. */
+ * all-NULL write emptying it; the keystore's blobs per package and alias; no wallpaper, no push;
+ * each call's line printed once per process. */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -87,6 +87,11 @@ static void call_all(void)
 		check(!has_text && !has_html && !has_uri, "nothing after a clear");
 		check(!system_clipboard_read(&read) && !read.text && !read.html && !read.uri, "an empty read");
 		call_keystore();
+		check(!system_wallpaper_allowed(), "setting the wallpaper isn't allowed");
+		system_wallpaper_set_png("png", 3);
+		check(!system_push_available(), "no push");
+		system_push_export("a.pkg");
+		system_push_register("a.pkg", "token");
 	}
 }
 
@@ -100,6 +105,11 @@ static const char *const LINES[] = {
 	"system: none keystore aliases",
 	"system: none keystore delete",
 	"system: none keystore clear",
+	"system: none wallpaper allowed",
+	"system: none wallpaper set",
+	"system: none push available",
+	"system: none push export",
+	"system: none push register",
 };
 
 int main(void)

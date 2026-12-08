@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.system">
 	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
+	<uses-permission android:name="android.permission.SET_WALLPAPER"/>
 	<application android:label="system">
 		<activity android:name=".MainActivity">
 			<intent-filter>
@@ -9,5 +10,11 @@
 			</intent-filter>
 		</activity>
 		<activity android:name=".ByHandActivity"/>
+		<receiver android:name=".PushReceiver" android:exported="true">
+			<intent-filter>
+				<action android:name="org.unifiedpush.android.connector.MESSAGE"/>
+				<action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT"/>
+			</intent-filter>
+		</receiver>
 	</application>
 </manifest>

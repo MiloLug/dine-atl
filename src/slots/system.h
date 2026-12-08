@@ -5,8 +5,8 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-/* system slot: what the OS keeps or runs on an app's behalf. The clipboard is the same for every
- * app; the keystore's calls name the app's package, its store being per app. Changes come back
+/* system slot: what the OS keeps or runs on an app's behalf. The clipboard and the wallpaper are
+ * the same for every app; the keystore's and push's calls name the app's package. Changes come back
  * through upcall.h's system part. Every call takes any thread. */
 
 /* One item of the host clipboard: UTF-8, malloc'd; NULL fields are absent. */
@@ -53,5 +53,18 @@ bool system_keystore_delete(const char *pkg, const char *alias);
 bool system_keystore_aliases(const char *pkg, char ***aliases, size_t *n);
 /* Deletes every blob of pkg. */
 bool system_keystore_clear(const char *pkg);
+
+/* Whether apps may set the host's wallpaper. */
+bool system_wallpaper_allowed(void);
+/* Sets the host's wallpaper to the PNG; the data is the caller's again on return. */
+void system_wallpaper_set_png(const void *png, size_t len);
+
+/* UnifiedPush: a distributor on the host gives an app's registrations endpoints and brings their
+ * messages (atl_upcall_push_endpoint, atl_upcall_push_message). */
+bool system_push_available(void);
+/* The distributor reaches pkg from now on. Once per package and process. */
+void system_push_export(const char *pkg);
+/* Asks the distributor for an endpoint for pkg's registration token. */
+void system_push_register(const char *pkg, const char *token);
 
 #endif

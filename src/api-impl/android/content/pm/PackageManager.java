@@ -22,6 +22,7 @@ import android.annotation.SdkConstant.SdkConstantType;
 import android.atl.ATLInstaller;
 import android.atl.ATLLoadedApp;
 import android.atl.ATLLoadedAppManager;
+import android.atl.ATLPush;
 import android.atl.ATLRegistry;
 import android.atl.ATLShell;
 import android.content.ComponentName;
@@ -2422,7 +2423,7 @@ public class PackageManager {
 	 */
 	public List<ResolveInfo> queryBroadcastReceivers(Intent intent,
 	                                                 int flags) {
-		if ("org.unifiedpush.android.distributor.REGISTER".equals(intent.getAction())) {
+		if ("org.unifiedpush.android.distributor.REGISTER".equals(intent.getAction()) && ATLPush.available()) {
 			ResolveInfo ri = new ResolveInfo();
 			ri.activityInfo.exported = true;
 			return Arrays.asList(ri);

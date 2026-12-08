@@ -237,6 +237,8 @@ SCENARIOS = [
     ]),
     Scenario("popup-ios", start("PopupActivity"), targets=("ios",), steps=[
         wait("popup activity created"),
+        # onCreate logs before UIKit has the activity's views
+        shows("anchor"),
         activate("anchor"),
         wait("popup shown"),
         *map(shows, ("one", "two")),

@@ -169,6 +169,38 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setClipboard
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    wallpaperPng
+ * Signature: ()[B
+ */
+JNIEXPORT jbyteArray JNICALL Java_android_atl_ATLTestHooks_wallpaperPng
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    setWallpaper
+ * Signature: (Z)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setWallpaper
+  (JNIEnv *, jclass, jboolean);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    pushEndpoint
+ * Signature: (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_pushEndpoint
+  (JNIEnv *, jclass, jstring, jstring, jstring);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    pushMessage
+ * Signature: (Ljava/lang/String;Ljava/lang/String;[B)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_pushMessage
+  (JNIEnv *, jclass, jstring, jstring, jbyteArray);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    shellOpens
  * Signature: ([Ljava/lang/String;Z)V
  */

@@ -9,10 +9,18 @@ extern "C" {
 #endif
 /*
  * Class:     android_app_WallpaperManager
- * Method:    set_bitmap
+ * Method:    nativeAllowed
+ * Signature: ()Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_app_WallpaperManager_nativeAllowed
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_app_WallpaperManager
+ * Method:    nativeSetBitmap
  * Signature: (J)V
  */
-JNIEXPORT void JNICALL Java_android_app_WallpaperManager_set_1bitmap
+JNIEXPORT void JNICALL Java_android_app_WallpaperManager_nativeSetBitmap
   (JNIEnv *, jclass, jlong);
 
 #ifdef __cplusplus

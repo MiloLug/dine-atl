@@ -1,4 +1,5 @@
 #include <pthread.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "system_hooks.h"
@@ -112,4 +113,58 @@ bool atl_test_system_host_item(struct system_clip *out)
 	*out = test ? copy_of(&test_item) : (struct system_clip){0};
 	pthread_mutex_unlock(&lock);
 	return out->text || out->html || out->uri;
+}
+
+static pthread_mutex_t wallpaper_lock = PTHREAD_MUTEX_INITIALIZER;
+static bool test_wallpaper; // under wallpaper_lock, as the PNG
+static void *wallpaper_png;
+static size_t wallpaper_len;
+
+static void *copy_bytes(const void *bytes, size_t len)
+{
+	void *copy = malloc(len ? len : 1);
+	if (!copy)
+		abort();
+	return memcpy(copy, bytes, len);
+}
+
+bool atl_system_wallpaper_allowed(void)
+{
+	pthread_mutex_lock(&wallpaper_lock);
+	bool on_test = test_wallpaper;
+	pthread_mutex_unlock(&wallpaper_lock);
+	return on_test || system_wallpaper_allowed();
+}
+
+void atl_system_wallpaper_set_png(const void *png, size_t len)
+{
+	pthread_mutex_lock(&wallpaper_lock);
+	bool on_test = test_wallpaper;
+	if (on_test) {
+		free(wallpaper_png);
+		wallpaper_png = copy_bytes(png, len);
+		wallpaper_len = len;
+	}
+	pthread_mutex_unlock(&wallpaper_lock);
+	if (!on_test)
+		system_wallpaper_set_png(png, len);
+}
+
+void atl_test_system_set_wallpaper(bool on)
+{
+	pthread_mutex_lock(&wallpaper_lock);
+	test_wallpaper = on;
+	free(wallpaper_png);
+	wallpaper_png = NULL;
+	wallpaper_len = 0;
+	pthread_mutex_unlock(&wallpaper_lock);
+}
+
+void *atl_test_system_wallpaper_png(size_t *len)
+{
+	pthread_mutex_lock(&wallpaper_lock);
+	void *copy = wallpaper_png ? copy_bytes(wallpaper_png, wallpaper_len) : NULL;
+	*len = wallpaper_len;
+	pthread_mutex_unlock(&wallpaper_lock);
+	return copy;
 }

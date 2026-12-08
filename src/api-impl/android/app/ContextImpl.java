@@ -231,6 +231,8 @@ public final class ContextImpl extends Context {
 				return new BatteryManager();
 			case "download":
 				return new DownloadManager();
+			case "wallpaper":
+				return new WallpaperManager(this);
 			default:
 				Slog.e(TAG, "!!!!!!! getSystemService: case >" + name + "< is not implemented yet");
 				return null;
@@ -266,6 +268,8 @@ public final class ContextImpl extends Context {
 			return getSystemService("location");
 		if (serviceClass == UiModeManager.class)
 			return getSystemService("uimode");
+		if (serviceClass == WallpaperManager.class)
+			return getSystemService("wallpaper");
 		return serviceClass.getConstructors()[0].newInstance();
 	}
 

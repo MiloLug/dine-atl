@@ -15,6 +15,7 @@ import android.app.StatusBarManager;
 import android.app.UiModeManager;
 import android.app.job.JobScheduler;
 import android.atl.ATLLoadedApp;
+import android.atl.ATLPush;
 import android.bluetooth.BluetoothManager;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -88,6 +89,7 @@ public abstract class Context {
 	public static final String POWER_SERVICE = "power";
 	public static final String SENSOR_SERVICE = "sensor";
 	public static final String VIBRATOR_SERVICE = "vibrator";
+	public static final String WALLPAPER_SERVICE = "wallpaper";
 	public static final String WINDOW_SERVICE = "window";
 
 	// the display's configuration; each app has its copy (ATLLoadedApp.config)
@@ -107,23 +109,7 @@ public abstract class Context {
 		AndroidKeyStoreProvider.install();
 	}
 
-	/** @hide at the app's start: a UnifiedPush receiver gets the app its connector */
-	public static void exportUnifiedPush(ATLLoadedApp app) {
-		for (PackageParser.Activity receiver : app.pkg.receivers) {
-			if (receiver.intents == null)
-				continue;
-			for (PackageParser.ActivityIntentInfo intent : receiver.intents) {
-				if (intent.matchAction("org.unifiedpush.android.connector.MESSAGE")) {
-					nativeExportUnifiedPush(app.pkg.packageName, app);
-					break;
-				}
-			}
-		}
-	}
-
 	protected static native void native_updateConfig(Configuration config);
-	private static native void nativeExportUnifiedPush(String packageName, ATLLoadedApp app);
-	private static native void nativeRegisterUnifiedPush(String token, String application);
 	protected static native boolean nativeStartsExternalServices();
 	protected static native void nativeStartExternalService(Context context, Intent service);
 
@@ -450,9 +436,8 @@ public abstract class Context {
 	}
 
 	public void sendBroadcast(Intent intent) {
-		if ("org.unifiedpush.android.distributor.REGISTER".equals(intent.getAction())) {
-			nativeRegisterUnifiedPush(intent.getStringExtra("token"), intent.getStringExtra("application"));
-		}
+		if ("org.unifiedpush.android.distributor.REGISTER".equals(intent.getAction()))
+			ATLPush.register(intent);
 		// the running app's receivers: an explicit broadcast reaches only its manifest receiver
 		ATLLoadedApp app = atl_process_app();
 		String resolvedType = intent.resolveTypeIfNeeded(getContentResolver());

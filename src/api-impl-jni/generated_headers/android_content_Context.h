@@ -31,22 +31,6 @@ JNIEXPORT void JNICALL Java_android_content_Context_native_1updateConfig
 
 /*
  * Class:     android_content_Context
- * Method:    nativeExportUnifiedPush
- * Signature: (Ljava/lang/String;Landroid/atl/ATLLoadedApp;)V
- */
-JNIEXPORT void JNICALL Java_android_content_Context_nativeExportUnifiedPush
-  (JNIEnv *, jclass, jstring, jobject);
-
-/*
- * Class:     android_content_Context
- * Method:    nativeRegisterUnifiedPush
- * Signature: (Ljava/lang/String;Ljava/lang/String;)V
- */
-JNIEXPORT void JNICALL Java_android_content_Context_nativeRegisterUnifiedPush
-  (JNIEnv *, jclass, jstring, jstring);
-
-/*
- * Class:     android_content_Context
  * Method:    nativeStartsExternalServices
  * Signature: ()Z
  */

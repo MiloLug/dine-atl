@@ -3,9 +3,11 @@
 before it reads, so on the phone no read shows iOS's paste prompt; its host part runs on the test
 host clipboard on every target. What only a person can check (pasting into and from other apps)
 `ByHandActivity` (the "system by hand" tile) shows. The keystore section generates keys in the
-host's store, AndroidKeyStore's ciphers and MACs taking them, Bouncy Castle a plain key."""
+host's store, AndroidKeyStore's ciphers and MACs taking them, Bouncy Castle a plain key. The
+wallpaper section sets the test wallpaper only, the push section registers only where no
+distributor is listed: no row touches the machine's wallpaper or a real distributor."""
 
-from scenario import Scenario, Start, ends, logged, only, source, wait
+from scenario import Scenario, Start, absent, ends, logged, only, source, wait
 
 START = Start(source("system"), "dev/dine/system/MainActivity")
 
@@ -53,12 +55,41 @@ KEYSTORE = logged(
     "^system: keystore plain-key BC$",
 )
 
+WALLPAPER = logged(
+    "^system: wallpaper service true true$",
+    "^system: wallpaper test allowed true$",
+    "^system: wallpaper set 4x3 ffff0000$",
+    "^system: wallpaper recycled Can't compress a recycled bitmap$",
+)
+
+PUSH = logged(
+    "^system: push register answers 0$",
+    r"^system: push endpoint dine-hook https://push\.example/dine main true$",
+    "^system: push message dine-hook 0001ff main true$",
+    "^system: push hook answers 2$",
+)
+
+# no wallpaper an app sets, no distributor
+NO_HOST = logged(
+    "^system: wallpaper host allowed false supported false$",
+    "^system: wallpaper host set done$",
+    "^system: push distributors 0$",
+)
+
 SCENARIOS = [
     Scenario("main", START, targets=("headless", "gtk"), steps=[
         ends(0),
         logged("^system done$"),
         CLIPBOARD,
         KEYSTORE,
+        WALLPAPER,
+        PUSH,
+        only("headless", NO_HOST),
+        only("gtk", logged(
+            "^system: wallpaper host allowed true supported true$",
+            "^system: push distributors 1$",
+        )),
+        only("headless", absent("^system: none wallpaper set$")),
         only("headless", logged(
             "^system: none clipboard count$",
             "^system: none clipboard kinds$",
@@ -69,6 +100,10 @@ SCENARIOS = [
             "^system: none keystore put$",
             "^system: none keystore aliases$",
             "^system: none keystore clear$",
+            "^system: none wallpaper allowed$",
+            "^system: none push export$",
+            "^system: none push available$",
+            "^system: none push register$",
         )),
     ]),
     Scenario("main-ios", START, targets=("ios",), steps=[
@@ -76,5 +111,9 @@ SCENARIOS = [
         ends(0),
         CLIPBOARD,
         KEYSTORE,
+        WALLPAPER,
+        PUSH,
+        NO_HOST,
+        logged("^system: ios push: no distributor$"),
     ]),
 ]
