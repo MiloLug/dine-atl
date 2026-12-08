@@ -138,6 +138,59 @@ JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_sensorQueues(JNIEnv *env, j
 	return sensor_service_queues(index);
 }
 
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_addLocationProvider(JNIEnv *env, jclass class, jstring name, jint accuracy, jint power, jint flags)
+{
+	char *name_utf8 = jstring_to_utf8(env, name);
+	struct device_location_provider provider = {
+		.name = name_utf8,
+		.accuracy = accuracy,
+		.power = power,
+		.requires_network = flags & android_atl_ATLTestHooks_PROVIDER_REQUIRES_NETWORK,
+		.requires_satellite = flags & android_atl_ATLTestHooks_PROVIDER_REQUIRES_SATELLITE,
+		.requires_cell = flags & android_atl_ATLTestHooks_PROVIDER_REQUIRES_CELL,
+		.has_monetary_cost = flags & android_atl_ATLTestHooks_PROVIDER_HAS_MONETARY_COST,
+		.supports_altitude = flags & android_atl_ATLTestHooks_PROVIDER_SUPPORTS_ALTITUDE,
+		.supports_speed = flags & android_atl_ATLTestHooks_PROVIDER_SUPPORTS_SPEED,
+		.supports_bearing = flags & android_atl_ATLTestHooks_PROVIDER_SUPPORTS_BEARING,
+	};
+	int index = atl_test_device_add_location_provider(&provider);
+	free(name_utf8);
+	return index;
+}
+
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_locationFix(JNIEnv *env, jclass class, jint index, jdouble latitude, jdouble longitude,
+                                                                 jdouble altitude, jfloat speed, jfloat bearing, jfloat accuracy,
+                                                                 jfloat vertical_accuracy, jfloat speed_accuracy, jfloat bearing_accuracy,
+                                                                 jint has, jlong time_ms, jlong elapsed_ns)
+{
+	return atl_test_device_location_fix(index, &(struct device_location_fix){
+	                                                .latitude = latitude,
+	                                                .longitude = longitude,
+	                                                .altitude = altitude,
+	                                                .speed = speed,
+	                                                .bearing = bearing,
+	                                                .accuracy = accuracy,
+	                                                .vertical_accuracy = vertical_accuracy,
+	                                                .speed_accuracy = speed_accuracy,
+	                                                .bearing_accuracy = bearing_accuracy,
+	                                                .has = has,
+	                                                .time_ms = time_ms,
+	                                                .elapsed_ns = elapsed_ns,
+	                                            });
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setLocationEnabled(JNIEnv *env, jclass class, jint enabled)
+{
+	atl_test_device_set_location_enabled(enabled);
+}
+
+JNIEXPORT jstring JNICALL Java_android_atl_ATLTestHooks_locationLog(JNIEnv *env, jclass class)
+{
+	char log[2048];
+	atl_test_device_take_location_log(log, sizeof(log));
+	return _JSTRING(log);
+}
+
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setNetwork(JNIEnv *env, jclass class, jboolean connected, jboolean validated,
                                                                 jboolean metered, jboolean restricted, jint transports,
                                                                 jstring interface, jint id)

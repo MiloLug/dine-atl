@@ -12,5 +12,6 @@
 		<activity android:name=".Splash"/>
 		<activity android:name=".Wait"/>
 		<activity android:name=".Again"/>
+		<activity android:name=".Locate"/>
 	</application>
 </manifest>

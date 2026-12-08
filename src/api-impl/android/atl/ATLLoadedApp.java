@@ -17,7 +17,6 @@ import android.content.res.Resources;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.location.LocationListener;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.util.Slog;
@@ -76,13 +75,13 @@ public final class ATLLoadedApp {
 	public final IdentityHashMap<Class<? extends JobService>, JobService> job_services = new IdentityHashMap<>();
 	public final HashMap<String, Constructor<? extends View>> view_constructors = new HashMap<>(); // by class name
 	public final InputMethodManager input_method = new InputMethodManager();
-	public final Set<LocationListener> location_listeners = new HashSet<>();
 	// its managers of the device slot, made at their first use
 	private final Object device_lock = new Object();
 	private android.hardware.SensorManager sensor_manager; // under device_lock
 	private android.os.SystemVibrator vibrator; // under device_lock
 	private android.net.ConnectivityManager connectivity_manager; // under device_lock
 	private android.content.ClipboardManager clipboard_manager; // under device_lock
+	private android.location.LocationManager location_manager; // under device_lock
 	/** The activity with window focus, null while none has: whether the app is in focus, as AOSP's
 	 * WindowManager.isUidFocused answers; set before onWindowFocusChanged. */
 	public volatile Activity focused_activity;
@@ -122,6 +121,25 @@ public final class ATLLoadedApp {
 				sensor_manager = new android.hardware.SystemSensorManager(this);
 			return sensor_manager;
 		}
+	}
+
+	/** The app's LocationManager, the same for each of its contexts. */
+	public android.location.LocationManager locationManager() {
+		synchronized (device_lock) {
+			if (location_manager == null)
+				location_manager = new android.location.LocationManager(this);
+			return location_manager;
+		}
+	}
+
+	/** The app's permissions may have changed in this process: its managers check them again. */
+	public void permissionsChanged() {
+		android.location.LocationManager manager;
+		synchronized (device_lock) {
+			manager = location_manager;
+		}
+		if (manager != null)
+			manager.permissionsChanged();
 	}
 
 	/** The app's Vibrator, the same for each of its contexts. */

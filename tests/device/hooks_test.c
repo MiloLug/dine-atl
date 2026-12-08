@@ -130,6 +130,8 @@ void atl_upcall_device_access_changed(int kind)
 	access_upcalls[kind]++;
 }
 
+static int changed_upcalls; // atl_upcall_location_changed's
+
 static void host_access(void)
 {
 	const enum device_access_kind location = DEVICE_ACCESS_LOCATION, motion = DEVICE_ACCESS_MOTION;
@@ -140,6 +142,7 @@ static void host_access(void)
 	atl_test_device_set_access(location, DEVICE_ACCESS_GRANTED);
 	check(atl_device_access_get(location) == DEVICE_ACCESS_GRANTED && atl_device_access_get(motion) == DEVICE_ACCESS_DENIED,
 	      "the test host's access, for its kind only");
+	check(changed_upcalls == 1, "a location access set reaches the location service");
 	atl_device_access_request(location);
 	check(access_upcalls[location] == 2 && machine_access_requests == 1,
 	      "a request while granted ends at once, the machine's untouched");
@@ -166,9 +169,12 @@ static void host_access(void)
 	atl_device_access_request(location);
 	check(access_upcalls[location] == 6, "in the foreground again, a request waits");
 
+	int changed = changed_upcalls;
 	atl_test_device_set_access(motion, DEVICE_ACCESS_UNDETERMINED);
+	check(changed_upcalls == changed, "a motion access set doesn't");
 	atl_device_access_request(motion);
 	atl_test_device_clear_access(location);
+	check(changed_upcalls == changed + 1, "a location access clear reaches the location service");
 	check(access_upcalls[location] == 7 && access_upcalls[motion] == 0, "a clear ends the waiting requests of its kind");
 	check(atl_device_access_get(location) == DEVICE_ACCESS_DENIED, "the machine's access again");
 	atl_device_access_request(location);
@@ -178,7 +184,7 @@ static void host_access(void)
 }
 
 static const struct device_location_provider machine_provider = {.name = "gps"};
-static int location_starts, location_stops, fix_upcalls, changed_upcalls, last_fix_index;
+static int location_starts, location_stops, fix_upcalls, last_fix_index;
 static double last_fix_latitude;
 static bool enabled_in_upcall;
 
@@ -266,11 +272,12 @@ static void location(void)
 	      "no scripted fix for the machine's provider or outside the list");
 
 	check(atl_device_location_enabled(), "the machine's switch");
+	int changed = changed_upcalls;
 	atl_test_device_set_location_enabled(0);
-	check(!atl_device_location_enabled() && changed_upcalls == 1 && !enabled_in_upcall,
+	check(!atl_device_location_enabled() && changed_upcalls == changed + 1 && !enabled_in_upcall,
 	      "the test switch, its upcall after the set");
 	atl_test_device_set_location_enabled(-1);
-	check(atl_device_location_enabled() && changed_upcalls == 2, "the machine's switch again");
+	check(atl_device_location_enabled() && changed_upcalls == changed + 2, "the machine's switch again");
 }
 
 int main(void)

@@ -232,6 +232,8 @@ void atl_test_device_set_access(enum device_access_kind kind, enum device_access
 	access_waiting[kind] -= ended;
 	pthread_mutex_unlock(&lock);
 	end_waiting(kind, ended);
+	if (kind == DEVICE_ACCESS_LOCATION)
+		atl_upcall_location_changed();
 }
 
 void atl_test_device_clear_access(enum device_access_kind kind)
@@ -242,6 +244,8 @@ void atl_test_device_clear_access(enum device_access_kind kind)
 	access_waiting[kind] = 0;
 	pthread_mutex_unlock(&lock);
 	end_waiting(kind, ended);
+	if (kind == DEVICE_ACCESS_LOCATION)
+		atl_upcall_location_changed();
 }
 
 void atl_test_device_set_foreground(bool foreground)

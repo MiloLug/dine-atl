@@ -76,6 +76,7 @@ nav:touch-tap
 pan:main
 permissions:end-while-waiting
 permissions:legacy-host-again
+permissions:legacy-location
 permissions:legacy-review
 permissions:legacy-splash
 shell:main

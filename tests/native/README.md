@@ -19,7 +19,8 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   machine's, the test network, the test vibrator and its log, the test host's access per kind: a
   request at once unless undetermined in the foreground, waiting ones ended by an answer, the
   background or a clear, its requests counted; test location providers after the machine's, their
-  starts and stops logged, scripted fixes kept as their last, the test location switch); source
+  starts and stops logged, scripted fixes kept as their last, the test location switch; a location
+  access set or clear signalling the location service); source
   `tests/device/hooks_test.c`.
 - `device-access`: the shared host access service on a fake backend (one host request per kind
   that every wait meanwhile shares, each wait done once, oldest first, an answer inside the request,
@@ -37,7 +38,9 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   replacement keeping it running; passive and fused requests; the first fix, minimum time with its
   jitter and minimum distance; a single request's provider stopped at its take; one signal until a
   take; the change flag; incomplete fixes dropped; a failed post; app end and free; a fix sent
-  inside a start); source `tests/device/location_test.c`.
+  inside a start; withheld requests as AOSP's app op: no provider run, no fix, their last fix still
+  advanced, changes still signalled, a pending fix dropped at withholding); source
+  `tests/device/location_test.c`.
 - `device-vibrator`: the shared vibrator service on a fake vibrator, as AOSP 10's VibratorService
   (one-shots and waveforms as its VibrateThread plays them, timed from each device call's return,
   an on longer than the slot takes as pieces, the last vibration winning but for its two rules, prebaked effects and their fallbacks,

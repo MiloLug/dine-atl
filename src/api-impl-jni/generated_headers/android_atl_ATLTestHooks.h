@@ -7,6 +7,20 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_atl_ATLTestHooks_PROVIDER_REQUIRES_NETWORK
+#define android_atl_ATLTestHooks_PROVIDER_REQUIRES_NETWORK 1L
+#undef android_atl_ATLTestHooks_PROVIDER_REQUIRES_SATELLITE
+#define android_atl_ATLTestHooks_PROVIDER_REQUIRES_SATELLITE 2L
+#undef android_atl_ATLTestHooks_PROVIDER_REQUIRES_CELL
+#define android_atl_ATLTestHooks_PROVIDER_REQUIRES_CELL 4L
+#undef android_atl_ATLTestHooks_PROVIDER_HAS_MONETARY_COST
+#define android_atl_ATLTestHooks_PROVIDER_HAS_MONETARY_COST 8L
+#undef android_atl_ATLTestHooks_PROVIDER_SUPPORTS_ALTITUDE
+#define android_atl_ATLTestHooks_PROVIDER_SUPPORTS_ALTITUDE 16L
+#undef android_atl_ATLTestHooks_PROVIDER_SUPPORTS_SPEED
+#define android_atl_ATLTestHooks_PROVIDER_SUPPORTS_SPEED 32L
+#undef android_atl_ATLTestHooks_PROVIDER_SUPPORTS_BEARING
+#define android_atl_ATLTestHooks_PROVIDER_SUPPORTS_BEARING 64L
 /*
  * Class:     android_atl_ATLTestHooks
  * Method:    lockPixels
@@ -94,6 +108,38 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_sensorEvent
  */
 JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_sensorQueues
   (JNIEnv *, jclass, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    addLocationProvider
+ * Signature: (Ljava/lang/String;III)I
+ */
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_addLocationProvider
+  (JNIEnv *, jclass, jstring, jint, jint, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    locationFix
+ * Signature: (IDDDFFFFFFIJJ)I
+ */
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_locationFix
+  (JNIEnv *, jclass, jint, jdouble, jdouble, jdouble, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jint, jlong, jlong);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    setLocationEnabled
+ * Signature: (I)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setLocationEnabled
+  (JNIEnv *, jclass, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    locationLog
+ * Signature: ()Ljava/lang/String;
+ */
+JNIEXPORT jstring JNICALL Java_android_atl_ATLTestHooks_locationLog
+  (JNIEnv *, jclass);
 
 /*
  * Class:     android_atl_ATLTestHooks

@@ -46,7 +46,8 @@ enum device_access atl_device_access_get(enum device_access_kind kind);
 void atl_device_access_request(enum device_access_kind kind);
 /* The test host's access for kind from now on, which asks as iOS does: a request while it is
  * UNDETERMINED and Dine is in the foreground waits until a set to a determined access or Dine
- * going to the background ends it. Any thread. */
+ * going to the background ends it. LOCATION's set and clear also call atl_upcall_location_changed,
+ * as ios's location manager does at an authorization change. Any thread. */
 void atl_test_device_set_access(enum device_access_kind kind, enum device_access access);
 /* The machine's access for kind again; the test host's waiting requests end. Any thread. */
 void atl_test_device_clear_access(enum device_access_kind kind);

@@ -1,11 +1,16 @@
 package dev.dine.device;
 
 import android.app.Activity;
+import android.Manifest;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -20,13 +25,35 @@ import android.widget.TextView;
 import java.util.Locale;
 
 /* For the checks a person makes on the phone (no row starts it): a 100 ms vibration and a key's
- * haptic on buttons, the default network's callbacks while Wi-Fi goes off and on, and the motion
- * sensors' values on screen while the phone is tilted and turned. Lines start "device: by-hand ". */
+ * haptic on buttons, the default network's callbacks while Wi-Fi goes off and on, the motion
+ * sensors' values on screen while the phone is tilted and turned, and location fixes after the
+ * location button's question: gps with Precise, network without. Lines start "device: by-hand ". */
 public class ByHandActivity extends Activity implements SensorEventListener {
 	private static final int SHOW_MS = 200;
 	private static final int LOG_MS = 1000;
 
+	private static final int LOCATION_REQUEST = 1;
 	private SensorManager sensors;
+	private LocationManager locations;
+	private String location = "none";
+	private final LocationListener location_listener = new LocationListener() {
+		@Override
+		public void onLocationChanged(Location fix) {
+			location = format("%s %.5f %.5f ±%.0f m", fix.getProvider(), fix.getLatitude(), fix.getLongitude(), fix.getAccuracy());
+			log("location " + location);
+		}
+
+		@Override
+		public void onProviderEnabled(String provider) {
+			log("location enabled " + provider);
+		}
+
+		@Override
+		public void onProviderDisabled(String provider) {
+			location = provider + " disabled";
+			log("location disabled " + provider);
+		}
+	};
 	private ConnectivityManager connectivity;
 	private ConnectivityManager.NetworkCallback callback;
 	private final Handler handler = new Handler();
@@ -60,9 +87,14 @@ public class ByHandActivity extends Activity implements SensorEventListener {
 		Button haptic = new Button(this);
 		haptic.setText("key haptic");
 		haptic.setOnClickListener(v -> log("haptic " + v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)));
+		Button locate = new Button(this);
+		locate.setText("location");
+		locate.setOnClickListener(v -> requestPermissions(new String[] {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION},
+		                                                  LOCATION_REQUEST));
 		readout = new TextView(this);
 		layout.addView(vibrate);
 		layout.addView(haptic);
+		layout.addView(locate);
 		layout.addView(readout);
 		setContentView(layout);
 
@@ -74,6 +106,7 @@ public class ByHandActivity extends Activity implements SensorEventListener {
 				sensors.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI);
 		}
 
+		locations = (LocationManager)getSystemService(Context.LOCATION_SERVICE);
 		connectivity = (ConnectivityManager)getSystemService(Context.CONNECTIVITY_SERVICE);
 		callback = new ConnectivityManager.NetworkCallback() {
 			@Override
@@ -111,9 +144,22 @@ public class ByHandActivity extends Activity implements SensorEventListener {
 	protected void onDestroy() {
 		handler.removeCallbacksAndMessages(null);
 		sensors.unregisterListener(this);
+		locations.removeUpdates(location_listener);
 		connectivity.unregisterNetworkCallback(callback);
 		log("ended");
 		super.onDestroy();
+	}
+
+	@Override
+	public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+		String provider = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ? LocationManager.GPS_PROVIDER
+		                  : checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ? LocationManager.NETWORK_PROVIDER
+		                                                                                                                         : null;
+		log("location provider " + provider);
+		if (provider == null)
+			return;
+		location = "waiting for " + provider;
+		locations.requestLocationUpdates(provider, LOG_MS, 0, location_listener);
 	}
 
 	@Override
@@ -160,10 +206,10 @@ public class ByHandActivity extends Activity implements SensorEventListener {
 		double norm = Math.sqrt(magnetic[0] * magnetic[0] + magnetic[1] * magnetic[1] + magnetic[2] * magnetic[2]);
 		String text = format("accel x %+.2f y %+.2f z %+.2f\ngyro x %+.2f y %+.2f z %+.2f\n"
 		                     + "field x %+.1f y %+.1f z %+.1f |B| %.0f\norientation azimuth %.0f pitch %+.0f roll %+.0f\n"
-		                     + "rotation vector azimuth %.0f\nfield azimuth %.0f\nnetwork %s",
+		                     + "rotation vector azimuth %.0f\nfield azimuth %.0f\nnetwork %s\nlocation %s",
 		                     accelerometer[0], accelerometer[1], accelerometer[2], gyroscope[0], gyroscope[1],
 		                     gyroscope[2], magnetic[0], magnetic[1], magnetic[2], norm, orientation[0], orientation[1],
-		                     orientation[2], degrees(vectorAzimuth), degrees(fieldAzimuth), network);
+		                     orientation[2], degrees(vectorAzimuth), degrees(fieldAzimuth), network, location);
 		readout.setText(text);
 		long now = System.currentTimeMillis();
 		if (now - lastLog >= LOG_MS) {

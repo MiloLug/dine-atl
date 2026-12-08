@@ -27,6 +27,7 @@ struct location_request {
 	bool released; // release ran
 	bool stalled;  // a post failed: keeps nothing
 	bool spent;    // a single request after its fix: runs nothing, gets nothing more
+	bool withheld; // runs nothing, gets no fix; its filter still advances last
 	bool pending;  // signalled since the last take
 	bool has_fix, changed;
 	int fix_index;
@@ -50,9 +51,14 @@ struct change {
 	int64_t interval_ms; // -1: stop
 };
 
-static bool runs(const struct location_request *request, int index)
+static bool on(const struct location_request *request, int index)
 {
 	return !request->ended && !request->spent && index < 32 && request->providers & 1u << index;
+}
+
+static bool runs(const struct location_request *request, int index)
+{
+	return !request->withheld && on(request, index);
 }
 
 // under lock: the provider's new interval, if it changes
@@ -104,7 +110,7 @@ static void apply(const struct change *changes, int n)
 
 struct location_request *location_service_request(struct atl_app *app, uint32_t providers,
                                                   int64_t interval_ms, float distance_m, bool single,
-                                                  void (*signal)(void *owner),
+                                                  bool withheld, void (*signal)(void *owner),
                                                   void (*release)(void *owner), void *owner)
 {
 	// the list before lock: the hooks' lock is never taken inside the service's
@@ -121,6 +127,7 @@ struct location_request *location_service_request(struct atl_app *app, uint32_t 
 		.interval_ms = interval_ms,
 		.distance_m = distance_m,
 		.single = single,
+		.withheld = withheld,
 		.signal = signal,
 		.release = release,
 		.owner = owner,
@@ -258,18 +265,22 @@ void atl_upcall_location_fix(int index, const struct device_location_fix *fix)
 	for (struct location_request *request = requests; request; request = request->next) {
 		if (request->ended || request->stalled || request->spent)
 			continue;
-		if (request->providers != LOCATION_SERVICE_PASSIVE && !runs(request, index))
+		if (request->providers != LOCATION_SERVICE_PASSIVE && !on(request, index))
 			continue;
 		// the hosts send one fix as every running provider's: a fused or passive request takes it once
 		if (request->has_last && request->last.elapsed_ns == fix->elapsed_ns)
 			continue;
 		if (request->has_last && !should_broadcast(fix, &request->last, request))
 			continue;
+		request->last = *fix;
+		request->has_last = true;
+		/* Copyright (C) 2007 The Android Open Source Project: handleLocationChangedLocked sets
+		 * mLastFixBroadcast before its app-op check, and a denied op counts no update */
+		if (request->withheld)
+			continue;
 		request->fix = *fix;
 		request->fix_index = index;
 		request->has_fix = true;
-		request->last = *fix;
-		request->has_last = true;
 		request->spent = request->single;
 		wake(request);
 	}
@@ -311,6 +322,25 @@ int location_service_take(struct location_request *request, int *index, struct d
 	apply(changes, n);
 	pthread_mutex_unlock(&hardware_lock);
 	return got;
+}
+
+void location_service_withhold(struct location_request *request, bool withheld)
+{
+	pthread_mutex_lock(&hardware_lock);
+	pthread_mutex_lock(&lock);
+	int n = 0;
+	struct change changes[32];
+	if (!request->ended && request->withheld != withheld) {
+		request->withheld = withheld;
+		if (withheld && request->has_fix) {
+			request->has_fix = false;
+			request->spent = false;
+		}
+		n = update_streams(request->providers, changes);
+	}
+	pthread_mutex_unlock(&lock);
+	apply(changes, n);
+	pthread_mutex_unlock(&hardware_lock);
 }
 
 void location_service_post_failed(struct location_request *request)

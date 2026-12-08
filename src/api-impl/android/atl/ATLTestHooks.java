@@ -58,6 +58,26 @@ public final class ATLTestHooks {
 	/* How many listener queues, of every app, have the sensor at that index enabled. */
 	public static native int sensorQueues(int index);
 
+	public static final int PROVIDER_REQUIRES_NETWORK = 1, PROVIDER_REQUIRES_SATELLITE = 2, PROVIDER_REQUIRES_CELL = 4,
+	                        PROVIDER_HAS_MONETARY_COST = 8, PROVIDER_SUPPORTS_ALTITUDE = 16, PROVIDER_SUPPORTS_SPEED = 32,
+	                        PROVIDER_SUPPORTS_BEARING = 64;
+	/* A test location provider after the machine's (at most 4, never removed): its index, -1 when
+	 * the list is full. It takes the place of the machine's provider of its name, as AOSP's
+	 * addTestProvider; accuracy and power are Criteria's; it runs no hardware (see locationLog). */
+	public static native int addLocationProvider(String name, int accuracy, int power, int flags);
+	/* A fix of the test provider at index, as a backend sends it: has is a set of Location's HAS_*
+	 * masks (the device slot's DEVICE_FIX_*), elapsedNs on SystemClock.elapsedRealtimeNanos's clock.
+	 * -1 for an index that isn't a test provider's. */
+	public static native int locationFix(int index, double latitude, double longitude, double altitude, float speed,
+	                                     float bearing, float accuracy, float verticalAccuracy, float speedAccuracy,
+	                                     float bearingAccuracy, int has, long timeMs, long elapsedNs);
+	/* The location switch the device slot answers from now on (1 on, 0 off), -1 the machine's again;
+	 * either way, as the backend's switch change. Taken with takeAccess. */
+	public static native void setLocationEnabled(int enabled);
+	/* The test providers' starts and stops since the last call, a line each: "start <index> <ms>",
+	 * "stop <index>". */
+	public static native String locationLog();
+
 	/* The network the device slot answers from now on instead of the machine's; transports has a
 	 * bit per NetworkCapabilities.TRANSPORT_*, iface is cut to 15 bytes. */
 	public static native void setNetwork(boolean connected, boolean validated, boolean metered, boolean restricted,
@@ -182,8 +202,9 @@ public final class ATLTestHooks {
 	public static native int accessRequests(int kind);
 
 	private static final java.util.concurrent.Semaphore access_turn = new java.util.concurrent.Semaphore(1);
-	/* The VM has one host: the apps of a run take turns setting it, until releaseAccess, which gives
-	 * back the machine's access for each kind with Dine in the foreground. */
+	/* The VM has one host: the apps of a run take turns setting it and the location switch, until
+	 * releaseAccess, which gives back the machine's access for each kind and switch, with Dine in
+	 * the foreground. */
 	public static void takeAccess() throws InterruptedException {
 		access_turn.acquire();
 	}
@@ -191,6 +212,7 @@ public final class ATLTestHooks {
 		clearAccess(ATLPermissions.KIND_LOCATION);
 		clearAccess(ATLPermissions.KIND_MOTION);
 		setForeground(true);
+		setLocationEnabled(-1);
 		access_turn.release();
 	}
 
@@ -249,12 +271,21 @@ public final class ATLTestHooks {
 			permission_dialogs.remove(pkg);
 		}
 		ATLInstaller.clearPermissions(pkg);
+		permissionsChanged(pkg);
 	}
 
 	/* Stores flags (ATLPermissions.GRANTED, PackageManager.FLAG_PERMISSION_*) for the package's permission. */
 	public static void setPermissionFlags(String pkg, String permission, int flags) {
 		requireHooks();
 		ATLInstaller.setPermissionFlags(pkg, java.util.Collections.singletonMap(permission, flags));
+		permissionsChanged(pkg);
+	}
+
+	// as Android's grant and revoke reach the app's location records at once
+	private static void permissionsChanged(String pkg) {
+		ATLLoadedApp app = ATLLoadedAppManager.peekAppFromPackageName(pkg);
+		if (app != null)
+			app.permissionsChanged();
 	}
 
 	/* What Dine's launcher button does (DINE-18): the reset marker in the prefix, by ATL's C. */

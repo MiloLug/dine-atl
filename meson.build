@@ -140,6 +140,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/android_graphics_drawable_DrawableContainer.c',
 	'src/shared/android_graphics_drawable_NinePatchDrawable.c',
 	'src/shared/android_hardware_SystemSensorManager.c',
+	'src/shared/android_location_LocationManager.c',
 	'src/shared/android_net_ConnectivityManager.c',
 	'src/shared/android_os_SystemVibrator.c',
 	'src/shared/android_text_Layout.c',
@@ -265,7 +266,6 @@ if desktop
     'src/api-impl-jni/graphics/android_atl_ATLCanvas.c',
     'src/api-impl-jni/graphics/android_view_RenderNode.c',
     'src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c',
-    'src/api-impl-jni/location/android_location_LocationManager.c',
     'src/api-impl-jni/media/android_media_MediaCodec.c',
     'src/api-impl-jni/media/android_media_MediaPlayer.c',
     'src/api-impl-jni/media/android_media_session_MediaSession.c',
@@ -287,7 +287,7 @@ if desktop
   legacy_deps = [
   	extra_deps,
   	dependency('gtk4', version: '>=4.22'), dependency('gl'), dependency('egl'), dependency('wayland-client'),
-  	dependency('libportal'), dependency('libavcodec', version: '>=59'), dependency('libdrm'),
+  	dependency('gio-unix-2.0'), dependency('libavcodec', version: '>=59'), dependency('libdrm'),
   	dependency('libswscale'), dependency('webkitgtk-6.0'),
   	wayland_protos_dep,
   ]

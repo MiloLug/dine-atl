@@ -4,7 +4,7 @@ answered; its own requestPermissions gets empty arrays and no question."""
 
 import re
 
-from scenario import Scenario, Start, answer, check, ends, logged, source, tap, wait
+from scenario import Scenario, Start, absent, answer, check, ends, logged, source, tap, wait
 
 LEGACY = source("legacy")
 ALLOW = "Allow only while using the app"
@@ -50,6 +50,16 @@ SCENARIOS = [
         wait("^legacy: again host asked 2$"),
         ends(0),
         check(questions(0)),
+    ]),
+    # gps updates asked before the review's answer: withheld until the grant, which lets the next fix through
+    Scenario("legacy-location", Start(LEGACY, "dev/dine/legacy/Locate"), steps=[
+        wait(r"^legacy: locate registered fine denied coarse denied \[\]$", "^legacy: locate sent 1$", QUESTION),
+        answer(ALLOW),
+        tap("Fix"),
+        wait(r"^legacy: locate sent 2 fine granted coarse granted \[start 0 1000\]$", "^legacy: locate fix 2.0$"),
+        tap("Done"),
+        ends(0),
+        absent("^legacy: locate fix 1"),
     ]),
     # the app ends while its grant waits for the test host: the wait is let go, no fault
     Scenario("end-while-waiting", Start(LEGACY, "dev/dine/legacy/Wait"), steps=[

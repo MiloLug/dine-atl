@@ -62,6 +62,15 @@ def one_network(ctx) -> str | None:
     return None
 
 
+# AOSP 10's answers to an app without a location permission
+NO_LOCATION = (
+    "^" + re.escape('device: location request-gps SecurityException: "gps" location provider requires '
+                    'ACCESS_FINE_LOCATION permission.') + "$",
+    "^" + re.escape('device: location last-network SecurityException: "network" location provider requires '
+                    'ACCESS_COARSE_LOCATION or ACCESS_FINE_LOCATION permission.') + "$",
+    r"^device: location allowed-providers \[\]$",
+)
+
 SCENARIOS = [
     Scenario("main", Start(START.apk, START.activity, env={"ATL_DIALOG_ANSWERS": ALLOW_LOCATION}),
              targets=("headless", "gtk"), steps=[
@@ -111,6 +120,19 @@ SCENARIOS = [
             "^device: connectivity unregister-twice returned$",
             "^device: connectivity unregister-unknown IllegalArgumentException: NetworkCallback was not registered$",
         )),
+        # no machine provider headless: a test provider's fix through the hooks
+        only("headless", logged(
+            r"^device: location providers \[passive\]$",
+            "^device: location enabled true$",
+            "^device: location passive-enabled true$",
+            "^device: location last-passive null$",
+            "^device: location test-provider 0$",
+            "^device: location requested start 0 0$",
+            "^device: location fix gps 50.45 30.5 alt 180.0 speed 1.5 bearing 90.0 accuracy 4.0 vertical 3.0 "
+            "time 1700000000000 on-main true$",
+            "^device: location removed stop 0$",
+        )),
+        only("gtk", logged(*NO_LOCATION)),
         check(one_network),
     ]),
     # Deny: iOS's own prompt never shows
@@ -126,6 +148,7 @@ SCENARIOS = [
         logged(r"^device: connectivity active \d+$", r"^device: connectivity default available \d+$",
                "^device: connectivity default blocked false$", "^device: connectivity default unregistered$"),
         logged(f"^device: permissions result {LOCATION} denied,denied$", "^device: permissions rationale-after true$"),
+        logged(*NO_LOCATION),
         check(one_network),
         check(phone_sensors),
     ]),

@@ -196,7 +196,7 @@ public final class ContextImpl extends Context {
 			case "input":
 				return new InputManager();
 			case "location":
-				return new LocationManager(this);
+				return process_app.locationManager();
 			case "uimode":
 				return new UiModeManager(this);
 			case "input_method":

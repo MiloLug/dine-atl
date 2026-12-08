@@ -3,7 +3,7 @@
  * minimum time with its jitter and minimum distance; a joiner's first fix; a single request's
  * provider stopped once its fix is taken; the newest fix, one signal until a take; the change flag;
  * incomplete fixes; a failed post; app end and free releasing each request once; a backend that
- * sends a fix inside its start. */
+ * sends a fix inside its start; withheld requests (AOSP's app op). */
 
 #include <stdio.h>
 #include <unistd.h>
@@ -80,14 +80,22 @@ static void send(int index, double latitude, int64_t ms)
 	atl_upcall_location_fix(index, &fix);
 }
 
-static int app_a, app_b;
+static int app_a, app_b, app_c;
 #define APP_A ((struct atl_app *)&app_a)
 #define APP_B ((struct atl_app *)&app_b)
+#define APP_C ((struct atl_app *)&app_c)
+
+static struct location_request *request_withheld(struct atl_app *app, uint32_t providers, int64_t interval_ms,
+                                                 float distance_m, bool single, bool withheld, struct owner *owner)
+{
+	return location_service_request(app, providers, interval_ms, distance_m, single, withheld, signal_owner,
+	                                release_owner, owner);
+}
 
 static struct location_request *request(struct atl_app *app, uint32_t providers, int64_t interval_ms,
                                         float distance_m, bool single, struct owner *owner)
 {
-	return location_service_request(app, providers, interval_ms, distance_m, single, signal_owner, release_owner, owner);
+	return request_withheld(app, providers, interval_ms, distance_m, single, false, owner);
 }
 
 static int taken_index;
@@ -263,6 +271,47 @@ static void backend_sends_in_start(void)
 	location_service_free(eager);
 }
 
+static void withheld(void) // after app_end: APP_A has ended
+{
+	struct owner w = {0}, o = {0}, s = {0};
+	int before = starts;
+	struct location_request *held = request_withheld(APP_C, 1u << GPS, 1000, 0, true, true, &w);
+	check(starts == before && running[GPS] == -1, "a request made withheld runs no provider");
+	struct location_request *other = request(APP_B, 1u << GPS, 5000, 0, false, &o);
+	send(GPS, 1, 100000);
+	check(w.signals == 0 && take(held) == 0, "a withheld request gets no fix");
+	location_service_withhold(held, false);
+	check(running[GPS] == 1000, "allowed again, it runs its provider");
+	send(GPS, 2, 100500);
+	check(take(held) == 0, "the fix it was withheld counts as its last: the next one within its interval is dropped");
+	send(GPS, 3, 101000);
+	check(take(held) == LOCATION_TAKE_FIX && taken.latitude == 3, "a single request kept its one fix while withheld");
+	check(running[GPS] == 5000, "and its take disposes it");
+	location_service_withhold(held, true); // spent: a no-op on the streams
+	location_service_free(held);
+
+	struct location_request *running_one = request(APP_C, 1u << NETWORK, 0, 0, false, &s);
+	check(running[NETWORK] == 0, "a request runs its provider");
+	location_service_withhold(running_one, true);
+	check(running[NETWORK] == -1, "withheld, it stops the provider only it ran");
+	atl_upcall_location_changed();
+	check(take(running_one) == LOCATION_TAKE_CHANGED, "a withheld request still gets changes");
+	location_service_free(running_one);
+
+	struct owner u = {0};
+	struct location_request *single = request(APP_C, 1u << NETWORK, 0, 0, true, &u);
+	send(NETWORK, 4, 110000);
+	location_service_withhold(single, true);
+	check(take(single) == 0, "withholding drops a fix not yet taken");
+	location_service_withhold(single, false);
+	check(running[NETWORK] == 0, "which the single request didn't spend: it runs its provider again");
+	send(NETWORK, 5, 111000);
+	check(take(single) == LOCATION_TAKE_FIX && taken.latitude == 5, "and gets its fix");
+	location_service_free(single);
+	location_service_free(other);
+	check(running[GPS] == -1 && running[NETWORK] == -1, "every provider stopped");
+}
+
 int main(void)
 {
 	alarm(30);
@@ -272,6 +321,7 @@ int main(void)
 	single_and_pending();
 	app_end();
 	backend_sends_in_start();
+	withheld();
 	printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
 	return failures ? 1 : 0;
 }

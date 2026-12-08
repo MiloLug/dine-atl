@@ -7,13 +7,105 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_location_LocationManager_RESOLUTION_LEVEL_NONE
+#define android_location_LocationManager_RESOLUTION_LEVEL_NONE 0L
+#undef android_location_LocationManager_RESOLUTION_LEVEL_COARSE
+#define android_location_LocationManager_RESOLUTION_LEVEL_COARSE 1L
+#undef android_location_LocationManager_RESOLUTION_LEVEL_FINE
+#define android_location_LocationManager_RESOLUTION_LEVEL_FINE 2L
+#undef android_location_LocationManager_FASTEST_COARSE_INTERVAL_MS
+#define android_location_LocationManager_FASTEST_COARSE_INTERVAL_MS 600000LL
+#undef android_location_LocationManager_PASSIVE_MASK
+#define android_location_LocationManager_PASSIVE_MASK 0L
+#undef android_location_LocationManager_TAKE_FIX
+#define android_location_LocationManager_TAKE_FIX 1L
+#undef android_location_LocationManager_TAKE_CHANGED
+#define android_location_LocationManager_TAKE_CHANGED 2L
+#undef android_location_LocationManager_HAS_ALTITUDE
+#define android_location_LocationManager_HAS_ALTITUDE 1L
+#undef android_location_LocationManager_HAS_SPEED
+#define android_location_LocationManager_HAS_SPEED 2L
+#undef android_location_LocationManager_HAS_BEARING
+#define android_location_LocationManager_HAS_BEARING 4L
+#undef android_location_LocationManager_HAS_ACCURACY
+#define android_location_LocationManager_HAS_ACCURACY 8L
+#undef android_location_LocationManager_HAS_VERTICAL_ACCURACY
+#define android_location_LocationManager_HAS_VERTICAL_ACCURACY 32L
+#undef android_location_LocationManager_HAS_SPEED_ACCURACY
+#define android_location_LocationManager_HAS_SPEED_ACCURACY 64L
+#undef android_location_LocationManager_HAS_BEARING_ACCURACY
+#define android_location_LocationManager_HAS_BEARING_ACCURACY 128L
 /*
  * Class:     android_location_LocationManager
- * Method:    nativeGetLocation
- * Signature: ()V
+ * Method:    nativeProviderCount
+ * Signature: ()I
  */
-JNIEXPORT void JNICALL Java_android_location_LocationManager_nativeGetLocation
-  (JNIEnv *, jobject);
+JNIEXPORT jint JNICALL Java_android_location_LocationManager_nativeProviderCount
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_location_LocationManager
+ * Method:    nativeProvider
+ * Signature: (I[I[Z)Ljava/lang/String;
+ */
+JNIEXPORT jstring JNICALL Java_android_location_LocationManager_nativeProvider
+  (JNIEnv *, jclass, jint, jintArray, jbooleanArray);
+
+/*
+ * Class:     android_location_LocationManager
+ * Method:    nativeEnabled
+ * Signature: ()Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_location_LocationManager_nativeEnabled
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_location_LocationManager
+ * Method:    nativeLast
+ * Signature: (I[I[D[F[J)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_location_LocationManager_nativeLast
+  (JNIEnv *, jclass, jint, jintArray, jdoubleArray, jfloatArray, jlongArray);
+
+/*
+ * Class:     android_location_LocationManager
+ * Method:    nativeRequest
+ * Signature: (Landroid/atl/ATLLoadedApp;Landroid/location/LocationManager/Record;IJFZZ)J
+ */
+JNIEXPORT jlong JNICALL Java_android_location_LocationManager_nativeRequest
+  (JNIEnv *, jclass, jobject, jobject, jint, jlong, jfloat, jboolean, jboolean);
+
+/*
+ * Class:     android_location_LocationManager
+ * Method:    nativeWithhold
+ * Signature: (JZ)V
+ */
+JNIEXPORT void JNICALL Java_android_location_LocationManager_nativeWithhold
+  (JNIEnv *, jclass, jlong, jboolean);
+
+/*
+ * Class:     android_location_LocationManager
+ * Method:    nativeTake
+ * Signature: (J[I[D[F[J)I
+ */
+JNIEXPORT jint JNICALL Java_android_location_LocationManager_nativeTake
+  (JNIEnv *, jclass, jlong, jintArray, jdoubleArray, jfloatArray, jlongArray);
+
+/*
+ * Class:     android_location_LocationManager
+ * Method:    nativePostFailed
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_location_LocationManager_nativePostFailed
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_location_LocationManager
+ * Method:    nativeFree
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_location_LocationManager_nativeFree
+  (JNIEnv *, jclass, jlong);
 
 #ifdef __cplusplus
 }

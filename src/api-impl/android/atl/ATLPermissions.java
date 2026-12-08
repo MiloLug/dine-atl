@@ -279,6 +279,7 @@ public final class ATLPermissions {
 		Activity activity = request.activity;
 		ATLLoadedApp app = activity.atl_process_app();
 		if (gone(activity)) {
+			app.permissionsChanged();
 			drop(request);
 			return;
 		}
@@ -313,6 +314,7 @@ public final class ATLPermissions {
 			nativeAccessWait(app.native_app, group.kind, request.id);
 			return;
 		}
+		app.permissionsChanged();
 		if (request.review) {
 			drop(request);
 			return;
@@ -390,6 +392,11 @@ public final class ATLPermissions {
 		Request request = app != null ? app.permission_requests.remove(id) : null;
 		if (request != null)
 			step(request);
+	}
+
+	/** The host's access for kind now: ACCESS_*. */
+	public static int hostAccess(int kind) {
+		return nativeAccess(kind);
 	}
 
 	private static native int nativeAccess(int kind);
