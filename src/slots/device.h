@@ -93,4 +93,44 @@ enum device_access device_access_get(enum device_access_kind kind);
  * MOTION's status in the call, an IPC). */
 void device_access_request(enum device_access_kind kind);
 
+/* Location: the host's providers, each run at an interval while any app listens; fixes come through
+ * atl_upcall_location_fix, the switch's changes through atl_upcall_location_changed. */
+struct device_location_provider {
+	const char *name; // LocationManager.*_PROVIDER
+	int accuracy, power; // Criteria.ACCURACY_*, Criteria.POWER_*
+	bool requires_network, requires_satellite, requires_cell, has_monetary_cost;
+	bool supports_altitude, supports_speed, supports_bearing;
+};
+// the fields a fix has: AOSP 10 Location's HAS_*_MASK values
+enum {
+	DEVICE_FIX_ALTITUDE = 1,
+	DEVICE_FIX_SPEED = 2,
+	DEVICE_FIX_BEARING = 4,
+	DEVICE_FIX_ACCURACY = 8,
+	DEVICE_FIX_VERTICAL_ACCURACY = 32,
+	DEVICE_FIX_SPEED_ACCURACY = 64,
+	DEVICE_FIX_BEARING_ACCURACY = 128,
+};
+struct device_location_fix {
+	double latitude, longitude; // degrees
+	double altitude;            // m above the WGS 84 ellipsoid where the host says, else above sea level
+	float speed, bearing;       // m/s; degrees east of true north
+	float accuracy, vertical_accuracy, speed_accuracy, bearing_accuracy; // m, m, m/s, degrees
+	unsigned has;       // DEVICE_FIX_*
+	int64_t time_ms;    // UTC
+	int64_t elapsed_ns; // when the host got it, on atl_elapsed_ns's clock
+};
+/* The host's providers, fixed for the process: their count. Any thread. */
+int device_location_providers(const struct device_location_provider **providers);
+/* The host's location switch. May wait for the backend's first answer (ios: up to 2 s after the
+ * first call). Never on UIKit's thread. */
+bool device_location_enabled(void);
+/* Runs the provider at that index of the list, or changes its interval: fixes about that often, as
+ * far as the host can (ios has no interval). Any thread. */
+void device_location_start(int index, int64_t interval_ms);
+void device_location_stop(int index);
+/* The host's last fix for the provider: false when it has none. May wait as
+ * device_location_enabled; never on UIKit's thread. */
+bool device_location_last(int index, struct device_location_fix *out);
+
 #endif

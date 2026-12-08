@@ -3,7 +3,9 @@ device-connectivity
 device-delivery
 device-hooks
 device-iio
+device-location
 device-none
+device-portal
 device-sensors
 device-vibrator
 loop

@@ -13,6 +13,7 @@ struct loop_main;
 struct ui_window;
 struct ui_display;
 struct gfx_canvas;
+struct device_location_fix;
 
 /* Another weak reference to the same object; atl_ref_free drops one. */
 struct atl_ref *atl_ref_dup(struct atl_ref *ref);
@@ -89,6 +90,11 @@ void atl_upcall_network_changed(void);
 /* A device_access_request of kind (a device_access_kind) ended: shared code reads
  * device_access_get again. */
 void atl_upcall_device_access_changed(int kind);
+/* A fix of the provider at index in device_location_providers. */
+void atl_upcall_location_fix(int index, const struct device_location_fix *fix);
+/* The host's location switch or Dine's location access changed: shared code reads
+ * device_location_enabled and device_access_get again. */
+void atl_upcall_location_changed(void);
 /* The time on SystemClock.elapsedRealtimeNanos's clock. */
 int64_t atl_elapsed_ns(void);
 

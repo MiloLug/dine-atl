@@ -10,14 +10,17 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
 - `pointers`: the pointer tracker gtk and uikit share (ids, action codes, a table that stays right
   when a gesture ends during a delivery); source `tests/loop/pointers_test.c`.
 - `device-none`: the device slot's `none` backend, every answer (each access granted, a request's
-  one upcall before it returns) and each call's line printed once; source `tests/device/none_test.c`.
+  one upcall before it returns, no location provider, the location switch on) and each call's line
+  printed once; source `tests/device/none_test.c`.
 - `device-delivery`: the device slot's delivery thread on a fake VM (its attach in
   `ThreadGroup.mainThreadGroup`, runs in signal order, coalesced signals, frees); source
   `tests/device/delivery_test.c`.
 - `device-hooks`: the device slot's test hooks in front of a fake backend (test sensors after the
   machine's, the test network, the test vibrator and its log, the test host's access per kind: a
   request at once unless undetermined in the foreground, waiting ones ended by an answer, the
-  background or a clear, its requests counted); source `tests/device/hooks_test.c`.
+  background or a clear, its requests counted; test location providers after the machine's, their
+  starts and stops logged, scripted fixes kept as their last, the test location switch); source
+  `tests/device/hooks_test.c`.
 - `device-access`: the shared host access service on a fake backend (one host request per kind
   that every wait meanwhile shares, each wait done once, oldest first, an answer inside the request,
   an app's end releasing its waits, a wait made after it released at once); source
@@ -29,6 +32,12 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   shortest period of every app's queues, clamped to the sensor's delays; restarts and stops; one
   signal until a take; event order across sensors and flushes; the ring dropping its oldest; a
   failed post; app end and free); source `tests/device/sensors_test.c`.
+- `device-location`: the shared location service on a fake backend of two providers, as AOSP 10's
+  LocationManagerService (each provider at the smallest interval of every app's requests, a
+  replacement keeping it running; passive and fused requests; the first fix, minimum time with its
+  jitter and minimum distance; a single request's provider stopped at its take; one signal until a
+  take; the change flag; incomplete fixes dropped; a failed post; app end and free; a fix sent
+  inside a start); source `tests/device/location_test.c`.
 - `device-vibrator`: the shared vibrator service on a fake vibrator, as AOSP 10's VibratorService
   (one-shots and waveforms as its VibrateThread plays them, timed from each device call's return,
   an on longer than the slot takes as pieces, the last vibration winning but for its two rules, prebaked effects and their fallbacks,
@@ -36,6 +45,11 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
 - `device-iio`, gtk only: the `desktop-linux` backend's IIO accelerometer on a fake sysfs tree in
   the build dir (its name, scale and range; values negated and turned by the mount matrix; the
   timer's period and stop); source `tests/device/iio_test.c`.
+- `device-portal`, gtk only: the `desktop-linux` location backend on a fake location portal on a
+  private bus (one session, at EXACT while gps runs, its interval in seconds, a change while a start
+  is in flight; fixes to the running providers, their time and unknown values; NotAllowed at
+  CreateSession or Start turning the switch off, not asked again until a stop or another session);
+  source `tests/device/portal_test.c`.
 - `system-none`: the system slot's `none` backend (a write moves the count and returns it, the
   kinds and item read back, a clear; the keystore's put over an alias, the same alias in two
   packages, aliases, delete, a clear of one package; no wallpaper, no push), each call's line

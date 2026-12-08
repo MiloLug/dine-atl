@@ -2,6 +2,7 @@ device-access
 device-connectivity
 device-delivery
 device-hooks
+device-location
 device-none
 device-sensors
 device-vibrator

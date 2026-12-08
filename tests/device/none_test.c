@@ -52,6 +52,13 @@ static void call_all(void)
 		device_access_request(DEVICE_ACCESS_LOCATION);
 		check(access_upcalls[DEVICE_ACCESS_LOCATION] == i + 1 && access_upcalls[DEVICE_ACCESS_MOTION] == 0,
 		      "a request's one upcall, of its kind, before it returns");
+		const struct device_location_provider *providers = (void *)1;
+		check(device_location_providers(&providers) == 0 && providers == NULL, "no location provider");
+		check(device_location_enabled(), "the location switch on, as Android's with no location hardware");
+		device_location_start(0, 1000);
+		device_location_stop(0);
+		struct device_location_fix fix;
+		check(!device_location_last(0, &fix), "no last fix");
 	}
 }
 
@@ -68,6 +75,11 @@ static const char *const LINES[] = {
 	"device: none connectivity get",
 	"device: none access get",
 	"device: none access request",
+	"device: none location providers",
+	"device: none location enabled",
+	"device: none location start",
+	"device: none location stop",
+	"device: none location last",
 };
 
 int main(void)

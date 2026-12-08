@@ -1,7 +1,8 @@
-/* The device slot's test hooks in front of a fake backend with one sensor and a vibrator: test
- * sensors after the machine's, their strings copied, a full list; a test sensor's start reaching no
- * backend; the test network, the test vibrator and the test host's access replacing the machine's,
- * the vibrator's log, the access's waiting requests, and their removal. */
+/* The device slot's test hooks in front of a fake backend with one sensor, a vibrator and one location
+ * provider: test sensors and providers after the machine's, their strings copied, full lists; a test
+ * sensor's or provider's start reaching no backend; the test network, the test vibrator, the test
+ * host's access and the test location switch replacing the machine's, the vibrator's and location's
+ * logs, the access's waiting requests, scripted fixes, and their removal. */
 
 #include <stdio.h>
 #include <string.h>
@@ -176,6 +177,102 @@ static void host_access(void)
 	check(access_upcalls[motion] == 1 && machine_access_requests == 2, "the other kind's clear ends its own");
 }
 
+static const struct device_location_provider machine_provider = {.name = "gps"};
+static int location_starts, location_stops, fix_upcalls, changed_upcalls, last_fix_index;
+static double last_fix_latitude;
+static bool enabled_in_upcall;
+
+int device_location_providers(const struct device_location_provider **providers)
+{
+	*providers = &machine_provider;
+	return 1;
+}
+
+bool device_location_enabled(void)
+{
+	return true;
+}
+
+void device_location_start(int index, int64_t interval_ms)
+{
+	location_starts++;
+}
+
+void device_location_stop(int index)
+{
+	location_stops++;
+}
+
+bool device_location_last(int index, struct device_location_fix *out)
+{
+	out->latitude = -1;
+	return true;
+}
+
+// each reads a hook, as the service's callers may: an upcall under the hooks' lock deadlocks
+void atl_upcall_location_fix(int index, const struct device_location_fix *fix)
+{
+	fix_upcalls++;
+	last_fix_index = index;
+	last_fix_latitude = fix->latitude;
+	struct device_location_fix last;
+	atl_device_location_last(index, &last);
+}
+
+void atl_upcall_location_changed(void)
+{
+	changed_upcalls++;
+	enabled_in_upcall = atl_device_location_enabled();
+}
+
+static void location(void)
+{
+	const struct device_location_provider *list;
+	check(atl_device_location_providers(&list) == 1 && !strcmp(list[0].name, "gps"), "the machine's provider first");
+	char name[] = "test";
+	struct device_location_provider provider = {.name = name, .accuracy = 2};
+	check(atl_test_device_add_location_provider(&provider) == 1, "a test provider after the machine's");
+	name[0] = 'X';
+	check(atl_device_location_providers(&list) == 2 && list[1].accuracy == 2 && !strcmp(list[1].name, "test"),
+	      "the test provider's fields, its name copied");
+	const struct device_location_provider *kept = list;
+	int added = 1;
+	while (atl_test_device_add_location_provider(&provider) != -1)
+		added++;
+	check(added > 1 && atl_device_location_providers(&list) == 1 + added && list == kept,
+	      "a full list refuses more and stays where callers keep it");
+
+	atl_device_location_start(1, 1000);
+	atl_device_location_stop(1);
+	atl_device_location_start(0, 500);
+	atl_device_location_stop(0);
+	check(location_starts == 1 && location_stops == 1, "a test provider's start and stop reach no backend");
+	char log[256];
+	atl_test_device_take_location_log(log, sizeof(log));
+	check(!strcmp(log, "start 1 1000\nstop 1\n"), "the location log has the test provider's calls");
+	atl_test_device_take_location_log(log, sizeof(log));
+	check(!strcmp(log, ""), "a take empties it");
+
+	struct device_location_fix fix;
+	check(!atl_device_location_last(1, &fix), "a test provider without a fix has no last");
+	check(atl_device_location_last(0, &fix) && fix.latitude == -1, "the machine's last for the machine's provider");
+	check(atl_test_device_location_fix(1, &(struct device_location_fix){.latitude = 12}) == 0 && fix_upcalls == 1
+	              && last_fix_index == 1 && last_fix_latitude == 12,
+	      "a scripted fix reaches the service");
+	check(atl_device_location_last(1, &fix) && fix.latitude == 12, "and is the test provider's last");
+	check(atl_test_device_location_fix(0, &(struct device_location_fix){.latitude = 13}) == -1
+	              && atl_test_device_location_fix(9, &(struct device_location_fix){.latitude = 13}) == -1
+	              && fix_upcalls == 1,
+	      "no scripted fix for the machine's provider or outside the list");
+
+	check(atl_device_location_enabled(), "the machine's switch");
+	atl_test_device_set_location_enabled(0);
+	check(!atl_device_location_enabled() && changed_upcalls == 1 && !enabled_in_upcall,
+	      "the test switch, its upcall after the set");
+	atl_test_device_set_location_enabled(-1);
+	check(atl_device_location_enabled() && changed_upcalls == 2, "the machine's switch again");
+}
+
 int main(void)
 {
 	alarm(30);
@@ -217,6 +314,7 @@ int main(void)
 
 	vibrator();
 	host_access();
+	location();
 
 	printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
 	return failures ? 1 : 0;

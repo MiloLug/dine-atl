@@ -162,6 +162,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/fd_path.c',
 	'src/shared/input.c',
 	'src/shared/insets.c',
+	'src/shared/location_service.c',
 	'src/shared/night.c',
 	'src/shared/ninepatch.c',
 	'src/shared/path.c',
@@ -371,16 +372,20 @@ if 'none' in [device_backend, system_backend, shell_backend]
 endif
 
 device_none_srcs = ['src/backends/device/none/access.c', 'src/backends/device/none/connectivity.c',
-                    'src/backends/device/none/sensors.c', 'src/backends/device/none/vibrator.c']
+                    'src/backends/device/none/location.c', 'src/backends/device/none/sensors.c',
+                    'src/backends/device/none/vibrator.c']
 if device_backend == 'desktop-linux'
   backend_libs += static_library('atl_device_desktop_linux', ['src/backends/device/desktop-linux/access.c',
                                                              'src/backends/device/desktop-linux/connectivity.c',
+                                                             'src/backends/device/desktop-linux/location.c',
                                                              'src/backends/device/desktop-linux/sensors.c',
                                                              'src/backends/device/desktop-linux/vibrator.c'],
-                                 dependencies: [dependency('glib-2.0'), dependency('gio-2.0'), dependency('gudev-1.0'), graphene_dep])
+                                 dependencies: [dependency('glib-2.0'), dependency('gio-2.0'), dependency('gudev-1.0'),
+                                                dependency('libportal'), graphene_dep])
 elif device_backend == 'ios'
   backend_libs += static_library('atl_device_ios', ['src/backends/device/ios/access.m', 'src/backends/device/ios/connectivity.m',
-                                                    'src/backends/device/ios/sensors.m', 'src/backends/device/ios/vibrator.m'])
+                                                    'src/backends/device/ios/location.m', 'src/backends/device/ios/sensors.m',
+                                                    'src/backends/device/ios/vibrator.m'])
 else
   backend_libs += static_library('atl_device_none', device_none_srcs)
 endif
@@ -397,6 +402,8 @@ if not apple
                                          dependencies: dependency('threads')))
   test('device-sensors', executable('device-sensors-test', ['tests/device/sensors_test.c', 'src/shared/sensor_service.c'],
                                     c_args: '-UATL_TEST_HOOKS', dependencies: dependency('threads')))
+  test('device-location', executable('device-location-test', ['tests/device/location_test.c', 'src/shared/location_service.c'],
+                                     c_args: '-UATL_TEST_HOOKS', dependencies: [dependency('threads'), cc.find_library('m')]))
   test('device-vibrator', executable('device-vibrator-test', ['tests/device/vibrator_test.c', 'src/shared/vibrator_service.c'],
                                      c_args: ['-UATL_TEST_HOOKS', '-DDEVICE_VIBRATOR_ON_MAX_MS=1000'],
                                      dependencies: dependency('threads')))
@@ -404,6 +411,11 @@ if not apple
     test('device-iio', executable('device-iio-test', ['tests/device/iio_test.c', 'src/backends/device/desktop-linux/sensors.c'],
                                   c_args: '-DIIO_DEVICES="' + meson.current_build_dir() / 'iio-test' + '"',
                                   dependencies: [dependency('glib-2.0'), graphene_dep, dependency('threads')]))
+    # a private bus with no service dirs: the installed portal never starts in place of the test's
+    test('device-portal', find_program('dbus-run-session'),
+         args: ['--config-file', files('tests/device/portal-bus.conf'), '--',
+                executable('device-portal-test', ['tests/device/portal_test.c', 'src/backends/device/desktop-linux/location.c'],
+                           dependencies: [dependency('gio-2.0'), dependency('libportal'), dependency('threads')])])
   endif
 endif
 

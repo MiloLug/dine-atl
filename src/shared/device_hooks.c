@@ -266,3 +266,142 @@ int atl_test_device_take_access_requests(enum device_access_kind kind)
 	pthread_mutex_unlock(&lock);
 	return n;
 }
+
+#define TEST_PROVIDERS 4
+#define LOCATION_LOG 1024
+
+static pthread_once_t providers_once = PTHREAD_ONCE_INIT;
+// the machine's providers, then the tests': never moved, as callers keep the list
+static struct device_location_provider *providers;
+static int n_machine_providers;
+static atomic_int n_providers;
+static struct device_location_fix test_last[TEST_PROVIDERS];
+static bool test_has_last[TEST_PROVIDERS];
+static int location_enabled = -1; // -1: the machine's
+static char location_log[LOCATION_LOG];
+static size_t location_log_len;
+static bool location_log_overflow;
+
+static void providers_init(void)
+{
+	const struct device_location_provider *machine;
+	n_machine_providers = device_location_providers(&machine);
+	providers = calloc(n_machine_providers + TEST_PROVIDERS, sizeof(*providers));
+	if (n_machine_providers)
+		memcpy(providers, machine, n_machine_providers * sizeof(*providers));
+	atomic_store(&n_providers, n_machine_providers);
+}
+
+int atl_device_location_providers(const struct device_location_provider **list)
+{
+	pthread_once(&providers_once, providers_init);
+	*list = providers;
+	return atomic_load(&n_providers);
+}
+
+bool atl_device_location_enabled(void)
+{
+	pthread_mutex_lock(&lock);
+	int enabled = location_enabled;
+	pthread_mutex_unlock(&lock);
+	return enabled < 0 ? device_location_enabled() : enabled;
+}
+
+// under lock
+static void log_location(const char *format, int index, long long interval_ms)
+{
+	char line[64];
+	int len = snprintf(line, sizeof(line), format, index, interval_ms);
+	if (location_log_len + len > sizeof(location_log)) {
+		location_log_overflow = true;
+		return;
+	}
+	memcpy(location_log + location_log_len, line, len);
+	location_log_len += len;
+}
+
+void atl_device_location_start(int index, int64_t interval_ms)
+{
+	pthread_once(&providers_once, providers_init);
+	if (index < n_machine_providers) {
+		device_location_start(index, interval_ms);
+		return;
+	}
+	pthread_mutex_lock(&lock);
+	log_location("start %d %lld\n", index, interval_ms);
+	pthread_mutex_unlock(&lock);
+}
+
+void atl_device_location_stop(int index)
+{
+	pthread_once(&providers_once, providers_init);
+	if (index < n_machine_providers) {
+		device_location_stop(index);
+		return;
+	}
+	pthread_mutex_lock(&lock);
+	log_location("stop %d\n", index, 0);
+	pthread_mutex_unlock(&lock);
+}
+
+bool atl_device_location_last(int index, struct device_location_fix *out)
+{
+	pthread_once(&providers_once, providers_init);
+	if (index < n_machine_providers)
+		return device_location_last(index, out);
+	pthread_mutex_lock(&lock);
+	int test = index - n_machine_providers;
+	bool has = test < TEST_PROVIDERS && test_has_last[test];
+	if (has)
+		*out = test_last[test];
+	pthread_mutex_unlock(&lock);
+	return has;
+}
+
+int atl_test_device_add_location_provider(const struct device_location_provider *provider)
+{
+	pthread_once(&providers_once, providers_init);
+	pthread_mutex_lock(&lock);
+	int index = atomic_load(&n_providers);
+	if (index == n_machine_providers + TEST_PROVIDERS) {
+		index = -1;
+	} else {
+		providers[index] = *provider;
+		providers[index].name = provider->name ? strdup(provider->name) : NULL;
+		atomic_store(&n_providers, index + 1);
+	}
+	pthread_mutex_unlock(&lock);
+	return index;
+}
+
+int atl_test_device_location_fix(int index, const struct device_location_fix *fix)
+{
+	pthread_once(&providers_once, providers_init);
+	int test = index - n_machine_providers;
+	if (test < 0 || index >= atomic_load(&n_providers))
+		return -1;
+	pthread_mutex_lock(&lock);
+	test_last[test] = *fix;
+	test_has_last[test] = true;
+	pthread_mutex_unlock(&lock);
+	// outside the lock: the service's upcall may call these hooks
+	atl_upcall_location_fix(index, fix);
+	return 0;
+}
+
+void atl_test_device_set_location_enabled(int enabled)
+{
+	pthread_mutex_lock(&lock);
+	location_enabled = enabled < 0 ? -1 : enabled != 0;
+	pthread_mutex_unlock(&lock);
+	atl_upcall_location_changed();
+}
+
+void atl_test_device_take_location_log(char *out, size_t size)
+{
+	pthread_mutex_lock(&lock);
+	snprintf(out, size, "%.*s%s", (int)location_log_len, location_log, location_log_overflow ? "overflow\n" : "");
+	location_log_len = 0;
+	location_log_overflow = false;
+	pthread_mutex_unlock(&lock);
+}
