@@ -10,6 +10,7 @@
 #include "src/slots/host.h"
 
 #include "app.h"
+#include "access_service.h"
 #include "clipboard_service.h"
 #include "connectivity_service.h"
 #include "picked_files.h"
@@ -111,6 +112,7 @@ void atl_app_end(struct atl_app *app)
 	sensor_service_app_end(app);
 	vibrator_service_app_end(app);
 	connectivity_service_app_end(app);
+	access_service_app_end(app);
 	clipboard_service_app_end(app);
 	push_service_app_end(app);
 	picked_files_app_end(app);

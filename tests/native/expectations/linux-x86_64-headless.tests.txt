@@ -1,3 +1,4 @@
+device-access
 device-connectivity
 device-delivery
 device-hooks

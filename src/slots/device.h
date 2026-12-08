@@ -70,4 +70,27 @@ struct device_network {
  * UIKit's thread. */
 void device_connectivity_get(struct device_network *out);
 
+/* What the host lets Dine reach: its answer for Dine, which every app's runtime permission for the
+ * kind also needs. */
+enum device_access_kind {
+	DEVICE_ACCESS_LOCATION,
+	DEVICE_ACCESS_MOTION, // the host's motion and fitness data
+	DEVICE_ACCESS_KINDS,
+};
+enum device_access {
+	DEVICE_ACCESS_UNDETERMINED, // the host hasn't asked yet
+	DEVICE_ACCESS_DENIED,
+	DEVICE_ACCESS_REDUCED, // location: approximate only
+	DEVICE_ACCESS_GRANTED,
+};
+/* May wait for the backend's first answer (ios: up to 2 s after the first call). Never on UIKit's
+ * thread. */
+enum device_access device_access_get(enum device_access_kind kind);
+/* Asks the host: its prompt shows only while the access is UNDETERMINED and Dine is in the
+ * foreground. Each call ends in exactly one atl_upcall_device_access_changed(kind), maybe on the
+ * calling thread before it returns: at once when no prompt shows, else when the prompt is answered
+ * or Dine goes to the background. No upcall comes otherwise. Never on UIKit's thread (ios reads
+ * MOTION's status in the call, an IPC). */
+void device_access_request(enum device_access_kind kind);
+
 #endif

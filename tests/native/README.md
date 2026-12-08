@@ -9,13 +9,19 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   that yields to a post); source `tests/loop/loop_test.c`.
 - `pointers`: the pointer tracker gtk and uikit share (ids, action codes, a table that stays right
   when a gesture ends during a delivery); source `tests/loop/pointers_test.c`.
-- `device-none`: the device slot's `none` backend, every answer and each call's line printed once;
-  source `tests/device/none_test.c`.
+- `device-none`: the device slot's `none` backend, every answer (each access granted, a request's
+  one upcall before it returns) and each call's line printed once; source `tests/device/none_test.c`.
 - `device-delivery`: the device slot's delivery thread on a fake VM (its attach in
   `ThreadGroup.mainThreadGroup`, runs in signal order, coalesced signals, frees); source
   `tests/device/delivery_test.c`.
 - `device-hooks`: the device slot's test hooks in front of a fake backend (test sensors after the
-  machine's, the test network, the test vibrator and its log); source `tests/device/hooks_test.c`.
+  machine's, the test network, the test vibrator and its log, the test host's access per kind: a
+  request at once unless undetermined in the foreground, waiting ones ended by an answer, the
+  background or a clear, its requests counted); source `tests/device/hooks_test.c`.
+- `device-access`: the shared host access service on a fake backend (one host request per kind
+  that every wait meanwhile shares, each wait done once, oldest first, an answer inside the request,
+  an app's end releasing its waits, a wait made after it released at once); source
+  `tests/device/access_test.c`.
 - `device-connectivity`: the shared connectivity service (each watch signalled at every network
   change; an app's end releasing its own watches once, with no signal after; a watch made after its
   app's end released at once); source `tests/device/connectivity_test.c`.

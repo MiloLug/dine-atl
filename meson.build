@@ -113,6 +113,7 @@ atl_shared = static_library('atl_shared', [
 	'src/api-impl-jni/handle_cache.c',
 	'src/api-impl-jni/os/android_os_Process.c',
 	'src/api-impl-jni/util.c',
+	'src/shared/access_service.c',
 	'src/shared/activity.c',
 	'src/shared/alert.c',
 	'src/shared/app.c',
@@ -367,16 +368,17 @@ if 'none' in [device_backend, system_backend, shell_backend]
   backend_libs += static_library('atl_none_log', 'src/backends/none_log.c')
 endif
 
-device_none_srcs = ['src/backends/device/none/connectivity.c', 'src/backends/device/none/sensors.c',
-                    'src/backends/device/none/vibrator.c']
+device_none_srcs = ['src/backends/device/none/access.c', 'src/backends/device/none/connectivity.c',
+                    'src/backends/device/none/sensors.c', 'src/backends/device/none/vibrator.c']
 if device_backend == 'desktop-linux'
-  backend_libs += static_library('atl_device_desktop_linux', ['src/backends/device/desktop-linux/connectivity.c',
+  backend_libs += static_library('atl_device_desktop_linux', ['src/backends/device/desktop-linux/access.c',
+                                                             'src/backends/device/desktop-linux/connectivity.c',
                                                              'src/backends/device/desktop-linux/sensors.c',
                                                              'src/backends/device/desktop-linux/vibrator.c'],
                                  dependencies: [dependency('glib-2.0'), dependency('gio-2.0'), dependency('gudev-1.0'), graphene_dep])
 elif device_backend == 'ios'
-  backend_libs += static_library('atl_device_ios', ['src/backends/device/ios/connectivity.m', 'src/backends/device/ios/sensors.m',
-                                                    'src/backends/device/ios/vibrator.m'])
+  backend_libs += static_library('atl_device_ios', ['src/backends/device/ios/access.m', 'src/backends/device/ios/connectivity.m',
+                                                    'src/backends/device/ios/sensors.m', 'src/backends/device/ios/vibrator.m'])
 else
   backend_libs += static_library('atl_device_none', device_none_srcs)
 endif
@@ -386,6 +388,8 @@ if not apple
                                      dependencies: [jni_dep, dependency('threads')]))
   test('device-hooks', executable('device-hooks-test', ['tests/device/hooks_test.c', 'src/shared/device_hooks.c'],
                                   c_args: '-DATL_TEST_HOOKS', dependencies: dependency('threads')))
+  test('device-access', executable('device-access-test', ['tests/device/access_test.c', 'src/shared/access_service.c'],
+                                   c_args: '-UATL_TEST_HOOKS', dependencies: dependency('threads')))
   test('device-connectivity', executable('device-connectivity-test', ['tests/device/connectivity_test.c',
                                                                     'src/shared/connectivity_service.c'],
                                          dependencies: dependency('threads')))

@@ -86,6 +86,9 @@ void atl_upcall_frame_request(struct ui_window *window);
 void atl_upcall_sensor_event(int index, int64_t timestamp_ns, int accuracy, const float *values, int n);
 /* The default network changed: shared code reads device_connectivity_get again. */
 void atl_upcall_network_changed(void);
+/* A device_access_request of kind (a device_access_kind) ended: shared code reads
+ * device_access_get again. */
+void atl_upcall_device_access_changed(int kind);
 /* The time on SystemClock.elapsedRealtimeNanos's clock. */
 int64_t atl_elapsed_ns(void);
 

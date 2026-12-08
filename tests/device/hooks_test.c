@@ -1,13 +1,14 @@
 /* The device slot's test hooks in front of a fake backend with one sensor and a vibrator: test
  * sensors after the machine's, their strings copied, a full list; a test sensor's start reaching no
- * backend; the test network and the test vibrator replacing the machine's, the vibrator's log, and
- * their removal. */
+ * backend; the test network, the test vibrator and the test host's access replacing the machine's,
+ * the vibrator's log, the access's waiting requests, and their removal. */
 
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 
 #include "src/shared/device_hooks.h"
+#include "src/shared/upcall.h"
 
 static int failures;
 
@@ -109,6 +110,72 @@ static void vibrator(void)
 	check(machine_vibrator_calls == 2, "the machine's vibrator again takes the calls");
 }
 
+static int machine_access_requests;
+static int access_upcalls[DEVICE_ACCESS_KINDS];
+
+enum device_access device_access_get(enum device_access_kind kind)
+{
+	return DEVICE_ACCESS_DENIED;
+}
+
+void device_access_request(enum device_access_kind kind)
+{
+	machine_access_requests++;
+	atl_upcall_device_access_changed(kind);
+}
+
+void atl_upcall_device_access_changed(int kind)
+{
+	access_upcalls[kind]++;
+}
+
+static void host_access(void)
+{
+	const enum device_access_kind location = DEVICE_ACCESS_LOCATION, motion = DEVICE_ACCESS_MOTION;
+	check(atl_device_access_get(location) == DEVICE_ACCESS_DENIED, "the machine's access");
+	atl_device_access_request(location);
+	check(machine_access_requests == 1 && access_upcalls[location] == 1, "the machine takes a request");
+
+	atl_test_device_set_access(location, DEVICE_ACCESS_GRANTED);
+	check(atl_device_access_get(location) == DEVICE_ACCESS_GRANTED && atl_device_access_get(motion) == DEVICE_ACCESS_DENIED,
+	      "the test host's access, for its kind only");
+	atl_device_access_request(location);
+	check(access_upcalls[location] == 2 && machine_access_requests == 1,
+	      "a request while granted ends at once, the machine's untouched");
+
+	atl_test_device_set_access(location, DEVICE_ACCESS_UNDETERMINED);
+	atl_device_access_request(location);
+	atl_device_access_request(location);
+	check(access_upcalls[location] == 2, "requests while undetermined wait for the prompt");
+	atl_test_device_set_access(location, DEVICE_ACCESS_UNDETERMINED);
+	check(access_upcalls[location] == 2, "a set to undetermined leaves them waiting");
+	atl_test_device_set_access(location, DEVICE_ACCESS_REDUCED);
+	check(access_upcalls[location] == 4 && atl_device_access_get(location) == DEVICE_ACCESS_REDUCED,
+	      "the prompt's answer ends each waiting request");
+	check(atl_test_device_take_access_requests(location) == 3, "the test host counts its requests");
+	check(atl_test_device_take_access_requests(location) == 0, "a take empties the count");
+
+	atl_test_device_set_access(location, DEVICE_ACCESS_UNDETERMINED);
+	atl_device_access_request(location);
+	atl_test_device_set_foreground(false);
+	check(access_upcalls[location] == 5, "going to the background ends a waiting request");
+	atl_device_access_request(location);
+	check(access_upcalls[location] == 6, "a request in the background ends at once");
+	atl_test_device_set_foreground(true);
+	atl_device_access_request(location);
+	check(access_upcalls[location] == 6, "in the foreground again, a request waits");
+
+	atl_test_device_set_access(motion, DEVICE_ACCESS_UNDETERMINED);
+	atl_device_access_request(motion);
+	atl_test_device_clear_access(location);
+	check(access_upcalls[location] == 7 && access_upcalls[motion] == 0, "a clear ends the waiting requests of its kind");
+	check(atl_device_access_get(location) == DEVICE_ACCESS_DENIED, "the machine's access again");
+	atl_device_access_request(location);
+	check(machine_access_requests == 2, "the machine takes requests again");
+	atl_test_device_clear_access(motion);
+	check(access_upcalls[motion] == 1 && machine_access_requests == 2, "the other kind's clear ends its own");
+}
+
 int main(void)
 {
 	alarm(30);
@@ -149,6 +216,7 @@ int main(void)
 	check(network.connected && network.id == 7, "the machine's network again");
 
 	vibrator();
+	host_access();
 
 	printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
 	return failures ? 1 : 0;

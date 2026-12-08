@@ -6,8 +6,8 @@
 #include "src/slots/device.h"
 
 /* The device slot as shared code reads and drives it. With test hooks (ATL_TEST_HOOKS), test
- * sensors follow the machine's in the list, which grows with them, and a test network and a test
- * vibrator replace the machine's; else these are the backend's calls. */
+ * sensors follow the machine's in the list, which grows with them, and a test network, a test
+ * vibrator and a test host's access replace the machine's; else these are the backend's calls. */
 
 #ifdef ATL_TEST_HOOKS
 int atl_device_sensors_list(const struct device_sensor **sensors);
@@ -40,6 +40,19 @@ void atl_test_device_set_vibrator(const struct atl_test_vibrator *vibrator);
  * "overflow". Any thread. */
 #define ATL_TEST_VIBRATOR_LOG 4096
 void atl_test_device_take_vibrator_log(char *out, size_t size);
+
+enum device_access atl_device_access_get(enum device_access_kind kind);
+void atl_device_access_request(enum device_access_kind kind);
+/* The test host's access for kind from now on, which asks as iOS does: a request while it is
+ * UNDETERMINED and Dine is in the foreground waits until a set to a determined access or Dine
+ * going to the background ends it. Any thread. */
+void atl_test_device_set_access(enum device_access_kind kind, enum device_access access);
+/* The machine's access for kind again; the test host's waiting requests end. Any thread. */
+void atl_test_device_clear_access(enum device_access_kind kind);
+/* Dine on the test host, in the foreground from the start. Any thread. */
+void atl_test_device_set_foreground(bool foreground);
+/* The requests the test host took for kind since the last take. Any thread. */
+int atl_test_device_take_access_requests(enum device_access_kind kind);
 #else
 static inline int atl_device_sensors_list(const struct device_sensor **sensors) { return device_sensors_list(sensors); }
 static inline void atl_device_sensors_start(int index, int period_us) { device_sensors_start(index, period_us); }
@@ -51,6 +64,8 @@ static inline void atl_device_vibrator_on(int ms) { device_vibrator_on(ms); }
 static inline void atl_device_vibrator_off(void) { device_vibrator_off(); }
 static inline void atl_device_vibrator_set_amplitude(int amplitude) { device_vibrator_set_amplitude(amplitude); }
 static inline int atl_device_vibrator_perform(int effect, int strength) { return device_vibrator_perform(effect, strength); }
+static inline enum device_access atl_device_access_get(enum device_access_kind kind) { return device_access_get(kind); }
+static inline void atl_device_access_request(enum device_access_kind kind) { device_access_request(kind); }
 #endif
 
 #endif

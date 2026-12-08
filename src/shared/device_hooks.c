@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "device_hooks.h"
+#include "upcall.h"
 
 #define TEST_SENSORS 8
 
@@ -183,4 +184,85 @@ void atl_test_device_take_vibrator_log(char *out, size_t size)
 	vibrator_log_len = 0;
 	vibrator_log_overflow = false;
 	pthread_mutex_unlock(&lock);
+}
+
+static bool access_set[DEVICE_ACCESS_KINDS];
+static enum device_access access[DEVICE_ACCESS_KINDS];
+static int access_waiting[DEVICE_ACCESS_KINDS];
+static int access_requests[DEVICE_ACCESS_KINDS];
+static bool background;
+
+enum device_access atl_device_access_get(enum device_access_kind kind)
+{
+	pthread_mutex_lock(&lock);
+	bool set = access_set[kind];
+	enum device_access now = access[kind];
+	pthread_mutex_unlock(&lock);
+	return set ? now : device_access_get(kind);
+}
+
+// outside the lock: the upcall's shared code may call these hooks
+static void end_waiting(enum device_access_kind kind, int n)
+{
+	while (n--)
+		atl_upcall_device_access_changed(kind);
+}
+
+void atl_device_access_request(enum device_access_kind kind)
+{
+	pthread_mutex_lock(&lock);
+	bool set = access_set[kind], waits = set && access[kind] == DEVICE_ACCESS_UNDETERMINED && !background;
+	if (set)
+		access_requests[kind]++;
+	if (waits)
+		access_waiting[kind]++;
+	pthread_mutex_unlock(&lock);
+	if (!set)
+		device_access_request(kind);
+	else if (!waits)
+		end_waiting(kind, 1);
+}
+
+void atl_test_device_set_access(enum device_access_kind kind, enum device_access test_access)
+{
+	pthread_mutex_lock(&lock);
+	access_set[kind] = true;
+	access[kind] = test_access;
+	int ended = test_access != DEVICE_ACCESS_UNDETERMINED ? access_waiting[kind] : 0;
+	access_waiting[kind] -= ended;
+	pthread_mutex_unlock(&lock);
+	end_waiting(kind, ended);
+}
+
+void atl_test_device_clear_access(enum device_access_kind kind)
+{
+	pthread_mutex_lock(&lock);
+	access_set[kind] = false;
+	int ended = access_waiting[kind];
+	access_waiting[kind] = 0;
+	pthread_mutex_unlock(&lock);
+	end_waiting(kind, ended);
+}
+
+void atl_test_device_set_foreground(bool foreground)
+{
+	int ended[DEVICE_ACCESS_KINDS] = {0};
+	pthread_mutex_lock(&lock);
+	background = !foreground;
+	for (int kind = 0; kind < DEVICE_ACCESS_KINDS && background; kind++) {
+		ended[kind] = access_waiting[kind];
+		access_waiting[kind] = 0;
+	}
+	pthread_mutex_unlock(&lock);
+	for (int kind = 0; kind < DEVICE_ACCESS_KINDS; kind++)
+		end_waiting(kind, ended[kind]);
+}
+
+int atl_test_device_take_access_requests(enum device_access_kind kind)
+{
+	pthread_mutex_lock(&lock);
+	int n = access_requests[kind];
+	access_requests[kind] = 0;
+	pthread_mutex_unlock(&lock);
+	return n;
 }

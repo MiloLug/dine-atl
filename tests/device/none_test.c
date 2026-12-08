@@ -5,9 +5,16 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "src/shared/upcall.h"
 #include "src/slots/device.h"
 
 static int failures;
+static int access_upcalls[DEVICE_ACCESS_KINDS];
+
+void atl_upcall_device_access_changed(int kind)
+{
+	access_upcalls[kind]++;
+}
 
 static void check(bool ok, const char *what)
 {
@@ -39,6 +46,12 @@ static void call_all(void)
 		check(network.transports == 1u << 1, "WIFI (NetworkCapabilities.TRANSPORT_WIFI) only");
 		check(network.interface[0] == '\0', "no interface name");
 		check(network.id == 100, "AOSP 10's first network id");
+		check(device_access_get(DEVICE_ACCESS_LOCATION) == DEVICE_ACCESS_GRANTED
+		              && device_access_get(DEVICE_ACCESS_MOTION) == DEVICE_ACCESS_GRANTED,
+		      "every access granted");
+		device_access_request(DEVICE_ACCESS_LOCATION);
+		check(access_upcalls[DEVICE_ACCESS_LOCATION] == i + 1 && access_upcalls[DEVICE_ACCESS_MOTION] == 0,
+		      "a request's one upcall, of its kind, before it returns");
 	}
 }
 
@@ -53,6 +66,8 @@ static const char *const LINES[] = {
 	"device: none vibrator off",
 	"device: none vibrator perform",
 	"device: none connectivity get",
+	"device: none access get",
+	"device: none access request",
 };
 
 int main(void)
