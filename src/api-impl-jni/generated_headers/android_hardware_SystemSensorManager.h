@@ -129,6 +129,14 @@ extern "C" {
 #define android_hardware_SystemSensorManager_MAX_LISTENER_COUNT 128L
 #undef android_hardware_SystemSensorManager_NO_MEMORY
 #define android_hardware_SystemSensorManager_NO_MEMORY -12L
+#undef android_hardware_SystemSensorManager_BAD_VALUE
+#define android_hardware_SystemSensorManager_BAD_VALUE -22L
+#undef android_hardware_SystemSensorManager_ALLOWED
+#define android_hardware_SystemSensorManager_ALLOWED 0L
+#undef android_hardware_SystemSensorManager_WITHHELD
+#define android_hardware_SystemSensorManager_WITHHELD 1L
+#undef android_hardware_SystemSensorManager_REFUSED
+#define android_hardware_SystemSensorManager_REFUSED 2L
 /*
  * Class:     android_hardware_SystemSensorManager
  * Method:    nativeGetSensorAtIndex

@@ -2,7 +2,7 @@
  * period of every app's queues, clamped to the sensor's delays; restarts and stops; one signal
  * until a take; events in order, across sensors and flushes; the ring dropping its oldest; a
  * failed post; the fan-out; app end and free releasing each queue once, also one made after its
- * app's end. */
+ * app's end; a withheld sensor (no events, no flush, no part in the stream). */
 
 #include <stdio.h>
 #include <unistd.h>
@@ -80,19 +80,19 @@ int main(void)
 	struct sensor_queue *q1 = sensor_service_queue_new(app_a, signal_owner, release_owner, &o1);
 	struct sensor_queue *q2 = sensor_service_queue_new(app_b, signal_owner, release_owner, &o2);
 
-	check(sensor_service_enable(q1, 0, 200000) == 0 && running[0] == 200000, "the first queue starts the stream");
-	check(sensor_service_enable(q2, 0, 20000) == 0 && running[0] == 20000, "the shortest period of every app's queues");
+	check(sensor_service_enable(q1, 0, 200000, false) == 0 && running[0] == 200000, "the first queue starts the stream");
+	check(sensor_service_enable(q2, 0, 20000, false) == 0 && running[0] == 20000, "the shortest period of every app's queues");
 	starts = 0;
-	sensor_service_enable(q1, 0, 66667);
+	sensor_service_enable(q1, 0, 66667, false);
 	check(running[0] == 20000 && starts == 0, "a longer period leaves the stream as it runs");
 	check(sensor_service_disable(q2, 0) == 0 && running[0] == 66667, "the stream restarts at the remaining shortest period");
-	sensor_service_enable(q1, 0, 100000);
+	sensor_service_enable(q1, 0, 100000, false);
 	check(running[0] == 100000, "a rate change restarts the stream");
-	sensor_service_enable(q1, 0, 0);
+	sensor_service_enable(q1, 0, 0, false);
 	check(running[0] == 10000, "SENSOR_DELAY_FASTEST runs at the sensor's minimum delay");
-	sensor_service_enable(q1, 0, 10000000);
+	sensor_service_enable(q1, 0, 10000000, false);
 	check(running[0] == 500000, "a period past the sensor's maximum delay runs at that");
-	check(sensor_service_enable(q1, 2, 20000) == -1, "an index outside the list");
+	check(sensor_service_enable(q1, 2, 20000, false) == -1, "an index outside the list");
 	check(sensor_service_disable(q2, 0) == -1, "a disabled sensor's disable");
 
 	event(0, 1);
@@ -107,8 +107,8 @@ int main(void)
 	check(o1.signals == 2, "an event after a take signals again");
 	take(q1);
 
-	sensor_service_enable(q2, 0, 200000);
-	sensor_service_enable(q1, 1, 20000);
+	sensor_service_enable(q2, 0, 200000, false);
+	sensor_service_enable(q1, 1, 20000, false);
 	event(0, 10);
 	event(1, 11);
 	event(0, 12);
@@ -144,12 +144,12 @@ int main(void)
 	check(take(q2) == 2, "other queues still get events");
 
 	struct sensor_queue *q3 = sensor_service_queue_new(app_a, signal_owner, release_owner, &o3);
-	sensor_service_enable(q3, 1, 5000);
+	sensor_service_enable(q3, 1, 5000, false);
 	check(running[1] == 5000, "a second sensor's stream");
 	sensor_service_app_end(app_a);
 	check(running[1] == -1 && running[0] == 200000, "the app's end stops its streams, other apps' run on");
 	check(o1.releases == 1 && o3.releases == 1 && o2.releases == 0, "the app's end releases its queues");
-	check(sensor_service_enable(q3, 1, 5000) == -1 && running[1] == -1, "an ended queue enables nothing");
+	check(sensor_service_enable(q3, 1, 5000, false) == -1 && running[1] == -1, "an ended queue enables nothing");
 	check(sensor_service_flush(q3) == -1, "an ended queue flushes nothing");
 	event(0, 500);
 	check(take(q3) == 0, "an ended queue keeps no events");
@@ -159,12 +159,34 @@ int main(void)
 
 	struct owner o5 = {0};
 	struct sensor_queue *q5 = sensor_service_queue_new(app_a, signal_owner, release_owner, &o5);
-	check(sensor_service_enable(q5, 1, 5000) == -1 && running[1] == -1, "a queue made after its app's end enables nothing");
+	check(sensor_service_enable(q5, 1, 5000, false) == -1 && running[1] == -1, "a queue made after its app's end enables nothing");
 	sensor_service_queue_free(q5);
 	check(o5.releases == 1, "its free releases it");
 
+	struct owner o6 = {0}, o7 = {0};
+	struct sensor_queue *q6 = sensor_service_queue_new(app_b, signal_owner, release_owner, &o6);
+	struct sensor_queue *q7 = sensor_service_queue_new(app_b, signal_owner, release_owner, &o7);
+	check(sensor_service_enable(q6, 1, 5000, true) == 0 && running[1] == -1, "a withheld sensor is enabled but runs no stream");
+	sensor_service_enable(q7, 1, 50000, false);
+	check(running[1] == 50000, "a withheld queue's shorter period doesn't count");
+	event(1, 600);
+	check(take(q6) == 0 && o6.signals == 0 && take(q7) == 1, "a withheld sensor gets no events, the others do");
+	check(sensor_service_flush(q6) == -1 && o6.signals == 0, "a flush fails on a withheld sensor and completes nothing");
+	check(sensor_service_withhold(q6, 1, false) == 0 && running[1] == 5000, "let through, its period counts");
+	event(1, 601);
+	check(take(q6) == 1 && taken[0].timestamp_ns == 601, "and it gets the next event");
+	check(sensor_service_withhold(q6, 1, true) == 0 && running[1] == 50000, "withheld again, the stream goes back");
+	sensor_service_disable(q7, 1);
+	check(running[1] == -1, "with only a withheld queue left the stream stops");
+	check(sensor_service_withhold(q7, 1, true) == -1, "withholding a disabled sensor");
+	sensor_service_enable(q6, 0, 200000, false);
+	check(sensor_service_flush(q6) == -1 && take(q6) == 1 && taken[0].flush_complete && taken[0].index == 0,
+	      "the queue's other sensors still flush");
+	sensor_service_queue_free(q6);
+	sensor_service_queue_free(q7);
+
 	struct sensor_queue *q4 = sensor_service_queue_new(app_b, signal_owner, release_owner, &o4);
-	sensor_service_enable(q4, 0, 20000);
+	sensor_service_enable(q4, 0, 20000, false);
 	check(sensor_service_flush(q4) == 0 && o4.signals == 1, "a flush signals");
 	sensor_service_queue_free(q4);
 	check(o4.releases == 1 && running[0] == 200000, "a free releases its queue and restarts the stream");

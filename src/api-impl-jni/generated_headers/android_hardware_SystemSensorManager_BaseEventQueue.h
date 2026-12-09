@@ -22,10 +22,18 @@ JNIEXPORT jlong JNICALL Java_android_hardware_SystemSensorManager_00024BaseEvent
 /*
  * Class:     android_hardware_SystemSensorManager_BaseEventQueue
  * Method:    nativeEnableSensor
- * Signature: (JIII)I
+ * Signature: (JIIIZ)I
  */
 JNIEXPORT jint JNICALL Java_android_hardware_SystemSensorManager_00024BaseEventQueue_nativeEnableSensor
-  (JNIEnv *, jclass, jlong, jint, jint, jint);
+  (JNIEnv *, jclass, jlong, jint, jint, jint, jboolean);
+
+/*
+ * Class:     android_hardware_SystemSensorManager_BaseEventQueue
+ * Method:    nativeWithholdSensor
+ * Signature: (JIZ)I
+ */
+JNIEXPORT jint JNICALL Java_android_hardware_SystemSensorManager_00024BaseEventQueue_nativeWithholdSensor
+  (JNIEnv *, jclass, jlong, jint, jboolean);
 
 /*
  * Class:     android_hardware_SystemSensorManager_BaseEventQueue

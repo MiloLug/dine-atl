@@ -16,6 +16,7 @@
 struct entry {
 	int index;
 	int period_us; // clamped to the sensor's delays
+	bool withheld; // the app lacks access: no events, no part in the stream
 	struct sensor_queue_event ring[RING];
 	uint64_t seqs[RING];
 	int head, count;
@@ -67,7 +68,7 @@ static bool update_stream(int index, struct change *change)
 	int period = -1;
 	for (struct sensor_queue *queue = queues; queue; queue = queue->next) {
 		struct entry *entry = entry_of(queue, index);
-		if (entry && (period < 0 || entry->period_us < period))
+		if (entry && !entry->withheld && (period < 0 || entry->period_us < period))
 			period = entry->period_us;
 	}
 	if (index >= n_running) {
@@ -143,7 +144,7 @@ struct sensor_queue *sensor_service_queue_new(struct atl_app *app, void (*signal
 	return queue;
 }
 
-int sensor_service_enable(struct sensor_queue *queue, int index, int period_us)
+int sensor_service_enable(struct sensor_queue *queue, int index, int period_us, bool withheld)
 {
 	const struct device_sensor *sensors;
 	int n_sensors = atl_device_sensors_list(&sensors);
@@ -173,6 +174,7 @@ int sensor_service_enable(struct sensor_queue *queue, int index, int period_us)
 		queue->entries[queue->n_entries++] = entry;
 	}
 	entry->period_us = period_us;
+	entry->withheld = withheld;
 	struct change change;
 	bool changed = update_stream(index, &change);
 	pthread_mutex_unlock(&lock);
@@ -205,6 +207,26 @@ int sensor_service_disable(struct sensor_queue *queue, int index)
 	return 0;
 }
 
+int sensor_service_withhold(struct sensor_queue *queue, int index, bool withheld)
+{
+	pthread_mutex_lock(&hardware_lock);
+	pthread_mutex_lock(&lock);
+	struct entry *entry = entry_of(queue, index);
+	if (!entry) {
+		pthread_mutex_unlock(&lock);
+		pthread_mutex_unlock(&hardware_lock);
+		return -1;
+	}
+	entry->withheld = withheld;
+	struct change change;
+	bool changed = update_stream(index, &change);
+	pthread_mutex_unlock(&lock);
+	if (changed)
+		apply(&change, 1);
+	pthread_mutex_unlock(&hardware_lock);
+	return 0;
+}
+
 // under lock
 static void wake(struct sensor_queue *queue)
 {
@@ -221,15 +243,24 @@ int sensor_service_flush(struct sensor_queue *queue)
 		pthread_mutex_unlock(&lock);
 		return -1;
 	}
-	if (!queue->stalled && queue->n_entries) {
-		for (int i = 0; i < queue->n_entries; i++) {
-			queue->entries[i]->flushes++;
-			queue->entries[i]->flush_seq = next_seq++;
+	/* Copyright (C) 2010 The Android Open Source Project: SensorService::flushSensor skips a
+	 * sensor the app can't access and fails the call */
+	int result = 0;
+	bool flushed = false;
+	for (int i = 0; i < queue->n_entries; i++) {
+		struct entry *entry = queue->entries[i];
+		if (entry->withheld) {
+			result = -1;
+		} else if (!queue->stalled) {
+			entry->flushes++;
+			entry->flush_seq = next_seq++;
+			flushed = true;
 		}
-		wake(queue);
 	}
+	if (flushed)
+		wake(queue);
 	pthread_mutex_unlock(&lock);
-	return 0;
+	return result;
 }
 
 void atl_upcall_sensor_event(int index, int64_t timestamp_ns, int accuracy, const float *values, int n)
@@ -239,7 +270,7 @@ void atl_upcall_sensor_event(int index, int64_t timestamp_ns, int accuracy, cons
 	pthread_mutex_lock(&lock);
 	for (struct sensor_queue *queue = queues; queue; queue = queue->next) {
 		struct entry *entry = entry_of(queue, index);
-		if (!entry || queue->stalled)
+		if (!entry || entry->withheld || queue->stalled)
 			continue;
 		int slot;
 		if (entry->count == RING) {
@@ -385,8 +416,10 @@ int sensor_service_queues(int index)
 {
 	int n = 0;
 	pthread_mutex_lock(&lock);
-	for (struct sensor_queue *queue = queues; queue; queue = queue->next)
-		n += entry_of(queue, index) != NULL;
+	for (struct sensor_queue *queue = queues; queue; queue = queue->next) {
+		struct entry *entry = entry_of(queue, index);
+		n += entry && !entry->withheld;
+	}
 	pthread_mutex_unlock(&lock);
 	return n;
 }

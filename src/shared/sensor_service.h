@@ -32,13 +32,16 @@ struct sensor_queue_event {
  * first, and no signal follows it. */
 struct sensor_queue *sensor_service_queue_new(struct atl_app *app, void (*signal)(void *owner),
                                               void (*release)(void *owner), void *owner);
-/* Enables the sensor for the queue, or changes its period: 0, or -1 for an index outside the list
- * or a queue whose app ended. */
-int sensor_service_enable(struct sensor_queue *queue, int index, int period_us);
+/* Enables the sensor for the queue, or changes its period and withheld state: 0, or -1 for an
+ * index outside the list or a queue whose app ended. A withheld sensor (the app lacks access) stays
+ * enabled but gets no events, no flush, and no part in its stream. */
+int sensor_service_enable(struct sensor_queue *queue, int index, int period_us, bool withheld);
+/* 0, or -1 when the queue has the sensor disabled. */
+int sensor_service_withhold(struct sensor_queue *queue, int index, bool withheld);
 /* 0, or -1 when the queue has the sensor disabled; its events wait no more. */
 int sensor_service_disable(struct sensor_queue *queue, int index);
-/* A flush complete event of each enabled sensor, after that sensor's events so far: 0, or -1 for a
- * queue whose app ended. */
+/* A flush complete event of each enabled sensor not withheld, after that sensor's events so far:
+ * 0, or -1 for a queue whose app ended or that has a sensor withheld. */
 int sensor_service_flush(struct sensor_queue *queue);
 /* At most max of the queue's events, oldest first; their count. The next event signals again. */
 int sensor_service_take(struct sensor_queue *queue, struct sensor_queue_event *events, int max);
@@ -49,7 +52,7 @@ void sensor_service_queue_free(struct sensor_queue *queue);
 /* The app's queues end: their sensors are disabled and their events go; each still needs its free. */
 void sensor_service_app_end(struct atl_app *app);
 #ifdef ATL_TEST_HOOKS
-/* How many queues, of every app, have the sensor enabled. */
+/* How many queues, of every app, have the sensor enabled and not withheld. */
 int sensor_service_queues(int index);
 #endif
 

@@ -4,6 +4,7 @@
  * see doc/AOSP.md.
  */
 #import <CoreMotion/CoreMotion.h>
+#import <UIKit/UIKit.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -14,6 +15,7 @@
 
 #define STANDARD_GRAVITY 9.80665f // SensorManager.STANDARD_GRAVITY, m/s² per g
 #define MIN_PERIOD_US    10000
+#define ALTIMETER_PERIOD_US 1000000 // CoreMotion has no rate setting: updates come "every few seconds" (CMAltimeter.h)
 
 // SensorManager.SENSOR_STATUS_*
 #define UNRELIABLE 0
@@ -27,7 +29,10 @@ enum kind {
 	LINEAR_ACCELERATION,
 	ROTATION_VECTOR,
 	GAME_ROTATION_VECTOR,
-	ORIENTATION,
+	ORIENTATION, // the last of device motion's
+	PRESSURE,
+	STEP_COUNTER,
+	STEP_DETECTOR,
 	KINDS,
 };
 
@@ -41,6 +46,10 @@ static const struct device_sensor all[KINDS] = {
 	[ROTATION_VECTOR] = {11, "CoreMotion attitude", "Apple", 1, 1, 0, 0, MIN_PERIOD_US, 0},
 	[GAME_ROTATION_VECTOR] = {15, "CoreMotion attitude, arbitrary heading", "Apple", 1, 1, 0, 0, MIN_PERIOD_US, 0},
 	[ORIENTATION] = {3, "CoreMotion orientation", "Apple", 1, 360, 0, 0, MIN_PERIOD_US, 0},
+	// no CDD range: a phone barometer's usual 300 to 1100 hPa
+	[PRESSURE] = {6, "CoreMotion pressure", "Apple", 1, 1100, 0, 0, ALTIMETER_PERIOD_US, 0},
+	[STEP_COUNTER] = {19, "CoreMotion step counter", "Apple", 1, 1 << 24, 1, 0, 0, 0}, // a float holds each count up to 2^24
+	[STEP_DETECTOR] = {18, "CoreMotion step detector", "Apple", 1, 1, 1, 0, 0, 0},
 };
 
 static dispatch_once_t once;
@@ -52,8 +61,15 @@ static int n_sensors;
 
 // start and stop take lock, the handlers don't: a stop that waited for a handler can't deadlock
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-static _Atomic int periods[KINDS]; // 0: stopped
+static _Atomic int periods[KINDS]; // the accelerometer's and device motion's; 0: stopped
 static CMAttitudeReferenceFrame motion_frame; // under lock; 0: device motion stopped
+// the kinds after device motion's: made at their first start, run while on, under lock
+static CMAltimeter *altimeter;
+static CMPedometer *counter, *detector;
+static NSDate *counted_from; // the step counter's first start: its count runs from there for the process
+static bool on[KINDS];
+static _Atomic unsigned runs[KINDS]; // bumped at each start and stop: a handler of an older run sends nothing
+static _Atomic unsigned moves; // Dine's moves to and from the background: odd while there
 
 static void find(void *data)
 {
@@ -71,6 +87,13 @@ static void find(void *data)
 			case ROTATION_VECTOR:
 			case ORIENTATION:
 				present = manager.deviceMotionAvailable && north;
+				break;
+			case PRESSURE:
+				present = [CMAltimeter isRelativeAltitudeAvailable];
+				break;
+			case STEP_COUNTER:
+			case STEP_DETECTOR:
+				present = [CMPedometer isStepCountingAvailable];
 				break;
 			default:
 				present = manager.deviceMotionAvailable;
@@ -96,6 +119,12 @@ static int64_t stamp(NSTimeInterval timestamp)
 {
 	int64_t age = (int64_t)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - (int64_t)(timestamp * 1e9);
 	return atl_elapsed_ns() - age;
+}
+
+// an NSDate on atl_elapsed_ns's clock
+static int64_t wall_stamp(NSDate *date)
+{
+	return atl_elapsed_ns() + (int64_t)(date.timeIntervalSinceNow * 1e9);
 }
 
 static void send(enum kind kind, int64_t timestamp, int accuracy, const float *values, int n)
@@ -228,7 +257,7 @@ static void update_motion(void)
 {
 	int period = 0;
 	bool north = false;
-	for (enum kind kind = GYROSCOPE; kind < KINDS; kind++) {
+	for (enum kind kind = GYROSCOPE; kind <= ORIENTATION; kind++) {
 		int kind_period = atomic_load(&periods[kind]);
 		if (!kind_period)
 			continue;
@@ -252,6 +281,85 @@ static void update_motion(void)
 	}
 }
 
+// on the main queue, so no move comes between the observers and the state
+static void watch_background(void *data)
+{
+	for (NSNotificationName name in @[UIApplicationDidEnterBackgroundNotification, UIApplicationWillEnterForegroundNotification]) {
+		[NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+			atomic_fetch_add(&moves, 1);
+		}];
+	}
+	if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground)
+		atomic_fetch_add(&moves, 1);
+}
+
+// under lock; CMPedometer calls its handlers on a serial queue of its own
+static void start_updates(enum kind kind)
+{
+	unsigned run = atomic_fetch_add(&runs[kind], 1) + 1;
+	on[kind] = true;
+	if (kind == PRESSURE) {
+		if (!altimeter)
+			altimeter = [CMAltimeter new];
+		[altimeter startRelativeAltitudeUpdatesToQueue:queue withHandler:^(CMAltitudeData *data, NSError *error) {
+			if (data && atomic_load(&runs[PRESSURE]) == run)
+				send(PRESSURE, stamp(data.timestamp), HIGH, (float[]){data.pressure.doubleValue * 10}, 1); // kPa to hPa
+		}];
+	} else if (kind == STEP_COUNTER) {
+		if (!counter)
+			counter = [CMPedometer new];
+		if (!counted_from)
+			counted_from = [NSDate date];
+		__block double sent = -1;
+		[counter startPedometerUpdatesFromDate:counted_from withHandler:^(CMPedometerData *data, NSError *error) {
+			if (!data || atomic_load(&runs[STEP_COUNTER]) != run || data.numberOfSteps.doubleValue == sent)
+				return;
+			sent = data.numberOfSteps.doubleValue;
+			send(STEP_COUNTER, wall_stamp(data.endDate), HIGH, (float[]){sent}, 1);
+		}];
+	} else {
+		static dispatch_once_t watching;
+		dispatch_once(&watching, ^{
+			dispatch_async_f(dispatch_get_main_queue(), NULL, watch_background);
+		});
+		if (!detector)
+			detector = [CMPedometer new];
+		NSDate *since = [NSDate date];
+		__block unsigned seen = atomic_load(&moves);
+		__block long counted = 0;
+		__block int64_t last = wall_stamp(since);
+		[detector startPedometerUpdatesFromDate:since withHandler:^(CMPedometerData *data, NSError *error) {
+			if (!data || atomic_load(&runs[STEP_DETECTOR]) != run)
+				return;
+			long steps = data.numberOfSteps.longValue;
+			int64_t end = wall_stamp(data.endDate);
+			// the steps of Dine's time in the background come in one update at its return; Android's
+			// idle apps get no step events, so they count as seen
+			unsigned now = atomic_load(&moves);
+			bool away = now % 2 || now != seen;
+			seen = now;
+			// CoreMotion gives only a count: its new steps spread over the time since the last update
+			for (long step = counted + 1; !away && step <= steps; step++)
+				send(STEP_DETECTOR, last + (end - last) * (step - counted) / (steps - counted), HIGH, (float[]){1}, 1);
+			if (steps > counted) {
+				counted = steps;
+				last = end;
+			}
+		}];
+	}
+}
+
+// under lock
+static void stop_updates(enum kind kind)
+{
+	atomic_fetch_add(&runs[kind], 1);
+	on[kind] = false;
+	if (kind == PRESSURE)
+		[altimeter stopRelativeAltitudeUpdates];
+	else
+		[kind == STEP_COUNTER ? counter : detector stopPedometerUpdates];
+}
+
 void device_sensors_start(int index, int period_us)
 {
 	@autoreleasepool {
@@ -269,8 +377,10 @@ void device_sensors_start(int index, int period_us)
 					send(ACCELEROMETER, stamp(data.timestamp), HIGH, values, 3);
 				}];
 			}
-		} else {
+		} else if (kind <= ORIENTATION) {
 			update_motion();
+		} else if (!on[kind]) {
+			start_updates(kind); // no period: CoreMotion sets their rates
 		}
 		pthread_mutex_unlock(&lock);
 	}
@@ -284,8 +394,10 @@ void device_sensors_stop(int index)
 		atomic_store(&periods[kind], 0);
 		if (kind == ACCELEROMETER)
 			[manager stopAccelerometerUpdates];
-		else
+		else if (kind <= ORIENTATION)
 			update_motion();
+		else if (on[kind])
+			stop_updates(kind);
 		pthread_mutex_unlock(&lock);
 	}
 }

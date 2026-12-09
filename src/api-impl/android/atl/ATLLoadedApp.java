@@ -77,7 +77,7 @@ public final class ATLLoadedApp {
 	public final InputMethodManager input_method = new InputMethodManager();
 	// its managers of the device slot, made at their first use
 	private final Object device_lock = new Object();
-	private android.hardware.SensorManager sensor_manager; // under device_lock
+	private android.hardware.SystemSensorManager sensor_manager; // under device_lock
 	private android.os.SystemVibrator vibrator; // under device_lock
 	private android.net.ConnectivityManager connectivity_manager; // under device_lock
 	private android.content.ClipboardManager clipboard_manager; // under device_lock
@@ -134,12 +134,16 @@ public final class ATLLoadedApp {
 
 	/** The app's permissions may have changed in this process: its managers check them again. */
 	public void permissionsChanged() {
-		android.location.LocationManager manager;
+		android.location.LocationManager locations;
+		android.hardware.SystemSensorManager sensors;
 		synchronized (device_lock) {
-			manager = location_manager;
+			locations = location_manager;
+			sensors = sensor_manager;
 		}
-		if (manager != null)
-			manager.permissionsChanged();
+		if (locations != null)
+			locations.permissionsChanged();
+		if (sensors != null)
+			sensors.permissionsChanged();
 	}
 
 	/** The app's Vibrator, the same for each of its contexts. */

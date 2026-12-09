@@ -71,6 +71,19 @@ static int flags_of(const struct device_sensor *sensor)
 	}
 }
 
+/* Copyright (C) 2010 The Android Open Source Project: Sensor's constructor's required permission
+ * of the step sensors; TYPE_HEART_RATE's BODY_SENSORS is left out */
+static const char *permission_of(const struct device_sensor *sensor)
+{
+	switch (sensor->type) {
+		case 18: // TYPE_STEP_DETECTOR
+		case 19: // TYPE_STEP_COUNTER
+			return "android.permission.ACTIVITY_RECOGNITION";
+		default:
+			return "";
+	}
+}
+
 JNIEXPORT jboolean JNICALL Java_android_hardware_SystemSensorManager_nativeGetSensorAtIndex(JNIEnv *env, jclass class, jobject java_sensor, jint index)
 {
 	const struct device_sensor *sensors;
@@ -80,6 +93,7 @@ JNIEXPORT jboolean JNICALL Java_android_hardware_SystemSensorManager_nativeGetSe
 	jstring name = _JSTRING(sensor->name ?: "");
 	jstring vendor = _JSTRING(sensor->vendor ?: "");
 	jstring none = _JSTRING("");
+	jstring permission = _JSTRING(permission_of(sensor));
 	_SET_OBJ_FIELD(java_sensor, "mName", "Ljava/lang/String;", name);
 	_SET_OBJ_FIELD(java_sensor, "mVendor", "Ljava/lang/String;", vendor);
 	_SET_INT_FIELD(java_sensor, "mVersion", sensor->version);
@@ -90,12 +104,13 @@ JNIEXPORT jboolean JNICALL Java_android_hardware_SystemSensorManager_nativeGetSe
 	_SET_INT_FIELD(java_sensor, "mMinDelay", sensor->min_delay_us);
 	_SET_INT_FIELD(java_sensor, "mMaxDelay", sensor->max_delay_us);
 	_SET_INT_FIELD(java_sensor, "mFlags", flags_of(sensor));
-	_SET_OBJ_FIELD(java_sensor, "mRequiredPermission", "Ljava/lang/String;", none);
+	_SET_OBJ_FIELD(java_sensor, "mRequiredPermission", "Ljava/lang/String;", permission);
 	if (!(*env)->CallBooleanMethod(env, java_sensor, _METHOD_OF(java_sensor, "setType", "(I)Z"), sensor->type))
 		_SET_OBJ_FIELD(java_sensor, "mStringType", "Ljava/lang/String;", none);
 	(*env)->DeleteLocalRef(env, name);
 	(*env)->DeleteLocalRef(env, vendor);
 	(*env)->DeleteLocalRef(env, none);
+	(*env)->DeleteLocalRef(env, permission);
 	return true;
 }
 
@@ -144,9 +159,14 @@ JNIEXPORT jlong JNICALL Java_android_hardware_SystemSensorManager_00024BaseEvent
 	return _INTPTR(sensor_service_queue_new(app, signal_queue, release_queue, java_queue));
 }
 
-JNIEXPORT jint JNICALL Java_android_hardware_SystemSensorManager_00024BaseEventQueue_nativeEnableSensor(JNIEnv *env, jclass class, jlong queue, jint handle, jint rate_us, jint max_batch_report_latency_us)
+JNIEXPORT jint JNICALL Java_android_hardware_SystemSensorManager_00024BaseEventQueue_nativeEnableSensor(JNIEnv *env, jclass class, jlong queue, jint handle, jint rate_us, jint max_batch_report_latency_us, jboolean withheld)
 {
-	return sensor_service_enable(_PTR(queue), handle, rate_us);
+	return sensor_service_enable(_PTR(queue), handle, rate_us, withheld);
+}
+
+JNIEXPORT jint JNICALL Java_android_hardware_SystemSensorManager_00024BaseEventQueue_nativeWithholdSensor(JNIEnv *env, jclass class, jlong queue, jint handle, jboolean withheld)
+{
+	return sensor_service_withhold(_PTR(queue), handle, withheld);
 }
 
 JNIEXPORT jint JNICALL Java_android_hardware_SystemSensorManager_00024BaseEventQueue_nativeDisableSensor(JNIEnv *env, jclass class, jlong queue, jint handle)

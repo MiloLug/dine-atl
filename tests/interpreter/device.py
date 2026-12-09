@@ -15,8 +15,10 @@ ALLOW_LOCATION = "Allow only while using the app"
 LOCATION = r"\[android.permission.ACCESS_FINE_LOCATION, android.permission.ACCESS_COARSE_LOCATION\]"
 
 # the sensor types of ios's device backend: accelerometer, gyroscope, magnetic field, gravity,
-# linear acceleration, rotation vector, game rotation vector, orientation
-IOS_SENSORS = "1,4,2,9,10,11,15,3"
+# linear acceleration, rotation vector, game rotation vector, orientation, pressure, step counter,
+# step detector; the row starts none of the last three (their first start may bring iOS's Motion
+# prompt)
+IOS_SENSORS = "1,4,2,9,10,11,15,3,6,19,18"
 
 
 def number(ctx, pattern: str) -> float | None:
@@ -141,7 +143,7 @@ SCENARIOS = [
         activate("Deny"),
         wait("device done", "nav: container dismissed exit"),
         ends(0),
-        logged(f"^device: sensors list 8 {IOS_SENSORS}$", "^device: sensors register-null false$",
+        logged(f"^device: sensors list {IOS_SENSORS.count(',') + 1} {IOS_SENSORS}$", "^device: sensors register-null false$",
                "^device: sensors after-unregister 0$"),
         logged("^device: vibrator has-vibrator true$", "^device: vibrator amplitude-control true$",
                "^device: vibrator one-shot returned$", "^device: vibrator haptic true$"),

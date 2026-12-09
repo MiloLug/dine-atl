@@ -18,13 +18,17 @@
  * slot's, and a queue's natives call the shared sensor service (src/shared/sensor_service.c),
  * whose events reach the queue's Looper as a drain Message; no dynamic sensors, data injection,
  * operation parameters or direct channels, as a device that has none; a one-shot sensor is
- * disabled from Java once it fired.
+ * disabled from Java once it fired; the permission check of frameworks/native's
+ * services/sensorservice/SensorService.cpp and SensorEventConnection.cpp, at the same tag, runs
+ * here, at enable, per drain and at a flush.
  */
 
 package android.hardware;
 
 import android.annotation.UnsupportedAppUsage;
 import android.atl.ATLLoadedApp;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.MemoryFile;
@@ -55,6 +59,12 @@ public class SystemSensorManager extends SensorManager {
     private static final int MAX_LISTENER_COUNT = 128;
     // SensorService's answer to a direct channel on a device without direct report (-ENOMEM)
     private static final int NO_MEMORY = -12;
+    private static final int BAD_VALUE = -22; // SensorService::enable's refusal (-EINVAL)
+
+    // a sensor's access for the app: AOSP's yes and no, and ATL's withheld (registered, no events)
+    private static final int ALLOWED = 0;
+    private static final int WITHHELD = 1;
+    private static final int REFUSED = 2;
 
     private static native boolean nativeGetSensorAtIndex(Sensor sensor, int index);
 
@@ -103,6 +113,36 @@ public class SystemSensorManager extends SensorManager {
             if (mFullSensorsList.size() != known) sensorListGrew();
         }
         return mFullSensorsList;
+    }
+
+    /* Copyright (C) 2010 The Android Open Source Project: SensorService::canAccessSensor. The app op
+     * is ATL's: a legacy app's (targetSdk < 23) answer to its review, else allowed, as AOSP 10 leaves
+     * it for the others. A legacy app is asked only after its onCreate here, so its op withholds
+     * rather than refuses. */
+    private int access(Sensor sensor) {
+        String permission = sensor.getRequiredPermission();
+        if (permission == null || permission.isEmpty()) return ALLOWED;
+        boolean legacy = mTargetSdkLevel < Build.VERSION_CODES.M;
+        boolean requested = mApp.pkg.requestedPermissions.contains(permission);
+        boolean granted = mApp.checkPermission(permission) == PackageManager.PERMISSION_GRANTED;
+        boolean held = legacy ? requested : granted;
+        boolean opAllowed = !legacy || !requested || granted;
+        int type = sensor.getType();
+        // before Q the step sensors needed no permission
+        boolean preQStep = (type == Sensor.TYPE_STEP_COUNTER || type == Sensor.TYPE_STEP_DETECTOR)
+                && mTargetSdkLevel <= Build.VERSION_CODES.P;
+        if (!held && !preQStep) return REFUSED;
+        return opAllowed ? ALLOWED : WITHHELD;
+    }
+
+    /** @hide The app's permissions may have changed in this process: its sensors are checked again. */
+    public void permissionsChanged() {
+        synchronized (mSensorListeners) {
+            for (SensorEventQueue queue : mSensorListeners.values()) queue.checkAccess();
+        }
+        synchronized (mTriggerListeners) {
+            for (TriggerEventQueue queue : mTriggerListeners.values()) queue.checkAccess();
+        }
     }
 
     /** @hide */
@@ -341,7 +381,8 @@ public class SystemSensorManager extends SensorManager {
         private static native long nativeInitBaseEventQueue(ATLLoadedApp app,
                 BaseEventQueue queue);
         private static native int nativeEnableSensor(long eventQ, int handle, int rateUs,
-                int maxBatchReportLatencyUs);
+                int maxBatchReportLatencyUs, boolean withheld);
+        private static native int nativeWithholdSensor(long eventQ, int handle, boolean withheld);
         private static native int nativeDisableSensor(long eventQ, int handle);
         private static native void nativeDestroySensorEventQueue(long eventQ);
         private static native int nativeFlushSensor(long eventQ);
@@ -354,6 +395,8 @@ public class SystemSensorManager extends SensorManager {
 
         private long mNativeSensorEventQueue; // under this queue's lock
         private final SparseBooleanArray mActiveSensors = new SparseBooleanArray();
+        private final SparseBooleanArray mWithheld = new SparseBooleanArray(); // under this queue's lock
+        private final SparseIntArray mDrainAccess = new SparseIntArray(); // on the Looper's thread
         protected final SparseIntArray mSensorAccuracies = new SparseIntArray();
         private final CloseGuard mCloseGuard = CloseGuard.get();
         protected final SystemSensorManager mManager;
@@ -434,6 +477,7 @@ public class SystemSensorManager extends SensorManager {
 
         public synchronized int flush() {
             if (mNativeSensorEventQueue == 0) throw new NullPointerException();
+            checkAccess(); // SensorService::flushSensor checks access at the flush
             return nativeFlushSensor(mNativeSensorEventQueue);
         }
 
@@ -468,8 +512,55 @@ public class SystemSensorManager extends SensorManager {
                 Sensor sensor, int rateUs, int maxBatchReportLatencyUs) {
             if (mNativeSensorEventQueue == 0) throw new NullPointerException();
             if (sensor == null) throw new NullPointerException();
-            return nativeEnableSensor(mNativeSensorEventQueue, sensor.getHandle(), rateUs,
-                    maxBatchReportLatencyUs);
+            int access = mManager.access(sensor);
+            if (access == REFUSED) {
+                Log.e("SensorService", "Tried enabling a sensor (" + sensor.getName()
+                        + ") without holding its required permission: "
+                        + sensor.getRequiredPermission());
+                return BAD_VALUE;
+            }
+            int result = nativeEnableSensor(mNativeSensorEventQueue, sensor.getHandle(), rateUs,
+                    maxBatchReportLatencyUs, access == WITHHELD);
+            if (result == 0) mWithheld.put(sensor.getHandle(), access == WITHHELD);
+            return result;
+        }
+
+        // under this queue's lock
+        private void withhold(int handle, boolean withheld) {
+            if (mNativeSensorEventQueue != 0 && mWithheld.get(handle) != withheld
+                    && nativeWithholdSensor(mNativeSensorEventQueue, handle, withheld) == 0) {
+                mWithheld.put(handle, withheld);
+            }
+        }
+
+        // under the manager's listener lock, which add and remove hold
+        synchronized void checkAccess() {
+            for (int i = 0; i < mActiveSensors.size(); i++) {
+                Sensor sensor = mManager.mHandleToSensor.get(mActiveSensors.keyAt(i));
+                if (mActiveSensors.valueAt(i) && sensor != null)
+                    withhold(sensor.getHandle(), mManager.access(sensor) != ALLOWED);
+            }
+        }
+
+        /* Copyright (C) 2010 The Android Open Source Project: SensorEventConnection's
+         * noteOpIfRequired, once per taken batch and sensor; it also checks the permission, as a revoke
+         * here ends no app. A sensor found without access is withheld. */
+        private boolean deliverable(int handle) {
+            Sensor sensor = mManager.mHandleToSensor.get(handle);
+            if (sensor == null || sensor.getRequiredPermission() == null
+                    || sensor.getRequiredPermission().isEmpty()) {
+                return true;
+            }
+            int access = mDrainAccess.get(handle, -1);
+            if (access < 0) {
+                // under the lock, so a checkAccess after a grant comes after it
+                synchronized (this) {
+                    access = mManager.access(sensor);
+                    if (access != ALLOWED) withhold(handle, true);
+                }
+                mDrainAccess.put(handle, access);
+            }
+            return access == ALLOWED;
         }
 
         private synchronized int disableSensor(Sensor sensor) {
@@ -491,6 +582,7 @@ public class SystemSensorManager extends SensorManager {
         // The listeners run outside this queue's lock: they may unregister, which disposes it.
         private void drain() {
             for (;;) {
+                mDrainAccess.clear();
                 int n;
                 synchronized (this) {
                     if (mNativeSensorEventQueue == 0) return;
@@ -501,7 +593,7 @@ public class SystemSensorManager extends SensorManager {
                 for (int i = 0; i < n; i++) {
                     if (mFlushes[i]) {
                         dispatchFlushCompleteEvent(mHandles[i]);
-                    } else {
+                    } else if (deliverable(mHandles[i])) {
                         System.arraycopy(mValues, i * VALUES, mScratch, 0, VALUES);
                         dispatchSensorEvent(mHandles[i], mScratch, mAccuracies[i],
                                 mTimestamps[i]);

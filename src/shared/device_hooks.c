@@ -7,7 +7,7 @@
 #include "device_hooks.h"
 #include "upcall.h"
 
-#define TEST_SENSORS 8
+#define TEST_SENSORS 16
 
 static pthread_once_t list_once = PTHREAD_ONCE_INIT;
 // the machine's sensors, then the tests': never moved, as callers keep the list
