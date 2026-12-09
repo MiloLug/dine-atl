@@ -11,9 +11,9 @@
  * Every call takes any thread. */
 
 #define SENSOR_SERVICE_VALUES 16 // per event, as AOSP's sensors_event_t
-/* A queue keeps this many events per sensor and drops the oldest beyond: about what AOSP's 4 KiB
- * socket of a non-batched connection holds (104-byte events), where SensorService drops too. */
-#define SENSOR_SERVICE_RING 40
+/* A queue keeps this many events over all its sensors and drops the oldest beyond: about what an
+ * AOSP 10 connection without FIFO sensors holds (4 KiB socket, 100 KiB cache, 104-byte events). */
+#define SENSOR_SERVICE_EVENTS ((4 * 1024 + 100 * 1024) / 104)
 
 struct atl_app;
 struct sensor_queue;

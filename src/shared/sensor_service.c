@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2010 The Android Open Source Project, from frameworks/native
- * services/sensorservice/SensorService.cpp at android-security-10.0.0_r75, Apache License 2.0;
- * see doc/AOSP.md.
+ * services/sensorservice/SensorService.cpp and SensorEventConnection.cpp at
+ * android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md.
  */
 #include <pthread.h>
 #include <stdlib.h>
@@ -11,17 +11,17 @@
 #include "sensor_service.h"
 #include "upcall.h"
 
-#define RING SENSOR_SERVICE_RING
-
 struct entry {
 	int index;
 	int period_us; // clamped to the sensor's delays
 	bool withheld; // the app lacks access: no events, no part in the stream
-	struct sensor_queue_event ring[RING];
-	uint64_t seqs[RING];
-	int head, count;
 	int flushes;        // flush completes still to take
 	uint64_t flush_seq; // after the events before the last flush
+};
+
+struct slot {
+	uint64_t seq;
+	struct sensor_queue_event event;
 };
 
 struct sensor_queue {
@@ -36,6 +36,10 @@ struct sensor_queue {
 	bool pending; // signalled since the last take
 	struct entry **entries;
 	int n_entries;
+	// the waiting events of all its sensors, oldest at head; it never shrinks while events can come:
+	// shrinking at each empty take would churn malloc at the sensors' rate
+	struct slot *slots;
+	int head, count, size;
 };
 
 // orders the backend's start and stop as their periods were computed; taken before lock
@@ -99,6 +103,14 @@ static void apply(const struct change *changes, int n)
 }
 
 // under lock
+static void drop_events(struct sensor_queue *queue)
+{
+	free(queue->slots);
+	queue->slots = NULL;
+	queue->head = queue->count = queue->size = 0;
+}
+
+// under lock: the entries and the waiting events
 static void drop_entries(struct sensor_queue *queue)
 {
 	for (int i = 0; i < queue->n_entries; i++)
@@ -106,6 +118,32 @@ static void drop_entries(struct sensor_queue *queue)
 	free(queue->entries);
 	queue->entries = NULL;
 	queue->n_entries = 0;
+	drop_events(queue);
+}
+
+// under lock: a new last slot, which drops the oldest event when the queue is full
+static struct slot *push(struct sensor_queue *queue)
+{
+	if (queue->count == queue->size && queue->size < SENSOR_SERVICE_EVENTS) {
+		int size = queue->size ? 2 * queue->size : 1;
+		if (size > SENSOR_SERVICE_EVENTS)
+			size = SENSOR_SERVICE_EVENTS;
+		struct slot *grown = malloc(size * sizeof(*grown));
+		if (!grown)
+			abort();
+		for (int i = 0; i < queue->count; i++)
+			grown[i] = queue->slots[(queue->head + i) % queue->size];
+		free(queue->slots);
+		queue->slots = grown;
+		queue->size = size;
+		queue->head = 0;
+	}
+	if (queue->count == queue->size) {
+		struct slot *slot = &queue->slots[queue->head];
+		queue->head = (queue->head + 1) % queue->size;
+		return slot;
+	}
+	return &queue->slots[(queue->head + queue->count++) % queue->size];
 }
 
 // under lock: the streams the queue's entries ran, recomputed without them
@@ -198,6 +236,13 @@ int sensor_service_disable(struct sensor_queue *queue, int index)
 	}
 	free(queue->entries[i]);
 	queue->entries[i] = queue->entries[--queue->n_entries];
+	int kept = 0;
+	for (int j = 0; j < queue->count; j++) {
+		struct slot *slot = &queue->slots[(queue->head + j) % queue->size];
+		if (slot->event.index != index)
+			queue->slots[(queue->head + kept++) % queue->size] = *slot;
+	}
+	queue->count = kept;
 	struct change change;
 	bool changed = update_stream(index, &change);
 	pthread_mutex_unlock(&lock);
@@ -272,17 +317,10 @@ void atl_upcall_sensor_event(int index, int64_t timestamp_ns, int accuracy, cons
 		struct entry *entry = entry_of(queue, index);
 		if (!entry || entry->withheld || queue->stalled)
 			continue;
-		int slot;
-		if (entry->count == RING) {
-			slot = entry->head;
-			entry->head = (entry->head + 1) % RING;
-		} else {
-			slot = (entry->head + entry->count++) % RING;
-		}
-		struct sensor_queue_event *event = &entry->ring[slot];
-		*event = (struct sensor_queue_event){.index = index, .accuracy = accuracy, .timestamp_ns = timestamp_ns};
-		memcpy(event->values, values, n * sizeof(*values));
-		entry->seqs[slot] = next_seq++;
+		struct slot *slot = push(queue);
+		slot->seq = next_seq++;
+		slot->event = (struct sensor_queue_event){.index = index, .accuracy = accuracy, .timestamp_ns = timestamp_ns};
+		memcpy(slot->event.values, values, n * sizeof(*values));
 		wake(queue);
 	}
 	pthread_mutex_unlock(&lock);
@@ -294,32 +332,25 @@ int sensor_service_take(struct sensor_queue *queue, struct sensor_queue_event *e
 	pthread_mutex_lock(&lock);
 	queue->pending = false;
 	while (n < max) {
-		// the oldest of the entries' first events and flush completes
-		struct entry *oldest = NULL;
-		uint64_t oldest_seq = 0;
-		bool flush = false;
+		// the oldest of the first waiting event and the entries' flush completes
+		struct entry *flushed = NULL;
+		uint64_t oldest_seq = queue->count ? queue->slots[queue->head].seq : UINT64_MAX;
 		for (int i = 0; i < queue->n_entries; i++) {
 			struct entry *entry = queue->entries[i];
-			if (entry->count && (!oldest || entry->seqs[entry->head] < oldest_seq)) {
-				oldest = entry;
-				oldest_seq = entry->seqs[entry->head];
-				flush = false;
-			}
-			if (entry->flushes && (!oldest || entry->flush_seq < oldest_seq)) {
-				oldest = entry;
+			if (entry->flushes && entry->flush_seq < oldest_seq) {
+				flushed = entry;
 				oldest_seq = entry->flush_seq;
-				flush = true;
 			}
 		}
-		if (!oldest)
-			break;
-		if (flush) {
-			oldest->flushes--;
-			events[n++] = (struct sensor_queue_event){.index = oldest->index, .flush_complete = true};
+		if (flushed) {
+			flushed->flushes--;
+			events[n++] = (struct sensor_queue_event){.index = flushed->index, .flush_complete = true};
+		} else if (queue->count) {
+			events[n++] = queue->slots[queue->head].event;
+			queue->head = (queue->head + 1) % queue->size;
+			queue->count--;
 		} else {
-			events[n++] = oldest->ring[oldest->head];
-			oldest->head = (oldest->head + 1) % RING;
-			oldest->count--;
+			break;
 		}
 	}
 	pthread_mutex_unlock(&lock);
@@ -330,10 +361,9 @@ void sensor_service_post_failed(struct sensor_queue *queue)
 {
 	pthread_mutex_lock(&lock);
 	queue->stalled = true;
-	for (int i = 0; i < queue->n_entries; i++) {
-		queue->entries[i]->count = 0;
+	drop_events(queue);
+	for (int i = 0; i < queue->n_entries; i++)
 		queue->entries[i]->flushes = 0;
-	}
 	pthread_mutex_unlock(&lock);
 }
 

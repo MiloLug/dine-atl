@@ -293,16 +293,28 @@ static void watch_background(void *data)
 		atomic_fetch_add(&moves, 1);
 }
 
-// under lock; CMPedometer calls its handlers on a serial queue of its own
+static void report(enum kind kind, NSError *error, bool *told)
+{
+	if (error && !*told) {
+		*told = true;
+		NSLog(@"device: %s: %@", all[kind].name, error);
+	}
+}
+
+// under lock; the step detector's handler runs on CMPedometer's own serial queue, the others on queue
 static void start_updates(enum kind kind)
 {
 	unsigned run = atomic_fetch_add(&runs[kind], 1) + 1;
 	on[kind] = true;
+	__block bool told = false;
 	if (kind == PRESSURE) {
 		if (!altimeter)
 			altimeter = [CMAltimeter new];
 		[altimeter startRelativeAltitudeUpdatesToQueue:queue withHandler:^(CMAltitudeData *data, NSError *error) {
-			if (data && atomic_load(&runs[PRESSURE]) == run)
+			if (atomic_load(&runs[PRESSURE]) != run)
+				return;
+			report(PRESSURE, error, &told);
+			if (data)
 				send(PRESSURE, stamp(data.timestamp), HIGH, (float[]){data.pressure.doubleValue * 10}, 1); // kPa to hPa
 		}];
 	} else if (kind == STEP_COUNTER) {
@@ -311,11 +323,27 @@ static void start_updates(enum kind kind)
 		if (!counted_from)
 			counted_from = [NSDate date];
 		__block double sent = -1;
-		[counter startPedometerUpdatesFromDate:counted_from withHandler:^(CMPedometerData *data, NSError *error) {
-			if (!data || atomic_load(&runs[STEP_COUNTER]) != run || data.numberOfSteps.doubleValue == sent)
+		// on queue. Android's on-change sensors report at activation, CMPedometer's updates only after a
+		// step: the start's query stands in (source.android.com/docs/core/interaction/sensors/report-modes)
+		void (^count)(CMPedometerData *, NSError *, bool) = ^(CMPedometerData *data, NSError *error, bool start) {
+			if (atomic_load(&runs[STEP_COUNTER]) != run)
 				return;
-			sent = data.numberOfSteps.doubleValue;
-			send(STEP_COUNTER, wall_stamp(data.endDate), HIGH, (float[]){sent}, 1);
+			report(STEP_COUNTER, error, &told);
+			double steps = data.numberOfSteps.doubleValue;
+			if (!data || steps <= sent || (start && sent >= 0))
+				return;
+			sent = steps;
+			send(STEP_COUNTER, wall_stamp(data.endDate), HIGH, (float[]){steps}, 1);
+		};
+		[counter queryPedometerDataFromDate:counted_from toDate:[NSDate date] withHandler:^(CMPedometerData *data, NSError *error) {
+			[queue addOperationWithBlock:^{
+				count(data, error, true);
+			}];
+		}];
+		[counter startPedometerUpdatesFromDate:counted_from withHandler:^(CMPedometerData *data, NSError *error) {
+			[queue addOperationWithBlock:^{
+				count(data, error, false);
+			}];
 		}];
 	} else {
 		static dispatch_once_t watching;
@@ -329,7 +357,10 @@ static void start_updates(enum kind kind)
 		__block long counted = 0;
 		__block int64_t last = wall_stamp(since);
 		[detector startPedometerUpdatesFromDate:since withHandler:^(CMPedometerData *data, NSError *error) {
-			if (!data || atomic_load(&runs[STEP_DETECTOR]) != run)
+			if (atomic_load(&runs[STEP_DETECTOR]) != run)
+				return;
+			report(STEP_DETECTOR, error, &told);
+			if (!data)
 				return;
 			long steps = data.numberOfSteps.longValue;
 			int64_t end = wall_stamp(data.endDate);

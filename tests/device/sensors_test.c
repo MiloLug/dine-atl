@@ -1,8 +1,9 @@
 /* The sensor service on a fake backend of two sensors: one stream per sensor at the shortest
  * period of every app's queues, clamped to the sensor's delays; restarts and stops; one signal
- * until a take; events in order, across sensors and flushes; the ring dropping its oldest; a
- * failed post; the fan-out; app end and free releasing each queue once, also one made after its
- * app's end; a withheld sensor (no events, no flush, no part in the stream). */
+ * until a take; events in order, across sensors and flushes; a burst kept whole, a full queue
+ * dropping its oldest over all its sensors; a disabled sensor's waiting events; a failed post; the
+ * fan-out; app end and free releasing each queue once, also one made after its app's end; a
+ * withheld sensor (no events, no flush, no part in the stream). */
 
 #include <stdio.h>
 #include <unistd.h>
@@ -72,6 +73,18 @@ static int take(struct sensor_queue *queue)
 	return sensor_service_take(queue, taken, 128);
 }
 
+static int take_all(struct sensor_queue *queue, int64_t *first, struct sensor_queue_event *last)
+{
+	int total = 0, n;
+	while ((n = take(queue)) > 0) {
+		if (!total)
+			*first = taken[0].timestamp_ns;
+		*last = taken[n - 1];
+		total += n;
+	}
+	return total;
+}
+
 int main(void)
 {
 	alarm(30);
@@ -120,9 +133,21 @@ int main(void)
 	for (int i = 0; i < 100; i++)
 		event(0, 100 + i);
 	n = take(q1);
-	check(n == SENSOR_SERVICE_RING && taken[0].timestamp_ns == 200 - SENSOR_SERVICE_RING && taken[n - 1].timestamp_ns == 199,
-	      "a full queue keeps its newest events");
+	bool ordered = n == 100;
+	for (int i = 0; ordered && i < n; i++)
+		ordered = taken[i].index == 0 && taken[i].timestamp_ns == 100 + i;
+	check(ordered, "a burst stays whole");
 	take(q2);
+
+	for (int i = 0; i < SENSOR_SERVICE_EVENTS; i++)
+		event(0, 1000 + i);
+	event(1, 1000 + SENSOR_SERVICE_EVENTS);
+	int64_t first = 0;
+	struct sensor_queue_event last = {0};
+	n = take_all(q1, &first, &last);
+	check(n == SENSOR_SERVICE_EVENTS && first == 1001 && last.index == 1 && last.timestamp_ns == 1000 + SENSOR_SERVICE_EVENTS,
+	      "a full queue keeps its newest events over all its sensors");
+	take_all(q2, &first, &last);
 
 	event(0, 300);
 	event(1, 301);
@@ -134,7 +159,19 @@ int main(void)
 	      "each sensor's flush complete after the events before the flush");
 	take(q2);
 
+	// a full queue whose head moved on: the disable compacts across the ring's wrap
+	for (int i = 0; i <= SENSOR_SERVICE_EVENTS; i++)
+		event(i % 2, 2000 + i);
 	sensor_service_disable(q1, 1);
+	bool kept = true;
+	int total = 0;
+	while ((n = take(q1)) > 0) {
+		for (int i = 0; i < n; i++, total++)
+			kept = kept && taken[i].index == 0 && taken[i].timestamp_ns == 2002 + 2 * total;
+	}
+	check(kept && total == SENSOR_SERVICE_EVENTS / 2, "a disabled sensor's waiting events go");
+	take_all(q2, &first, &last);
+
 	event(0, 400);
 	int signals = o1.signals;
 	sensor_service_post_failed(q1);

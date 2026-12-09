@@ -122,6 +122,7 @@ dev.dine.framework.device.LocationTest#testSingleUpdate
 dev.dine.framework.device.LocationTest#testTheManagerIsTheApps
 dev.dine.framework.device.LocationTest#testTheMinimumTime
 dev.dine.framework.device.LocationTest#testTheResetMarkerWithholdsWithoutANotice
+dev.dine.framework.device.SensorDispatchTest#testABlockedQueueKeepsABurst
 dev.dine.framework.device.SensorDispatchTest#testAFullQueueDropsItsOldestEvents
 dev.dine.framework.device.SensorDispatchTest#testATriggerNeedsAOneShotSensor
 dev.dine.framework.device.SensorDispatchTest#testATriggerSensorFiresOnce

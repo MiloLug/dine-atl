@@ -31,8 +31,9 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   app's end released at once); source `tests/device/connectivity_test.c`.
 - `device-sensors`: the shared sensor service on a fake backend (one stream per sensor at the
   shortest period of every app's queues, clamped to the sensor's delays; restarts and stops; one
-  signal until a take; event order across sensors and flushes; the ring dropping its oldest; a
-  failed post; app end and free); source `tests/device/sensors_test.c`.
+  signal until a take; event order across sensors and flushes; a burst kept whole; a full queue
+  dropping its oldest over all its sensors; a disabled sensor's waiting events; a failed post; app
+  end and free); source `tests/device/sensors_test.c`.
 - `device-location`: the shared location service on a fake backend of two providers, as AOSP 10's
   LocationManagerService (each provider at the smallest interval of every app's requests, a
   replacement keeping it running; passive and fused requests; the first fix, minimum time with its

@@ -40,6 +40,8 @@ public class ByHandActivity extends Activity implements SensorEventListener {
 	private SensorManager sensors;
 	private LocationManager locations;
 	private String location = "none";
+	private String asked = "none";
+	private int answers;
 	private final LocationListener location_listener = new LocationListener() {
 		@Override
 		public void onLocationChanged(Location fix) {
@@ -171,16 +173,22 @@ public class ByHandActivity extends Activity implements SensorEventListener {
 		super.onDestroy();
 	}
 
+	// numbered on screen: a request that never ends leaves the last number up
+	private void answered(String answer) {
+		asked = ++answers + " " + answer;
+		log(answer);
+	}
+
 	@Override
 	public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
 		if (requestCode == MOTION_REQUEST) {
-			log("activity-recognition " + (checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED ? "granted" : "denied"));
+			answered("activity-recognition " + (checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED ? "granted" : "denied"));
 			return;
 		}
 		String provider = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ? LocationManager.GPS_PROVIDER
 		                  : checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ? LocationManager.NETWORK_PROVIDER
 		                                                                                                                         : null;
-		log("location provider " + provider);
+		answered("location provider " + provider);
 		if (provider == null)
 			return;
 		location = "waiting for " + provider;
@@ -241,11 +249,11 @@ public class ByHandActivity extends Activity implements SensorEventListener {
 		double norm = Math.sqrt(magnetic[0] * magnetic[0] + magnetic[1] * magnetic[1] + magnetic[2] * magnetic[2]);
 		String text = format("accel x %+.2f y %+.2f z %+.2f\ngyro x %+.2f y %+.2f z %+.2f\n"
 		                     + "field x %+.1f y %+.1f z %+.1f |B| %.0f\norientation azimuth %.0f pitch %+.0f roll %+.0f\n"
-		                     + "rotation vector azimuth %.0f\nfield azimuth %.0f\nnetwork %s\nlocation %s\n"
+		                     + "rotation vector azimuth %.0f\nfield azimuth %.0f\nnetwork %s\nasked %s\nlocation %s\n"
 		                     + "pressure %.2f hPa\nsteps %.0f, detected %d",
 		                     accelerometer[0], accelerometer[1], accelerometer[2], gyroscope[0], gyroscope[1],
 		                     gyroscope[2], magnetic[0], magnetic[1], magnetic[2], norm, orientation[0], orientation[1],
-		                     orientation[2], degrees(vectorAzimuth), degrees(fieldAzimuth), network, location,
+		                     orientation[2], degrees(vectorAzimuth), degrees(fieldAzimuth), network, asked, location,
 		                     pressure, steps, detected);
 		readout.setText(text);
 		long now = System.currentTimeMillis();

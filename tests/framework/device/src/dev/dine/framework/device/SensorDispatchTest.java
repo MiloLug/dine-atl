@@ -219,11 +219,11 @@ public class SensorDispatchTest extends android.test.InstrumentationTestCase {
 		             recorder.heard());
 	}
 
-	public void testAFullQueueDropsItsOldestEvents() throws Exception {
-		HandlerThread worker = worker();
-		Handler handler = new Handler(worker.getLooper());
-		Recorder recorder = register(handler, gyroscope);
-		final CountDownLatch blocked = new CountDownLatch(1), release = new CountDownLatch(1);
+	// a listener of the sensor on a worker whose Looper runs nothing until release counts down
+	private Recorder registerBlocked(Sensor sensor, final CountDownLatch release) throws InterruptedException {
+		Handler handler = new Handler(worker().getLooper());
+		Recorder recorder = register(handler, sensor);
+		final CountDownLatch blocked = new CountDownLatch(1);
 		handler.post(() -> {
 			blocked.countDown();
 			try {
@@ -232,7 +232,27 @@ public class SensorDispatchTest extends android.test.InstrumentationTestCase {
 			}
 		});
 		assertTrue(blocked.await(WAIT_S, TimeUnit.SECONDS));
+		return recorder;
+	}
+
+	public void testABlockedQueueKeepsABurst() throws Exception {
+		CountDownLatch release = new CountDownLatch(1);
+		Recorder recorder = registerBlocked(gyroscope, release);
 		final int sent = 200;
+		for (int i = 1; i <= sent; i++)
+			TestSensors.event(gyroscope, 2000 + i, SensorManager.SENSOR_STATUS_ACCURACY_HIGH, i, 0, 0);
+		release.countDown();
+		recorder.awaitTimestamp(2000 + sent);
+		List<Seen> events = recorder.events();
+		assertEquals("kept of " + sent, sent, events.size());
+		for (int i = 0; i < sent; i++)
+			assertEquals("in order", 2000 + i + 1, events.get(i).timestamp);
+	}
+
+	public void testAFullQueueDropsItsOldestEvents() throws Exception {
+		CountDownLatch release = new CountDownLatch(1);
+		Recorder recorder = registerBlocked(gyroscope, release);
+		final int sent = 3000;
 		for (int i = 1; i <= sent; i++)
 			TestSensors.event(gyroscope, 1000 + i, SensorManager.SENSOR_STATUS_ACCURACY_HIGH, i, 0, 0);
 		release.countDown();
