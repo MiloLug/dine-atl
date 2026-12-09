@@ -6,6 +6,7 @@
 
 #include "permissions_reset.h"
 
+/* Temporary (DINE-18): a missing prefix has no answers to reset */
 int atl_permissions_reset(const char *prefix)
 {
 	char *path;

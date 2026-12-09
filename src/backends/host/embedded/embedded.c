@@ -131,6 +131,7 @@ int atl_embedded_main(JNIEnv *env, const struct atl_embedded_config *config)
 	return exited(app, 0);
 }
 
+/* Temporary (DINE-18): Dine's launcher reset of every app's permission answers */
 int atl_embedded_reset_permissions(const char *prefix)
 {
 	return atl_permissions_reset(prefix);

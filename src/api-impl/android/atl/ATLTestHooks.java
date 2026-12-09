@@ -288,6 +288,6 @@ public final class ATLTestHooks {
 			app.permissionsChanged();
 	}
 
-	/* What Dine's launcher button does (DINE-18): the reset marker in the prefix, by ATL's C. */
+	/* Temporary (DINE-18): what Dine's launcher button does, the reset marker in the prefix, by ATL's C. */
 	public static native void writePermissionsReset();
 }
