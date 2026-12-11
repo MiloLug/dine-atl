@@ -1,8 +1,8 @@
 """The nav APK (apks/nav/). The headless rows check the cli host's exact values; the `-ios` rows
 Dine's on the phone (px at 3x, its container and apps list lines)."""
 
-from scenario import (Scenario, Start, absent, activate, back, check, expect, insets, minimize, restore, size, source,
-                      tap, touch, wait)
+from scenario import (Scenario, Start, absent, activate, back, check, ends, expect, insets, minimize, restore, size,
+                      source, tap, touch, wait)
 
 NAV = source("nav")
 LINES = ("nav: ", "host: ", "dialog: ", "window: ")
@@ -36,6 +36,14 @@ def answered_once(ctx) -> str | None:
     """The list's one answer is the one given: none came before it."""
     got = [m.string for m in ctx.matches(r"nav: list \d")]
     return None if len(got) == 1 else f"the list's answers: {got}, want the one given"
+
+
+def insets_settle(ctx) -> str | None:
+    """No dispatch in the last 500 ms: equal insets end androidx's re-requests."""
+    if not (m := ctx.matches(r"nav: insets loop (\d+) then (\d+)")):
+        return 'no "nav: insets loop" line'
+    n1, n2 = int(m[-1][1]), int(m[-1][2])
+    return None if n1 >= 1 and n2 == n1 else f"{n1} insets dispatches at 1000 ms, {n2} at 1500 ms"
 
 
 def surface_fits(ctx) -> str | None:
@@ -205,6 +213,10 @@ SCENARIOS = [
         expect("nav: Q touch ACTION_DOWN", "nav: Q onPause", "nav: Q onStop", *resumes("U"), "nav: Q onDestroy"),
         touch("up", 0, 100, 100),   # Q's window was hidden, then went: its posted CANCEL finds the decor detached
     ]),
+    Scenario("insets-loop", start("InsetsLoopActivity"), steps=[
+        ends(0),
+        check(insets_settle),
+    ]),
 
     # px at 3x: 20 pt side strips, the home indicator at the bottom; B's two rects at its right edge make one span.
     # forbid: a cancel nobody gave
@@ -252,5 +264,10 @@ SCENARIOS = [
         minimize(),
         wait("nav: I onStop"),
         check(surface_fits),
+    ]),
+    Scenario("insets-loop-ios", start("InsetsLoopActivity"), targets=("ios",), steps=[
+        wait(r"nav: insets loop \d+ then \d+", "nav: container dismissed exit"),
+        ends(0),
+        check(insets_settle),
     ]),
 ]

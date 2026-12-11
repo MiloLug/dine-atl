@@ -139,6 +139,11 @@ static int draw_tree(struct ui_view *view)
 	if (view->visibility != UI_VIEW_VISIBLE)
 		return 0;
 	int drawn = 0;
+	// as AOSP 10's updateDisplayListIfDirty; its own bit, so an invalidate inside brings the next step
+	if (view->scroll_due) {
+		view->scroll_due = false;
+		atl_upcall_view_compute_scroll(view->ref);
+	}
 	if (draws(view) && (view->dirty || view->right - view->left != view->drawn_width || view->bottom - view->top != view->drawn_height)) {
 		draw_view(view);
 		drawn++;
@@ -462,6 +467,7 @@ static struct ui_view *view_new(enum node_kind kind, struct atl_ref *view_ref, c
 	view->ref = view_ref;
 	view->class_name = strdup(class_name);
 	view->draws = view->dirty = traits->draws;
+	view->scrolls = view->scroll_due = traits->scrolls;
 	view->alpha = 1;
 	view->enabled = true;
 	if (kind == NODE_TEXT) {
@@ -610,9 +616,12 @@ void ui_view_set_visibility(struct ui_view *view, int visibility, float alpha, b
 
 void ui_view_invalidate(struct ui_view *view)
 {
-	if (!draws(view))
+	if (!draws(view) && !view->scrolls)
 		return;
-	view->dirty = true;
+	if (draws(view))
+		view->dirty = true;
+	if (view->scrolls)
+		view->scroll_due = true;
 	if (view->window)
 		schedule_draw(view->window);
 }
@@ -861,7 +870,7 @@ void ui_text_set_selectable(struct ui_view *view, bool selectable)
 	records_selectable_changed(view);
 }
 
-// Java holds the drawables; nothing draws them before M5
+// Java holds the drawables; nothing draws them (ATL-86)
 void ui_text_set_drawables(struct ui_view *view, struct gfx_drawable *left, struct gfx_drawable *top, struct gfx_drawable *right, struct gfx_drawable *bottom) {}
 
 struct ui_view *ui_button_new(struct atl_ref *view_ref, const char *class_name, const struct ui_view_traits *traits, enum ui_button kind)

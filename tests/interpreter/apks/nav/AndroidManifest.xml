@@ -22,5 +22,6 @@
 		<activity android:name=".TouchEndActivity"/>
 		<activity android:name=".TouchTapActivity"/>
 		<activity android:name=".TouchPointersActivity"/>
+		<activity android:name=".InsetsLoopActivity"/>
 	</application>
 </manifest>

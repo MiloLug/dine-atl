@@ -66,6 +66,7 @@ nav:back-start-b
 nav:finish-root
 nav:handover
 nav:immersive
+nav:insets-loop
 nav:login
 nav:main
 nav:main-480
@@ -90,6 +91,7 @@ views:state
 views:translated
 widgets:main
 widgets:offscreen
+widgets:scroller
 windows:draw
 windows:main
 windows:menu-answers

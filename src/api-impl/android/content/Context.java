@@ -78,6 +78,7 @@ public abstract class Context {
 
 	public static final int MODE_PRIVATE = 0;
 	public static final int MODE_APPEND = 0x8000;
+	public static final String ACCESSIBILITY_SERVICE = "accessibility";
 	public static final String ACTIVITY_SERVICE = "activity";
 	public static final String AUDIO_SERVICE = "audio";
 	public static final String CLIPBOARD_SERVICE = "clipboard";

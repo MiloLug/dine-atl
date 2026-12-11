@@ -43,6 +43,22 @@ public class WindowInsetsTest extends android.test.InstrumentationTestCase {
 		assertTrue(new WindowInsets.Builder().build().isConsumed());
 	}
 
+	// androidx's insets listener re-requests insets until they equal the last ones
+	public void testEqualsAndHashCode() {
+		assertEquals(sample(), sample());
+		assertEquals(sample().hashCode(), sample().hashCode());
+		WindowInsets gestures = new WindowInsets.Builder(sample()).setSystemGestureInsets(Insets.of(10, 0, 10, 34)).build();
+		assertFalse(sample().equals(gestures));
+		assertFalse(sample().equals(sample().consumeSystemWindowInsets()));
+		assertEquals(WindowInsets.CONSUMED, sample().consumeSystemWindowInsets().consumeStableInsets());
+		Insets bars = Insets.of(0, 24, 0, 34);
+		WindowInsets noCaption = new WindowInsets.Builder(sample()).setSystemWindowInsets(bars).build();
+		WindowInsets noneCaption = new WindowInsets.Builder(sample()).setSystemWindowInsets(bars).setInsets(WindowInsets.Type.captionBar(), Insets.NONE).build();
+		assertEquals(noCaption, noneCaption);
+		assertEquals(noCaption.hashCode(), noneCaption.hashCode());
+		assertFalse(sample().equals(new WindowInsets.Builder(sample()).setVisible(WindowInsets.Type.ime(), true).build()));
+	}
+
 	// only a view that fits system windows pads; the siblings after it get the consumed insets
 	public void testFitsSystemWindowsPads() {
 		final Context context = getInstrumentation().getTargetContext();

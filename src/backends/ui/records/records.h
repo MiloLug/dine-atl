@@ -69,6 +69,8 @@ struct ui_view {
 	bool horizontal;        // NODE_SCROLL's axis
 	bool draws;                 // its class draws (traits); a background or image draws too
 	bool dirty;                 // new or invalidated since its last draw
+	bool scrolls;               // its class has computeScroll (traits)
+	bool scroll_due;            // scrolls, new or invalidated since its last computeScroll
 	int drawn_width, drawn_height;
 	struct gfx_canvas *list;    // what its last draw recorded; NULL before one
 	void *native;    // the backend's object; uikit: a UIView, touched only on UIKit's thread

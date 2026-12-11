@@ -23,6 +23,7 @@ lists:main-ios
 lists:scroll
 looper:main-ios
 nav:immersive-ios
+nav:insets-loop-ios
 nav:main-ios
 shell:main-ios
 shell:picker-ios
@@ -31,5 +32,6 @@ system:main-ios
 text:main-ios
 views:main-ios
 widgets:fullscreen
+widgets:scroller-ios
 windows:popup-ios
 windows:state-ios

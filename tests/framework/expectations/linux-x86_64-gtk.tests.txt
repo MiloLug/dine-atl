@@ -1,3 +1,4 @@
+dev.dine.framework.basics.AccessibilityManagerTest#testRecommendedTimeout
 dev.dine.framework.basics.ActionBarTest#testBarKeepsWhatTheAppSets
 dev.dine.framework.basics.ActionBarTest#testLayoutParams
 dev.dine.framework.basics.ActionBarTest#testListNavigationReportsItsItems
@@ -52,6 +53,7 @@ dev.dine.framework.basics.WidgetsTest#testImageViewResizesToItsImage
 dev.dine.framework.basics.WidgetsTest#testImageViewTakesADrawable
 dev.dine.framework.basics.WidgetsTest#testProgressBarKeepsIndeterminate
 dev.dine.framework.basics.WindowInsetsTest#testConsumeAndReplace
+dev.dine.framework.basics.WindowInsetsTest#testEqualsAndHashCode
 dev.dine.framework.basics.WindowInsetsTest#testFitsSystemWindowsPads
 dev.dine.framework.basics.WindowInsetsTest#testInsetShrinksEveryType
 dev.dine.framework.basics.WindowInsetsTest#testTypesAndSystemWindow

@@ -6,11 +6,13 @@ canceled Enter clicks nothing and Enter clicks "one"; Enter's character is \\n a
 from "one" scrolls (headless stands in for the toolkit's pan: the row's touch is canceled) and the "x"
 row's gesture exclusion follows the scroll and then the translation T gives it; a drag far past the
 end stops at Java's end, padding included; ESC is Back on the task root. Those rows check the cli
-host's exact values, headless only; `fullscreen` is the phone's (Dine's frame lines)."""
+host's exact values, headless only; `fullscreen` is the phone's (Dine's frame lines). The `scroller` rows
+run ScrollerActivity's two Scroller animations from computeScroll, one of a view that draws nothing."""
 
 import re
 
-from scenario import Scenario, Start, at, dump, expect, insets, key, minimize, shows, source, tap, touch, tree, wait
+from scenario import (Scenario, Start, at, check, dump, ends, expect, insets, key, minimize, shows, source, tap, touch,
+                      tree, wait)
 
 WIDGETS = source("widgets")
 MAIN = Start(WIDGETS, "dev/dine/widgets/MainActivity", env={"ATL_DUMP_VIEWTREE": "1"})
@@ -56,6 +58,16 @@ def scrolled(by):
         node = ctx.tree.find(cls=SCROLL)
         return None if node.scroll == (0, want) and not node.states else f"the toolkit's scroll isn't 0,{want}"
     return check
+
+
+def scrolled_to_end(ctx) -> str | None:
+    """Both Scroller animations ran from computeScroll to their 600 px, in steps."""
+    for name in ("stepping", "quiet"):
+        if not (m := ctx.matches(rf"scroller {name} at (-?\d+) after (\d+) steps")):
+            return f'no "scroller {name}" line'
+        if int(m[-1][1]) != 600 or int(m[-1][2]) < 2:
+            return m[-1][0]
+    return None
 
 
 def press(code: int) -> list:
@@ -132,5 +144,14 @@ SCENARIOS = [
         shows("widgets windowed"),
         minimize(),
         wait("nav: container dismissed home", "- onStop - yay!"),
+    ]),
+    Scenario("scroller", Start(WIDGETS, "dev/dine/widgets/ScrollerActivity"), serial=True, steps=[
+        ends(0),
+        check(scrolled_to_end),
+    ]),
+    Scenario("scroller-ios", Start(WIDGETS, "dev/dine/widgets/ScrollerActivity"), targets=("ios",), steps=[
+        wait(r"scroller stepping at -?\d+", r"scroller quiet at -?\d+", "nav: container dismissed exit"),
+        ends(0),
+        check(scrolled_to_end),
     ]),
 ]

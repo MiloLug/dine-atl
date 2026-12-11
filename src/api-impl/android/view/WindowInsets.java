@@ -3,6 +3,7 @@ package android.view;
 import android.graphics.Insets;
 import android.graphics.Rect;
 import android.view.DisplayCutout;
+import java.util.Arrays;
 import java.util.List;
 
 public class WindowInsets {
@@ -150,6 +151,32 @@ public class WindowInsets {
 
 	public boolean isVisible(int typeMask) {
 		return (visible & typeMask) == typeMask;
+	}
+
+	@Override
+	public boolean equals(Object o) {
+		if (this == o)
+			return true;
+		if (!(o instanceof WindowInsets))
+			return false;
+		WindowInsets other = (WindowInsets)o;
+		return visible == other.visible && same_map(typeInsets, other.typeInsets) && same_map(maxInsets, other.maxInsets);
+	}
+
+	private static boolean same_map(Insets[] a, Insets[] b) {
+		if (a == null || b == null)
+			return a == b;
+		for (int i = 0; i < Type.SIZE; i++) {
+			if (!(a[i] != null ? a[i] : Insets.NONE).equals(b[i] != null ? b[i] : Insets.NONE))
+				return false;
+		}
+		return true;
+	}
+
+	// equal insets hash alike: Insets.NONE's hash is 0, as Arrays.hashCode's for a null entry
+	@Override
+	public int hashCode() {
+		return 31 * (31 * Arrays.hashCode(typeInsets) + Arrays.hashCode(maxInsets)) + visible;
 	}
 
 	public WindowInsets consumeDisplayCutout() {
