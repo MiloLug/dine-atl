@@ -369,16 +369,46 @@ public class PopupMenu {
 			return item;
 		}
 
+		// the native menu shows no submenu header (ATL-262)
 		@Override
-		public void clearHeader() {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'clearHeader'");
+		public SubMenu setHeaderTitle(int titleRes) {
+			return this;
+		}
+
+		@Override
+		public SubMenu setHeaderTitle(CharSequence title) {
+			return this;
+		}
+
+		@Override
+		public SubMenu setHeaderIcon(int iconRes) {
+			return this;
+		}
+
+		@Override
+		public SubMenu setHeaderIcon(Drawable icon) {
+			return this;
+		}
+
+		@Override
+		public SubMenu setHeaderView(View view) {
+			return this;
+		}
+
+		@Override
+		public void clearHeader() {}
+
+		/* Copyright (C) 2006 The Android Open Source Project: SubMenuBuilder.setIcon */
+		@Override
+		public SubMenu setIcon(int iconRes) {
+			item.setIcon(iconRes);
+			return this;
 		}
 
 		@Override
 		public SubMenu setIcon(Drawable icon) {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'setIcon'");
+			item.setIcon(icon);
+			return this;
 		}
 	}
 

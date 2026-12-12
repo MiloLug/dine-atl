@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2006 The Android Open Source Project, from
- * graphics/java/android/graphics/Bitmap.java at android-security-10.0.0_r75, Apache License 2.0;
- * see doc/AOSP.md.
+ * graphics/java/android/graphics/Bitmap.java and core/jni/android/graphics/Bitmap.cpp at
+ * android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md.
  */
 package android.graphics;
 
@@ -88,7 +88,7 @@ public final class Bitmap implements Parcelable {
 
 	public static Bitmap createBitmap(DisplayMetrics metrics, int width, int height, Config config, boolean hasAlpha, ColorSpace colorSpace) {
 		Bitmap bitmap = make(width, height, config);
-		bitmap.hasAlpha = hasAlpha;
+		bitmap.setHasAlpha(hasAlpha);
 		return bitmap;
 	}
 
@@ -268,8 +268,9 @@ public final class Bitmap implements Parcelable {
 		return recycled;
 	}
 
+	// Skia keeps RGB_565 opaque (SkColorTypeValidateAlphaType)
 	public void setHasAlpha(boolean hasAlpha) {
-		this.hasAlpha = hasAlpha;
+		this.hasAlpha = hasAlpha && config != Config.RGB_565;
 	}
 
 	public boolean hasAlpha() {
@@ -280,7 +281,7 @@ public final class Bitmap implements Parcelable {
 		checkRecycled("Can't copy a recycled bitmap");
 		Bitmap bitmap = new Bitmap(native_copy(native_bitmap, config.nativeInt), width, height, config);
 		bitmap.mutable = isMutable;
-		bitmap.hasAlpha = hasAlpha;
+		bitmap.setHasAlpha(hasAlpha);
 		return bitmap;
 	}
 
@@ -308,6 +309,42 @@ public final class Bitmap implements Parcelable {
 			throw new RuntimeException("Buffer not large enough for pixels");
 		native_copy_to_buffer(native_bitmap, buffer, getRowBytes());
 		buffer.position((int)(buffer.position() + (pixelSize >> shift)));
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project: copyPixelsFromBuffer's checks */
+	public void copyPixelsFromBuffer(Buffer src) {
+		checkRecycled("copyPixelsFromBuffer called on recycled bitmap");
+		int elements = src.remaining();
+		int shift;
+		if (src instanceof java.nio.ByteBuffer)
+			shift = 0;
+		else if (src instanceof java.nio.ShortBuffer)
+			shift = 1;
+		else if (src instanceof java.nio.IntBuffer)
+			shift = 2;
+		else
+			throw new RuntimeException("unsupported Buffer subclass");
+		long bufferBytes = (long)elements << shift;
+		long bitmapBytes = getByteCount();
+		if (bufferBytes < bitmapBytes)
+			throw new RuntimeException("Buffer not large enough for pixels");
+		native_copy_from_buffer(native_bitmap, src, getRowBytes());
+		src.position((int)(src.position() + (bitmapBytes >> shift)));
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project: sameAs' checks, then Bitmap_sameAs'
+	 * (hasAlpha is its alpha type) */
+	public boolean sameAs(Bitmap other) {
+		checkRecycled("Can't call sameAs on a recycled bitmap!");
+		if (this == other)
+			return true;
+		if (other == null)
+			return false;
+		if (other.isRecycled())
+			throw new IllegalArgumentException("Can't compare to a recycled bitmap!");
+		if (width != other.width || height != other.height || config != other.config || hasAlpha != other.hasAlpha)
+			return false;
+		return native_same_pixels(native_bitmap, other.native_bitmap);
 	}
 
 	public int getByteCount() {
@@ -376,6 +413,8 @@ public final class Bitmap implements Parcelable {
 	private static native void native_get_pixels(long bitmap, int[] pixels, int offset, int stride, int x, int y, int width, int height);
 	private static native int native_get_pixel(long bitmap, int x, int y);
 	private static native void native_copy_to_buffer(long bitmap, Buffer buffer, int row_bytes);
+	private static native void native_copy_from_buffer(long bitmap, Buffer buffer, int row_bytes);
+	private static native boolean native_same_pixels(long bitmap, long other);
 	private static native byte[] native_save_to_png(long bitmap);
 	private static native void native_set_pixels(long bitmap, int[] pixels, int offset, int stride, int x, int y, int width, int height);
 	private static native void native_set_pixel(long bitmap, int x, int y, int color);

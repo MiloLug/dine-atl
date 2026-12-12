@@ -180,6 +180,15 @@ void *gfx_bitmap_encode_png(const struct gfx_bitmap *bitmap, size_t *size)
 	return gfx_image_encode_png(bitmap->words, bitmap->width, bitmap->height, size);
 }
 
+bool bitmap_same_pixels(const struct gfx_bitmap *a, const struct gfx_bitmap *b)
+{
+	size_t n = (size_t)a->width * a->height;
+	for (size_t i = 0; i < n; i++)
+		if (round_word(a->config, a->words[i]) != round_word(b->config, b->words[i]))
+			return false;
+	return true;
+}
+
 int bitmap_bytes_per_pixel(enum gfx_bitmap_config config)
 {
 	switch (config) {

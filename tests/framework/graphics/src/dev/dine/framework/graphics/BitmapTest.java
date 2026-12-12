@@ -9,6 +9,7 @@ import android.graphics.Picture;
 import android.graphics.drawable.BitmapDrawable;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
 import java.util.Arrays;
 
@@ -215,5 +216,94 @@ public class BitmapTest extends android.test.InstrumentationTestCase {
 		int[] back = new int[4];
 		bitmap.getPixels(back, 2, -2, 0, 0, 2, 2);
 		assertTrue(Arrays.toString(back), Arrays.equals(rows, back));
+	}
+
+	private static void assertSamePixels(Bitmap want, Bitmap got) {
+		int[] a = new int[want.getWidth() * want.getHeight()], b = new int[a.length];
+		want.getPixels(a, 0, want.getWidth(), 0, 0, want.getWidth(), want.getHeight());
+		got.getPixels(b, 0, got.getWidth(), 0, 0, got.getWidth(), got.getHeight());
+		assertEquals(Arrays.toString(a), Arrays.toString(b));
+	}
+
+	// mapsforge fills ALPHA_8 bitmaps this way
+	public void testCopyPixelsFromBufferRoundTrips() {
+		Bitmap argb = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+		argb.setPixels(new int[] {0xff102030, 0x80ff0000, 0xff00ff00, 0x40404040}, 0, 2, 0, 0, 2, 2);
+		ByteBuffer bytes = ByteBuffer.allocate(argb.getByteCount());
+		argb.copyPixelsToBuffer(bytes);
+		bytes.rewind();
+		Bitmap back = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+		back.copyPixelsFromBuffer(bytes);
+		assertSamePixels(argb, back);
+
+		Bitmap alpha = Bitmap.createBitmap(3, 1, Bitmap.Config.ALPHA_8);
+		alpha.setPixels(new int[] {0x80000000, 0xff000000, 0x10000000}, 0, 3, 0, 0, 3, 1);
+		ByteBuffer alphas = ByteBuffer.allocate(alpha.getByteCount());
+		alpha.copyPixelsToBuffer(alphas);
+		alphas.rewind();
+		Bitmap alphaBack = Bitmap.createBitmap(3, 1, Bitmap.Config.ALPHA_8);
+		alphaBack.copyPixelsFromBuffer(alphas);
+		assertSamePixels(alpha, alphaBack);
+		assertEquals(0x80, alphaBack.getPixel(0, 0) >>> 24);
+	}
+
+	// the position moves by the bitmap's bytes, in the buffer's elements
+	public void testCopyPixelsFromBufferAdvancesThePosition() {
+		Bitmap bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+		ByteBuffer bytes = ByteBuffer.allocate(bitmap.getByteCount() + 4);
+		bitmap.copyPixelsFromBuffer(bytes);
+		assertEquals(bitmap.getByteCount(), bytes.position());
+		IntBuffer ints = IntBuffer.allocate(5);
+		bitmap.copyPixelsFromBuffer(ints);
+		assertEquals(4, ints.position());
+	}
+
+	public void testCopyPixelsFromBufferNeedsTheWholeBitmap() {
+		Bitmap bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+		try {
+			bitmap.copyPixelsFromBuffer(ByteBuffer.allocate(bitmap.getByteCount() - 1));
+			fail();
+		} catch (RuntimeException e) {
+			assertEquals("Buffer not large enough for pixels", e.getMessage());
+		}
+	}
+
+	public void testSameAsComparesThePixels() {
+		Bitmap bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
+		drawRedSquare(bitmap);
+		Bitmap copy = bitmap.copy(Bitmap.Config.ARGB_8888, true);
+		assertTrue(bitmap.sameAs(copy));
+		copy.setPixel(0, 0, 0xff0000ff);
+		assertFalse(bitmap.sameAs(copy));
+	}
+
+	public void testSameAsNull() {
+		assertFalse(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).sameAs(null));
+	}
+
+	// both all zero words with alpha: only the config differs
+	public void testSameAsComparesTheConfig() {
+		Bitmap argb = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
+		Bitmap alpha = Bitmap.createBitmap(4, 4, Bitmap.Config.ALPHA_8);
+		assertFalse(argb.sameAs(alpha));
+	}
+
+	public void testSameAsComparesTheSize() {
+		Bitmap small = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+		Bitmap big = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
+		assertFalse(small.sameAs(big));
+	}
+
+	// AOSP's RGB_565 is opaque whatever its source or setHasAlpha says
+	public void testSameAsAnOpaqueCopy() {
+		Bitmap argb = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+		argb.eraseColor(0xff112233);
+		Bitmap rgb = Bitmap.createBitmap(2, 2, Bitmap.Config.RGB_565);
+		rgb.eraseColor(0xff112233);
+		rgb.setHasAlpha(true);
+		assertFalse(rgb.hasAlpha());
+		Bitmap copy = argb.copy(Bitmap.Config.RGB_565, true);
+		assertFalse(copy.hasAlpha());
+		assertTrue(copy.sameAs(rgb));
 	}
 }

@@ -17,6 +17,7 @@ dev.dine.framework.basics.AttachTest#testSubtreeFollowsTheWindow
 dev.dine.framework.basics.CleanupTest#testCleanerRunsInTheApp
 dev.dine.framework.basics.CleanupTest#testFinalizerOfAnObjectMadeOutsideTheApp
 dev.dine.framework.basics.CleanupTest#testFinalizerRunsInTheApp
+dev.dine.framework.basics.DisplayTest#testGetOrientationIsTheRotation
 dev.dine.framework.basics.DrawClipTest#testCanvasHasTheViewsSize
 dev.dine.framework.basics.DrawClipTest#testEachDrawStartsAtTheViewsSize
 dev.dine.framework.basics.JobSchedulerTest#testCancelDuringStartStopsTheJob
@@ -29,6 +30,8 @@ dev.dine.framework.basics.JobSchedulerTest#testFinishOfACancelledJobKeepsItsSucc
 dev.dine.framework.basics.KeyboardConfigTest#testKeyboardIsOneOfAospSets
 dev.dine.framework.basics.KeyboardConfigTest#testResourcesSelectByKeyboard
 dev.dine.framework.basics.KeyboardConfigTest#testResourcesSelectByKeysHidden
+dev.dine.framework.basics.LayoutParamsTest#testCopyConstructorCopiesTheSize
+dev.dine.framework.basics.LayoutParamsTest#testForeignParamsBecomeTheGroupsOwn
 dev.dine.framework.basics.LayoutTest#testAMoveRunsOnLayout
 dev.dine.framework.basics.LayoutTest#testOffsetsDontCallLayout
 dev.dine.framework.basics.LayoutTest#testParentPassKeepsAnUnmovedChildUnchanged
@@ -42,6 +45,9 @@ dev.dine.framework.basics.LooperTest#testAViewThatKeepsInvalidatingLetsMessagesR
 dev.dine.framework.basics.LooperTest#testIdleHandlersRunAfterThePendingLayout
 dev.dine.framework.basics.PermissionTest#testRequestIsAnsweredAfterItReturns
 dev.dine.framework.basics.PreferencesTest#testOneInstanceUnderConcurrentFirstUse
+dev.dine.framework.basics.PropertyTest#testOfAMissingNameThrows
+dev.dine.framework.basics.PropertyTest#testOfReadsAndWritesThroughTheAccessors
+dev.dine.framework.basics.PropertyTest#testOfWithoutASetterIsReadOnly
 dev.dine.framework.basics.ProviderTest#testEachAuthorityReachesTheProvider
 dev.dine.framework.basics.RectTest#testInsetsAdd
 dev.dine.framework.basics.RectTest#testIntersect
@@ -238,6 +244,9 @@ dev.dine.framework.graphics.BitmapTest#testCanvasDrawsIntoThePixels
 dev.dine.framework.graphics.BitmapTest#testCanvasDrawsIntoThePixelsOnTheMainThread
 dev.dine.framework.graphics.BitmapTest#testCompressedPngDecodesBack
 dev.dine.framework.graphics.BitmapTest#testCopyKeepsTheSize
+dev.dine.framework.graphics.BitmapTest#testCopyPixelsFromBufferAdvancesThePosition
+dev.dine.framework.graphics.BitmapTest#testCopyPixelsFromBufferNeedsTheWholeBitmap
+dev.dine.framework.graphics.BitmapTest#testCopyPixelsFromBufferRoundTrips
 dev.dine.framework.graphics.BitmapTest#testCopyPixelsToBuffer
 dev.dine.framework.graphics.BitmapTest#testCreateBitmapFromASource
 dev.dine.framework.graphics.BitmapTest#testCreateBitmapFromColors
@@ -248,6 +257,11 @@ dev.dine.framework.graphics.BitmapTest#testEraseColorReadsBackUnpremultiplied
 dev.dine.framework.graphics.BitmapTest#testLoadsShareTheBitmap
 dev.dine.framework.graphics.BitmapTest#testPictureDrawsWhatItRecorded
 dev.dine.framework.graphics.BitmapTest#testPixelsWithANegativeStride
+dev.dine.framework.graphics.BitmapTest#testSameAsAnOpaqueCopy
+dev.dine.framework.graphics.BitmapTest#testSameAsComparesTheConfig
+dev.dine.framework.graphics.BitmapTest#testSameAsComparesThePixels
+dev.dine.framework.graphics.BitmapTest#testSameAsComparesTheSize
+dev.dine.framework.graphics.BitmapTest#testSameAsNull
 dev.dine.framework.graphics.BitmapTest#testSetAndGetPixels
 dev.dine.framework.graphics.BitmapTest#testTranslucentPixelSurvivesAPng
 dev.dine.framework.graphics.BlendModeTest#testABitmapWithNoAreaDrawsNothing
@@ -285,6 +299,9 @@ dev.dine.framework.graphics.CanvasTest#testAnInvertedOvalRectFDrawsTheOval
 dev.dine.framework.graphics.CanvasTest#testAnInvertedRoundRectDraws
 dev.dine.framework.graphics.CanvasTest#testCanvasWithoutBitmap
 dev.dine.framework.graphics.CanvasTest#testCanvasWithoutBitmapClipsEverything
+dev.dine.framework.graphics.CanvasTest#testClipOutPathKeepsTheBounds
+dev.dine.framework.graphics.CanvasTest#testClipOutRectKeepsTheBounds
+dev.dine.framework.graphics.CanvasTest#testClipOutRectLeavesAHole
 dev.dine.framework.graphics.CanvasTest#testClipRectReturnsWhetherTheClipIsEmpty
 dev.dine.framework.graphics.CanvasTest#testDifferenceEmptiesTheBoundsOnlyForACoveringRect
 dev.dine.framework.graphics.CanvasTest#testDifferenceKeepsTheBounds
@@ -293,6 +310,7 @@ dev.dine.framework.graphics.CanvasTest#testDrawLinesChecksItsRange
 dev.dine.framework.graphics.CanvasTest#testDrawPointsTakesAnOffsetAndACountOfValues
 dev.dine.framework.graphics.CanvasTest#testFullSweepArcIsTheOval
 dev.dine.framework.graphics.CanvasTest#testGetWidthAndHeight
+dev.dine.framework.graphics.CanvasTest#testRecordedClipOutLeavesAHole
 dev.dine.framework.graphics.CanvasTest#testSetBitmapResetsTheState
 dev.dine.framework.graphics.ColorFilterTest#testAColorFilterWinsOverATint
 dev.dine.framework.graphics.ColorFilterTest#testBitmapDrawableSetsItsPaintsFilterFlag
@@ -692,6 +710,9 @@ dev.dine.framework.text.TextViewTest#testNoTextColorAnswersTheDefault
 dev.dine.framework.text.TextViewTest#testNormalTextIsACopy
 dev.dine.framework.text.TextViewTest#testPaintMeasuresAsLabelOnEveryThread
 dev.dine.framework.text.TextViewTest#testSelectable
+dev.dine.framework.text.TextViewTest#testSetErrorKeepsACopy
+dev.dine.framework.text.TextViewTest#testSetErrorNullClearsTheError
+dev.dine.framework.text.TextViewTest#testSetErrorStoresTheError
 dev.dine.framework.text.TextViewTest#testSpanTakesPx
 dev.dine.framework.text.TextViewTest#testSpannableTextIsTheViewsOwn
 dev.dine.framework.text.TextViewTest#testSubclassHooksRun
@@ -748,6 +769,9 @@ dev.dine.framework.windows.PopupMenuTest#testItemListenerComesFirst
 dev.dine.framework.windows.PopupMenuTest#testItemsKeepTheirState
 dev.dine.framework.windows.PopupMenuTest#testPickedItemGoesToTheMenuListener
 dev.dine.framework.windows.PopupMenuTest#testShownMenuDismissedReachesItsListener
+dev.dine.framework.windows.PopupMenuTest#testSubMenuClearHeader
+dev.dine.framework.windows.PopupMenuTest#testSubMenuHeaderSettersReturnTheSubMenu
+dev.dine.framework.windows.PopupMenuTest#testSubMenuSetIconReturnsTheSubMenu
 dev.dine.framework.windows.PopupWindowTest#testAboveItsAnchorWithoutRoomBelow
 dev.dine.framework.windows.PopupWindowTest#testBackgroundAroundTheContent
 dev.dine.framework.windows.PopupWindowTest#testBelowItsAnchor

@@ -8,6 +8,7 @@ import android.text.TextWatcher;
 import android.text.Spannable;
 import android.text.SpannableString;
 import android.text.Spanned;
+import android.text.SpannableStringBuilder;
 import android.text.style.StyleSpan;
 import android.text.style.UnderlineSpan;
 import android.os.SystemClock;
@@ -628,5 +629,48 @@ public class TextViewTest extends android.test.InstrumentationTestCase {
 		});
 		assertEquals(0xff000000, colors[0]);
 		assertEquals(0xff000000, colors[1]);
+	}
+
+	public void testSetErrorStoresTheError() {
+		final CharSequence[] got = new CharSequence[2];
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				EditText field = new EditText(context());
+				field.setError("x");
+				got[0] = field.getError();
+				field.setError("y", null);
+				got[1] = field.getError();
+			}
+		});
+		assertEquals("x", String.valueOf(got[0]));
+		assertEquals("y", String.valueOf(got[1]));
+	}
+
+	public void testSetErrorNullClearsTheError() {
+		final CharSequence[] got = new CharSequence[1];
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				EditText field = new EditText(context());
+				field.setError("x");
+				field.setError(null);
+				got[0] = field.getError();
+			}
+		});
+		assertNull(got[0]);
+	}
+
+	// stringOrSpannedString: a later change to the app's builder doesn't reach the stored error
+	public void testSetErrorKeepsACopy() {
+		final CharSequence[] got = new CharSequence[1];
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				EditText field = new EditText(context());
+				SpannableStringBuilder error = new SpannableStringBuilder("x");
+				field.setError(error);
+				error.append("y");
+				got[0] = field.getError();
+			}
+		});
+		assertEquals("x", String.valueOf(got[0]));
 	}
 }

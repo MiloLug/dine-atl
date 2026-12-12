@@ -268,4 +268,59 @@ public class CanvasTest extends TestCase {
 			assertTrue("rim, sweep " + sweep, strokedArcPixel(sweep, 13, 8) != 0);
 		}
 	}
+
+	// AOSP's clipOut*: a DIFFERENCE, which keeps the bounds unless its rect covers them
+	public void testClipOutRectKeepsTheBounds() {
+		Rect full = new Rect(0, 0, 100, 50);
+		Canvas ints = new Canvas(Bitmap.createBitmap(100, 50, Bitmap.Config.ARGB_8888));
+		assertTrue(ints.clipOutRect(10, 10, 20, 20));
+		assertEquals(full, ints.getClipBounds());
+		assertFalse(ints.clipOutRect(-10, -10, 110, 60));
+		assertTrue(ints.getClipBounds().isEmpty());
+		Canvas floats = new Canvas(Bitmap.createBitmap(100, 50, Bitmap.Config.ARGB_8888));
+		assertTrue(floats.clipOutRect(10f, 10f, 20f, 20f));
+		assertEquals(full, floats.getClipBounds());
+		Canvas rect = new Canvas(Bitmap.createBitmap(100, 50, Bitmap.Config.ARGB_8888));
+		assertTrue(rect.clipOutRect(new Rect(10, 10, 20, 20)));
+		assertEquals(full, rect.getClipBounds());
+		Canvas rectF = new Canvas(Bitmap.createBitmap(100, 50, Bitmap.Config.ARGB_8888));
+		assertTrue(rectF.clipOutRect(new RectF(10, 10, 20, 20)));
+		assertEquals(full, rectF.getClipBounds());
+	}
+
+	public void testClipOutPathKeepsTheBounds() {
+		Canvas canvas = new Canvas(Bitmap.createBitmap(100, 50, Bitmap.Config.ARGB_8888));
+		Path circle = new Path();
+		circle.addCircle(50, 25, 5, Path.Direction.CW);
+		assertTrue(canvas.clipOutPath(circle));
+		assertEquals(new Rect(0, 0, 100, 50), canvas.getClipBounds());
+	}
+
+	private static void assertHole(Bitmap bitmap) {
+		assertEquals(0, bitmap.getPixel(10, 10));
+		assertEquals(0xff0000ff, bitmap.getPixel(1, 1));
+		assertEquals(0xff0000ff, bitmap.getPixel(18, 18));
+	}
+
+	public void testClipOutRectLeavesAHole() {
+		Bitmap bitmap = Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888);
+		Canvas canvas = new Canvas(bitmap);
+		canvas.clipOutRect(5, 5, 15, 15);
+		canvas.drawColor(0xff0000ff);
+		assertHole(bitmap);
+	}
+
+	// Picture's recorder takes them through its clipRect and clipPath with an op
+	public void testRecordedClipOutLeavesAHole() {
+		Picture picture = new Picture();
+		Canvas recording = picture.beginRecording(20, 20);
+		Path square = new Path();
+		square.addRect(5, 5, 15, 15, Path.Direction.CW);
+		recording.clipOutPath(square);
+		recording.drawColor(0xff0000ff);
+		picture.endRecording();
+		Bitmap bitmap = Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888);
+		picture.draw(new Canvas(bitmap));
+		assertHole(bitmap);
+	}
 }

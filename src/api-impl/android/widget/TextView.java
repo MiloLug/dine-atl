@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2006 The Android Open Source Project, from
- * core/java/android/widget/TextView.java at android-security-10.0.0_r75, Apache License 2.0;
- * see doc/AOSP.md.
+ * core/java/android/widget/TextView.java and core/java/android/widget/Editor.java at
+ * android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md.
  */
 package android.widget;
 
@@ -75,6 +75,7 @@ public class TextView extends View {
 	private int current_hint_color = 0xff808080;
 	private boolean hint_shown;
 	private TextUtils.TruncateAt ellipsize;
+	private CharSequence error;
 	private boolean selectable;
 	private TransformationMethod transformation;
 	OnEditorActionListener editorActionListener;
@@ -1060,8 +1061,18 @@ public class TextView extends View {
 		return new Bundle();
 	}
 
+	// nothing shows the error, and typing doesn't clear it (ATL-261)
 	public void setError(CharSequence error) {
-		System.out.println("ERROR: " + error);
+		setError(error, null);
+	}
+
+	/* Copyright (C) 2012 The Android Open Source Project: Editor.setError's stored error, TextView.getError */
+	public void setError(CharSequence error, Drawable icon) {
+		this.error = TextUtils.stringOrSpannedString(error);
+	}
+
+	public CharSequence getError() {
+		return error;
 	}
 
 	public int getTotalPaddingLeft() { return 0; }

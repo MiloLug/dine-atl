@@ -41,6 +41,11 @@ public final class Display {
 		return 0 /*ROTATION_0*/;
 	}
 
+	@Deprecated
+	public int getOrientation() {
+		return getRotation();
+	}
+
 	public float getRefreshRate() {
 		return 60; // FIXME
 	}

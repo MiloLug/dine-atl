@@ -34,5 +34,8 @@ struct gfx_bitmap *bitmap_snapshot(const struct gfx_bitmap *src);
 void bitmap_pack(const struct gfx_bitmap *bitmap, uint8_t *dst, int row_bytes);
 void bitmap_unpack(struct gfx_bitmap *bitmap, const uint8_t *src, int row_bytes);
 int bitmap_bytes_per_pixel(enum gfx_bitmap_config config);
+/* Whether a and b, of one size, store the same pixels: each word as its bitmap's config rounds it,
+ * since a writer (gfx_test_render_view, the test hooks') can leave a word unrounded. */
+bool bitmap_same_pixels(const struct gfx_bitmap *a, const struct gfx_bitmap *b);
 
 #endif

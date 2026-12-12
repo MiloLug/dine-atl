@@ -610,6 +610,26 @@ public class Canvas {
 		return atl_canvas.clipPath(path, op);
 	}
 
+	public boolean clipOutRect(RectF rect) {
+		return clipRect(rect, Region.Op.DIFFERENCE);
+	}
+
+	public boolean clipOutRect(Rect rect) {
+		return clipRect(rect, Region.Op.DIFFERENCE);
+	}
+
+	public boolean clipOutRect(float left, float top, float right, float bottom) {
+		return clipRect(left, top, right, bottom, Region.Op.DIFFERENCE);
+	}
+
+	public boolean clipOutRect(int left, int top, int right, int bottom) {
+		return clipRect((float)left, top, right, bottom, Region.Op.DIFFERENCE);
+	}
+
+	public boolean clipOutPath(Path path) {
+		return clipPath(path, Region.Op.DIFFERENCE);
+	}
+
 	public boolean isHardwareAccelerated() {
 		return false;
 	}

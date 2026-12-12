@@ -80,6 +80,20 @@ JNIEXPORT void JNICALL Java_android_graphics_Bitmap_native_1copy_1to_1buffer(JNI
 	release_nio_buffer(env, array_ref, array);
 }
 
+JNIEXPORT void JNICALL Java_android_graphics_Bitmap_native_1copy_1from_1buffer(JNIEnv *env, jclass class, jlong bitmap, jobject buffer, jint row_bytes)
+{
+	jarray array_ref;
+	jbyte *array;
+	const uint8_t *data = get_nio_buffer(env, buffer, &array_ref, &array);
+	bitmap_unpack(_PTR(bitmap), data, row_bytes);
+	release_nio_buffer(env, array_ref, array);
+}
+
+JNIEXPORT jboolean JNICALL Java_android_graphics_Bitmap_native_1same_1pixels(JNIEnv *env, jclass class, jlong bitmap, jlong other)
+{
+	return bitmap_same_pixels(_PTR(bitmap), _PTR(other));
+}
+
 JNIEXPORT jbyteArray JNICALL Java_android_graphics_Bitmap_native_1save_1to_1png(JNIEnv *env, jclass class, jlong bitmap)
 {
 	size_t size;

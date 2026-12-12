@@ -1332,6 +1332,13 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
 			this.weight = weight;
 		}
 
+		/* Copyright (C) 2006 The Android Open Source Project: only the size, as AOSP's; weight and
+		 * gravity stay with the parents that own them */
+		public LayoutParams(LayoutParams source) {
+			this.width = source.width;
+			this.height = source.height;
+		}
+
 		public LayoutParams(Context context, AttributeSet attrs) {
 			TypedArray a = context.obtainStyledAttributes(attrs, R.styleable.ViewGroup_Layout);
 			setBaseAttributes(a, R.styleable.ViewGroup_Layout_layout_width, R.styleable.ViewGroup_Layout_layout_height);
@@ -1365,9 +1372,7 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
 		}
 
 		public MarginLayoutParams(LayoutParams params) {
-			super();
-			width = params.width;
-			height = params.height;
+			super(params);
 		}
 
 		public MarginLayoutParams(int width, int height) {
@@ -1430,9 +1435,7 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
 		}
 
 		public MarginLayoutParams(ViewGroup.MarginLayoutParams source) {
-			super();
-			width = source.width;
-			height = source.height;
+			super(source);
 			leftMargin = source.leftMargin;
 			topMargin = source.topMargin;
 			rightMargin = source.rightMargin;

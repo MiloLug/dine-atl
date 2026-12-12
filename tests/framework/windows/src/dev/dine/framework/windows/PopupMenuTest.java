@@ -1,9 +1,11 @@
 package dev.dine.framework.windows;
 
 import android.content.Intent;
+import android.graphics.drawable.ColorDrawable;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.SubMenu;
+import android.view.View;
 import android.widget.Button;
 import android.widget.PopupMenu;
 
@@ -99,5 +101,49 @@ public class PopupMenuTest extends android.test.InstrumentationTestCase {
 			}
 		});
 		assertEquals("", events.toString());
+	}
+
+	private SubMenu more() {
+		return popup.getMenu().findItem(4).getSubMenu();
+	}
+
+	// AppCompat's SubMenuBuilder calls these through the interface, as osmdroid's menu does
+	public void testSubMenuSetIconReturnsTheSubMenu() {
+		final Object[] got = new Object[2];
+		onMain(new Runnable() {
+			public void run() {
+				SubMenu more = more();
+				got[0] = more.setIcon(R.drawable.box);
+				got[1] = more.setIcon(new ColorDrawable(0xff00ff00));
+			}
+		});
+		assertSame(more(), got[0]);
+		assertSame(more(), got[1]);
+	}
+
+	public void testSubMenuHeaderSettersReturnTheSubMenu() {
+		final Object[] got = new Object[5];
+		onMain(new Runnable() {
+			public void run() {
+				SubMenu more = more();
+				got[0] = more.setHeaderTitle(android.R.string.ok);
+				got[1] = more.setHeaderTitle("Header");
+				got[2] = more.setHeaderIcon(R.drawable.box);
+				got[3] = more.setHeaderIcon(new ColorDrawable(0xff00ff00));
+				got[4] = more.setHeaderView(new View(activity));
+			}
+		});
+		for (Object header : got)
+			assertSame(more(), header);
+	}
+
+	public void testSubMenuClearHeader() {
+		onMain(new Runnable() {
+			public void run() {
+				more().setHeaderTitle("Header");
+				more().clearHeader();
+			}
+		});
+		assertEquals("More", String.valueOf(popup.getMenu().findItem(4).getTitle()));
 	}
 }

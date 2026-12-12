@@ -97,6 +97,22 @@ JNIEXPORT void JNICALL Java_android_graphics_Bitmap_native_1copy_1to_1buffer
 
 /*
  * Class:     android_graphics_Bitmap
+ * Method:    native_copy_from_buffer
+ * Signature: (JLjava/nio/Buffer;I)V
+ */
+JNIEXPORT void JNICALL Java_android_graphics_Bitmap_native_1copy_1from_1buffer
+  (JNIEnv *, jclass, jlong, jobject, jint);
+
+/*
+ * Class:     android_graphics_Bitmap
+ * Method:    native_same_pixels
+ * Signature: (JJ)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_graphics_Bitmap_native_1same_1pixels
+  (JNIEnv *, jclass, jlong, jlong);
+
+/*
+ * Class:     android_graphics_Bitmap
  * Method:    native_save_to_png
  * Signature: (J)[B
  */
