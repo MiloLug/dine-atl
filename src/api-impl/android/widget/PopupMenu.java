@@ -369,7 +369,7 @@ public class PopupMenu {
 			return item;
 		}
 
-		// the native menu shows no submenu header (ATL-262)
+		// the native menu shows no submenu header (:=bug-tracker::ATL-262=:)
 		@Override
 		public SubMenu setHeaderTitle(int titleRes) {
 			return this;

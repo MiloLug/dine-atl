@@ -56,7 +56,7 @@ JNIEXPORT void JNICALL Java_android_atl_ATLPermissions_nativeAccessWait(JNIEnv *
 	access_service_wait(wait->app, kind, done, free, wait);
 }
 
-/* Temporary (DINE-18) */
+/* Temporary (:=general-todo::DINE-18=:) */
 JNIEXPORT jstring JNICALL Java_android_atl_ATLPermissions_nativeResetMarker(JNIEnv *env, jclass class)
 {
 	return _JSTRING(ATL_PERMISSIONS_RESET_MARKER);

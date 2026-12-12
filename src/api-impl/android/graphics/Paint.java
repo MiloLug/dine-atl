@@ -113,7 +113,7 @@ public class Paint {
 		setFlag(ANTI_ALIAS_FLAG, aa);
 	}
 
-	// the flag only: every backend antialiases (ATL-137)
+	// the flag only: every backend antialiases (:=bug-tracker::ATL-137=:)
 	public boolean isAntiAlias() {
 		return (passive_flags & ANTI_ALIAS_FLAG) != 0;
 	}

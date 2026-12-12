@@ -15,7 +15,7 @@
  *
  * From core/java/android/hardware/SensorManager.java at android-security-10.0.0_r75, modified for
  * ATL: no @SystemService annotation; no createDirectChannel(HardwareBuffer), as ATL has no
- * HardwareBuffer (ATL-195); sensorListGrew.
+ * HardwareBuffer (:=general-todo::ATL-195=:); sensorListGrew.
  */
 
 package android.hardware;

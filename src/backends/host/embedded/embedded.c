@@ -76,7 +76,7 @@ void host_gesture_exclusion_changed(struct atl_app *app, const struct atl_gestur
 }
 
 /* A no-op: no public iOS API withdraws an app's brightness request, so the user's level wouldn't
- * come back (Dine's notes/general-todo.md DINE-11). */
+ * come back (Dine's :=general-todo::DINE-11=:). */
 void host_screen_brightness(struct atl_app *app, float brightness)
 {
 }
@@ -131,7 +131,7 @@ int atl_embedded_main(JNIEnv *env, const struct atl_embedded_config *config)
 	return exited(app, 0);
 }
 
-/* Temporary (DINE-18): Dine's launcher reset of every app's permission answers */
+/* Temporary (:=general-todo::DINE-18=:): Dine's launcher reset of every app's permission answers */
 int atl_embedded_reset_permissions(const char *prefix)
 {
 	return atl_permissions_reset(prefix);

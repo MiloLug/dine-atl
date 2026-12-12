@@ -280,7 +280,7 @@ public final class ATLInstaller {
 		}
 	}
 
-	/** Temporary (DINE-18): deletes every package's runtime permission answers. */
+	/** Temporary (:=general-todo::DINE-18=:): deletes every package's runtime permission answers. */
 	static void resetPermissions() {
 		ATLRegistry registry = ATLRegistry.get();
 		synchronized (registry) {

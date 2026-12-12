@@ -100,7 +100,7 @@ SCENARIOS = [
         state_insets("20 0 0 0"),
         minimize(),
         *want("host: keep screen on 0",
-              "host: brightness 0.60",   # for a moment: the activity's own, before the task's end resets it (ATL-158)
+              "host: brightness 0.60",   # for a moment: the activity's own, before the task's end resets it (:=bug-tracker::ATL-158=:)
               "window: frame #ff1a1b20", "host: exclusion left - right -", "host: brightness -1.00",
               "host: task back host"),
         restore(),
@@ -228,7 +228,7 @@ SCENARIOS = [
     ]),
 
     # a dialog's keep-screen-on, its exclusion rect at the left edge and its share of the insets; its brightness
-    # reaches Dine, which ignores it (DINE-11)
+    # reaches Dine, which ignores it (:=general-todo::DINE-11=:)
     Scenario("state-ios", start("StateActivity"), targets=("ios",), steps=[
         wait("state dialog shown", "state dialog laid out", "nav: keep screen on true", "nav: exclusion left 1 right 0",
              r"state insets [1-9]\d* 0 0 0"),

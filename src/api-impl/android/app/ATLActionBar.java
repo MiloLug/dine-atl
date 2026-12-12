@@ -14,7 +14,7 @@ import android.view.View;
 import android.widget.SpinnerAdapter;
 import java.util.ArrayList;
 
-/* An activity's ActionBar: it keeps what the app sets and draws nothing (ATL-42). Tabs and list
+/* An activity's ActionBar: it keeps what the app sets and draws nothing (:=general-todo::ATL-42=:). Tabs and list
  * navigation call the app's listeners as WindowDecorActionBar does, so content the app switches
  * on a selection still appears. */
 class ATLActionBar extends ActionBar {

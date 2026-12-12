@@ -308,7 +308,7 @@ public final class ATLLoadedApp {
 
 	/* atl_nav_set_night's post, on the app's main thread: AOSP's ActivityThread.handleConfigurationChanged
 	 * for the night bits. An activity whose manifest's configChanges covers uiMode hears it, any other
-	 * keeps its configuration until a recreation (multi-app MA5). */
+	 * keeps its configuration until a recreation (:=multi-app::MA5=:). */
 	private boolean applyNight(int night, Activity[] activities) {
 		applySystemNight(night);
 		int old = config.uiMode & Configuration.UI_MODE_NIGHT_MASK;

@@ -3,7 +3,7 @@ package android.content;
 import android.app.PendingIntent;
 import android.os.Handler;
 
-/** A PendingIntent's sending side; in-process until MA7 carries it between apps. */
+/** A PendingIntent's sending side; in-process until :=multi-app::MA7=: carries it between apps. */
 public class IntentSender {
 	private final PendingIntent target;
 

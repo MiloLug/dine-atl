@@ -41,7 +41,7 @@ int atl_embedded_vm_init(JNIEnv *env, const struct atl_embedded_config *config);
  * already runs in this VM. */
 int atl_embedded_main(JNIEnv *env, const struct atl_embedded_config *config);
 
-/* Temporary (DINE-18): every app's stored permission answers go at ATL's next read of them, in the
+/* Temporary (:=general-todo::DINE-18=:): every app's stored permission answers go at ATL's next read of them, in the
  * prefix at prefix (DINE_PREFIX's). 0, else -1 with errno. Any thread; no VM. */
 int atl_embedded_reset_permissions(const char *prefix);
 

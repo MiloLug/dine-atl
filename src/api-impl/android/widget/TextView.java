@@ -1061,7 +1061,7 @@ public class TextView extends View {
 		return new Bundle();
 	}
 
-	// nothing shows the error, and typing doesn't clear it (ATL-261)
+	// nothing shows the error, and typing doesn't clear it (:=bug-tracker::ATL-261=:)
 	public void setError(CharSequence error) {
 		setError(error, null);
 	}

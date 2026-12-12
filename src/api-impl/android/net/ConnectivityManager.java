@@ -40,7 +40,7 @@ class ProxyInfo {}
  * CONNECTIVITY_ACTION, runs here per app: the device slot's delivery thread calls networkChanged
  * when the network changes, and each callback's messages go to its Handler. One per app
  * (ATLLoadedApp.connectivityManager). Not ported: PendingIntent requests, process binding,
- * keepalives and network activity listeners (ATL-200).
+ * keepalives and network activity listeners (:=general-todo::ATL-200=:).
  */
 public class ConnectivityManager {
     private static final String TAG = "ConnectivityManager";
@@ -934,7 +934,7 @@ public class ConnectivityManager {
             case CALLBACK_AVAILABLE: {
                 putParcelable(bundle, new NetworkCapabilities(nri.capabilities));
                 putParcelable(bundle, new LinkProperties(nri.linkProperties));
-                // arg1, the blocked status: no uid policy blocks an app (ATL-201)
+                // arg1, the blocked status: no uid policy blocks an app (:=general-todo::ATL-201=:)
                 msg.arg1 = 0;
                 break;
             }
@@ -1140,8 +1140,8 @@ public class ConnectivityManager {
     /**
      * ConnectivityService's CONNECTIVITY_ACTION at a disconnect and a connect: the disconnect clears
      * the default request before the broadcast, so it always says no connectivity, and its inet
-     * condition is 0. To the app's registered receivers only: no sticky intent (ATL-199) and no
-     * manifest receivers (ATL-201).
+     * condition is 0. To the app's registered receivers only: no sticky intent (:=bug-tracker::ATL-199=:) and no
+     * manifest receivers (:=general-todo::ATL-201=:).
      */
     private void sendLegacyNetworkBroadcasts(DeviceNetwork last, DeviceNetwork network) {
         boolean replaced = last.connected && network.connected && last.id != network.id;

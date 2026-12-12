@@ -15,7 +15,7 @@ public class StartSyncTest extends android.test.InstrumentationTestCase {
 		return null;
 	}
 
-	// AOSP throws "Unable to resolve activity for: " here, as no manifest activity matches (ATL-181)
+	// AOSP throws "Unable to resolve activity for: " here, as no manifest activity matches (:=bug-tracker::ATL-181=:)
 	public void testAClassThatIsMissingThrowsWithItsCause() {
 		Intent intent = new Intent().setClassName(getInstrumentation().getTargetContext(), "dev.dine.framework.lifecycle.MissingActivity");
 		RuntimeException failure = startFailure(intent);

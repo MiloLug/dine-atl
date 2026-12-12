@@ -28,7 +28,7 @@ struct atl_window_config {
 /* The screen the host gave the VM; an app's window has its own size (atl_app_window_size). */
 const struct atl_window_config *atl_screen_get(void);
 /* The app's window size in px, as last dispatched to the app (insets.c); any thread. One window per
- * app until a window per task (MA6). */
+ * app until a window per task (:=multi-app::MA6=:). */
 void atl_app_window_size(struct atl_app *app, int *width, int *height);
 
 void atl_upcall_looper_loop(void);

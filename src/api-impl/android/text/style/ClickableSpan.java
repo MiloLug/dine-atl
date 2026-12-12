@@ -8,7 +8,7 @@ package android.text.style;
 import android.text.TextPaint;
 import android.view.View;
 
-// drawn as a link; ATL's text views don't route taps to it (general-todo ATL-49)
+// drawn as a link; ATL's text views don't route taps to it (:=general-todo::ATL-49=:)
 public abstract class ClickableSpan extends CharacterStyle implements UpdateAppearance {
 	public abstract void onClick(View widget);
 

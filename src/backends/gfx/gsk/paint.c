@@ -106,7 +106,7 @@ void gfx_paint_set_stroke_width(struct gfx_paint *gfx_paint, float width)
 {
 	struct AndroidPaint *paint = (struct AndroidPaint *)gfx_paint;
 	paint->stroke_width = width;
-	// gsk_stroke_set_line_width takes no 0: a hairline is 1 user unit, so a canvas scale widens it (ATL-46)
+	// gsk_stroke_set_line_width takes no 0: a hairline is 1 user unit, so a canvas scale widens it (:=bug-tracker::ATL-46=:)
 	gsk_stroke_set_line_width(paint->gsk_stroke, width > 0 ? width : 1);
 }
 

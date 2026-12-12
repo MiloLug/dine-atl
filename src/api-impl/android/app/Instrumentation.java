@@ -178,7 +178,7 @@ public class Instrumentation {
 		return startActivitySync(intent, null);
 	}
 
-	/* Copyright (C) 2006 The Android Open Source Project: startActivitySync's order and messages (ATL-181) */
+	/* Copyright (C) 2006 The Android Open Source Project: startActivitySync's order and messages (:=bug-tracker::ATL-181=:) */
 	public Activity startActivitySync(Intent intent, Bundle options) {
 		validateNotAppThread();
 		Slog.i(TAG, "startActivitySync(" + intent + ", " + options + ") called");

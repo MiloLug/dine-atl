@@ -7,7 +7,7 @@ public class SystemProperties {
 
 	static {
 		// the API level ATL implements; bionic_translation's native __system_property_get (libc.c)
-		// still says 21 (ATL-44)
+		// still says 21 (:=bug-tracker::ATL-44=:)
 		properties.put("ro.build.version.sdk", "29");
 		properties.put("ro.build.version.codename", "REL");
 		properties.put("ro.product.brand", "google");

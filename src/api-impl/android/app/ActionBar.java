@@ -31,7 +31,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.SpinnerAdapter;
 
-/* ATL draws no bar: ATLActionBar keeps what an app sets (ATL-42). */
+/* ATL draws no bar: ATLActionBar keeps what an app sets (:=general-todo::ATL-42=:). */
 public abstract class ActionBar {
 	@Deprecated
 	public static final int NAVIGATION_MODE_STANDARD = 0;

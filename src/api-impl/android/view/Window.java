@@ -231,7 +231,7 @@ public class Window {
 	 * focused text editor only: AOSP shows one without an editor below target SDK 28. */
 	/** @hide */
 	public void atlSoftInputState(final boolean forward) {
-		// AOSP applies it before input reaches the window: a show asked for meanwhile keeps its keyboard (ATL-190)
+		// AOSP applies it before input reaches the window: a show asked for meanwhile keeps its keyboard (:=bug-tracker::ATL-190=:)
 		final int requests = android.view.inputmethod.InputMethodManager.atlOf(context).atlShowRequests();
 		new Handler(context.getMainLooper()).post(new Runnable() {
 			@Override
@@ -959,7 +959,7 @@ public class Window {
 
 	/* The window runs under the status bar: a layout-fullscreen window, unless its cutout mode keeps
 	 * it off the notch; or one without the status bar whose cutout mode takes the notch (no cutout
-	 * inset yet: general-todo ATL-69). FLAG_LAYOUT_IN_SCREEN doesn't count: AOSP sets it on every
+	 * inset yet: :=general-todo::ATL-69=:). FLAG_LAYOUT_IN_SCREEN doesn't count: AOSP sets it on every
 	 * non-floating window, whose decor insets its content. */
 	private boolean coversTop() {
 		boolean layout_fullscreen = (view_system_ui & View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN) != 0

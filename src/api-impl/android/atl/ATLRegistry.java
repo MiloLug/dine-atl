@@ -207,7 +207,7 @@ public final class ATLRegistry {
 		db.execSQL("DELETE FROM permissions WHERE pkg = ?", new Object[] {pkg});
 	}
 
-	/** Temporary (DINE-18): inside a write transaction, every package's. */
+	/** Temporary (:=general-todo::DINE-18=:): inside a write transaction, every package's. */
 	void deleteAllPermissions() {
 		db.execSQL("DELETE FROM permissions");
 	}

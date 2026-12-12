@@ -19,7 +19,7 @@ struct gfx_canvas *cg_list_ref(struct gfx_canvas *list)
 
 /* enum gfx_blend's; MODULATE has none: multiply stands in, and COLOR_DODGE, COLOR_BURN and
  * SOFT_LIGHT are CG's, not Skia's: a painter blends those per pixel, a view's replay keeps CG's
- * (ATL-52). DST keeps the destination: callers skip it. */
+ * (:=bug-tracker::ATL-52=:). DST keeps the destination: callers skip it. */
 static const CGBlendMode blend_modes[GFX_BLEND_COUNT] = {
 	[GFX_BLEND_CLEAR] = kCGBlendModeClear, [GFX_BLEND_SRC] = kCGBlendModeCopy, [GFX_BLEND_DST] = kCGBlendModeNormal,
 	[GFX_BLEND_SRC_OVER] = kCGBlendModeNormal, [GFX_BLEND_DST_OVER] = kCGBlendModeDestinationOver,
@@ -120,7 +120,7 @@ static CGAffineTransform affine(const graphene_matrix_t *m)
 
 static void draw_shader(CGContextRef context, const struct gfx_shader *shader, bool live, bool filter_bitmap);
 
-// the bitmap at 0, 0 in its pixels; CLAMP doesn't extend its edges, MIRROR repeats (ATL-48)
+// the bitmap at 0, 0 in its pixels; CLAMP doesn't extend its edges, MIRROR repeats (:=bug-tracker::ATL-48=:)
 static void draw_bitmap_shader(CGContextRef context, const struct gfx_shader *shader, bool live, bool filter_bitmap)
 {
 	unsigned generation;

@@ -391,7 +391,7 @@ void gsk_append_bitmap_texture(GtkSnapshot *snapshot, bool filter_bitmap, GdkTex
 	gtk_snapshot_append_scaled_texture(snapshot, texture, filter_bitmap ? GSK_SCALING_FILTER_LINEAR : GSK_SCALING_FILTER_NEAREST, bounds);
 }
 
-/* CLAMP draws the bitmap once, its edges not extended; MIRROR repeats (ATL-48). The scale of the
+/* CLAMP draws the bitmap once, its edges not extended; MIRROR repeats (:=bug-tracker::ATL-48=:). The scale of the
  * shader's matrix is in the sizes (positive): a texture node samples at its own size, whatever
  * scales it after. */
 static void append_bitmap_shader(GtkSnapshot *snapshot, const graphene_rect_t *bounds, const struct gfx_shader *shader, bool filter_bitmap, float scale_x, float scale_y)

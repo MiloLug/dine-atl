@@ -25,7 +25,7 @@ LINES = ("keyboard: ",)
 BAR = (0,) * 11 + (30,)
 KEYBOARD = BAR + (0,) * 7 + (200,)
 KEYBOARD_480 = (0,) * 11 + (10,) + (0,) * 7 + (60,)   # 480 dpi: 60 dp over a 10 dp bar
-DIALOG_UNDER_KEYBOARD = r"keyboard: dialogbottom ime [1-9]\d* .* above false"   # ATL-160
+DIALOG_UNDER_KEYBOARD = r"keyboard: dialogbottom ime [1-9]\d* .* above false"   # :=bug-tracker::ATL-160=:
 
 
 def start(activity: str, **kw) -> Start:
@@ -93,7 +93,7 @@ SCENARIOS = [
     ]),
     # a floating dialog (400x300, field at the bottom) is placed in the content frame, inside the
     # navigation bar (510 px high: 105 down, not 120) and above the keyboard (340 to 540: 20 down),
-    # adjustPan or not; the keyboard covers none of it, so it pans nowhere. ATL-165: the first line
+    # adjustPan or not; the keyboard covers none of it, so it pans nowhere. :=bug-tracker::ATL-165=:: the first line
     # after the keyboard's insets is in its new place, with the pan and insets of the old frame
     row("dialogpan", "DialogPanActivity", [
         want("dialogpan ime 0 size 400x300 top 120 field 283 above true"),
@@ -209,7 +209,7 @@ SCENARIOS = [
         wait("nav: container dismissed home", "- onStop - yay!"),
     ]),
     # stateVisible: the keyboard comes with the dialog, which is placed above it. The first wanted line matches the
-    # first layout's too; the placed window's carry ime 0 (ATL-165), and a field left under the keyboard is forbidden
+    # first layout's too; the placed window's carry ime 0 (:=bug-tracker::ATL-165=:), and a field left under the keyboard is forbidden
     Scenario("dialogbottom-ios", start("DialogBottomActivity"), targets=("ios",),
              forbid=(DIALOG_UNDER_KEYBOARD,), steps=[
         wait(r"keyboard: dialogbottom ime [1-9]\d* ", r"keyboard: dialogbottom ime 0 .* above true"),

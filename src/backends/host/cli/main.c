@@ -168,7 +168,7 @@ static void command(struct atl_app *app, char *line)
 
 // -c: system navigation and input from stdin for the app (data), one command per line; the loop
 // slot has no fd watch. read(2), not getline: stdio holds stdin's lock while it waits, and exit()
-// takes every stream's lock to flush it, so an app exiting between lines would hang (ATL-188)
+// takes every stream's lock to flush it, so an app exiting between lines would hang (:=bug-tracker::ATL-188=:)
 static void *read_commands(void *data)
 {
 	struct atl_app *app = data;

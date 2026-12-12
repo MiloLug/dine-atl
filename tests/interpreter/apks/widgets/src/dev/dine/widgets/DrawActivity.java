@@ -43,7 +43,7 @@ import android.widget.ImageView;
 
 /* A view drawn through Canvas, text, a Layout, paths, arcs, gradients, a layer and a nine-patch
  * included, for the interpreter suite: headless compares its display lists with draw.displaylist, gtk draws
- * it. It redraws after invalidate(), not after a layout at the same size (gtk does: ATL-131), and after showing again
+ * it. It redraws after invalidate(), not after a layout at the same size (gtk does: :=bug-tracker::ATL-131=:), and after showing again
  * from INVISIBLE with an invalidate() while hidden; then it finishes. Beside it, a view scrolled by
  * 10 px keeps its selector background in place. onCreate also logs what the bitmap canvases and the
  * view's own replay (a recording read back through ATLTestHooks: gtk's GSK, the phone's CoreGraphics)

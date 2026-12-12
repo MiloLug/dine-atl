@@ -25,5 +25,5 @@ check runs in a prefix of its own (`DINE_PREFIX`).
 - `expectations/linux-x86_64-headless.json`: rows expected to fail; `.tests.txt` beside it: the rows a
   whole run executes (the superproject's `tests/harness/README.md` "Baselines").
 
-Not covered yet: v2 and v3 signatures (ATL-35 in `notes/bug-tracker.md`), per-ABI native libraries
-(ATL-106), multidex, broken zips and the other gaps listed in TOOL-16 (`notes/general-todo.md`).
+Not covered yet: v2 and v3 signatures (:=bug-tracker::ATL-35=: in `notes/bug-tracker.md`), per-ABI native libraries
+(:=general-todo::ATL-106=:), multidex, broken zips and the other gaps listed in :=general-todo::TOOL-16=: (`notes/general-todo.md`).

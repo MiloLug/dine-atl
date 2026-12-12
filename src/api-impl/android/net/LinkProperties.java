@@ -24,7 +24,7 @@ import java.util.StringJoiner;
 /**
  * The properties of a network link: its interface name, DNS servers, domains, private DNS and MTU.
  * The device slot reports the interface name only; addresses, routes and the HTTP proxy are not
- * ported (ATL-200).
+ * ported (:=general-todo::ATL-200=:).
  */
 /* Copyright (C) 2010 The Android Open Source Project */
 public final class LinkProperties implements Parcelable {

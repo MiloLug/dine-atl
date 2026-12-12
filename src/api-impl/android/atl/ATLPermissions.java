@@ -157,7 +157,7 @@ public final class ATLPermissions {
 		}
 	}
 
-	// Temporary (DINE-18): Dine's launcher button leaves the marker; every package's answers go at the next read
+	// Temporary (:=general-todo::DINE-18=:): Dine's launcher button leaves the marker; every package's answers go at the next read
 	private static void takeReset() {
 		File marker = new File(ATLPaths.prefix_dir, nativeResetMarker());
 		if (reset_failed || !marker.exists())
@@ -402,6 +402,6 @@ public final class ATLPermissions {
 	private static native int nativeAccess(int kind);
 	/** The host's request for kind; accessDone(id) on app's main thread once it ends, unless the app ends first. */
 	private static native void nativeAccessWait(long app, int kind, int id);
-	// Temporary (DINE-18): the reset marker's file name in the prefix
+	// Temporary (:=general-todo::DINE-18=:): the reset marker's file name in the prefix
 	private static native String nativeResetMarker();
 }

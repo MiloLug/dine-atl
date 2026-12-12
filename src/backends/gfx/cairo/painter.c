@@ -276,7 +276,7 @@ static void clip_all(cairo_t *cr)
 }
 
 /* the path added under matrix; DIFFERENCE keeps what's outside it, as even-odd against a box past
- * the pixels: exact for a shape that doesn't cross itself (ATL-53) */
+ * the pixels: exact for a shape that doesn't cross itself (:=bug-tracker::ATL-53=:) */
 static void clip(cairo_t *cr, const cairo_matrix_t *matrix, void (*add)(cairo_t *cr, const void *data), const void *data, bool even_odd, enum gfx_clip_op op)
 {
 	cairo_new_path(cr);

@@ -609,7 +609,7 @@ public class LocationTest extends android.test.InstrumentationTestCase {
 		assertEquals(Arrays.asList(stop(gps)), log());
 	}
 
-	// Dine's launcher reset (DINE-18) tells no app: the next fix's delivery finds the grant gone
+	// Dine's launcher reset (:=general-todo::DINE-18=:) tells no app: the next fix's delivery finds the grant gone
 	public void testTheResetMarkerWithholdsWithoutANotice() throws Exception {
 		Recorder recorder = request(GPS, 0, Looper.getMainLooper());
 		assertEquals(Arrays.asList(start(gps, 0)), log());

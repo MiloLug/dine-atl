@@ -366,7 +366,7 @@ public final class ContextImpl extends Context {
 
 	/**
 	 * startActivity and startActivityForResult (resultTo null for the former): the first entry resolution
-	 * answers of the app's own or the host's (ATLShell); another package's waits for multi-app MA7.
+	 * answers of the app's own or the host's (ATLShell); another package's waits for :=multi-app::MA7=:.
 	 */
 	static void atlStartActivity(Context context, ATLLoadedApp app, ATLLoadedApp processApp, long nativeWindow, Intent intent,
 	                             Activity resultTo, int requestCode) {

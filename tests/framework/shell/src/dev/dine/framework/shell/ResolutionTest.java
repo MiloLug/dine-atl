@@ -85,7 +85,7 @@ public class ResolutionTest extends android.test.InstrumentationTestCase {
 		return info.activityInfo.packageName + "/" + info.activityInfo.name;
 	}
 
-	// the entries startActivity can start: this app's and the host's (other apps' wait for multi-app MA7)
+	// the entries startActivity can start: this app's and the host's (other apps' wait for :=multi-app::MA7=:)
 	private List<String> all(Intent intent) {
 		List<String> names = new ArrayList<>();
 		for (ResolveInfo info : pm().queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY))

@@ -15,7 +15,7 @@
  *
  * From core/java/android/net/Network.java at android-security-10.0.0_r75, modified for ATL: the one
  * network is the device slot's default network, so no per-network sockets, DNS or URL connections
- * (getAllByName, getByName, getSocketFactory, openConnection, bindSocket: ATL-200) and no Private
+ * (getAllByName, getByName, getSocketFactory, openConnection, bindSocket: :=general-todo::ATL-200=:) and no Private
  * DNS bypass; no writeToProto; no @TestApi annotation.
  */
 

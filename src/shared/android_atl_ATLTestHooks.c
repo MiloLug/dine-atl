@@ -265,7 +265,7 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_requireHooks(JNIEnv *env, j
 {
 }
 
-/* Temporary (DINE-18) */
+/* Temporary (:=general-todo::DINE-18=:) */
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_writePermissionsReset(JNIEnv *env, jclass class)
 {
 	if (atl_permissions_reset(get_prefix_dir()))

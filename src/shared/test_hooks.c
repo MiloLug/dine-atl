@@ -145,7 +145,7 @@ static void dump_release(struct posted_dump *posted)
 }
 
 // The dump waits for the Java messages already due: a host's input runs between two of them
-// (ATL-189), so a dump right after a click's log line would show the press its posted unset clears.
+// (:=bug-tracker::ATL-189=:), so a dump right after a click's log line would show the press its posted unset clears.
 static void on_dump(void *data)
 {
 	struct posted_dump *posted = data;

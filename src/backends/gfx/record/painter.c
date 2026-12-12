@@ -13,7 +13,7 @@
 
 /* A Canvas(Bitmap): record's ops drawn with cairo as they come (src/backends/gfx/cairo). Approximate
  * where cairo differs: a sweep gradient is wedges, a hairline is 1 unit wide, a bitmap shader tiles
- * both axes as x, text isn't drawn (ATL-46, ATL-48). */
+ * both axes as x, text isn't drawn (:=bug-tracker::ATL-46=:, :=bug-tracker::ATL-48=:). */
 
 struct painter {
 	struct cpainter cairo;

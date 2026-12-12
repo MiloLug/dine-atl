@@ -1738,7 +1738,7 @@ void records_draw_done(struct ui_window *window)
 
 /* Not carried: this arrives on the Android thread after a posted DOWN, and UIKit's thread never
  * waits for it. With delaysContentTouches at its default a drag past the slop within about 150 ms
- * gives the child no touchesBegan, so Java would not see the DOWN in time (ATL-142). */
+ * gives the child no touchesBegan, so Java would not see the DOWN in time (:=bug-tracker::ATL-142=:). */
 void ui_scroll_disallow_intercept(struct ui_view *view, bool disallow) {}
 
 // a scroll node's UIScrollView animates and reports; another view's bounds shift its subviews

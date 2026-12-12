@@ -870,7 +870,7 @@ void ui_text_set_selectable(struct ui_view *view, bool selectable)
 	records_selectable_changed(view);
 }
 
-// Java holds the drawables; nothing draws them (ATL-86)
+// Java holds the drawables; nothing draws them (:=bug-tracker::ATL-86=:)
 void ui_text_set_drawables(struct ui_view *view, struct gfx_drawable *left, struct gfx_drawable *top, struct gfx_drawable *right, struct gfx_drawable *bottom) {}
 
 struct ui_view *ui_button_new(struct atl_ref *view_ref, const char *class_name, const struct ui_view_traits *traits, enum ui_button kind)

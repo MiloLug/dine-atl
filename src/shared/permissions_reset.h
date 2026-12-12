@@ -1,7 +1,7 @@
 #ifndef SHARED_PERMISSIONS_RESET_H
 #define SHARED_PERMISSIONS_RESET_H
 
-/* Temporary (DINE-18): Dine's launcher button, until a per-app permissions screen replaces it. A
+/* Temporary (:=general-todo::DINE-18=:): Dine's launcher button, until a per-app permissions screen replaces it. A
  * marker in the prefix that ATLPermissions takes at its next read of the stored answers, deleting
  * every package's. */
 

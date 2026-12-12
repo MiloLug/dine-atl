@@ -258,7 +258,7 @@ public class RuntimePermissionsTest extends android.test.InstrumentationTestCase
 		assertTrue(shown[0]);
 	}
 
-	// what Dine's launcher button does (DINE-18): every answer goes at the next read
+	// what Dine's launcher button does (:=general-todo::DINE-18=:): every answer goes at the next read
 	public void testTheResetMarker() throws Exception {
 		ATLTestHooks.answerPermissions(PKG, DENY);
 		ask(FINE);

@@ -125,7 +125,7 @@ SCENARIOS = [
         *press(111),   # Escape
         expect("host: task back app"),
     ]),
-    # ATL-186: scrolled by 150, "tap"'s middle is above the viewport: a touch there would reach the view
+    # :=bug-tracker::ATL-186=:: scrolled by 150, "tap"'s middle is above the viewport: a touch there would reach the view
     # above it, so `tap` refuses it; "x" still shows
     Scenario("offscreen", MAIN, lines=("tap: ", "widgets scroll "), steps=[
         tree(name="first"),
