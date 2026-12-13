@@ -244,6 +244,15 @@ public final class ATLTestHooks {
 	public static native int setMediaDevicePass(int frames);
 	private static native void takeMediaSinkNative();
 	private static native void releaseMediaSinkNative();
+	/* An interruption of the host begins, its entry holding gain (AudioManager's AUDIOFOCUS_GAIN_*;
+	 * the media slot's upcall gives GAIN_TRANSIENT), or ends with or without shouldResume, as the
+	 * upcall: ATLAudioFocus hears of it on the joined apps' main threads. */
+	public static native void mediaHostEvent(boolean began, boolean shouldResume, int gain);
+	/* The last session policy given to the media slot (its enum media_session_policy), + 4 while
+	 * recording; -1 before the first. */
+	public static native int mediaSession();
+	/* The duck factor the tracks of the calling thread's app play at: 1 while not ducked. */
+	public static native float mediaDuck();
 
 	// runtime permissions: the Java ones call it first, as this class ships in every build
 	private static native void requireHooks();

@@ -54,6 +54,8 @@ public class SoundPool {
 	private static final Map<Long, Load> loads = new ConcurrentHashMap<>();
 	// pools of STREAM_MUSIC, for AudioManager.isMusicActive
 	private static final Map<SoundPool, Boolean> music_pools = Collections.synchronizedMap(new WeakHashMap<>());
+	// pools that played, by their app (AOSP's started players: baseStart at play, until release)
+	private static final Map<SoundPool, ATLLoadedApp> started_pools = Collections.synchronizedMap(new WeakHashMap<>());
 
 	private static final class Load {
 		final WeakReference<SoundPool> pool;
@@ -87,6 +89,7 @@ public class SoundPool {
 
 	private final Object mLock = new Object();
 	private final AudioAttributes mAttributes;
+	private final ATLLoadedApp mApp; // the constructing thread's
 	private EventHandler mEventHandler;
 	private OnLoadCompleteListener mOnLoadCompleteListener;
 	// what follows, under mLock
@@ -106,6 +109,7 @@ public class SoundPool {
 	}
 
 	private SoundPool(int maxStreams, AudioAttributes attributes) {
+		mApp = ATLLoadedApp.ofCurrentThread();
 		mAttributes = attributes;
 		int channels = Math.max(1, Math.min(MAX_CHANNELS, maxStreams));
 		if (channels != maxStreams)
@@ -131,6 +135,7 @@ public class SoundPool {
 			mSamples.clear();
 		}
 		music_pools.remove(this);
+		started_pools.remove(this);
 	}
 
 	@Override
@@ -246,6 +251,7 @@ public class SoundPool {
 		synchronized (mLock) {
 			if (mReleased)
 				return 0;
+			started_pools.put(this, mApp);
 			Sample sample = mSamples.get(soundID);
 			if (sample == null || native_state(sample.sound) != SOUND_LOADED) {
 				Log.w(TAG, "  sample " + soundID + " not READY");
@@ -452,6 +458,13 @@ public class SoundPool {
 				mEventHandler = null;
 			}
 			mOnLoadCompleteListener = listener;
+		}
+	}
+
+	/** @hide Whether a pool of app's played: framework ducking can't reach its voices. */
+	public static boolean atlStarted(ATLLoadedApp app) {
+		synchronized (started_pools) {
+			return started_pools.containsValue(app);
 		}
 	}
 

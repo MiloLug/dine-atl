@@ -6,11 +6,13 @@
 package android.media;
 
 import android.annotation.NonNull;
+import android.atl.ATLLoadedApp;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import java.nio.ByteBuffer;
 import java.nio.NioUtils;
+import java.util.ArrayList;
 
 /* AOSP 10's AudioTrack over media_service.h, which plays and counts the frames: AudioTrack.cpp's
  * states, head position, markers and periodic notifications are kept here. */
@@ -61,14 +63,16 @@ public class AudioTrack {
 	private static final int POLL_MIN_MS = 2;
 	private static final int POLL_MAX_MS = 20;
 
-	private static int playing_music; // tracks of STREAM_MUSIC playing in the VM, under the class
+	// under the class: the VM's tracks playing (AOSP's started players), of apps that didn't end
+	private static final ArrayList<AudioTrack> playing = new ArrayList<>();
+	private static final ArrayList<ATLLoadedApp> ended_apps = new ArrayList<>();
 
 	// the native track, the states, the position's and the events' fields; a call that may wait
 	// (a write) holds the native track and runs without it
 	private final Object mLock = new Object();
 	private long mNativeTrack;
 	private int mNativeState = NATIVE_STOPPED;
-	private boolean mCountedPlaying;
+	private final ATLLoadedApp mApp = ATLLoadedApp.ofCurrentThread(); // media_service's, the constructing thread's
 	private long mPositionBase;
 	private final long[] mStamp = new long[2]; // native_timestamp's frame and time
 	private boolean mPreviousTimestampValid;
@@ -1096,18 +1100,39 @@ public class AudioTrack {
 	// under mLock
 	private void setNativeState_l(int state) {
 		mNativeState = state;
-		boolean playing = state == NATIVE_ACTIVE && mStreamType == AudioManager.STREAM_MUSIC;
-		if (playing != mCountedPlaying) {
-			mCountedPlaying = playing;
-			synchronized (AudioTrack.class) {
-				playing_music += playing ? 1 : -1;
-			}
+		synchronized (AudioTrack.class) {
+			playing.remove(this);
+			if (state == NATIVE_ACTIVE && !ended_apps.contains(mApp))
+				playing.add(this);
 		}
 	}
 
 	static boolean anyPlaying() {
 		synchronized (AudioTrack.class) {
-			return playing_music > 0;
+			for (AudioTrack track : playing) {
+				if (track.mStreamType == AudioManager.STREAM_MUSIC)
+					return true;
+			}
+			return false;
+		}
+	}
+
+	/** @hide Whether a track of app's that plays speech plays: framework ducking would garble it. */
+	public static boolean atlPlaysSpeech(ATLLoadedApp app) {
+		synchronized (AudioTrack.class) {
+			for (AudioTrack track : playing) {
+				if (track.mApp == app && track.mAttributes.getContentType() == AudioAttributes.CONTENT_TYPE_SPEECH)
+					return true;
+			}
+			return false;
+		}
+	}
+
+	/** @hide app ended: its tracks play no more, whatever their state says. */
+	public static void atlAppEnded(ATLLoadedApp app) {
+		synchronized (AudioTrack.class) {
+			ended_apps.add(app);
+			playing.removeIf(track -> track.mApp == app);
 		}
 	}
 

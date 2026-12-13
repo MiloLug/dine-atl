@@ -236,21 +236,15 @@ static void schedule_rebuild(void);
 // renders 1024), and getMinBufferSize sizes tracks by it
 static void activate(void)
 {
-	AVAudioSession *session = AVAudioSession.sharedInstance;
-	NSError *error;
-	// the default category, solo ambient, would stop the other apps' sound at the activation
-	if (![session.category isEqualToString:AVAudioSessionCategoryAmbient]
-	    && ![session setCategory:AVAudioSessionCategoryAmbient error:&error])
-		NSLog(@"media: ios session category: %@", error);
-	if (![session setActive:YES error:&error])
-		NSLog(@"media: ios session didn't activate: %@", error);
+	media_ios_activate();
 	read_route();
 }
 
-// on queue: starts the engine for the open streams, building it first when there is none
+// on queue: starts the engine for the open streams, building it first when there is none; while
+// session.m holds it the streams play on the clock
 static void start_engine(void)
 {
-	if (engine.isRunning)
+	if (engine.isRunning || media_ios_engine_held())
 		return;
 	NSError *error;
 	activate();
@@ -330,6 +324,22 @@ static void schedule_rebuild(void)
 	});
 }
 
+dispatch_queue_t media_ios_queue(void)
+{
+	return queue;
+}
+
+void media_ios_engine_stop(void)
+{
+	[engine stop];
+}
+
+void media_ios_reactivate(void)
+{
+	activate();
+	restart();
+}
+
 static void setup(void *context)
 {
 	mach_timebase_info(&timebase);
@@ -337,6 +347,7 @@ static void setup(void *context)
 	dispatch_sync(queue, ^{
 		activate();
 	});
+	media_ios_observe_session();
 	NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
 	[center addObserverForName:AVAudioSessionRouteChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
 		dispatch_async(queue, ^{

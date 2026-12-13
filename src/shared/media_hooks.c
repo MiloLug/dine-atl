@@ -19,6 +19,7 @@ static struct media_clock **streams;
 static int n_streams, cap_streams;
 static _Atomic uint64_t rendered;
 static atomic_int latency;
+static atomic_int session = -1;
 
 #define SINK_RATE 48000
 #define SINK_FRAME_BYTES 4 // a sink sound's file taken as 16-bit stereo
@@ -483,4 +484,15 @@ void atl_upcall_media_rendered(uint64_t frames)
 uint64_t atl_test_media_rendered_frames(void)
 {
 	return atomic_load_explicit(&rendered, memory_order_relaxed);
+}
+
+void atl_media_session_set(enum media_session_policy policy, bool recording)
+{
+	atomic_store(&session, (int)policy + (recording ? 4 : 0));
+	media_session_set(policy, recording);
+}
+
+int atl_test_media_session(void)
+{
+	return atomic_load(&session);
 }

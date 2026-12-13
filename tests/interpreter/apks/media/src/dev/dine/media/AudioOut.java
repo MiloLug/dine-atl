@@ -17,10 +17,12 @@ import android.os.SystemClock;
  * once than the track was opened with. */
 class AudioOut {
 	private static final int RATE = 48000;
+	private final AudioManager audio;
 	private final Handler handler;
 	private final Runnable next;
 
-	AudioOut(Handler handler, Runnable next) {
+	AudioOut(AudioManager audio, Handler handler, Runnable next) {
+		this.audio = audio;
 		this.handler = handler;
 		this.next = next;
 	}
@@ -95,8 +97,10 @@ class AudioOut {
 	}
 
 	// a backend that can make its device take 4096 frames a pass: a track opened for smaller ones
-	// grows to hold two, so its blocking write keeps the real-time pace
+	// grows to hold two, so its blocking write keeps the real-time pace; a route may keep its pass
+	// (iOS on Bluetooth at 44100 Hz)
 	private void bigPasses() {
+		int before = Integer.parseInt(audio.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER));
 		int min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
 		AudioTrack track = track(AudioFormat.ENCODING_PCM_16BIT, AudioFormat.CHANNEL_OUT_STEREO, min);
 		int pass = ATLTestHooks.setMediaDevicePass(4096);
@@ -105,11 +109,15 @@ class AudioOut {
 				MainActivity.log("out big-pass 0");
 				return;
 			}
+			if (pass <= before) {
+				MainActivity.log("out big-pass refused " + pass + " from " + before);
+				return;
+			}
 			track.setVolume(0);
 			track.play();
 			long start = SystemClock.uptimeMillis();
 			track.write(new short[RATE * 2], 0, RATE * 2);
-			MainActivity.log("out big-pass " + pass + " write " + (SystemClock.uptimeMillis() - start) + " ms holds-two "
+			MainActivity.log("out big-pass " + pass + " from " + before + " write " + (SystemClock.uptimeMillis() - start) + " ms holds-two "
 			                 + (track.getBufferSizeInFrames() >= 2 * pass));
 		} finally {
 			ATLTestHooks.setMediaDevicePass(0);

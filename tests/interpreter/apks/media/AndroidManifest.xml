@@ -9,5 +9,6 @@
 			</intent-filter>
 		</activity>
 		<activity android:name=".ByHandActivity"/>
+		<activity android:name=".FocusActivity"/>
 	</application>
 </manifest>

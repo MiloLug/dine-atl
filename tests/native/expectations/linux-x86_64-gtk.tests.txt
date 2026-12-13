@@ -9,6 +9,7 @@ device-portal
 device-sensors
 device-vibrator
 loop
+media-focus
 media-hooks
 media-none
 media-service

@@ -54,7 +54,7 @@ void atl_upcall_view_layout(struct atl_ref *view, int width, int height);
 void atl_upcall_view_draw(struct atl_ref *view, struct gfx_canvas *canvas);
 /* View.computeScroll; an exception ends the app. */
 void atl_upcall_view_compute_scroll(struct atl_ref *view);
-/* The app ended: its window closed or its instrumentation finished. Any thread. */
+/* The app ended: its window closed or its instrumentation finished. On a thread of the VM. */
 void atl_app_end(struct atl_app *app);
 /* The app's main loop, NULL before its start. Any thread. */
 struct loop_main *atl_app_loop(struct atl_app *app);

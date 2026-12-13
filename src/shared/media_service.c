@@ -594,6 +594,14 @@ void media_service_app_duck(struct atl_app *app, float factor)
 	pthread_mutex_unlock(&lock);
 }
 
+float media_service_app_duck_factor(struct atl_app *app)
+{
+	pthread_mutex_lock(&lock);
+	float factor = duck_of(app);
+	pthread_mutex_unlock(&lock);
+	return factor;
+}
+
 struct media_recorder *media_service_recorder_open(struct atl_app *app, int rate, int channels,
                                                    enum media_encoding encoding, int frames)
 {

@@ -15,7 +15,8 @@ import android.widget.LinearLayout;
  * sine through a stream AudioTrack until "Stop tone", so the route can change or an interruption
  * come meanwhile; "Read volume" logs the music volume, to follow the volume buttons; the sound
  * buttons play the SoundPool section's wav and ogg once, the ogg looped until "Stop sounds", and a
- * burst of 20 short wav plays. Lines start "media: by-hand ". */
+ * burst of 20 short wav plays; the focus buttons request GAIN or MAY_DUCK and abandon it, the
+ * listener logging what it hears. Lines start "media: by-hand ". */
 public class ByHandActivity extends Activity {
 	private static final int RATE = 48000;
 	// the tone's thread; a stop clears it, so a quick restart can't keep the old one playing
@@ -68,6 +69,10 @@ public class ByHandActivity extends Activity {
 			for (int i = 0; i < 20; i++)
 				handler.postDelayed(() -> pool.play(wav, 1, 1, 1, 0, 1), i * 50);
 		});
+		AudioManager.OnAudioFocusChangeListener listener = change -> MainActivity.log("by-hand focus heard " + change);
+		button(layout, "Request focus", () -> MainActivity.log("by-hand focus request " + audio.requestAudioFocus(listener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)));
+		button(layout, "Request duck", () -> MainActivity.log("by-hand focus request " + audio.requestAudioFocus(listener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)));
+		button(layout, "Abandon focus", () -> MainActivity.log("by-hand focus abandon " + audio.abandonAudioFocus(listener)));
 		setContentView(layout);
 	}
 

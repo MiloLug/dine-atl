@@ -127,6 +127,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/android_app_Dialog.c',
 	'src/shared/android_app_WallpaperManager.c',
 	'src/shared/android_atl_ATLCanvas.c',
+	'src/shared/android_atl_ATLAudioFocus.c',
 	'src/shared/android_atl_ATLClipboard.c',
 	'src/shared/android_atl_ATLKeystore.c',
 	'src/shared/android_atl_ATLPermissions.c',
@@ -175,6 +176,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/insets.c',
 	'src/shared/location_service.c',
 	'src/shared/media_clock.c',
+	'src/shared/media_focus.c',
 	'src/shared/media_service.c',
 	'src/shared/night.c',
 	'src/shared/ninepatch.c',
@@ -488,8 +490,9 @@ if media_backend == 'desktop-linux'
                                                               'src/backends/media/desktop-linux/volume.c'],
                                  dependencies: [dependency('alsa'), dependency('gtk4'), dependency('threads'), cc.find_library('m')])
 elif media_backend == 'ios'
-  backend_libs += static_library('atl_media_ios', ['src/backends/media/ios/out.m', 'src/backends/media/ios/sound.m',
-                                                   'src/backends/media/ios/stub.c', 'src/backends/media/ios/volume.m'],
+  backend_libs += static_library('atl_media_ios', ['src/backends/media/ios/out.m', 'src/backends/media/ios/session.m',
+                                                   'src/backends/media/ios/sound.m', 'src/backends/media/ios/stub.c',
+                                                   'src/backends/media/ios/volume.m'],
                                  dependencies: [subproject('stb').get_variable('stb_vorbis_dep')])
 else
   backend_libs += static_library('atl_media_none', media_none_srcs)
@@ -499,6 +502,8 @@ if not apple
                                                   + media_none_srcs, dependencies: dependency('threads')))
   test('media-hooks', executable('media-hooks-test', ['tests/media/hooks_test.c', 'src/shared/media_hooks.c', 'src/shared/media_clock.c'],
                                  c_args: '-DATL_TEST_HOOKS', dependencies: dependency('threads')))
+  test('media-focus', executable('media-focus-test', ['tests/media/focus_test.c', 'src/shared/media_focus.c'],
+                                 dependencies: dependency('threads')))
   test('media-service', executable('media-service-test', ['tests/media/service_test.c', 'src/shared/media_service.c',
                                                           'src/shared/media_clock.c'],
                                    c_args: '-UATL_TEST_HOOKS', dependencies: dependency('threads')))

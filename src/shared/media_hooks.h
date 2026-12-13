@@ -53,6 +53,10 @@ int atl_test_media_playing_voices(void);
 void atl_test_media_latency(int frames);
 /* What atl_upcall_media_rendered added up since the process started. */
 uint64_t atl_test_media_rendered_frames(void);
+/* media_session_set, kept for atl_test_media_session. */
+void atl_media_session_set(enum media_session_policy policy, bool recording);
+/* The last session: its policy, + 4 while recording; -1 before the first (mediaSession). */
+int atl_test_media_session(void);
 /* The backend's: asks the machine's output device for passes of frames, of its own again with 0,
  * and returns the frames of a pass it runs now; 0 where the backend has no say
  * (setMediaDevicePass). */
@@ -82,6 +86,7 @@ static inline void atl_media_voice_gain(struct media_voice *voice, float left, f
 static inline void atl_media_voice_rate(struct media_voice *voice, float rate) { media_voice_rate(voice, rate); }
 static inline void atl_media_voice_loops(struct media_voice *voice, int loops) { media_voice_loops(voice, loops); }
 static inline bool atl_media_voice_active(struct media_voice *voice) { return media_voice_active(voice); }
+static inline void atl_media_session_set(enum media_session_policy policy, bool recording) { media_session_set(policy, recording); }
 #endif
 
 static inline struct media_in *atl_media_in_open(int rate, int channels, enum media_encoding encoding, int buffer_frames) { return media_in_open(rate, channels, encoding, buffer_frames); }
@@ -90,7 +95,6 @@ static inline void atl_media_in_wait(struct media_in *in, int max_ms) { media_in
 static inline void atl_media_in_start(struct media_in *in) { media_in_start(in); }
 static inline void atl_media_in_stop(struct media_in *in) { media_in_stop(in); }
 static inline void atl_media_in_close(struct media_in *in) { media_in_close(in); }
-static inline void atl_media_session_set(enum media_session_policy policy, bool recording) { media_session_set(policy, recording); }
 static inline float atl_media_volume_get(void) { return media_volume_get(); }
 static inline void atl_media_volume_set(float level) { media_volume_set(level); }
 

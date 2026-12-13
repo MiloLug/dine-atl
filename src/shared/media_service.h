@@ -58,6 +58,8 @@ void media_service_track_release(struct media_track *track);
 
 /* Every track of app, and each it opens, plays at factor times its gain. */
 void media_service_app_duck(struct atl_app *app, float factor);
+/* app's factor: 1 while it isn't ducked. */
+float media_service_app_duck_factor(struct atl_app *app);
 
 struct media_recorder;
 /* A recorder of app's keeping up to frames captured; stopped. NULL when the slot opens no input

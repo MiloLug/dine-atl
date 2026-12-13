@@ -34,13 +34,23 @@ def second_write(low: int, high: int):
 
 
 def big_pass(ctx) -> str | None:
-    """A second written while the device takes 4096 frames a pass: the room holds two, so the
-    write takes about a second, less what the room holds; one that grew no room takes about two."""
-    m = ctx.matches(r"^media: out big-pass 4096 write (\d+) ms holds-two true$")
+    """A second written while the device takes a bigger pass than before (asked for 4096 frames):
+    the room holds two, so the write takes about a second, less what the room holds; one that grew
+    no room takes about two. A route that keeps its pass (Bluetooth at 44100 Hz keeps 1024) leaves
+    this unexercised: a note in the row's log, not a failure."""
+    refused = ctx.matches(r"^media: out big-pass refused (\d+) from (\d+)$")
+    if refused:
+        if ctx.session:
+            ctx.session.note(f"# big-pass not exercised: the device kept {refused[-1][1]} frames a pass (from {refused[-1][2]})")
+        return None
+    m = ctx.matches(r"^media: out big-pass (\d+) from (\d+) write (\d+) ms holds-two true$")
     if not m:
-        return 'no "media: out big-pass 4096 write N ms holds-two true" line'
-    if not 500 <= int(m[-1][1]) <= 1400:
-        return f"the write took {m[-1][1]} ms, wanted 500 to 1400"
+        return 'no "media: out big-pass N from M write N ms holds-two true" or "media: out big-pass refused" line'
+    granted, before, ms = (int(n) for n in m[-1].groups())
+    if granted <= before:
+        return f"the device's pass went from {before} to {granted} frames: it didn't grow"
+    if not 500 <= ms <= 1400:
+        return f"the write took {ms} ms, wanted 500 to 1400"
     return None
 
 
@@ -54,6 +64,9 @@ def music_volume(ctx) -> str | None:
 # AOSP 10's ids and statuses: samples and streams count from 1, a decoded file's status is 0
 SOUNDS = ("^media: sound load 1 2$", "^media: sound loaded wav 0 ogg 0$", "^media: sound play 1 2$",
           "^media: sound unload true true false$")
+
+FOCUS = ("^media: focus request a 1$", "^media: focus request b 1$", "^media: focus a heard -3 on-main true$",
+         "^media: focus abandon b 1$", "^media: focus a heard 1 on-main true$", "^media: focus done$")
 
 SCENARIOS = [
     Scenario("main", START, targets=("headless",), serial=True, steps=[
@@ -103,6 +116,15 @@ SCENARIOS = [
                "^media: volume max 15 7 7 7 7 5$", f"^media: volume rate {RATE} frames 256 other null$"),
         check(second_write(950, 1300)),
         check(music_volume),
+    ]),
+    Scenario("focus", Start(START.apk, "dev/dine/media/FocusActivity"), targets=("headless",), serial=True, steps=[
+        ends(0),
+        # the app's end drops a's entry; gtk's ends with the process
+        logged(*FOCUS, r"removeFocusStackEntryOnDeath\(\): removing entry for ", "^media: none session set$"),
+    ]),
+    Scenario("focus-gtk", Start(START.apk, "dev/dine/media/FocusActivity"), targets=("gtk",), serial=True, steps=[
+        ends(0),
+        logged(*FOCUS),
     ]),
     # no focus request: a GAIN would pause the phone's music
     Scenario("main-ios", START, targets=("ios",), steps=[

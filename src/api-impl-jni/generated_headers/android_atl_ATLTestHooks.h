@@ -383,6 +383,30 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_releaseMediaSinkNative
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    mediaHostEvent
+ * Signature: (ZZI)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_mediaHostEvent
+  (JNIEnv *, jclass, jboolean, jboolean, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    mediaSession
+ * Signature: ()I
+ */
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_mediaSession
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    mediaDuck
+ * Signature: ()F
+ */
+JNIEXPORT jfloat JNICALL Java_android_atl_ATLTestHooks_mediaDuck
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    requireHooks
  * Signature: ()V
  */

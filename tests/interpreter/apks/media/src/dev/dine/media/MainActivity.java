@@ -18,7 +18,7 @@ public class MainActivity extends Activity {
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
 		Handler handler = new Handler();
-		new Sounds(this, handler, () -> new AudioOut(handler, () -> new Volume(this, () -> {
+		new Sounds(this, handler, () -> new AudioOut((android.media.AudioManager)getSystemService(AUDIO_SERVICE), handler, () -> new Volume(this, () -> {
 			Log.i(TAG, "media done");
 			finish();
 		}).run()).run()).run();

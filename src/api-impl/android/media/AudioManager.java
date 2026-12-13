@@ -5,11 +5,17 @@
  */
 package android.media;
 
+import android.atl.ATLAudioFocus;
+import android.atl.ATLLoadedApp;
 import android.content.Context;
+import android.os.Build;
 import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class AudioManager {
+	private static final String TAG = "AudioManager";
 	/* Copyright (C) 2007 The Android Open Source Project */
 	public static final String PROPERTY_OUTPUT_FRAMES_PER_BUFFER = "android.media.property.OUTPUT_FRAMES_PER_BUFFER";
 	public static final String PROPERTY_OUTPUT_SAMPLE_RATE = "android.media.property.OUTPUT_SAMPLE_RATE";
@@ -53,7 +59,9 @@ public class AudioManager {
 
 	private static final AtomicInteger last_session = new AtomicInteger();
 
+
 	private final Context context;
+	private final Handler handler; // ServiceEventHandlerDelegate's, for listeners without a Handler
 
 	public AudioManager() {
 		this(null);
@@ -62,6 +70,10 @@ public class AudioManager {
 	/** @hide */
 	public AudioManager(Context context) {
 		this.context = context;
+		Looper looper = Looper.myLooper();
+		if (looper == null)
+			looper = Looper.getMainLooper();
+		handler = looper != null ? new Handler(looper) : null;
 	}
 
 	// the host's output, which every stream shares: media_volume_get's level, 0 to 1
@@ -148,6 +160,7 @@ public class AudioManager {
 	}
 
 	public interface OnAudioFocusChangeListener {
+		public void onAudioFocusChange(int focusChange);
 	}
 
 	public static final int AUDIOFOCUS_NONE = 0;
@@ -176,26 +189,55 @@ public class AudioManager {
 		return 0;
 	}
 
-	public int requestAudioFocus(OnAudioFocusChangeListener listener, int streamType, int durationHint) {
-		return /*AUDIOFOCUS_REQUEST_GRANTED*/ 1;
+	private ATLLoadedApp app() {
+		ATLLoadedApp app = context != null ? context.atl_process_app() : null;
+		return app != null ? app : ATLLoadedApp.ofCurrentThreadOrThrow();
 	}
 
-	public int abandonAudioFocus(OnAudioFocusChangeListener listener) {
-		return /*AUDIOFOCUS_REQUEST_GRANTED*/ 1;
+	/* Copyright (C) 2007 The Android Open Source Project */
+	@Deprecated
+	public int requestAudioFocus(OnAudioFocusChangeListener l, int streamType, int durationHint) {
+		try {
+			return requestAudioFocus(new AudioFocusRequest.Builder(durationHint)
+			                             .setOnAudioFocusChangeListenerInt(l, null)
+			                             .setAudioAttributes(new AudioAttributes.Builder().setInternalLegacyStreamType(streamType).build())
+			                             .build());
+		} catch (IllegalArgumentException e) {
+			Log.e(TAG, "Audio focus request denied due to ", e);
+			return AUDIOFOCUS_REQUEST_FAILED;
+		}
 	}
 
+	/* Copyright (C) 2007 The Android Open Source Project */
 	public int requestAudioFocus(AudioFocusRequest focusRequest) {
 		if (focusRequest == null) {
 			throw new NullPointerException("Illegal null AudioFocusRequest");
 		}
-		return AUDIOFOCUS_REQUEST_GRANTED;
+		ATLLoadedApp app = app();
+		int sdk;
+		try {
+			sdk = context.getApplicationInfo().targetSdkVersion;
+		} catch (NullPointerException e) {
+			sdk = Build.VERSION.SDK_INT;
+		}
+		Handler fallback = handler;
+		if (fallback == null && app.main_looper != null)
+			fallback = new Handler(app.main_looper);
+		return ATLAudioFocus.request(app, focusRequest, fallback, sdk);
 	}
 
+	/* Copyright (C) 2007 The Android Open Source Project */
+	@Deprecated
+	public int abandonAudioFocus(OnAudioFocusChangeListener l) {
+		return ATLAudioFocus.abandon(app(), l);
+	}
+
+	/* Copyright (C) 2007 The Android Open Source Project */
 	public int abandonAudioFocusRequest(AudioFocusRequest focusRequest) {
 		if (focusRequest == null) {
 			throw new IllegalArgumentException("Illegal null AudioFocusRequest");
 		}
-		return AUDIOFOCUS_REQUEST_GRANTED;
+		return abandonAudioFocus(focusRequest.getOnAudioFocusChangeListener());
 	}
 
 	public boolean isWiredHeadsetOn() {

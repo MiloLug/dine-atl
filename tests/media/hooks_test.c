@@ -184,6 +184,13 @@ bool media_voice_active(struct media_voice *voice)
 	return true;
 }
 
+static int backend_session = -1;
+
+void media_session_set(enum media_session_policy policy, bool recording)
+{
+	backend_session = (int)policy + (recording ? 4 : 0);
+}
+
 void atl_upcall_media_sound_loaded(uint64_t token, bool ok)
 {
 	loaded_token = token;
@@ -426,6 +433,11 @@ int main(void)
 	check(WIFEXITED(status) && WEXITSTATUS(status) == 0, "the real-time sink's checks");
 	stepped();
 	sounds();
+	check(atl_test_media_session() == -1, "no session before the first");
+	atl_media_session_set(MEDIA_SESSION_DUCK, true);
+	check(atl_test_media_session() == 6 && backend_session == 6, "the session goes to the backend and stays readable");
+	atl_media_session_set(MEDIA_SESSION_TAKE, false);
+	check(atl_test_media_session() == 1 && backend_session == 1, "the last session");
 	printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
 	return failures ? 1 : 0;
 }

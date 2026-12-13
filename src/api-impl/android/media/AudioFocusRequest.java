@@ -264,6 +264,21 @@ public final class AudioFocusRequest {
 		return mAttr;
 	}
 
+	/** @hide */
+	public @Nullable OnAudioFocusChangeListener getOnAudioFocusChangeListener() {
+		return mFocusListener;
+	}
+
+	/** @hide */
+	public @Nullable Handler getOnAudioFocusChangeListenerHandler() {
+		return mListenerHandler;
+	}
+
+	/** @hide */
+	public int getFlags() {
+		return mFlags;
+	}
+
 	/**
 	 * Returns the type of audio focus request configured for this {@code AudioFocusRequest}.
 	 * @return one of {@link AudioManager#AUDIOFOCUS_GAIN},
@@ -407,6 +422,12 @@ public final class AudioFocusRequest {
 			if (listener == null || handler == null) {
 				throw new NullPointerException("Illegal null focus listener or handler");
 			}
+			mFocusListener = listener;
+			mListenerHandler = handler;
+			return this;
+		}
+
+		@NonNull Builder setOnAudioFocusChangeListenerInt(OnAudioFocusChangeListener listener, Handler handler) {
 			mFocusListener = listener;
 			mListenerHandler = handler;
 			return this;
