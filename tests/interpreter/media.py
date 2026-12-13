@@ -1,5 +1,6 @@
 """The media APK (apks/media/): its sections log `media: <feature> <step> <result>`, then `media
-done`, and MainActivity finishes, so ATL exits 0 by itself. headless answers as the `none`
+done`, and MainActivity finishes, so ATL exits 0 by itself. Its SoundPool section loads its own
+res/raw wav and ogg and plays them at volume 0. headless answers as the `none`
 backend, whose clock plays in real time; gtk's output goes to the test sink in real time
 (ATL_TEST_MEDIA_SINK), silent, and its volume is the PC's, which the APK only reads. On the phone
 the output is the engine's, silent: the tracks play at volume 0. What this can't show, a tone
@@ -50,10 +51,15 @@ def music_volume(ctx) -> str | None:
     return None
 
 
+# AOSP 10's ids and statuses: samples and streams count from 1, a decoded file's status is 0
+SOUNDS = ("^media: sound load 1 2$", "^media: sound loaded wav 0 ogg 0$", "^media: sound play 1 2$",
+          "^media: sound unload true true false$")
+
 SCENARIOS = [
     Scenario("main", START, targets=("headless",), serial=True, steps=[
         ends(0),
         logged("^media done$"),
+        logged(*SOUNDS, "^media: sound rendered false$"),
         logged(f"^media: out min-buffer {BUFFER * 4}$",
                f"^media: out open state 1 play-state 1 frames {BUFFER} stream 3 session-odd true$",
                "^media: out volume 0$",
@@ -80,13 +86,16 @@ SCENARIOS = [
         logged("^media: none out open$", "^media: none out frames$", "^media: none out write$", "^media: none out wait$", "^media: none out played$",
                "^media: none out start$", "^media: none out timestamp$", "^media: none out pause$", "^media: none out stop$", "^media: none out flush$",
                "^media: none out gain$", "^media: none out close$", "^media: none out rate$",
-               "^media: none out frames_per_buffer$", "^media: none volume get$"),
+               "^media: none out frames_per_buffer$", "^media: none volume get$",
+               "^media: none sound load$", "^media: none voice play$", "^media: none voice active$",
+               "^media: none voice stop$", "^media: none sound unload$"),
     ]),
     # apart from main, as its start differs
     Scenario("main-gtk", Start(START.apk, START.activity, env={"ATL_TEST_MEDIA_SINK": "realtime"}), targets=("gtk",),
              serial=True, steps=[
         ends(0),
         logged("^media done$"),
+        logged(*SOUNDS, "^media: sound rendered false$"),
         logged(f"^media: out min-buffer {BUFFER * 4}$", "^media: out head-after-write true$", "^media: out rendered false$",
                "^media: out timestamp true near-now true behind-head true$",
                "^media: out stopped play-state 1 head 0$", "^media: out replayed head 0$", "^media: out big-pass 0$",
@@ -99,6 +108,7 @@ SCENARIOS = [
     Scenario("main-ios", START, targets=("ios",), steps=[
         wait("media done", "nav: container dismissed exit"),
         ends(0),
+        logged(*SOUNDS, "^media: sound rendered true$"),
         logged("^media: out head-after-write true$", "^media: out rendered true$",
                "^media: out timestamp true near-now true behind-head true$",
                "^media: out paused play-state 2 head-holds true$", "^media: out stopped play-state 1 head 0$",

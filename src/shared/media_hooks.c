@@ -1,7 +1,9 @@
 #include <pthread.h>
 #include <stdatomic.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "media_clock.h"
 #include "media_hooks.h"
@@ -17,6 +19,31 @@ static struct media_clock **streams;
 static int n_streams, cap_streams;
 static _Atomic uint64_t rendered;
 static atomic_int latency;
+
+#define SINK_RATE 48000
+#define SINK_FRAME_BYTES 4 // a sink sound's file taken as 16-bit stereo
+
+struct sink_sound {
+	struct sink_sound *next; // under lock, as the rest
+	bool stepped;
+	uint64_t frames;
+	uint64_t token;
+	bool loading; // stepped: until the next step
+};
+
+struct sink_voice {
+	struct sink_voice *next; // under lock, as the rest
+	bool stepped;
+	uint64_t frames;
+	double at; // frames into the current play of the sound
+	int loops;
+	float rate;
+	bool paused, ended;
+	int64_t since_ns; // real-time: the clock reading at's last advance
+};
+
+static struct sink_sound *sink_sounds;
+static struct sink_voice *sink_voices;
 
 static void read_env(void)
 {
@@ -176,6 +203,217 @@ int atl_media_out_frames_per_buffer(void)
 	return sink_now() == OFF ? media_out_frames_per_buffer() : 256;
 }
 
+static int64_t now_ns(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
+}
+
+// under lock: plays frames more, ending or looping at the sound's end
+static void voice_play_frames(struct sink_voice *voice, double frames)
+{
+	if (voice->ended || voice->paused)
+		return;
+	voice->at += frames * voice->rate;
+	while (voice->at >= voice->frames) {
+		if (!voice->loops || !voice->frames) {
+			voice->ended = true;
+			return;
+		}
+		if (voice->loops > 0)
+			voice->loops--;
+		voice->at -= voice->frames;
+	}
+}
+
+// under lock: a real-time voice played up to now
+static void voice_advance(struct sink_voice *voice)
+{
+	if (voice->stepped)
+		return;
+	int64_t now = now_ns();
+	voice_play_frames(voice, (now - voice->since_ns) * (double)SINK_RATE / 1e9);
+	voice->since_ns = now;
+}
+
+// under lock
+static struct sink_sound *test_sound(struct media_sound *sound)
+{
+	for (struct sink_sound *s = sink_sounds; s; s = s->next) {
+		if (s == (struct sink_sound *)sound)
+			return s;
+	}
+	return NULL;
+}
+
+// under lock
+static struct sink_voice *test_voice(struct media_voice *voice)
+{
+	for (struct sink_voice *v = sink_voices; v; v = v->next) {
+		if (v == (struct sink_voice *)voice)
+			return v;
+	}
+	return NULL;
+}
+
+struct media_sound *atl_media_sound_load(const char *path, uint64_t token)
+{
+	enum sink now = sink_now();
+	if (now == OFF)
+		return media_sound_load(path, token);
+	struct sink_sound *sound = calloc(1, sizeof(*sound));
+	if (!sound)
+		abort();
+	long size = 0;
+	FILE *file = fopen(path, "rb");
+	if (file) {
+		if (!fseek(file, 0, SEEK_END))
+			size = ftell(file);
+		fclose(file);
+	}
+	bool ok = size > 0;
+	sound->frames = ok ? (uint64_t)size / SINK_FRAME_BYTES : 0;
+	sound->stepped = now == STEPPED;
+	sound->token = token;
+	sound->loading = sound->stepped && ok;
+	pthread_mutex_lock(&lock);
+	sound->next = sink_sounds;
+	sink_sounds = sound;
+	pthread_mutex_unlock(&lock);
+	if (!sound->loading)
+		atl_upcall_media_sound_loaded(token, ok);
+	return (struct media_sound *)sound;
+}
+
+void atl_media_sound_unload(struct media_sound *sound)
+{
+	struct sink_sound *found = NULL;
+	pthread_mutex_lock(&lock);
+	for (struct sink_sound **at = &sink_sounds; *at; at = &(*at)->next) {
+		if (*at == (struct sink_sound *)sound) {
+			found = *at;
+			*at = found->next;
+			break;
+		}
+	}
+	pthread_mutex_unlock(&lock);
+	if (found)
+		free(found);
+	else
+		media_sound_unload(sound);
+}
+
+struct media_voice *atl_media_voice_play(struct media_sound *sound, float left, float right, int loops, float rate)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_sound *test = test_sound(sound);
+	struct sink_voice *voice = NULL;
+	if (test) {
+		voice = calloc(1, sizeof(*voice));
+		if (!voice)
+			abort();
+		*voice = (struct sink_voice){.stepped = test->stepped, .frames = test->frames, .loops = loops, .rate = rate,
+		                             .ended = !test->frames, .since_ns = now_ns()};
+		voice->next = sink_voices;
+		sink_voices = voice;
+	}
+	pthread_mutex_unlock(&lock);
+	return test ? (struct media_voice *)voice : media_voice_play(sound, left, right, loops, rate);
+}
+
+void atl_media_voice_stop(struct media_voice *voice)
+{
+	struct sink_voice *found = NULL;
+	pthread_mutex_lock(&lock);
+	for (struct sink_voice **at = &sink_voices; *at; at = &(*at)->next) {
+		if (*at == (struct sink_voice *)voice) {
+			found = *at;
+			*at = found->next;
+			break;
+		}
+	}
+	pthread_mutex_unlock(&lock);
+	if (found)
+		free(found);
+	else
+		media_voice_stop(voice);
+}
+
+void atl_media_voice_pause(struct media_voice *voice)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_voice *test = test_voice(voice);
+	if (test) {
+		voice_advance(test);
+		test->paused = true;
+	}
+	pthread_mutex_unlock(&lock);
+	if (!test)
+		media_voice_pause(voice);
+}
+
+void atl_media_voice_resume(struct media_voice *voice)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_voice *test = test_voice(voice);
+	if (test) {
+		test->paused = false;
+		test->since_ns = now_ns();
+	}
+	pthread_mutex_unlock(&lock);
+	if (!test)
+		media_voice_resume(voice);
+}
+
+void atl_media_voice_gain(struct media_voice *voice, float left, float right)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_voice *test = test_voice(voice);
+	pthread_mutex_unlock(&lock);
+	if (!test)
+		media_voice_gain(voice, left, right);
+}
+
+void atl_media_voice_rate(struct media_voice *voice, float rate)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_voice *test = test_voice(voice);
+	if (test) {
+		voice_advance(test);
+		test->rate = rate;
+	}
+	pthread_mutex_unlock(&lock);
+	if (!test)
+		media_voice_rate(voice, rate);
+}
+
+void atl_media_voice_loops(struct media_voice *voice, int loops)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_voice *test = test_voice(voice);
+	if (test) {
+		voice_advance(test);
+		test->loops = loops;
+	}
+	pthread_mutex_unlock(&lock);
+	if (!test)
+		media_voice_loops(voice, loops);
+}
+
+bool atl_media_voice_active(struct media_voice *voice)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_voice *test = test_voice(voice);
+	bool active = false;
+	if (test) {
+		voice_advance(test);
+		active = !test->ended;
+	}
+	pthread_mutex_unlock(&lock);
+	return test ? active : media_voice_active(voice);
+}
+
 void atl_test_media_take_sink(void)
 {
 	pthread_once(&once, read_env);
@@ -195,7 +433,41 @@ void atl_test_media_release_sink(void)
 
 void atl_test_media_step(int frames)
 {
+	// the upcall runs outside lock: it takes the service's
+	for (bool found = true; found;) {
+		found = false;
+		uint64_t token;
+		pthread_mutex_lock(&lock);
+		for (struct sink_sound *sound = sink_sounds; sound && !found; sound = sound->next) {
+			if (sound->loading) {
+				sound->loading = false;
+				token = sound->token;
+				found = true;
+			}
+		}
+		pthread_mutex_unlock(&lock);
+		if (found)
+			atl_upcall_media_sound_loaded(token, true);
+	}
 	media_clock_step(frames);
+	pthread_mutex_lock(&lock);
+	for (struct sink_voice *voice = sink_voices; voice; voice = voice->next) {
+		if (voice->stepped)
+			voice_play_frames(voice, frames > 0 ? frames : 0);
+	}
+	pthread_mutex_unlock(&lock);
+}
+
+int atl_test_media_playing_voices(void)
+{
+	int playing = 0;
+	pthread_mutex_lock(&lock);
+	for (struct sink_voice *voice = sink_voices; voice; voice = voice->next) {
+		voice_advance(voice);
+		playing += !voice->ended && !voice->paused;
+	}
+	pthread_mutex_unlock(&lock);
+	return playing;
 }
 
 void atl_test_media_latency(int frames)

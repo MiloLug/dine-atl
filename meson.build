@@ -150,6 +150,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/android_location_LocationManager.c',
 	'src/shared/android_media_AudioManager.c',
 	'src/shared/android_media_AudioTrack.c',
+	'src/shared/android_media_SoundPool.c',
 	'src/shared/android_net_ConnectivityManager.c',
 	'src/shared/android_os_SystemVibrator.c',
 	'src/shared/android_text_Layout.c',
@@ -267,7 +268,6 @@ if desktop
     'src/api-impl-jni/android_inputmethodservice_InputMethodService.c',
     'src/api-impl-jni/AssetInputStream.c',
     'src/api-impl-jni/audio/android_media_AudioRecord.c',
-    'src/api-impl-jni/audio/android_media_SoundPool.c',
     'src/api-impl-jni/audio/audio.c',
     'src/api-impl-jni/com_google_android_gles_jni_GLImpl.c',
     'src/api-impl-jni/egl/com_google_android_gles_jni_EGLImpl.c',
@@ -483,12 +483,14 @@ media_none_srcs = ['src/backends/media/none/in.c', 'src/backends/media/none/out.
                    'src/backends/media/none/sound.c']
 if media_backend == 'desktop-linux'
   backend_libs += static_library('atl_media_desktop_linux', ['src/backends/media/desktop-linux/out.c',
+                                                              'src/backends/media/desktop-linux/sound.c',
                                                               'src/backends/media/desktop-linux/stub.c',
                                                               'src/backends/media/desktop-linux/volume.c'],
-                                 dependencies: [dependency('alsa'), dependency('threads'), cc.find_library('m')])
+                                 dependencies: [dependency('alsa'), dependency('gtk4'), dependency('threads'), cc.find_library('m')])
 elif media_backend == 'ios'
-  backend_libs += static_library('atl_media_ios', ['src/backends/media/ios/out.m', 'src/backends/media/ios/stub.c',
-                                                   'src/backends/media/ios/volume.m'])
+  backend_libs += static_library('atl_media_ios', ['src/backends/media/ios/out.m', 'src/backends/media/ios/sound.m',
+                                                   'src/backends/media/ios/stub.c', 'src/backends/media/ios/volume.m'],
+                                 dependencies: [subproject('stb').get_variable('stb_vorbis_dep')])
 else
   backend_libs += static_library('atl_media_none', media_none_srcs)
 endif

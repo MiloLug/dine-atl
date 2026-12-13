@@ -3,7 +3,8 @@
  * a pause, a stop, a release or the app's end returns it), writers taking turns, a static track's
  * feeder with its loops, place and stop, gain and duck, flush, recorders, sounds and voices, and an
  * app's end racing a blocked writer. The fake counts calls on a closed stream and overlapping calls
- * on one stream; its sound unload calls an upcall, which hangs a service holding its lock. */
+ * on one stream; its sound unload calls an upcall, which hangs a service holding its lock. Main loops
+ * are a queue the test runs, so a load's end comes as SoundPool's natives get it. */
 
 #include <pthread.h>
 #include <stdatomic.h>
@@ -13,6 +14,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "src/slots/loop.h"
 #include "src/shared/media_clock.h"
 #include "src/shared/media_service.h"
 #include "src/shared/upcall.h"
@@ -361,6 +363,50 @@ float media_volume_get(void)
 
 void media_volume_set(float level)
 {
+}
+
+// an app's main loop: the app itself; posts queue until run_posts, none to an ended app's
+struct post {
+	void (*fn)(void *data);
+	void *data;
+};
+static struct post posts[64];
+static int n_posts;
+static struct atl_app *loopless; // its loop is gone
+
+struct loop_main *atl_app_loop(struct atl_app *app)
+{
+	return app == loopless ? NULL : (struct loop_main *)app;
+}
+
+bool loop_main_post(struct loop_main *loop, void (*fn)(void *data), void *data)
+{
+	if (!loop || n_posts == 64)
+		return false;
+	posts[n_posts++] = (struct post){fn, data};
+	return true;
+}
+
+static void run_posts(void)
+{
+	for (int i = 0; i < n_posts; i++)
+		posts[i].fn(posts[i].data);
+	n_posts = 0;
+}
+
+struct loaded {
+	struct atl_app *app;
+	uint64_t key;
+	bool ok;
+};
+static struct loaded loaded[16];
+static int n_loaded;
+
+void media_service_sound_loaded(struct atl_app *app, uint64_t key, bool ok)
+{
+	if (n_loaded < 16)
+		loaded[n_loaded] = (struct loaded){app, key, ok};
+	n_loaded++;
 }
 
 struct writer {
@@ -767,23 +813,33 @@ static void recorders(void)
 
 static void sounds(void)
 {
-	struct media_service_sound *now = media_service_sound_load(APP(9), "now");
+	struct media_service_sound *now = media_service_sound_load(APP(9), "now", 1);
 	check(media_service_sound_state(now) == MEDIA_SERVICE_SOUND_LOADED, "an upcall inside the load counts");
-	struct media_service_sound *bad = media_service_sound_load(APP(9), "bad");
+	check(n_loaded == 0, "its delivery waits for the app's main loop");
+	struct media_service_sound *bad = media_service_sound_load(APP(9), "bad", 2);
 	check(media_service_sound_state(bad) == MEDIA_SERVICE_SOUND_FAILED, "a failed decode");
-	struct media_service_sound *later = media_service_sound_load(APP(9), "later");
+	struct media_service_sound *later = media_service_sound_load(APP(9), "later", 3);
 	check(media_service_sound_state(later) == MEDIA_SERVICE_SOUND_LOADING, "loading until its upcall");
 	check(!media_service_voice_play(later, 1, 1, 0, 1), "no voice before it loaded");
 	check(!media_service_voice_play(bad, 1, 1, 0, 1), "nor of a failed sound");
 	atl_upcall_media_sound_loaded(later_token, true);
 	check(media_service_sound_state(later) == MEDIA_SERVICE_SOUND_LOADED, "loaded at its upcall");
+	run_posts();
+	check(n_loaded == 3 && loaded[0].app == APP(9) && loaded[0].key == 1 && loaded[0].ok && loaded[1].key == 2 && !loaded[1].ok
+	          && loaded[2].key == 3 && loaded[2].ok,
+	      "each load's end delivered on its app's loop, with its key and result");
 	struct media_service_voice *voice = media_service_voice_play(now, 1, 1, 0, 1);
 	check(voice && media_service_voice_active(voice), "a loaded sound plays");
 	media_service_voice_pause(voice);
-	struct media_service_sound *gone = media_service_sound_load(APP(10), "later");
+	struct media_service_sound *gone = media_service_sound_load(APP(10), "later", 4);
 	uint64_t gone_token = later_token;
 	media_service_sound_unload(gone);
 	atl_upcall_media_sound_loaded(gone_token, true); // after its unload: nothing to mark
+	loopless = APP(12);
+	struct media_service_sound *lost = media_service_sound_load(APP(12), "now", 5);
+	run_posts();
+	check(n_loaded == 3, "no delivery for an unloaded sound, nor to a gone loop");
+	check(!media_service_sound_load(NULL, "now", 6), "no sound for a thread with no app");
 
 	media_service_app_end(APP(9));
 	check(last_voice->stopped && !media_service_voice_active(voice), "the app's end stops its voices");
@@ -794,7 +850,10 @@ static void sounds(void)
 	media_service_sound_unload(now);
 	media_service_sound_unload(bad);
 	media_service_sound_unload(later);
-	check(!media_service_sound_load(APP(9), "now"), "an ended app loads no sound");
+	media_service_sound_unload(lost);
+	check(!media_service_sound_load(APP(9), "now", 6), "an ended app loads no sound");
+	run_posts();
+	check(n_loaded == 3, "and delivers nothing");
 	check(voice_plays == 1, "one voice played");
 }
 
@@ -812,7 +871,7 @@ static void *play_thread(void *arg)
 
 static void end_races_a_play(void)
 {
-	struct player p = {.sound = media_service_sound_load(APP(11), "now")};
+	struct player p = {.sound = media_service_sound_load(APP(11), "now", 7)};
 	pthread_t thread;
 	slow_play = true;
 	pthread_create(&thread, NULL, play_thread, &p);
@@ -825,6 +884,7 @@ static void end_races_a_play(void)
 	      "an app's end during a play stops the voice once it plays, and unloads its sound after");
 	media_service_voice_stop(p.voice);
 	media_service_sound_unload(p.sound);
+	run_posts();
 }
 
 int main(void)

@@ -217,9 +217,10 @@ public final class ATLTestHooks {
 	}
 
 	private static final java.util.concurrent.Semaphore media_sink_turn = new java.util.concurrent.Semaphore(1);
-	/* The test sink in stepped mode takes the output streams opened from now on until
-	 * releaseMediaSink: silent, they play only stepMediaClock's frames. The VM has one output:
-	 * the apps of a run take turns. */
+	/* The test sink in stepped mode takes the output streams and the sounds opened from now on
+	 * until releaseMediaSink: silent, they play only stepMediaClock's frames. A sink sound is its
+	 * file's bytes as 16-bit stereo frames, loaded at the next step. The VM has one output: the
+	 * apps of a run take turns. */
 	public static void takeMediaSink() throws InterruptedException {
 		media_sink_turn.acquire();
 		takeMediaSinkNative();
@@ -228,8 +229,11 @@ public final class ATLTestHooks {
 		releaseMediaSinkNative();
 		media_sink_turn.release();
 	}
-	/* Each started stream of the stepped sink plays up to frames more of what it holds. */
+	/* Each started stream of the stepped sink plays up to frames more of what it holds, and each
+	 * playing voice of its sounds frames more. */
 	public static native void stepMediaClock(int frames);
+	/* The test sink's voices playing now: not paused, not ended, not stopped. */
+	public static native int playingMediaVoices();
 	/* The test sink holds frames as a device's queue until releaseMediaSink: its streams'
 	 * timestamps trail their played frames by them. */
 	public static native void setMediaSinkLatency(int frames);

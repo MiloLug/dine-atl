@@ -2,7 +2,9 @@
  * the test sink's stepped streams, which play only stepped frames (a stop's play-out, pause,
  * flush, a starved stream's lost steps, a wait woken by a step), never reach the machine and answer
  * none's rate; each stream stays with the side it opened on; a release back to the machine, or to
- * the real-time sink ATL_TEST_MEDIA_SINK=realtime started the process with; the rendered count. */
+ * the real-time sink ATL_TEST_MEDIA_SINK=realtime started the process with; the rendered count. Sink
+ * sounds, the file's size in frames, loaded at the next step, and their voices on the sink's clock:
+ * loops, rate, pause, a loop count changed while playing. */
 
 #include <pthread.h>
 #include <stdatomic.h>
@@ -122,6 +124,85 @@ int media_out_frames_per_buffer(void)
 	return 1024;
 }
 
+struct media_sound {
+	int unused;
+};
+struct media_voice {
+	int unused;
+};
+static int machine_sounds, machine_voices;
+static uint64_t loaded_token = UINT64_MAX;
+static bool loaded_ok;
+static int loaded_count;
+
+struct media_sound *media_sound_load(const char *path, uint64_t token)
+{
+	machine_sounds++;
+	return calloc(1, sizeof(struct media_sound));
+}
+
+void media_sound_unload(struct media_sound *sound)
+{
+	machine_sounds--;
+	free(sound);
+}
+
+struct media_voice *media_voice_play(struct media_sound *sound, float left, float right, int loops, float rate)
+{
+	machine_voices++;
+	return calloc(1, sizeof(struct media_voice));
+}
+
+void media_voice_stop(struct media_voice *voice)
+{
+	machine_voices--;
+	free(voice);
+}
+
+void media_voice_pause(struct media_voice *voice)
+{
+}
+
+void media_voice_resume(struct media_voice *voice)
+{
+}
+
+void media_voice_gain(struct media_voice *voice, float left, float right)
+{
+}
+
+void media_voice_rate(struct media_voice *voice, float rate)
+{
+}
+
+void media_voice_loops(struct media_voice *voice, int loops)
+{
+}
+
+bool media_voice_active(struct media_voice *voice)
+{
+	return true;
+}
+
+void atl_upcall_media_sound_loaded(uint64_t token, bool ok)
+{
+	loaded_token = token;
+	loaded_ok = ok;
+	loaded_count++;
+}
+
+// a file of frames sink frames (4 bytes each)
+static const char *sound_file(const char *name, int frames)
+{
+	static char path[64];
+	snprintf(path, sizeof(path), "/tmp/media-hooks-%d-%s", (int)getpid(), name);
+	FILE *file = fopen(path, "wb");
+	for (int i = 0; i < frames * 4; i++)
+		fputc(0, file);
+	fclose(file);
+	return path;
+}
+
 static short silence[1000];
 
 struct waiter {
@@ -230,6 +311,79 @@ static void stepped(void)
 	check(atl_test_media_rendered_frames() == 128, "the rendered count adds up the upcalls");
 }
 
+static void sounds(void)
+{
+	struct media_sound *machine = atl_media_sound_load("any", 1);
+	struct media_voice *machine_voice = atl_media_voice_play(machine, 1, 1, 0, 1);
+	check(machine_sounds == 1 && machine_voices == 1, "sounds and voices on the machine before a take");
+
+	atl_test_media_take_sink();
+	const char *path = sound_file("hundred", 100);
+	struct media_sound *sound = atl_media_sound_load(path, 2);
+	unlink(path);
+	check(loaded_count == 0, "a stepped sink sound loads at the next step");
+	struct media_sound *missing = atl_media_sound_load("/nonexistent/sound", 3);
+	check(loaded_count == 1 && loaded_token == 3 && !loaded_ok, "a missing file fails at once");
+	path = sound_file("empty", 0);
+	struct media_sound *empty = atl_media_sound_load(path, 4);
+	unlink(path);
+	check(loaded_count == 2 && loaded_token == 4 && !loaded_ok, "so does an empty one");
+	atl_test_media_step(0);
+	check(loaded_count == 3 && loaded_token == 2 && loaded_ok && machine_sounds == 1, "the step ends the load, off the machine");
+
+	struct media_voice *once_again = atl_media_voice_play(sound, 1, 1, 1, 1);
+	check(machine_voices == 1 && atl_media_voice_active(once_again), "a sink sound's voice plays on the sink");
+	atl_test_media_step(150);
+	check(atl_media_voice_active(once_again), "into its loop");
+	atl_test_media_step(60);
+	check(!atl_media_voice_active(once_again), "and ends after it");
+	atl_media_voice_stop(once_again);
+
+	struct media_voice *fast = atl_media_voice_play(sound, 1, 1, 0, 2);
+	atl_test_media_step(49);
+	check(atl_media_voice_active(fast), "at twice the rate, 98 frames in");
+	atl_test_media_step(1);
+	check(!atl_media_voice_active(fast), "ends after 50 steps");
+	atl_media_voice_stop(fast);
+
+	struct media_voice *paused = atl_media_voice_play(sound, 1, 1, 0, 1);
+	check(atl_test_media_playing_voices() == 1, "the one voice playing counts");
+	atl_media_voice_pause(paused);
+	atl_test_media_step(1000);
+	check(atl_media_voice_active(paused) && atl_test_media_playing_voices() == 0, "a paused voice holds, not counted");
+	atl_media_voice_resume(paused);
+	check(atl_test_media_playing_voices() == 1, "counted again once resumed");
+	atl_test_media_step(100);
+	check(!atl_media_voice_active(paused), "and plays on from the resume");
+	atl_media_voice_stop(paused);
+
+	struct media_voice *looping = atl_media_voice_play(sound, 1, 1, 0, 1);
+	atl_test_media_step(50);
+	atl_media_voice_loops(looping, -1);
+	atl_test_media_step(1000);
+	check(atl_media_voice_active(looping), "a loop count raised while it plays");
+	atl_media_voice_loops(looping, 0);
+	atl_media_voice_rate(looping, 0.5f);
+	atl_media_voice_gain(looping, 0, 0);
+	atl_test_media_step(99);
+	check(atl_media_voice_active(looping), "at half the rate after the loop count dropped");
+	atl_media_sound_unload(sound);
+	atl_test_media_step(2);
+	check(!atl_media_voice_active(looping), "ends its play, also after its sound's unload");
+	atl_media_voice_stop(looping);
+
+	struct media_voice *none = atl_media_voice_play(empty, 1, 1, 0, 1);
+	check(!atl_media_voice_active(none), "a sound of no frames plays none");
+	atl_media_voice_stop(none);
+	atl_media_sound_unload(missing);
+	atl_media_sound_unload(empty);
+
+	atl_test_media_release_sink();
+	atl_media_voice_stop(machine_voice);
+	atl_media_sound_unload(machine);
+	check(machine_sounds == 0 && machine_voices == 0, "the machine's sound and voice end on the machine");
+}
+
 // in a child: ATL_TEST_MEDIA_SINK is read once per process
 static int realtime(void)
 {
@@ -247,6 +401,17 @@ static int realtime(void)
 	atl_test_media_release_sink();
 	atl_media_out_open(10000, 1, MEDIA_ENCODING_PCM_16, 10000);
 	check(machine_opens == 0, "a release goes back to the real-time sink");
+
+	const char *path = sound_file("tenth", 4800);
+	struct media_sound *sound = atl_media_sound_load(path, 5);
+	unlink(path);
+	check(loaded_count == 1 && loaded_token == 5 && loaded_ok && machine_sounds == 0, "a real-time sink sound loads at once");
+	struct media_voice *voice = atl_media_voice_play(sound, 1, 1, 0, 1);
+	check(atl_media_voice_active(voice), "its voice plays");
+	sleep_ms(150);
+	check(!atl_media_voice_active(voice), "for its 100 ms on the monotonic clock");
+	atl_media_voice_stop(voice);
+	atl_media_sound_unload(sound);
 	return failures;
 }
 
@@ -260,6 +425,7 @@ int main(void)
 	waitpid(child, &status, 0);
 	check(WIFEXITED(status) && WEXITSTATUS(status) == 0, "the real-time sink's checks");
 	stepped();
+	sounds();
 	printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
 	return failures ? 1 : 0;
 }

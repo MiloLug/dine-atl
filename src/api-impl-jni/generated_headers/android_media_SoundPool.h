@@ -7,29 +7,109 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_media_SoundPool_SAMPLE_LOADED
+#define android_media_SoundPool_SAMPLE_LOADED 1L
+#undef android_media_SoundPool_IDLE_PRIORITY
+#define android_media_SoundPool_IDLE_PRIORITY -1L
+#undef android_media_SoundPool_MAX_CHANNELS
+#define android_media_SoundPool_MAX_CHANNELS 32L
+#undef android_media_SoundPool_ERROR_DECODE
+#define android_media_SoundPool_ERROR_DECODE -2147483648L
+#undef android_media_SoundPool_IDLE
+#define android_media_SoundPool_IDLE 0L
+#undef android_media_SoundPool_PAUSED
+#define android_media_SoundPool_PAUSED 1L
+#undef android_media_SoundPool_PLAYING
+#define android_media_SoundPool_PLAYING 2L
+#undef android_media_SoundPool_SOUND_LOADED
+#define android_media_SoundPool_SOUND_LOADED 1L
 /*
  * Class:     android_media_SoundPool
- * Method:    native_constructor
- * Signature: ()J
+ * Method:    native_load
+ * Signature: (Ljava/lang/String;J)J
  */
-JNIEXPORT jlong JNICALL Java_android_media_SoundPool_native_1constructor
-  (JNIEnv *, jclass);
+JNIEXPORT jlong JNICALL Java_android_media_SoundPool_native_1load
+  (JNIEnv *, jclass, jstring, jlong);
 
 /*
  * Class:     android_media_SoundPool
- * Method:    nativeLoad
- * Signature: (JLjava/lang/String;)I
+ * Method:    native_state
+ * Signature: (J)I
  */
-JNIEXPORT jint JNICALL Java_android_media_SoundPool_nativeLoad
-  (JNIEnv *, jclass, jlong, jstring);
+JNIEXPORT jint JNICALL Java_android_media_SoundPool_native_1state
+  (JNIEnv *, jclass, jlong);
 
 /*
  * Class:     android_media_SoundPool
- * Method:    nativePlay
- * Signature: (JI)I
+ * Method:    native_unload
+ * Signature: (J)V
  */
-JNIEXPORT jint JNICALL Java_android_media_SoundPool_nativePlay
+JNIEXPORT void JNICALL Java_android_media_SoundPool_native_1unload
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_media_SoundPool
+ * Method:    native_play
+ * Signature: (JFFIF)J
+ */
+JNIEXPORT jlong JNICALL Java_android_media_SoundPool_native_1play
+  (JNIEnv *, jclass, jlong, jfloat, jfloat, jint, jfloat);
+
+/*
+ * Class:     android_media_SoundPool
+ * Method:    native_stop
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_media_SoundPool_native_1stop
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_media_SoundPool
+ * Method:    native_pause
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_media_SoundPool_native_1pause
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_media_SoundPool
+ * Method:    native_resume
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_media_SoundPool_native_1resume
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_media_SoundPool
+ * Method:    native_gain
+ * Signature: (JFF)V
+ */
+JNIEXPORT void JNICALL Java_android_media_SoundPool_native_1gain
+  (JNIEnv *, jclass, jlong, jfloat, jfloat);
+
+/*
+ * Class:     android_media_SoundPool
+ * Method:    native_rate
+ * Signature: (JF)V
+ */
+JNIEXPORT void JNICALL Java_android_media_SoundPool_native_1rate
+  (JNIEnv *, jclass, jlong, jfloat);
+
+/*
+ * Class:     android_media_SoundPool
+ * Method:    native_loops
+ * Signature: (JI)V
+ */
+JNIEXPORT void JNICALL Java_android_media_SoundPool_native_1loops
   (JNIEnv *, jclass, jlong, jint);
+
+/*
+ * Class:     android_media_SoundPool
+ * Method:    native_active
+ * Signature: (J)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_media_SoundPool_native_1active
+  (JNIEnv *, jclass, jlong);
 
 #ifdef __cplusplus
 }

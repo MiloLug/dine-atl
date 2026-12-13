@@ -207,7 +207,7 @@ public class AudioManager {
 	}
 
 	public boolean isMusicActive() {
-		return AudioTrack.anyPlaying();
+		return AudioTrack.anyPlaying() || SoundPool.isMusicActive();
 	}
 
 	public void setSpeakerphoneOn(boolean on) {}

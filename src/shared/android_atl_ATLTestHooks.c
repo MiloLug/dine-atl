@@ -277,6 +277,11 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_stepMediaClock(JNIEnv *env,
 	atl_test_media_step(frames);
 }
 
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_playingMediaVoices(JNIEnv *env, jclass class)
+{
+	return atl_test_media_playing_voices();
+}
+
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setMediaSinkLatency(JNIEnv *env, jclass class, jint frames)
 {
 	atl_test_media_latency(frames);

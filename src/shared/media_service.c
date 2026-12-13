@@ -7,6 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "src/slots/loop.h"
+
 #include "media_hooks.h"
 #include "media_service.h"
 #include "upcall.h"
@@ -64,7 +66,7 @@ struct media_service_sound {
 	struct atl_app *app;
 	struct media_service_sound *next;
 	bool listed; // until the unload or the app's end
-	uint64_t token;
+	uint64_t token, key;
 	struct media_sound *sound; // NULL until the load returned, and once its app ended
 	enum media_service_sound_state state;
 };
@@ -680,14 +682,15 @@ void media_service_recorder_release(struct media_recorder *recorder)
 	handle_release(&recorders, &recorder->h, false);
 }
 
-struct media_service_sound *media_service_sound_load(struct atl_app *app, const char *path)
+struct media_service_sound *media_service_sound_load(struct atl_app *app, const char *path, uint64_t key)
 {
 	struct media_service_sound *sound = calloc(1, sizeof(*sound));
 	if (!sound)
 		abort();
 	sound->app = app;
+	sound->key = key;
 	pthread_mutex_lock(&lock);
-	if (ended(app)) {
+	if (!app || ended(app)) {
 		pthread_mutex_unlock(&lock);
 		free(sound);
 		return NULL;
@@ -709,16 +712,36 @@ struct media_service_sound *media_service_sound_load(struct atl_app *app, const 
 	return sound;
 }
 
+struct delivery {
+	struct atl_app *app;
+	uint64_t key;
+	bool ok;
+};
+
+static void deliver(void *data)
+{
+	struct delivery *delivery = data;
+	media_service_sound_loaded(delivery->app, delivery->key, delivery->ok);
+	free(delivery);
+}
+
 void atl_upcall_media_sound_loaded(uint64_t token, bool ok)
 {
+	struct delivery *delivery = NULL;
 	pthread_mutex_lock(&lock);
 	for (struct media_service_sound *sound = sounds; sound; sound = sound->next) {
 		if (sound->token == token) {
 			sound->state = ok ? MEDIA_SERVICE_SOUND_LOADED : MEDIA_SERVICE_SOUND_FAILED;
+			delivery = malloc(sizeof(*delivery));
+			if (!delivery)
+				abort();
+			*delivery = (struct delivery){sound->app, sound->key, ok};
 			break;
 		}
 	}
 	pthread_mutex_unlock(&lock);
+	if (delivery && !loop_main_post(atl_app_loop(delivery->app), deliver, delivery))
+		free(delivery);
 }
 
 enum media_service_sound_state media_service_sound_state(struct media_service_sound *sound)

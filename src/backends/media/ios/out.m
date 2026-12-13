@@ -19,8 +19,8 @@
 #define STALL_NS (250 * 1000000LL)
 // a configuration change comes in bursts: one rebuild this long after the first
 #define REBUILD_DELAY_NS (100 * 1000000LL)
-// the engine runs on this long after the last stream closed: a track that comes soon after skips
-// the engine's start, about 100 ms
+// the engine runs on this long after the last stream closed and the last voice ended: a track that
+// comes soon after skips the engine's start, about 100 ms
 #define IDLE_STOP_NS (2 * NS)
 #define WAIT_FLOOR_NS 1000000LL
 // the most frames the engine's output asks for in one pass, at the device's rate (while locked)
@@ -79,7 +79,7 @@ static dispatch_queue_t queue; // the session queue: the engine and the session
 static AVAudioEngine *engine;  // on queue
 static id engine_observer;     // on queue
 static bool rebuild_pending;   // on queue
-static unsigned closes;        // on queue
+static unsigned idles;         // on queue
 static struct media_out *streams; // on queue
 static atomic_int device_rate, device_frames;
 static _Atomic int64_t latency_ns; // from a pass's host time to its first frame heard
@@ -256,6 +256,7 @@ static void start_engine(void)
 	activate();
 	if (!engine) {
 		engine = [AVAudioEngine new];
+		media_ios_attach_voices(engine);
 		for (struct media_out *out = streams; out; out = out->next)
 			attach(out);
 	}
@@ -279,10 +280,31 @@ static void start_engine(void)
 }
 
 // on queue
+static bool wanted(void)
+{
+	return streams || media_ios_voices_playing();
+}
+
+// on queue
 static void restart(void)
 {
-	if (streams && !engine.isRunning)
+	if (wanted() && !engine.isRunning)
 		start_engine();
+}
+
+// on queue: stops the engine IDLE_STOP_NS after nothing plays; a voice ends on the render thread
+// with no word to the queue, so the check comes again while one plays
+static void schedule_idle_stop(void)
+{
+	unsigned idle = ++idles;
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, IDLE_STOP_NS), queue, ^{
+		if (idle != idles || streams)
+			return;
+		if (media_ios_voices_playing())
+			schedule_idle_stop();
+		else
+			[engine stop];
+	});
 }
 
 // on queue: the engine stopped itself; a new one takes the streams, with new nodes
@@ -303,7 +325,7 @@ static void schedule_rebuild(void)
 				CFRelease(out->node);
 			out->node = NULL;
 		}
-		if (streams)
+		if (wanted())
 			start_engine();
 	});
 }
@@ -530,14 +552,18 @@ void media_out_close(struct media_out *out)
 			[engine detachNode:(__bridge AVAudioSourceNode *)out->node];
 			CFRelease(out->node);
 		}
-		unsigned close = ++closes;
-		if (!streams) {
-			dispatch_after(dispatch_time(DISPATCH_TIME_NOW, IDLE_STOP_NS), queue, ^{
-				if (!streams && close == closes)
-					[engine stop];
-			});
-		}
+		if (!streams)
+			schedule_idle_stop();
 		CFRelease(out->box); // frees out once the engine let its render blocks go
+	});
+}
+
+void media_ios_voices_started(void)
+{
+	dispatch_async(queue, ^{
+		start_engine();
+		if (!streams)
+			schedule_idle_stop();
 	});
 }
 

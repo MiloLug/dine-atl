@@ -1,21 +1,27 @@
 package dev.dine.media;
 
 import android.app.Activity;
+import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
+import android.media.SoundPool;
 import android.os.Bundle;
+import android.os.Handler;
 import android.widget.Button;
 import android.widget.LinearLayout;
 
 /* For the checks a person makes by ear or by hand (no row starts it): "Start tone" plays a 440 Hz
  * sine through a stream AudioTrack until "Stop tone", so the route can change or an interruption
- * come meanwhile; "Read volume" logs the music volume, to follow the volume buttons. Lines start
- * "media: by-hand ". */
+ * come meanwhile; "Read volume" logs the music volume, to follow the volume buttons; the sound
+ * buttons play the SoundPool section's wav and ogg once, the ogg looped until "Stop sounds", and a
+ * burst of 20 short wav plays. Lines start "media: by-hand ". */
 public class ByHandActivity extends Activity {
 	private static final int RATE = 48000;
 	// the tone's thread; a stop clears it, so a quick restart can't keep the old one playing
 	private volatile Thread player;
+	private SoundPool pool;
+	private int wav, ogg, looping;
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
@@ -40,12 +46,42 @@ public class ByHandActivity extends Activity {
 		AudioManager audio = (AudioManager)getSystemService(AUDIO_SERVICE);
 		volume.setOnClickListener(v -> MainActivity.log("by-hand volume " + audio.getStreamVolume(AudioManager.STREAM_MUSIC)));
 		layout.addView(volume);
+		pool = new SoundPool.Builder()
+		           .setMaxStreams(8)
+		           .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build())
+		           .build();
+		pool.setOnLoadCompleteListener((p, sampleId, status) -> MainActivity.log("by-hand sound loaded " + sampleId + " status " + status));
+		wav = pool.load(this, R.raw.blip_wav, 1);
+		ogg = pool.load(this, R.raw.blip_ogg, 1);
+		button(layout, "Sound wav", () -> MainActivity.log("by-hand sound play " + pool.play(wav, 1, 1, 1, 0, 1)));
+		button(layout, "Sound ogg", () -> MainActivity.log("by-hand sound play " + pool.play(ogg, 1, 1, 1, 0, 1)));
+		button(layout, "Loop ogg", () -> {
+			if (looping == 0)
+				looping = pool.play(ogg, 1, 1, 1, -1, 1);
+		});
+		button(layout, "Stop sounds", () -> {
+			pool.stop(looping);
+			looping = 0;
+		});
+		Handler handler = new Handler();
+		button(layout, "Burst of 20", () -> {
+			for (int i = 0; i < 20; i++)
+				handler.postDelayed(() -> pool.play(wav, 1, 1, 1, 0, 1), i * 50);
+		});
 		setContentView(layout);
+	}
+
+	private void button(LinearLayout layout, String text, Runnable action) {
+		Button button = new Button(this);
+		button.setText(text);
+		button.setOnClickListener(v -> action.run());
+		layout.addView(button);
 	}
 
 	@Override
 	protected void onDestroy() {
 		player = null;
+		pool.release();
 		super.onDestroy();
 	}
 

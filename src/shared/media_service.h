@@ -82,8 +82,12 @@ enum media_service_sound_state {
 	MEDIA_SERVICE_SOUND_LOADED,
 	MEDIA_SERVICE_SOUND_FAILED,
 };
-/* Decodes the file at path for app; NULL once app ended. */
-struct media_service_sound *media_service_sound_load(struct atl_app *app, const char *path);
+/* Decodes the file at path for app; NULL for no app or one that ended. The decode's end comes to
+ * media_service_sound_loaded(app, key, ok) on app's main loop, unless the sound was unloaded or
+ * app ended before the decode ended. */
+struct media_service_sound *media_service_sound_load(struct atl_app *app, const char *path, uint64_t key);
+/* SoundPool's natives' (android_media_SoundPool.c). */
+void media_service_sound_loaded(struct atl_app *app, uint64_t key, bool ok);
 enum media_service_sound_state media_service_sound_state(struct media_service_sound *sound);
 void media_service_sound_unload(struct media_service_sound *sound);
 /* NULL unless the sound loaded and the slot plays it. */

@@ -42,6 +42,7 @@ class AudioOut {
 	}
 
 	private void stream() {
+		long rendered = ATLTestHooks.renderedFrames();
 		int min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
 		MainActivity.log("out min-buffer " + min);
 		AudioTrack track = track(AudioFormat.ENCODING_PCM_16BIT, AudioFormat.CHANNEL_OUT_STEREO, min);
@@ -59,7 +60,7 @@ class AudioOut {
 		int head = track.getPlaybackHeadPosition();
 		MainActivity.log("out head-after-write " + (head >= RATE && head <= RATE + frames));
 		// frames a device's render passes took, apart from a clock's
-		MainActivity.log("out rendered " + (ATLTestHooks.renderedFrames() > 0));
+		MainActivity.log("out rendered " + (ATLTestHooks.renderedFrames() > rendered));
 		// a device's timestamp is near the call, on System.nanoTime's clock
 		AudioTimestamp stamp = new AudioTimestamp();
 		boolean got = track.getTimestamp(stamp);

@@ -335,6 +335,14 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_stepMediaClock
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    playingMediaVoices
+ * Signature: ()I
+ */
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_playingMediaVoices
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    setMediaSinkLatency
  * Signature: (I)V
  */

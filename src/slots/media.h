@@ -78,7 +78,8 @@ void media_in_close(struct media_in *in);
 struct media_sound;
 struct media_voice;
 /* Decodes the file at path, at most 1 MB of PCM (AOSP 10 SoundPool's heap); the end of the decode
- * comes as atl_upcall_media_sound_loaded(token, ok), maybe before this returns. */
+ * comes as atl_upcall_media_sound_loaded(token, ok), maybe before this returns. The file may be
+ * deleted once this returns. */
 struct media_sound *media_sound_load(const char *path, uint64_t token);
 /* Frees the sound once its voices ended; they play on. */
 void media_sound_unload(struct media_sound *sound);
