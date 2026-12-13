@@ -144,6 +144,11 @@ JNIEXPORT jlong JNICALL Java_android_media_AudioTrack_native_1played(JNIEnv *env
 	return (jlong)media_service_track_played(track_of(track));
 }
 
+JNIEXPORT jint JNICALL Java_android_media_AudioTrack_native_1frames(JNIEnv *env, jclass class, jlong track)
+{
+	return media_service_track_frames(track_of(track));
+}
+
 JNIEXPORT jboolean JNICALL Java_android_media_AudioTrack_native_1timestamp(JNIEnv *env, jclass class, jlong track, jlongArray stamp)
 {
 	uint64_t frame;

@@ -7,8 +7,8 @@
 /* media slot: the host's sound for the whole VM: output and input streams, decoded sounds and
  * their voices, the audio session and the volume. No call names an app: shared code
  * (media_service.c) keeps what each app owns. Every call takes any thread but UIKit's, as some
- * wait (the _wait calls; ios's opens and closes on its session queue). One stream's calls never
- * overlap, but for its _wait, which may overlap any of them but its close. Events come back
+ * wait (the _wait calls; a backend's open, pause, flush or close may wait). One stream's calls
+ * never overlap, but for its _wait, which may overlap any of them but its close. Events come back
  * through upcall.h's media part. */
 
 // AudioFormat.ENCODING_* values; frames are interleaved samples, one per channel
@@ -24,6 +24,9 @@ struct media_out;
  * order; a backend mixes down what the device lacks), with room for buffer_frames written and not
  * yet played. Paused until media_out_start. NULL when the host opens none. */
 struct media_out *media_out_open(int rate, int channels, enum media_encoding encoding, int buffer_frames);
+/* The frames it has room for, written and not yet played: buffer_frames, or more once the backend
+ * raises it toward two of the device's passes; it never shrinks. */
+int media_out_frames(struct media_out *out);
 /* Takes up to frames from data, as many as there is room for, and returns how many; never waits.
  * Takes frames in every state. */
 int media_out_write(struct media_out *out, const void *data, int frames);

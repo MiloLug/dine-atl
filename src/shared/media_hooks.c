@@ -66,6 +66,12 @@ struct media_out *atl_media_out_open(int rate, int channels, enum media_encoding
 	return (struct media_out *)clock;
 }
 
+int atl_media_out_frames(struct media_out *out)
+{
+	struct media_clock *clock = test_stream(out);
+	return clock ? media_clock_frames(clock) : media_out_frames(out);
+}
+
 int atl_media_out_write(struct media_out *out, const void *data, int frames)
 {
 	struct media_clock *clock = test_stream(out);

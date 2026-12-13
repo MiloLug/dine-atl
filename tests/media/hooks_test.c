@@ -50,6 +50,12 @@ struct media_out *media_out_open(int rate, int channels, enum media_encoding enc
 	return calloc(1, sizeof(struct media_out));
 }
 
+int media_out_frames(struct media_out *out)
+{
+	machine_calls++;
+	return 5;
+}
+
 int media_out_write(struct media_out *out, const void *data, int frames)
 {
 	machine_calls++;
@@ -138,12 +144,14 @@ static void stepped(void)
 	check(atl_media_out_write(machine, silence, 10) == 3 && atl_media_out_played(machine) == 7 && machine_calls == 2,
 	      "its calls reach the machine");
 	check(atl_media_out_rate() == 44100 && atl_media_out_frames_per_buffer() == 1024, "the machine's rate");
+	check(atl_media_out_frames(machine) == 5, "the machine's frames");
 
 	atl_test_media_take_sink();
 	struct media_out *out = atl_media_out_open(48000, 2, MEDIA_ENCODING_PCM_16, 100);
 	check(out && machine_opens == 1, "a take: new streams open on the test sink");
 	check(atl_media_out_rate() == 48000 && atl_media_out_frames_per_buffer() == 256, "the sink answers none's rate");
 	int calls = machine_calls;
+	check(atl_media_out_frames(out) == 100 && machine_calls == calls, "a sink stream's frames: its buffer");
 	check(atl_media_out_write(out, silence, 150) == 100, "a sink stream takes what fits its buffer");
 	atl_test_media_step(30);
 	check(atl_media_out_played(out) == 0, "nothing plays before a start");

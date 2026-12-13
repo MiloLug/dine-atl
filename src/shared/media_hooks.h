@@ -9,6 +9,7 @@
 
 #ifdef ATL_TEST_HOOKS
 struct media_out *atl_media_out_open(int rate, int channels, enum media_encoding encoding, int buffer_frames);
+int atl_media_out_frames(struct media_out *out);
 int atl_media_out_write(struct media_out *out, const void *data, int frames);
 void atl_media_out_wait(struct media_out *out, int max_ms);
 uint64_t atl_media_out_played(struct media_out *out);
@@ -37,8 +38,13 @@ void atl_test_media_step(int frames);
 void atl_test_media_latency(int frames);
 /* What atl_upcall_media_rendered added up since the process started. */
 uint64_t atl_test_media_rendered_frames(void);
+/* The backend's: asks the machine's output device for passes of frames, of its own again with 0,
+ * and returns the frames of a pass it runs now; 0 where the backend has no say
+ * (setMediaDevicePass). */
+int atl_test_media_device_pass(int frames);
 #else
 static inline struct media_out *atl_media_out_open(int rate, int channels, enum media_encoding encoding, int buffer_frames) { return media_out_open(rate, channels, encoding, buffer_frames); }
+static inline int atl_media_out_frames(struct media_out *out) { return media_out_frames(out); }
 static inline int atl_media_out_write(struct media_out *out, const void *data, int frames) { return media_out_write(out, data, frames); }
 static inline void atl_media_out_wait(struct media_out *out, int max_ms) { media_out_wait(out, max_ms); }
 static inline uint64_t atl_media_out_played(struct media_out *out) { return media_out_played(out); }

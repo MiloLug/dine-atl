@@ -111,6 +111,11 @@ struct media_clock *media_clock_open(enum media_clock_kind kind, int rate, int b
 	return clock;
 }
 
+int media_clock_frames(struct media_clock *clock)
+{
+	return (int)clock->buffer;
+}
+
 int media_clock_write(struct media_clock *clock, int frames)
 {
 	pthread_mutex_lock(&clock->lock);

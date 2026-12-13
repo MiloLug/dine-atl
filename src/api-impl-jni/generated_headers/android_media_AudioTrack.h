@@ -171,6 +171,14 @@ JNIEXPORT jlong JNICALL Java_android_media_AudioTrack_native_1played
 
 /*
  * Class:     android_media_AudioTrack
+ * Method:    native_frames
+ * Signature: (J)I
+ */
+JNIEXPORT jint JNICALL Java_android_media_AudioTrack_native_1frames
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_media_AudioTrack
  * Method:    native_timestamp
  * Signature: (J[J)Z
  */

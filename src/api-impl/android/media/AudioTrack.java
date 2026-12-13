@@ -547,8 +547,20 @@ public class AudioTrack {
 		}
 	}
 
+	// a stream track's room grows once the device takes more at once
+	private int bufferFrames() {
+		synchronized (mLock) {
+			if (mDataLoadMode == MODE_STREAM && mNativeTrack != 0) {
+				int frames = native_frames(mNativeTrack);
+				if (frames > 0)
+					mBufferFrames = frames;
+			}
+			return mBufferFrames;
+		}
+	}
+
 	public int getBufferSizeInFrames() {
-		return mBufferFrames;
+		return bufferFrames();
 	}
 
 	// the service's room can't shrink: the size stays the capacity
@@ -559,16 +571,16 @@ public class AudioTrack {
 		if (bufferSizeInFrames < 0) {
 			return ERROR_BAD_VALUE;
 		}
-		return mBufferFrames;
+		return bufferFrames();
 	}
 
 	public int getBufferCapacityInFrames() {
-		return mBufferFrames;
+		return bufferFrames();
 	}
 
 	@Deprecated
 	protected int getNativeFrameCount() {
-		return mBufferFrames;
+		return bufferFrames();
 	}
 
 	public int getNotificationMarkerPosition() {
@@ -593,7 +605,7 @@ public class AudioTrack {
 	// AudioTrack::latency: the device's latency, two of its buffers here, and this track's buffer
 	public int getLatency() {
 		int deviceRate = AudioManager.nativeOutputRate();
-		return (int)(2000L * AudioManager.nativeOutputFramesPerBuffer() / deviceRate + 1000L * mBufferFrames / mSampleRate);
+		return (int)(2000L * AudioManager.nativeOutputFramesPerBuffer() / deviceRate + 1000L * bufferFrames() / mSampleRate);
 	}
 
 	public int getUnderrunCount() {
@@ -1177,6 +1189,7 @@ public class AudioTrack {
 	private static native void native_stop(long track);
 	private static native void native_flush(long track);
 	private static native long native_played(long track);
+	private static native int native_frames(long track);
 	private static native boolean native_timestamp(long track, long[] stamp);
 	private static native boolean native_set_position(long track, int position);
 	private static native boolean native_set_loop(long track, int start, int end, int count);

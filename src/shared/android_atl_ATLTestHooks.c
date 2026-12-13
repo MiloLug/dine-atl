@@ -287,6 +287,11 @@ JNIEXPORT jlong JNICALL Java_android_atl_ATLTestHooks_renderedFrames(JNIEnv *env
 	return (jlong)atl_test_media_rendered_frames();
 }
 
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_setMediaDevicePass(JNIEnv *env, jclass class, jint frames)
+{
+	return atl_test_media_device_pass(frames);
+}
+
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_requireHooks(JNIEnv *env, jclass class)
 {
 }

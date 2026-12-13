@@ -235,6 +235,9 @@ public final class ATLTestHooks {
 	public static native void setMediaSinkLatency(int frames);
 	/* The frames the backend's render blocks rendered since the process started. */
 	public static native long renderedFrames();
+	/* Asks the machine's output device for passes of frames, of its own again with 0: the
+	 * frames of a pass it runs now, 0 where the backend has no say. */
+	public static native int setMediaDevicePass(int frames);
 	private static native void takeMediaSinkNative();
 	private static native void releaseMediaSinkNative();
 

@@ -13,6 +13,7 @@ enum media_clock_kind {
 
 struct media_clock;
 struct media_clock *media_clock_open(enum media_clock_kind kind, int rate, int buffer_frames);
+int media_clock_frames(struct media_clock *clock);
 int media_clock_write(struct media_clock *clock, int frames);
 void media_clock_wait(struct media_clock *clock, int max_ms);
 uint64_t media_clock_played(struct media_clock *clock);

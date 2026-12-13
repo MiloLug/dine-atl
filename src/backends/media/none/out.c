@@ -1,5 +1,6 @@
 #include "src/backends/none_log.h"
 #include "src/shared/media_clock.h"
+#include "src/shared/media_hooks.h"
 #include "src/slots/media.h"
 
 // a stream here is a media_clock on the monotonic clock: silent, at its real-time pace
@@ -9,6 +10,13 @@ struct media_out *media_out_open(int rate, int channels, enum media_encoding enc
 	static atomic_bool logged;
 	none_log_once(&logged, "media", "out open");
 	return (struct media_out *)media_clock_open(MEDIA_CLOCK_REAL, rate, buffer_frames);
+}
+
+int media_out_frames(struct media_out *out)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "media", "out frames");
+	return media_clock_frames((struct media_clock *)out);
 }
 
 int media_out_write(struct media_out *out, const void *data, int frames)
@@ -94,3 +102,10 @@ int media_out_frames_per_buffer(void)
 	none_log_once(&logged, "media", "out frames_per_buffer");
 	return 256;
 }
+
+#ifdef ATL_TEST_HOOKS
+int atl_test_media_device_pass(int frames)
+{
+	return 0;
+}
+#endif

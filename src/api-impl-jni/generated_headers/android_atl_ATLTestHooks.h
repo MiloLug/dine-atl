@@ -351,6 +351,14 @@ JNIEXPORT jlong JNICALL Java_android_atl_ATLTestHooks_renderedFrames
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    setMediaDevicePass
+ * Signature: (I)I
+ */
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_setMediaDevicePass
+  (JNIEnv *, jclass, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    takeMediaSinkNative
  * Signature: ()V
  */

@@ -487,7 +487,8 @@ if media_backend == 'desktop-linux'
                                                               'src/backends/media/desktop-linux/volume.c'],
                                  dependencies: [dependency('alsa'), dependency('threads'), cc.find_library('m')])
 elif media_backend == 'ios'
-  backend_libs += static_library('atl_media_ios', 'src/backends/media/ios/stub.c')
+  backend_libs += static_library('atl_media_ios', ['src/backends/media/ios/out.m', 'src/backends/media/ios/stub.c',
+                                                   'src/backends/media/ios/volume.m'])
 else
   backend_libs += static_library('atl_media_none', media_none_srcs)
 endif

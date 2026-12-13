@@ -77,6 +77,11 @@ struct media_out *media_out_open(int rate, int channels, enum media_encoding enc
 	return out;
 }
 
+int media_out_frames(struct media_out *out)
+{
+	return media_clock_frames(out->clock);
+}
+
 int media_out_write(struct media_out *out, const void *data, int frames)
 {
 	enter(out);
@@ -436,6 +441,7 @@ static void blocking_writes(void)
 	struct media_track *track = media_service_track_open(APP(0), 48000, 1, MEDIA_ENCODING_PCM_16, 100, false);
 	struct media_out *out = last_out;
 	check(track && out, "a stream track opens");
+	check(media_service_track_frames(track) == 100, "its frames are its stream's");
 
 	check(media_service_track_write(track, ramp, 1000, true) == 100,
 	      "a blocking write to a stopped track writes what fits and returns, as AudioTrack.cpp's");
@@ -557,7 +563,7 @@ static void release_and_end_race_a_writer(void)
 	media_service_track_start(track);
 	check(out->starts == starts, "an ended track does nothing");
 	check(media_service_track_write(track, ramp, 10, false) == 0 && media_service_track_played(track) == 0
-	          && !media_service_track_timestamp(track, &frame, &time_ns),
+	          && media_service_track_frames(track) == 0 && !media_service_track_timestamp(track, &frame, &time_ns),
 	      "and answers 0, with no timestamp");
 	int opened = opens;
 	check(!media_service_track_open(APP(3), 48000, 1, MEDIA_ENCODING_PCM_16, 100, false) && opens == opened + 1

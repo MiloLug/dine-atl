@@ -6,6 +6,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "src/shared/media_hooks.h"
 #include "src/shared/upcall.h"
 #include "src/slots/media.h"
 
@@ -231,6 +232,12 @@ struct media_out *media_out_open(int rate, int channels, enum media_encoding enc
 	return out;
 }
 
+// the feeder moves frames on into ALSA's buffer as it frees: the ring needs no room for a period
+int media_out_frames(struct media_out *out)
+{
+	return out->capacity;
+}
+
 int media_out_write(struct media_out *out, const void *data, int frames)
 {
 	pthread_mutex_lock(&out->lock);
@@ -402,3 +409,10 @@ int media_out_frames_per_buffer(void)
 {
 	return media_out_rate() / 100;
 }
+
+#ifdef ATL_TEST_HOOKS
+int atl_test_media_device_pass(int frames)
+{
+	return 0;
+}
+#endif

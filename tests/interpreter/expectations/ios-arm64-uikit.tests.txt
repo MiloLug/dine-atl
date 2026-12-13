@@ -22,6 +22,7 @@ keyboard:resize-ios
 lists:main-ios
 lists:scroll
 looper:main-ios
+media:main-ios
 nav:immersive-ios
 nav:insets-loop-ios
 nav:main-ios
