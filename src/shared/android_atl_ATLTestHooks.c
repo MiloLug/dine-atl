@@ -9,6 +9,7 @@
 #include "src/shared/permissions_reset.h"
 #include "src/shared/bitmap.h"
 #include "src/shared/device_hooks.h"
+#include "src/shared/media_hooks.h"
 #include "src/shared/sensor_service.h"
 #include "src/shared/upcall.h"
 #ifdef ATL_LIBANDROID
@@ -259,6 +260,31 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setForeground(JNIEnv *env, 
 JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_accessRequests(JNIEnv *env, jclass class, jint kind)
 {
 	return atl_test_device_take_access_requests(kind);
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_takeMediaSinkNative(JNIEnv *env, jclass class)
+{
+	atl_test_media_take_sink();
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_releaseMediaSinkNative(JNIEnv *env, jclass class)
+{
+	atl_test_media_release_sink();
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_stepMediaClock(JNIEnv *env, jclass class, jint frames)
+{
+	atl_test_media_step(frames);
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setMediaSinkLatency(JNIEnv *env, jclass class, jint frames)
+{
+	atl_test_media_latency(frames);
+}
+
+JNIEXPORT jlong JNICALL Java_android_atl_ATLTestHooks_renderedFrames(JNIEnv *env, jclass class)
+{
+	return (jlong)atl_test_media_rendered_frames();
 }
 
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_requireHooks(JNIEnv *env, jclass class)

@@ -39,6 +39,9 @@ void media_service_track_stop(struct media_track *track);
 void media_service_track_flush(struct media_track *track);
 /* The frames played since the open; it only grows. */
 uint64_t media_service_track_played(struct media_track *track);
+/* media_out_timestamp's frame heard at time_ns, in played's count; false also once its stream
+ * closed. */
+bool media_service_track_timestamp(struct media_track *track, uint64_t *frame, int64_t *time_ns);
 /* AudioTrack.setStereoVolume's gain, times its app's duck. */
 void media_service_track_volume(struct media_track *track, float left, float right);
 /* A static track's place in its frames, as played. */

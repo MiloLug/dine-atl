@@ -106,6 +106,15 @@ uint64_t media_out_played(struct media_out *out)
 	return played;
 }
 
+bool media_out_timestamp(struct media_out *out, uint64_t *frame, int64_t *time_ns)
+{
+	enter(out);
+	if (!out->closed)
+		media_clock_timestamp(out->clock, frame, time_ns);
+	leave(out);
+	return !out->closed;
+}
+
 void media_out_start(struct media_out *out)
 {
 	enter(out);
@@ -536,6 +545,9 @@ static void release_and_end_race_a_writer(void)
 	media_service_track_start(track);
 	start_writer(&w, track, ramp, 1000, true);
 	sleep_ms(30);
+	uint64_t frame;
+	int64_t time_ns;
+	check(media_service_track_timestamp(track, &frame, &time_ns) && frame == 0, "a track's timestamp is its stream's");
 	media_service_app_end(APP(3));
 	check(finished(&w.done, 1000) && w.result == 100, "the app's end returns a blocked writer with its count");
 	pthread_join(w.thread, NULL);
@@ -544,8 +556,9 @@ static void release_and_end_race_a_writer(void)
 	int starts = out->starts;
 	media_service_track_start(track);
 	check(out->starts == starts, "an ended track does nothing");
-	check(media_service_track_write(track, ramp, 10, false) == 0 && media_service_track_played(track) == 0,
-	      "and answers 0");
+	check(media_service_track_write(track, ramp, 10, false) == 0 && media_service_track_played(track) == 0
+	          && !media_service_track_timestamp(track, &frame, &time_ns),
+	      "and answers 0, with no timestamp");
 	int opened = opens;
 	check(!media_service_track_open(APP(3), 48000, 1, MEDIA_ENCODING_PCM_16, 100, false) && opens == opened + 1
 	              && last_out->closes == 1,

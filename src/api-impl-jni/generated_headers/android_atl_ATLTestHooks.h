@@ -327,6 +327,46 @@ JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_accessRequests
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    stepMediaClock
+ * Signature: (I)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_stepMediaClock
+  (JNIEnv *, jclass, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    setMediaSinkLatency
+ * Signature: (I)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setMediaSinkLatency
+  (JNIEnv *, jclass, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    renderedFrames
+ * Signature: ()J
+ */
+JNIEXPORT jlong JNICALL Java_android_atl_ATLTestHooks_renderedFrames
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    takeMediaSinkNative
+ * Signature: ()V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_takeMediaSinkNative
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    releaseMediaSinkNative
+ * Signature: ()V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_releaseMediaSinkNative
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    requireHooks
  * Signature: ()V
  */

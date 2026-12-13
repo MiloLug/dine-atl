@@ -16,6 +16,7 @@ static enum sink sink; // under lock, as the sink's streams
 static struct media_clock **streams;
 static int n_streams, cap_streams;
 static _Atomic uint64_t rendered;
+static atomic_int latency;
 
 static void read_env(void)
 {
@@ -84,6 +85,19 @@ uint64_t atl_media_out_played(struct media_out *out)
 {
 	struct media_clock *clock = test_stream(out);
 	return clock ? media_clock_played(clock) : media_out_played(out);
+}
+
+bool atl_media_out_timestamp(struct media_out *out, uint64_t *frame, int64_t *time_ns)
+{
+	struct media_clock *clock = test_stream(out);
+	if (!clock)
+		return media_out_timestamp(out, frame, time_ns);
+	media_clock_timestamp(clock, frame, time_ns);
+	uint64_t queued = atomic_load(&latency);
+	if (*frame < queued)
+		return false;
+	*frame -= queued;
+	return true;
 }
 
 void atl_media_out_start(struct media_out *out)
@@ -170,11 +184,17 @@ void atl_test_media_release_sink(void)
 	pthread_mutex_lock(&lock);
 	sink = start_sink;
 	pthread_mutex_unlock(&lock);
+	atomic_store(&latency, 0);
 }
 
 void atl_test_media_step(int frames)
 {
 	media_clock_step(frames);
+}
+
+void atl_test_media_latency(int frames)
+{
+	atomic_store(&latency, frames > 0 ? frames : 0);
 }
 
 void atl_upcall_media_rendered(uint64_t frames)

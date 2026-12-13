@@ -32,6 +32,12 @@ uint64_t media_out_played(struct media_out *out)
 	return media_clock_played((struct media_clock *)out);
 }
 
+bool media_out_timestamp(struct media_out *out, uint64_t *frame, int64_t *time_ns)
+{
+	media_clock_timestamp((struct media_clock *)out, frame, time_ns);
+	return true;
+}
+
 void media_out_start(struct media_out *out)
 {
 	media_clock_start((struct media_clock *)out);

@@ -216,6 +216,28 @@ public final class ATLTestHooks {
 		access_turn.release();
 	}
 
+	private static final java.util.concurrent.Semaphore media_sink_turn = new java.util.concurrent.Semaphore(1);
+	/* The test sink in stepped mode takes the output streams opened from now on until
+	 * releaseMediaSink: silent, they play only stepMediaClock's frames. The VM has one output:
+	 * the apps of a run take turns. */
+	public static void takeMediaSink() throws InterruptedException {
+		media_sink_turn.acquire();
+		takeMediaSinkNative();
+	}
+	public static void releaseMediaSink() {
+		releaseMediaSinkNative();
+		media_sink_turn.release();
+	}
+	/* Each started stream of the stepped sink plays up to frames more of what it holds. */
+	public static native void stepMediaClock(int frames);
+	/* The test sink holds frames as a device's queue until releaseMediaSink: its streams'
+	 * timestamps trail their played frames by them. */
+	public static native void setMediaSinkLatency(int frames);
+	/* The frames the backend's render blocks rendered since the process started. */
+	public static native long renderedFrames();
+	private static native void takeMediaSinkNative();
+	private static native void releaseMediaSinkNative();
+
 	// runtime permissions: the Java ones call it first, as this class ships in every build
 	private static native void requireHooks();
 	private static final java.util.HashMap<String, java.util.ArrayDeque<String>> permission_answers = new java.util.HashMap<>();

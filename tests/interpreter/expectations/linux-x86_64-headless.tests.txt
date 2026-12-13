@@ -61,6 +61,7 @@ keyboard:unspecifiedplain
 keyboard:visible
 lists:main
 looper:main
+media:main
 nav:back-start
 nav:back-start-b
 nav:finish-root

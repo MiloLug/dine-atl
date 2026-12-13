@@ -486,6 +486,14 @@ uint64_t media_service_track_played(struct media_track *track)
 	return played;
 }
 
+bool media_service_track_timestamp(struct media_track *track, uint64_t *frame, int64_t *time_ns)
+{
+	pthread_mutex_lock(&track->h.lock);
+	bool heard = track->h.stream && atl_media_out_timestamp(track->h.stream, frame, time_ns);
+	pthread_mutex_unlock(&track->h.lock);
+	return heard;
+}
+
 void media_service_track_volume(struct media_track *track, float left, float right)
 {
 	pthread_mutex_lock(&track->h.lock);

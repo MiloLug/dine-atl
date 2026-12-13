@@ -176,7 +176,7 @@ public final class ContextImpl extends Context {
 			case "phone":
 				return new TelephonyManager();
 			case "audio":
-				return new AudioManager();
+				return new AudioManager(this);
 			case "activity":
 				return new ActivityManager(this);
 			case "usb":

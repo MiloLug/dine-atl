@@ -12,6 +12,7 @@ struct media_out *atl_media_out_open(int rate, int channels, enum media_encoding
 int atl_media_out_write(struct media_out *out, const void *data, int frames);
 void atl_media_out_wait(struct media_out *out, int max_ms);
 uint64_t atl_media_out_played(struct media_out *out);
+bool atl_media_out_timestamp(struct media_out *out, uint64_t *frame, int64_t *time_ns);
 void atl_media_out_start(struct media_out *out);
 void atl_media_out_pause(struct media_out *out);
 void atl_media_out_stop(struct media_out *out);
@@ -31,6 +32,9 @@ void atl_test_media_take_sink(void);
 void atl_test_media_release_sink(void);
 /* Each started stepped stream plays up to frames more (stepMediaClock). */
 void atl_test_media_step(int frames);
+/* The test sink holds frames as a device's queue from now on: its timestamps trail played by
+ * them; 0 again at atl_test_media_release_sink (setMediaSinkLatency). */
+void atl_test_media_latency(int frames);
 /* What atl_upcall_media_rendered added up since the process started. */
 uint64_t atl_test_media_rendered_frames(void);
 #else
@@ -38,6 +42,7 @@ static inline struct media_out *atl_media_out_open(int rate, int channels, enum 
 static inline int atl_media_out_write(struct media_out *out, const void *data, int frames) { return media_out_write(out, data, frames); }
 static inline void atl_media_out_wait(struct media_out *out, int max_ms) { media_out_wait(out, max_ms); }
 static inline uint64_t atl_media_out_played(struct media_out *out) { return media_out_played(out); }
+static inline bool atl_media_out_timestamp(struct media_out *out, uint64_t *frame, int64_t *time_ns) { return media_out_timestamp(out, frame, time_ns); }
 static inline void atl_media_out_start(struct media_out *out) { media_out_start(out); }
 static inline void atl_media_out_pause(struct media_out *out) { media_out_pause(out); }
 static inline void atl_media_out_stop(struct media_out *out) { media_out_stop(out); }

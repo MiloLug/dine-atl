@@ -67,6 +67,14 @@ uint64_t media_out_played(struct media_out *out)
 	return 7;
 }
 
+bool media_out_timestamp(struct media_out *out, uint64_t *frame, int64_t *time_ns)
+{
+	machine_calls++;
+	*frame = 5;
+	*time_ns = 9;
+	return true;
+}
+
 void media_out_start(struct media_out *out)
 {
 	machine_calls++;
@@ -155,6 +163,16 @@ static void stepped(void)
 	check(w.done, "a step ends it");
 	pthread_join(thread, NULL);
 	check(atl_media_out_played(out) == 40, "40 played");
+	uint64_t frame;
+	int64_t time_ns;
+	int64_t before = now_ms();
+	check(atl_media_out_timestamp(out, &frame, &time_ns) && frame == 40 && time_ns / 1000000 >= before
+	          && time_ns / 1000000 <= now_ms(),
+	      "a sink stream's timestamp: played at the call's time");
+	atl_test_media_latency(30);
+	check(atl_media_out_timestamp(out, &frame, &time_ns) && frame == 10, "a latency: the timestamp trails played by it");
+	atl_test_media_latency(50);
+	check(!atl_media_out_timestamp(out, &frame, &time_ns), "nothing heard while the latency exceeds played");
 
 	atl_media_out_pause(out);
 	atl_test_media_step(10);
@@ -183,6 +201,8 @@ static void stepped(void)
 
 	check(atl_media_out_write(machine, silence, 10) == 3 && machine_calls == calls + 1,
 	      "the machine's stream stays the machine's during a take");
+	check(atl_media_out_timestamp(machine, &frame, &time_ns) && frame == 5 && time_ns == 9 && machine_calls == calls + 2,
+	      "its timestamp is the machine's, without the sink's latency");
 	atl_test_media_release_sink();
 	struct media_out *after = atl_media_out_open(48000, 2, MEDIA_ENCODING_PCM_16, 100);
 	check(machine_opens == 2, "a release: the machine's output again");
@@ -190,6 +210,7 @@ static void stepped(void)
 	atl_media_out_write(out, silence, 10);
 	atl_test_media_step(10);
 	check(atl_media_out_played(out) == 170 && machine_calls == calls, "the sink's stream stays the sink's");
+	check(atl_media_out_timestamp(out, &frame, &time_ns) && frame == 170, "a release clears the latency");
 	atl_media_out_close(out);
 	check(machine_calls == calls, "and closes there");
 	atl_media_out_close(after);

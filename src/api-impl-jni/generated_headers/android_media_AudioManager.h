@@ -7,8 +7,58 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_media_AudioManager_STREAM_VOICE_CALL
+#define android_media_AudioManager_STREAM_VOICE_CALL 0L
+#undef android_media_AudioManager_STREAM_SYSTEM
+#define android_media_AudioManager_STREAM_SYSTEM 1L
+#undef android_media_AudioManager_STREAM_RING
+#define android_media_AudioManager_STREAM_RING 2L
 #undef android_media_AudioManager_STREAM_MUSIC
 #define android_media_AudioManager_STREAM_MUSIC 3L
+#undef android_media_AudioManager_STREAM_ALARM
+#define android_media_AudioManager_STREAM_ALARM 4L
+#undef android_media_AudioManager_STREAM_NOTIFICATION
+#define android_media_AudioManager_STREAM_NOTIFICATION 5L
+#undef android_media_AudioManager_STREAM_BLUETOOTH_SCO
+#define android_media_AudioManager_STREAM_BLUETOOTH_SCO 6L
+#undef android_media_AudioManager_STREAM_SYSTEM_ENFORCED
+#define android_media_AudioManager_STREAM_SYSTEM_ENFORCED 7L
+#undef android_media_AudioManager_STREAM_DTMF
+#define android_media_AudioManager_STREAM_DTMF 8L
+#undef android_media_AudioManager_STREAM_TTS
+#define android_media_AudioManager_STREAM_TTS 9L
+#undef android_media_AudioManager_STREAM_ACCESSIBILITY
+#define android_media_AudioManager_STREAM_ACCESSIBILITY 10L
+#undef android_media_AudioManager_NUM_STREAMS
+#define android_media_AudioManager_NUM_STREAMS 5L
+#undef android_media_AudioManager_USE_DEFAULT_STREAM_TYPE
+#define android_media_AudioManager_USE_DEFAULT_STREAM_TYPE -2147483648L
+#undef android_media_AudioManager_ADJUST_RAISE
+#define android_media_AudioManager_ADJUST_RAISE 1L
+#undef android_media_AudioManager_ADJUST_LOWER
+#define android_media_AudioManager_ADJUST_LOWER -1L
+#undef android_media_AudioManager_ADJUST_SAME
+#define android_media_AudioManager_ADJUST_SAME 0L
+#undef android_media_AudioManager_ADJUST_MUTE
+#define android_media_AudioManager_ADJUST_MUTE -100L
+#undef android_media_AudioManager_ADJUST_UNMUTE
+#define android_media_AudioManager_ADJUST_UNMUTE 100L
+#undef android_media_AudioManager_ADJUST_TOGGLE_MUTE
+#define android_media_AudioManager_ADJUST_TOGGLE_MUTE 101L
+#undef android_media_AudioManager_FLAG_SHOW_UI
+#define android_media_AudioManager_FLAG_SHOW_UI 1L
+#undef android_media_AudioManager_FLAG_ALLOW_RINGER_MODES
+#define android_media_AudioManager_FLAG_ALLOW_RINGER_MODES 2L
+#undef android_media_AudioManager_FLAG_PLAY_SOUND
+#define android_media_AudioManager_FLAG_PLAY_SOUND 4L
+#undef android_media_AudioManager_FLAG_REMOVE_SOUND_AND_VIBRATE
+#define android_media_AudioManager_FLAG_REMOVE_SOUND_AND_VIBRATE 8L
+#undef android_media_AudioManager_FLAG_VIBRATE
+#define android_media_AudioManager_FLAG_VIBRATE 16L
+#undef android_media_AudioManager_AUDIO_SESSION_ID_GENERATE
+#define android_media_AudioManager_AUDIO_SESSION_ID_GENERATE 0L
+#undef android_media_AudioManager_ERROR
+#define android_media_AudioManager_ERROR -1L
 #undef android_media_AudioManager_AUDIOFOCUS_NONE
 #define android_media_AudioManager_AUDIOFOCUS_NONE 0L
 #undef android_media_AudioManager_AUDIOFOCUS_GAIN
@@ -45,11 +95,35 @@ extern "C" {
 #define android_media_AudioManager_GET_DEVICES_ALL 3L
 /*
  * Class:     android_media_AudioManager
- * Method:    nativeSetStreamVolume
- * Signature: (I)V
+ * Method:    nativeVolume
+ * Signature: ()F
  */
-JNIEXPORT void JNICALL Java_android_media_AudioManager_nativeSetStreamVolume
-  (JNIEnv *, jobject, jint);
+JNIEXPORT jfloat JNICALL Java_android_media_AudioManager_nativeVolume
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_media_AudioManager
+ * Method:    nativeSetVolume
+ * Signature: (F)V
+ */
+JNIEXPORT void JNICALL Java_android_media_AudioManager_nativeSetVolume
+  (JNIEnv *, jclass, jfloat);
+
+/*
+ * Class:     android_media_AudioManager
+ * Method:    nativeOutputRate
+ * Signature: ()I
+ */
+JNIEXPORT jint JNICALL Java_android_media_AudioManager_nativeOutputRate
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_media_AudioManager
+ * Method:    nativeOutputFramesPerBuffer
+ * Signature: ()I
+ */
+JNIEXPORT jint JNICALL Java_android_media_AudioManager_nativeOutputFramesPerBuffer
+  (JNIEnv *, jclass);
 
 #ifdef __cplusplus
 }

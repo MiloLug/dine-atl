@@ -16,6 +16,8 @@ struct media_clock *media_clock_open(enum media_clock_kind kind, int rate, int b
 int media_clock_write(struct media_clock *clock, int frames);
 void media_clock_wait(struct media_clock *clock, int max_ms);
 uint64_t media_clock_played(struct media_clock *clock);
+/* played, at the call's time: a clock holds no queue */
+void media_clock_timestamp(struct media_clock *clock, uint64_t *frame, int64_t *time_ns);
 void media_clock_start(struct media_clock *clock);
 void media_clock_pause(struct media_clock *clock);
 void media_clock_stop(struct media_clock *clock);

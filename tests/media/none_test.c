@@ -1,7 +1,7 @@
 /* The none media backend: every answer (a silent output that plays at its rate on the monotonic
- * clock, holds while paused and after a stop's play-out, drops on a flush; no microphone; sounds
- * loaded with their upcall inside the load, voices ended at once; AOSP 10's default music volume),
- * and each call's line printed once per process. */
+ * clock, heard as played, holds while paused and after a stop's play-out, drops on a flush; no
+ * microphone; sounds loaded with their upcall inside the load, voices ended at once; AOSP 10's
+ * default music volume), and each call's line printed once per process. */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,6 +60,16 @@ static void output(void)
 	uint64_t played = media_out_played(out);
 	int64_t elapsed = now_ms() - started;
 	check(played >= 4700 && played <= (uint64_t)elapsed * 48 + 48, "a started stream plays 48 frames a ms");
+	uint64_t frame;
+	int64_t time_ns;
+	struct timespec before_ts, after_ts;
+	clock_gettime(CLOCK_MONOTONIC, &before_ts);
+	bool heard = media_out_timestamp(out, &frame, &time_ns);
+	clock_gettime(CLOCK_MONOTONIC, &after_ts);
+	check(heard && frame >= played && frame <= media_out_played(out)
+	          && time_ns >= before_ts.tv_sec * 1000000000LL + before_ts.tv_nsec
+	          && time_ns <= after_ts.tv_sec * 1000000000LL + after_ts.tv_nsec,
+	      "its timestamp: the frames played, at the call's monotonic time");
 	media_out_write(out, silence, 48000);
 	int64_t before = now_ms();
 	media_out_wait(out, 5000);
@@ -114,6 +124,9 @@ static void call_all(void)
 		struct media_out *out = media_out_open(8000, 1, MEDIA_ENCODING_PCM_FLOAT, 80);
 		media_out_write(out, silence, 1);
 		media_out_played(out);
+		uint64_t frame;
+		int64_t time_ns;
+		media_out_timestamp(out, &frame, &time_ns);
 		media_out_start(out);
 		media_out_wait(out, 1);
 		media_out_pause(out);
@@ -157,6 +170,7 @@ static const char *const LINES[] = {
 	"media: none out write",
 	"media: none out played",
 	"media: none out start",
+	"media: none out timestamp",
 	"media: none out wait",
 	"media: none out pause",
 	"media: none out flush",

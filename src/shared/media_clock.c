@@ -43,6 +43,18 @@ static int64_t now_ns(void)
 	return ts.tv_sec * NS + ts.tv_nsec;
 }
 
+// System.nanoTime's clock: Darwin's CLOCK_MONOTONIC counts sleep
+static int64_t nano_time(void)
+{
+	struct timespec ts;
+#ifdef __APPLE__
+	clock_gettime(CLOCK_UPTIME_RAW, &ts);
+#else
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+#endif
+	return ts.tv_sec * NS + ts.tv_nsec;
+}
+
 static int64_t steps_now(void)
 {
 	pthread_mutex_lock(&step_lock);
@@ -160,6 +172,15 @@ uint64_t media_clock_played(struct media_clock *clock)
 	uint64_t played = clock->played;
 	pthread_mutex_unlock(&clock->lock);
 	return played;
+}
+
+void media_clock_timestamp(struct media_clock *clock, uint64_t *frame, int64_t *time_ns)
+{
+	pthread_mutex_lock(&clock->lock);
+	advance(clock);
+	*frame = clock->played;
+	*time_ns = nano_time();
+	pthread_mutex_unlock(&clock->lock);
 }
 
 void media_clock_start(struct media_clock *clock)

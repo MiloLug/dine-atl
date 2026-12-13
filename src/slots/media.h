@@ -31,6 +31,10 @@ int media_out_write(struct media_out *out, const void *data, int frames);
 void media_out_wait(struct media_out *out, int max_ms);
 /* The frames played since the open: it only grows, and only while started. */
 uint64_t media_out_played(struct media_out *out);
+/* One reading: frame, in media_out_played's count, is heard at time_ns on System.nanoTime's clock
+ * (CLOCK_MONOTONIC; Darwin's CLOCK_UPTIME_RAW, mach_absolute_time's); it trails played by what the
+ * device still holds. false while the device holds more than was played: nothing heard yet. */
+bool media_out_timestamp(struct media_out *out, uint64_t *frame, int64_t *time_ns);
 /* Plays what was written and what comes, also after a stop, whose play-out it continues. */
 void media_out_start(struct media_out *out);
 /* Playing holds where it is; what was written stays. */
