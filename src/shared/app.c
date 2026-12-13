@@ -14,6 +14,7 @@
 #include "clipboard_service.h"
 #include "connectivity_service.h"
 #include "location_service.h"
+#include "media_service.h"
 #include "picked_files.h"
 #include "push_service.h"
 #include "sensor_service.h"
@@ -118,6 +119,7 @@ void atl_app_end(struct atl_app *app)
 	clipboard_service_app_end(app);
 	push_service_app_end(app);
 	picked_files_app_end(app);
+	media_service_app_end(app);
 	host_app_end(app);
 }
 

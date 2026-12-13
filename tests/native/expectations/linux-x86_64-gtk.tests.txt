@@ -9,6 +9,9 @@ device-portal
 device-sensors
 device-vibrator
 loop
+media-hooks
+media-none
+media-service
 pointers
 shell-fd-path
 shell-hooks

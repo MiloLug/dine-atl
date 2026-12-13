@@ -108,6 +108,18 @@ void atl_upcall_clipboard_changed(void);
 void atl_upcall_push_endpoint(const char *pkg, const char *token, const char *endpoint);
 void atl_upcall_push_message(const char *pkg, const char *token, const void *message, size_t len);
 
+/* The media slot's (src/slots/media.h). Any thread. */
+/* media_sound_load's decode for token ended: ok, or the file didn't decode. */
+void atl_upcall_media_sound_loaded(uint64_t token, bool ok);
+/* The host interrupted Dine's sound (began), or the interruption ended; should_resume: the host
+ * lets Dine's sound come back. */
+void atl_upcall_media_interruption(bool began, bool should_resume);
+#ifdef ATL_TEST_HOOKS
+/* Frames an output device's render pass took from the streams, apart from frames a clock credits.
+ * One atomic add: render threads call it. */
+void atl_upcall_media_rendered(uint64_t frames);
+#endif
+
 /* The shell slot's (src/slots/shell.h). Any thread. */
 struct shell_picked {
 	const char *path;

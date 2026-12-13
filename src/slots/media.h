@@ -1,0 +1,108 @@
+#ifndef SLOTS_MEDIA_H
+#define SLOTS_MEDIA_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/* media slot: the host's sound for the whole VM: output and input streams, decoded sounds and
+ * their voices, the audio session and the volume. No call names an app: shared code
+ * (media_service.c) keeps what each app owns. Every call takes any thread but UIKit's, as some
+ * wait (the _wait calls; ios's opens and closes on its session queue). One stream's calls never
+ * overlap, but for its _wait, which may overlap any of them but its close. Events come back
+ * through upcall.h's media part. */
+
+// AudioFormat.ENCODING_* values; frames are interleaved samples, one per channel
+enum media_encoding {
+	MEDIA_ENCODING_PCM_16 = 2,    // signed 16-bit, native endian
+	MEDIA_ENCODING_PCM_FLOAT = 4, // 32-bit float, -1 to 1
+};
+#define MEDIA_MAX_CHANNELS 8 // AOSP 10's FCC_8
+
+/* Output: a stream of frames to the host's output device. */
+struct media_out;
+/* A stream at rate Hz with channels channels (1 to MEDIA_MAX_CHANNELS, AudioFormat's channel
+ * order; a backend mixes down what the device lacks), with room for buffer_frames written and not
+ * yet played. Paused until media_out_start. NULL when the host opens none. */
+struct media_out *media_out_open(int rate, int channels, enum media_encoding encoding, int buffer_frames);
+/* Takes up to frames from data, as many as there is room for, and returns how many; never waits.
+ * Takes frames in every state. */
+int media_out_write(struct media_out *out, const void *data, int frames);
+/* Returns when room may have freed, or after max_ms. */
+void media_out_wait(struct media_out *out, int max_ms);
+/* The frames played since the open: it only grows, and only while started. */
+uint64_t media_out_played(struct media_out *out);
+/* Plays what was written and what comes, also after a stop, whose play-out it continues. */
+void media_out_start(struct media_out *out);
+/* Playing holds where it is; what was written stays. */
+void media_out_pause(struct media_out *out);
+/* A started stream plays out what was written so far, then holds: frames written from now on
+ * wait for media_out_start. A paused one stays as it is. */
+void media_out_stop(struct media_out *out);
+/* Drops what was written and not yet played; frames the device is playing at the call may still
+ * count as played. */
+void media_out_flush(struct media_out *out);
+/* Gain for the left and right side, 0 to 1 each; 1, 1 from the open. */
+void media_out_gain(struct media_out *out, float left, float right);
+/* Stops playing and frees the stream. */
+void media_out_close(struct media_out *out);
+/* The output device's rate in Hz and its frames per buffer, as AudioManager's
+ * PROPERTY_OUTPUT_SAMPLE_RATE and PROPERTY_OUTPUT_FRAMES_PER_BUFFER give them. */
+int media_out_rate(void);
+int media_out_frames_per_buffer(void);
+
+/* Input: a stream of frames from the host's microphone. */
+struct media_in;
+/* A stream as media_out_open's, keeping up to buffer_frames captured and not yet read; frames
+ * captured while it is full are lost. Stopped until media_in_start. NULL when the host opens none,
+ * also while Dine's microphone access (device.h) isn't granted. */
+struct media_in *media_in_open(int rate, int channels, enum media_encoding encoding, int buffer_frames);
+/* Moves up to frames captured into data and returns how many; never waits. */
+int media_in_read(struct media_in *in, void *data, int frames);
+/* Returns when frames may have come, or after max_ms. */
+void media_in_wait(struct media_in *in, int max_ms);
+/* Captures from now on; what wasn't read before stays. */
+void media_in_start(struct media_in *in);
+/* Capture ends; what was captured stays readable. */
+void media_in_stop(struct media_in *in);
+void media_in_close(struct media_in *in);
+
+/* Sounds: files decoded whole for SoundPool, played as voices. The voice calls run under a lock
+ * that a voice call from an upcall's Java code takes: they never wait on a thread that upcalls. */
+struct media_sound;
+struct media_voice;
+/* Decodes the file at path, at most 1 MB of PCM (AOSP 10 SoundPool's heap); the end of the decode
+ * comes as atl_upcall_media_sound_loaded(token, ok), maybe before this returns. */
+struct media_sound *media_sound_load(const char *path, uint64_t token);
+/* Frees the sound once its voices ended; they play on. */
+void media_sound_unload(struct media_sound *sound);
+/* Plays a loaded sound at left and right gain (0 to 1), loops times again (-1: until stopped), at
+ * rate times its speed (0.5 to 2). NULL when it can't play: not loaded, or the host refuses. */
+struct media_voice *media_voice_play(struct media_sound *sound, float left, float right, int loops, float rate);
+/* Stops the voice if it plays and frees it: a voice stays valid until this, also once it ended. */
+void media_voice_stop(struct media_voice *voice);
+/* The next calls do nothing on a voice that ended. */
+void media_voice_pause(struct media_voice *voice);
+void media_voice_resume(struct media_voice *voice);
+void media_voice_gain(struct media_voice *voice, float left, float right);
+void media_voice_rate(struct media_voice *voice, float rate);
+/* The loops it still plays after the current one, as media_voice_play's. */
+void media_voice_loops(struct media_voice *voice, int loops);
+/* Whether it plays or is paused, not ended. */
+bool media_voice_active(struct media_voice *voice);
+
+/* The session: how Dine's sound goes with the host's other apps' (iOS: AVAudioSession's category).
+ * MIX: alongside theirs, under the ringer switch; TAKE: theirs stops; DUCK: theirs gets quieter.
+ * recording: an input stream captures. Interruptions come through atl_upcall_media_interruption. */
+enum media_session_policy {
+	MEDIA_SESSION_MIX,
+	MEDIA_SESSION_TAKE,
+	MEDIA_SESSION_DUCK,
+};
+void media_session_set(enum media_session_policy policy, bool recording);
+
+/* The output's level, 0 to 1. */
+float media_volume_get(void);
+/* Sets it, where the host lets apps. */
+void media_volume_set(float level);
+
+#endif

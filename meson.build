@@ -32,6 +32,7 @@ gfx_backend = get_option('gfx')
 device_backend = get_option('device')
 system_backend = get_option('system')
 shell_backend = get_option('shell')
+media_backend = get_option('media')
 
 # the legacy GTK natives need the whole desktop set: GTK host and ui, glib loop, GSK drawing
 desktop = ui_backend == 'gtk'
@@ -72,6 +73,12 @@ if shell_backend == 'desktop-linux' and not desktop
 endif
 if shell_backend == 'ios' and ui_backend != 'uikit'
   error('shell=ios needs ui=uikit')
+endif
+if media_backend == 'desktop-linux' and not desktop
+  error('media=desktop-linux needs the desktop build, ui=gtk')
+endif
+if media_backend == 'ios' and ui_backend != 'uikit'
+  error('media=ios needs ui=uikit')
 endif
 
 test_hooks = get_option('test_hooks')
@@ -164,6 +171,8 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/input.c',
 	'src/shared/insets.c',
 	'src/shared/location_service.c',
+	'src/shared/media_clock.c',
+	'src/shared/media_service.c',
 	'src/shared/night.c',
 	'src/shared/ninepatch.c',
 	'src/shared/path.c',
@@ -179,8 +188,8 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/upcall.c',
 	'src/shared/vibrator_service.c',
 	'src/shared/windows.c',
-] + (test_hooks ? ['src/shared/android_atl_ATLTestHooks.c', 'src/shared/device_hooks.c', 'src/shared/system_hooks.c',
-                    'src/shared/shell_hooks.c', 'src/shared/test_hooks.c'] : []),
+] + (test_hooks ? ['src/shared/android_atl_ATLTestHooks.c', 'src/shared/device_hooks.c', 'src/shared/media_hooks.c',
+                    'src/shared/system_hooks.c', 'src/shared/shell_hooks.c', 'src/shared/test_hooks.c'] : []),
    dependencies: [jni_dep, sqlite3_dep, art_incdir_dep, graphene_dep, jni_headers_dep],
    c_args: ['-D_LARGEFILE64_SOURCE'] + (desktop ? ['-DATL_LIBANDROID'] : []))
 
@@ -367,7 +376,7 @@ else
 endif
 
 # one copy for every slot's none backend: each lib listing it would define it twice under link_whole
-if 'none' in [device_backend, system_backend, shell_backend]
+if 'none' in [device_backend, system_backend, shell_backend, media_backend]
   backend_libs += static_library('atl_none_log', 'src/backends/none_log.c')
 endif
 
@@ -468,6 +477,25 @@ if not apple
   test('shell-fd-path', executable('shell-fd-path-test', ['tests/shell/fd_path_test.c', 'src/shared/fd_path.c']))
   test('shell-picked-files', executable('shell-picked-files-test', ['tests/shell/picked_files_test.c', 'src/shared/picked_files.c'],
                                         c_args: '-UATL_TEST_HOOKS', dependencies: dependency('threads')))
+endif
+
+media_none_srcs = ['src/backends/media/none/in.c', 'src/backends/media/none/out.c', 'src/backends/media/none/session.c',
+                   'src/backends/media/none/sound.c']
+if media_backend == 'desktop-linux'
+  backend_libs += static_library('atl_media_desktop_linux', 'src/backends/media/desktop-linux/stub.c')
+elif media_backend == 'ios'
+  backend_libs += static_library('atl_media_ios', 'src/backends/media/ios/stub.c')
+else
+  backend_libs += static_library('atl_media_none', media_none_srcs)
+endif
+if not apple
+  test('media-none', executable('media-none-test', ['tests/media/none_test.c', 'src/backends/none_log.c', 'src/shared/media_clock.c']
+                                                  + media_none_srcs, dependencies: dependency('threads')))
+  test('media-hooks', executable('media-hooks-test', ['tests/media/hooks_test.c', 'src/shared/media_hooks.c', 'src/shared/media_clock.c'],
+                                 c_args: '-DATL_TEST_HOOKS', dependencies: dependency('threads')))
+  test('media-service', executable('media-service-test', ['tests/media/service_test.c', 'src/shared/media_service.c',
+                                                          'src/shared/media_clock.c'],
+                                   c_args: '-UATL_TEST_HOOKS', dependencies: dependency('threads')))
 endif
 
 if host_backend == 'embedded'

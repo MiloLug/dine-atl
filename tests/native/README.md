@@ -77,6 +77,22 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   picks (an answer posted to the asking app once; a second answer, one to nothing asked, one whose
   app ended or whose post failed gives back its tokens); source `tests/shell/picked_files_test.c`.
 
+- `media-none`: the media slot's `none` backend (a silent output that plays at its rate on the
+  monotonic clock, holds while paused and after a stop's play-out, drops on a flush; no
+  microphone; sounds loaded with their upcall inside the load, voices ended at once; AOSP 10's
+  default music volume) and each call's line printed once; source `tests/media/none_test.c`.
+- `media-hooks`: the media slot's test hooks in front of a fake backend (the machine's output until
+  a take, then the test sink's stepped streams: a stop's play-out, pause, flush, a starved
+  stream's lost steps, a wait a step ends; each stream on the side it opened on; a release back to
+  the machine, or to the real-time sink `ATL_TEST_MEDIA_SINK=realtime` started; the rendered
+  count); source `tests/media/hooks_test.c`.
+- `media-service`: the shared media service on a fake backend that plays stepped frames and logs
+  what it is written (AudioTrack.cpp's blocking write: it waits only while started, and a pause, a
+  stop, a release or the app's end returns it; writers taking turns; a static track's feeder,
+  its loops, place and stop; gain and duck; flush; recorders; sounds and voices; an app's end
+  racing a blocked writer), no call on a closed stream and none overlapping on one stream; source
+  `tests/media/service_test.c`.
+
 A row is a meson test (`meson.build`'s `test(...)`), graded on meson's result.
 `expectations/linux-x86_64-{headless,gtk}.json`: rows expected to fail; `.tests.txt` beside each:
 the rows a whole run executes (the superproject's `tests/harness/README.md` "Baselines").
