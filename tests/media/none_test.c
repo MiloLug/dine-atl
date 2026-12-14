@@ -159,6 +159,7 @@ static void call_all(void)
 		media_sound_unload(sound);
 
 		media_session_set(MEDIA_SESSION_TAKE, true);
+		check(media_session_try(MEDIA_SESSION_TAKE, false) == MEDIA_SESSION_KEPT, "no host gives way");
 		check(media_volume_get() == 5.0f / 15, "AOSP 10's default music volume, 5 of 15");
 		media_volume_set(1);
 		check(media_volume_get() == 5.0f / 15, "a volume set changes nothing");
@@ -196,6 +197,7 @@ static const char *const LINES[] = {
 	"media: none voice stop",
 	"media: none sound unload",
 	"media: none session set",
+	"media: none session try",
 	"media: none volume get",
 	"media: none volume set",
 };

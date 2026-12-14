@@ -251,6 +251,12 @@ public final class ATLTestHooks {
 	/* The last session policy given to the media slot (its enum media_session_policy), + 4 while
 	 * recording; -1 before the first. */
 	public static native int mediaSession();
+	/* The sessions given to the media slot since the process started, unchanged ones included. */
+	public static native int mediaSessionSets();
+	/* How the host answers a focus request during its interruption from now on: 1 it gives way
+	 * (its end without shouldResume comes), 0 it doesn't, 2 it had ended with shouldResume (that
+	 * end comes), -1 the media slot's answer. */
+	public static native void setMediaActivation(int answer);
 	/* The duck factor the tracks of the calling thread's app play at: 1 while not ducked. */
 	public static native float mediaDuck();
 

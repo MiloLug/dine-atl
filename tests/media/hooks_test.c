@@ -185,10 +185,23 @@ bool media_voice_active(struct media_voice *voice)
 }
 
 static int backend_session = -1;
+static int backend_tries, ends, resumes;
 
 void media_session_set(enum media_session_policy policy, bool recording)
 {
 	backend_session = (int)policy + (recording ? 4 : 0);
+}
+
+enum media_session_take media_session_try(enum media_session_policy policy, bool recording)
+{
+	backend_tries++;
+	return policy == MEDIA_SESSION_DUCK ? MEDIA_SESSION_TAKEN : MEDIA_SESSION_KEPT;
+}
+
+void atl_upcall_media_interruption(bool began, bool should_resume)
+{
+	if (!began)
+		*(should_resume ? &resumes : &ends) += 1;
 }
 
 void atl_upcall_media_sound_loaded(uint64_t token, bool ok)
@@ -438,6 +451,22 @@ int main(void)
 	check(atl_test_media_session() == 6 && backend_session == 6, "the session goes to the backend and stays readable");
 	atl_media_session_set(MEDIA_SESSION_TAKE, false);
 	check(atl_test_media_session() == 1 && backend_session == 1, "the last session");
+	atl_media_session_set(MEDIA_SESSION_TAKE, false);
+	check(atl_test_media_session_sets() == 3, "every set counts, an unchanged one too");
+	check(atl_media_session_try(MEDIA_SESSION_DUCK, false) == MEDIA_SESSION_TAKEN
+	          && atl_media_session_try(MEDIA_SESSION_TAKE, false) == MEDIA_SESSION_KEPT && backend_tries == 2,
+	      "a try is the backend's");
+	atl_test_media_activation(MEDIA_SESSION_TAKEN);
+	check(atl_media_session_try(MEDIA_SESSION_TAKE, false) == MEDIA_SESSION_TAKEN && backend_tries == 2 && ends == 1 && !resumes,
+	      "a hook's take-over upcalls the end");
+	atl_test_media_activation(MEDIA_SESSION_NONE);
+	check(atl_media_session_try(MEDIA_SESSION_TAKE, false) == MEDIA_SESSION_NONE && ends == 1 && resumes == 1,
+	      "a hook's end before the try, with should_resume");
+	atl_test_media_activation(MEDIA_SESSION_KEPT);
+	check(atl_media_session_try(MEDIA_SESSION_DUCK, false) == MEDIA_SESSION_KEPT && backend_tries == 2 && ends == 1 && resumes == 1,
+	      "a hook's refusal");
+	atl_test_media_activation(-1);
+	check(atl_media_session_try(MEDIA_SESSION_DUCK, false) == MEDIA_SESSION_TAKEN && backend_tries == 3, "the backend's again");
 	printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
 	return failures ? 1 : 0;
 }

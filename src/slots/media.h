@@ -107,6 +107,18 @@ enum media_session_policy {
 	MEDIA_SESSION_DUCK,
 };
 void media_session_set(enum media_session_policy policy, bool recording);
+enum media_session_take {
+	/* The interruption goes on. */
+	MEDIA_SESSION_KEPT,
+	/* The activation ended it: its end, without should_resume, came through
+	 * atl_upcall_media_interruption first; policy is the session's. */
+	MEDIA_SESSION_TAKEN,
+	/* None was on: its end came already. */
+	MEDIA_SESSION_NONE,
+};
+/* A focus request's during a host interruption, as ATLAudioFocus last heard of it: the activation
+ * `policy` needs, as a host app's play would do. Waits for that activation only. */
+enum media_session_take media_session_try(enum media_session_policy policy, bool recording);
 
 /* The output's level, 0 to 1. */
 float media_volume_get(void);

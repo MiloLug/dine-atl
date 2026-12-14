@@ -57,6 +57,14 @@ uint64_t atl_test_media_rendered_frames(void);
 void atl_media_session_set(enum media_session_policy policy, bool recording);
 /* The last session: its policy, + 4 while recording; -1 before the first (mediaSession). */
 int atl_test_media_session(void);
+/* The sessions given since the process started, unchanged ones included (mediaSessionSets). */
+int atl_test_media_session_sets(void);
+/* media_session_try, or the answer atl_test_media_activation gave with the end the backend's would
+ * upcall. */
+enum media_session_take atl_media_session_try(enum media_session_policy policy, bool recording);
+/* atl_media_session_try's answers from now on: an enum media_session_take (NONE after an end with
+ * should_resume), -1 the backend's (setMediaActivation). */
+void atl_test_media_activation(int answer);
 /* The backend's: asks the machine's output device for passes of frames, of its own again with 0,
  * and returns the frames of a pass it runs now; 0 where the backend has no say
  * (setMediaDevicePass). */
@@ -87,6 +95,7 @@ static inline void atl_media_voice_rate(struct media_voice *voice, float rate) {
 static inline void atl_media_voice_loops(struct media_voice *voice, int loops) { media_voice_loops(voice, loops); }
 static inline bool atl_media_voice_active(struct media_voice *voice) { return media_voice_active(voice); }
 static inline void atl_media_session_set(enum media_session_policy policy, bool recording) { media_session_set(policy, recording); }
+static inline enum media_session_take atl_media_session_try(enum media_session_policy policy, bool recording) { return media_session_try(policy, recording); }
 #endif
 
 static inline struct media_in *atl_media_in_open(int rate, int channels, enum media_encoding encoding, int buffer_frames) { return media_in_open(rate, channels, encoding, buffer_frames); }

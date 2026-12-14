@@ -9,13 +9,9 @@
 static enum media_session_policy policy = MEDIA_SESSION_MIX;
 static bool recording;
 static bool interrupted;
-static unsigned interruptions; // began's count: a front return ends only the one it saw
 // after an end without should_resume under TAKE or DUCK: ATLAudioFocus's MIX comes next, and the
 // held category mustn't activate before it
 static bool awaiting_mix;
-
-// iOS doesn't end every interruption it begins: Dine back in front for this long ends it
-#define STALE_NS (1000 * NSEC_PER_MSEC)
 
 // how much Dine's sound stops the other apps': less of it lets them back only at a deactivation
 static int strength(enum media_session_policy of)
@@ -23,26 +19,70 @@ static int strength(enum media_session_policy of)
 	return of == MEDIA_SESSION_TAKE ? 2 : of == MEDIA_SESSION_DUCK ? 1 : 0;
 }
 
-void media_ios_activate(void)
+static BOOL activate_as(enum media_session_policy of, bool with_recording, NSError **error)
 {
 	AVAudioSession *session = AVAudioSession.sharedInstance;
 	AVAudioSessionCategory category;
-	AVAudioSessionCategoryOptions options = policy == MEDIA_SESSION_DUCK ? AVAudioSessionCategoryOptionDuckOthers : 0;
-	if (recording) {
+	AVAudioSessionCategoryOptions options = of == MEDIA_SESSION_DUCK ? AVAudioSessionCategoryOptionDuckOthers : 0;
+	if (with_recording) {
 		category = AVAudioSessionCategoryPlayAndRecord;
 		options |= AVAudioSessionCategoryOptionDefaultToSpeaker | AVAudioSessionCategoryOptionAllowBluetoothA2DP;
-		if (policy == MEDIA_SESSION_MIX)
+		if (of == MEDIA_SESSION_MIX)
 			options |= AVAudioSessionCategoryOptionMixWithOthers;
 	} else {
 		// the default category, solo ambient, would stop the other apps' sound
-		category = policy == MEDIA_SESSION_MIX ? AVAudioSessionCategoryAmbient : AVAudioSessionCategoryPlayback;
+		category = of == MEDIA_SESSION_MIX ? AVAudioSessionCategoryAmbient : AVAudioSessionCategoryPlayback;
 	}
-	NSError *error;
 	if ((![session.category isEqualToString:category] || session.categoryOptions != options)
-	    && ![session setCategory:category withOptions:options error:&error])
-		NSLog(@"media: ios session category: %@", error);
-	if (![session setActive:YES error:&error])
+	    && ![session setCategory:category withOptions:options error:error])
+		return NO;
+	return [session setActive:YES error:error];
+}
+
+void media_ios_activate(void)
+{
+	NSError *error;
+	if (!activate_as(policy, recording, &error))
 		NSLog(@"media: ios session didn't activate: %@", error);
+}
+
+// AVAudioSessionErrorCode's are four characters: '!int' cannotInterruptOthers, '!pri' insufficientPriority
+static void refused(const char *whose, NSError *error)
+{
+	char four[5] = {0};
+	for (int i = 0; i < 4; i++) {
+		char c = (char)((uint32_t)error.code >> (24 - 8 * i));
+		four[i] = c >= ' ' && c <= '~' ? c : '?';
+	}
+	NSLog(@"media: ios session %s activation refused, code %ld '%s': %@", whose, (long)error.code, four, error.localizedDescription);
+}
+
+// on the session queue
+static void apply(enum media_session_policy to, bool to_recording)
+{
+	if (to == policy && to_recording == recording) {
+		if (awaiting_mix && !interrupted) {
+			awaiting_mix = false;
+			media_ios_reactivate();
+		}
+		return;
+	}
+	bool leaving = strength(to) < strength(policy);
+	policy = to;
+	recording = to_recording;
+	NSLog(@"media: ios session policy %d recording %d interrupted %d", policy, recording, interrupted);
+	awaiting_mix = false;
+	if (interrupted)
+		return; // the end activates it
+	// the category changes on an inactive session: a stronger one stops the others' sound at its
+	// activation, a weaker one lets them know at the deactivation
+	media_ios_engine_stop();
+	NSError *error;
+	if (![AVAudioSession.sharedInstance setActive:NO
+	                                  withOptions:leaving ? AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation : 0
+	                                        error:&error])
+		NSLog(@"media: ios session didn't deactivate: %@", error);
+	media_ios_reactivate();
 }
 
 void media_session_set(enum media_session_policy to, bool to_recording)
@@ -50,24 +90,7 @@ void media_session_set(enum media_session_policy to, bool to_recording)
 	media_ios_set_up();
 	@autoreleasepool {
 		dispatch_async(media_ios_queue(), ^{
-			if (to == policy && to_recording == recording)
-				return;
-			bool leaving = strength(to) < strength(policy);
-			policy = to;
-			recording = to_recording;
-			NSLog(@"media: ios session policy %d recording %d interrupted %d", policy, recording, interrupted);
-			awaiting_mix = false;
-			if (interrupted)
-				return; // the end activates it
-			// the category changes on an inactive session: a stronger one stops the others' sound at
-			// its activation, a weaker one lets them know at the deactivation
-			media_ios_engine_stop();
-			NSError *error;
-			if (![AVAudioSession.sharedInstance setActive:NO
-			                                  withOptions:leaving ? AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation : 0
-			                                        error:&error])
-				NSLog(@"media: ios session didn't deactivate: %@", error);
-			media_ios_reactivate();
+			apply(to, to_recording);
 		});
 	}
 }
@@ -83,7 +106,6 @@ static void began(void)
 	if (interrupted)
 		return;
 	interrupted = true;
-	interruptions++;
 	atl_upcall_media_interruption(true, false);
 }
 
@@ -98,6 +120,38 @@ static void ended(bool should_resume)
 	if (!awaiting_mix)
 		media_ios_reactivate();
 	atl_upcall_media_interruption(false, should_resume);
+}
+
+enum media_session_take media_session_try(enum media_session_policy to, bool to_recording)
+{
+	media_ios_set_up();
+	__block enum media_session_take took = MEDIA_SESSION_NONE;
+	@autoreleasepool {
+		dispatch_queue_t queue = media_ios_queue();
+		dispatch_sync(queue, ^{
+			if (!interrupted)
+				return;
+			NSError *error;
+			if (!activate_as(to, to_recording, &error)) {
+				refused("a focus request's", error);
+				took = MEDIA_SESSION_KEPT;
+				return;
+			}
+			NSLog(@"media: ios session interruption ended by a focus request's activation, policy %d", to);
+			policy = to;
+			recording = to_recording;
+			interrupted = false;
+			awaiting_mix = false;
+			atl_upcall_media_interruption(false, false);
+			took = MEDIA_SESSION_TAKEN;
+			// the requester waits for the activation only; a new interruption may come first
+			dispatch_async(queue, ^{
+				if (!interrupted)
+					media_ios_reactivate();
+			});
+		});
+	}
+	return took;
 }
 
 void media_ios_observe_session(void)
@@ -136,17 +190,18 @@ void media_ios_observe_session(void)
 			});
 		}];
 	}
+	// iOS doesn't end every interruption it begins: back in front, Dine activates and sees
 	[center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
 		dispatch_async(queue, ^{
 			if (!interrupted)
 				return;
-			unsigned seen = interruptions;
-			dispatch_after(dispatch_time(DISPATCH_TIME_NOW, STALE_NS), queue, ^{
-				if (!interrupted || interruptions != seen)
-					return;
-				NSLog(@"media: ios session interruption with no end, Dine in front");
-				ended(false);
-			});
+			NSError *error;
+			if (!activate_as(MEDIA_SESSION_MIX, recording, &error)) {
+				refused("Dine in front, the mixing", error);
+				return;
+			}
+			NSLog(@"media: ios session interruption ended by a mixing activation, Dine in front");
+			ended(false);
 		});
 	}];
 }

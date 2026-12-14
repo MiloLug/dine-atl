@@ -21,13 +21,13 @@ void media_ios_voices_started(void);
  * again, the engine starts for what plays. */
 void media_ios_engine_stop(void);
 void media_ios_reactivate(void);
-/* session.m's, on the session queue: the category of the policy media_session_set gave, then the
+/* session.m's, on the session queue: the category of the policy a set or a try gave, then the
  * activation. */
 void media_ios_activate(void);
 /* session.m's: the host's interruptions reach atl_upcall_media_interruption. */
 void media_ios_observe_session(void);
 /* session.m's, on the session queue: the engine waits, through an interruption and after an end
- * without should_resume until the next media_session_set. */
+ * without should_resume until the next set or try. */
 bool media_ios_engine_held(void);
 
 #endif

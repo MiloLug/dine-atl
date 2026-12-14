@@ -486,8 +486,11 @@ uint64_t atl_test_media_rendered_frames(void)
 	return atomic_load_explicit(&rendered, memory_order_relaxed);
 }
 
+static atomic_int session_sets;
+
 void atl_media_session_set(enum media_session_policy policy, bool recording)
 {
+	atomic_fetch_add(&session_sets, 1);
 	atomic_store(&session, (int)policy + (recording ? 4 : 0));
 	media_session_set(policy, recording);
 }
@@ -495,4 +498,26 @@ void atl_media_session_set(enum media_session_policy policy, bool recording)
 int atl_test_media_session(void)
 {
 	return atomic_load(&session);
+}
+
+int atl_test_media_session_sets(void)
+{
+	return atomic_load(&session_sets);
+}
+
+static atomic_int activation = -1;
+
+enum media_session_take atl_media_session_try(enum media_session_policy policy, bool recording)
+{
+	int answer = atomic_load(&activation);
+	if (answer < 0)
+		return media_session_try(policy, recording);
+	if (answer != MEDIA_SESSION_KEPT)
+		atl_upcall_media_interruption(false, answer == MEDIA_SESSION_NONE);
+	return answer;
+}
+
+void atl_test_media_activation(int answer)
+{
+	atomic_store(&activation, answer);
 }

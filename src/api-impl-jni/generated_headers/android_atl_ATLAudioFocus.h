@@ -25,6 +25,12 @@ extern "C" {
 #define android_atl_ATLAudioFocus_SESSION_TAKE 1L
 #undef android_atl_ATLAudioFocus_SESSION_DUCK
 #define android_atl_ATLAudioFocus_SESSION_DUCK 2L
+#undef android_atl_ATLAudioFocus_SESSION_UNSENT
+#define android_atl_ATLAudioFocus_SESSION_UNSENT -1L
+#undef android_atl_ATLAudioFocus_TAKE_TAKEN
+#define android_atl_ATLAudioFocus_TAKE_TAKEN 1L
+#undef android_atl_ATLAudioFocus_TAKE_NONE
+#define android_atl_ATLAudioFocus_TAKE_NONE 2L
 /*
  * Class:     android_atl_ATLAudioFocus
  * Method:    nativeJoin
@@ -47,6 +53,14 @@ JNIEXPORT jintArray JNICALL Java_android_atl_ATLAudioFocus_nativeTakeHostEvents
  * Signature: (IZ)V
  */
 JNIEXPORT void JNICALL Java_android_atl_ATLAudioFocus_nativeSession
+  (JNIEnv *, jclass, jint, jboolean);
+
+/*
+ * Class:     android_atl_ATLAudioFocus
+ * Method:    nativeTakeOver
+ * Signature: (IZ)I
+ */
+JNIEXPORT jint JNICALL Java_android_atl_ATLAudioFocus_nativeTakeOver
   (JNIEnv *, jclass, jint, jboolean);
 
 /*

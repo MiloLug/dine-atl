@@ -22,8 +22,9 @@ import java.util.Stack;
 
 /**
  * @hide AOSP 10's MediaFocusControl for every app of the VM, entries keyed by (app, listener). A
- * host interruption is a locked owner of no app (AOSP's in-call one); its end with shouldResume
- * lets the top regain, without it every holder gets LOSS. The topmost app entry sets the session.
+ * host interruption is a locked owner of no app (AOSP's in-call one) that a request first asks to
+ * give way; its end with shouldResume lets the top regain, without it every holder gets LOSS. The
+ * topmost app entry sets the session.
  */
 public final class ATLAudioFocus {
 	private static final String TAG = "MediaFocusControl";
@@ -41,6 +42,10 @@ public final class ATLAudioFocus {
 	private static final int SESSION_MIX = 0;
 	private static final int SESSION_TAKE = 1;
 	private static final int SESSION_DUCK = 2;
+	private static final int SESSION_UNSENT = -1;
+	// media.h's enum media_session_take
+	private static final int TAKE_TAKEN = 1;
+	private static final int TAKE_NONE = 2;
 
 	// under ATLAudioFocus.class, as the rest
 	private static final Stack<Requester> stack = new Stack<>();
@@ -54,6 +59,7 @@ public final class ATLAudioFocus {
 	private static native void nativeJoin(long app);
 	private static native int[] nativeTakeHostEvents();
 	private static native void nativeSession(int policy, boolean recording);
+	private static native int nativeTakeOver(int policy, boolean recording);
 	private static native void nativeDuck(long app, float factor);
 
 	private static final class Client {
@@ -293,13 +299,15 @@ public final class ATLAudioFocus {
 		}
 	}
 
-	private static void takeHostEvents() {
+	// requester: a request's client, whose entries an end without shouldResume drops silently, as
+	// the request replaces them: a LOSS would reach its listener after the grant
+	private static void takeHostEvents(Client requester) {
 		int[] events = nativeTakeHostEvents();
 		for (int event : events) {
 			if ((event & HOST_BEGAN) != 0)
 				hostBegan(event >> HOST_GAIN_SHIFT);
 			else
-				hostEnded((event & HOST_RESUME) != 0);
+				hostEnded((event & HOST_RESUME) != 0, requester);
 		}
 	}
 
@@ -312,7 +320,28 @@ public final class ATLAudioFocus {
 		stack.push(host);
 	}
 
-	private static void hostEnded(boolean resume) {
+	// the media slot activates the request's session (iOS: as a play would); the host's entry then
+	// goes like any owner losing to this request, its upcalled end finding none. The requester's own
+	// entry goes too: its loss and duck are the host's, the request pushes a fresh one. An
+	// interruption already over: its end is taken first, then the stack decides
+	private static boolean hostGivesWay(int gain, Client client) {
+		if (host == null)
+			return false;
+		switch (nativeTakeOver(policyOf(gain), false)) {
+			case TAKE_TAKEN:
+				stack.remove(host);
+				host = null;
+				removeFocusStackEntry(client, false);
+				return true;
+			case TAKE_NONE:
+				takeHostEvents(client);
+				return canReassignAudioFocus();
+			default:
+				return false;
+		}
+	}
+
+	private static void hostEnded(boolean resume, Client requester) {
 		if (host == null)
 			return;
 		Client client = host.client;
@@ -322,15 +351,19 @@ public final class ATLAudioFocus {
 			return;
 		}
 		removeFocusStackEntry(client, false);
+		if (requester != null)
+			removeFocusStackEntry(requester, false);
 		for (Requester holder : stack)
 			holder.handleFocusLoss(AudioManager.AUDIOFOCUS_LOSS, null);
 		stack.clear();
+		// the backend holds its engine after such an end until a set, an unchanged policy's too
+		session = SESSION_UNSENT;
 	}
 
 	/** The host's interruptions since the last take, from a delivery on a joined app's main thread. */
 	static void hostChanged() {
 		synchronized (ATLAudioFocus.class) {
-			takeHostEvents();
+			takeHostEvents(null);
 			applySession();
 		}
 	}
@@ -350,14 +383,14 @@ public final class ATLAudioFocus {
 			if (find(client) == null)
 				registered.add(client);
 			join(app);
-			takeHostEvents();
+			takeHostEvents(client);
 			try {
 				if (stack.size() > MAX_STACK_SIZE) {
 					Log.e(TAG, "Max AudioFocus stack size reached, failing requestAudioFocus()");
 					return AudioManager.AUDIOFOCUS_REQUEST_FAILED;
 				}
 				boolean focusGrantDelayed = false;
-				if (!canReassignAudioFocus()) {
+				if (!canReassignAudioFocus() && !hostGivesWay(focusChangeHint, client)) {
 					if ((flags & AudioManager.AUDIOFOCUS_FLAG_DELAY_OK) == 0)
 						return AudioManager.AUDIOFOCUS_REQUEST_FAILED;
 					focusGrantDelayed = true;
@@ -394,7 +427,7 @@ public final class ATLAudioFocus {
 			Client found = find(client);
 			if (found != null)
 				registered.remove(found);
-			takeHostEvents();
+			takeHostEvents(null);
 			removeFocusStackEntry(client, true);
 			applySession();
 		}

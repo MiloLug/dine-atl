@@ -399,6 +399,22 @@ JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_mediaSession
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    mediaSessionSets
+ * Signature: ()I
+ */
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_mediaSessionSets
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    setMediaActivation
+ * Signature: (I)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setMediaActivation
+  (JNIEnv *, jclass, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    mediaDuck
  * Signature: ()F
  */

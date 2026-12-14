@@ -69,6 +69,7 @@ public class FocusTest extends android.test.InstrumentationTestCase {
 	@Override
 	protected void tearDown() throws Exception {
 		try {
+			ATLTestHooks.setMediaActivation(-1);
 			for (Listener listener : listeners)
 				audio.abandonAudioFocus(listener);
 			ATLTestHooks.mediaHostEvent(false, false, 0);
@@ -210,6 +211,83 @@ public class FocusTest extends android.test.InstrumentationTestCase {
 		a.hearsNothing();
 	}
 
+	// iOS: the request's activation interrupts the host's app, as its play would
+	public void testRequestTakesOver() throws Exception {
+		Listener a = new Listener(), b = new Listener();
+		request(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK, a);
+		ATLTestHooks.mediaHostEvent(true, false, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
+		a.hears(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT);
+		ATLTestHooks.setMediaActivation(1);
+		assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, request(AudioManager.AUDIOFOCUS_GAIN, b));
+		a.hears(AudioManager.AUDIOFOCUS_LOSS);
+		assertEquals(TAKE, ATLTestHooks.mediaSession());
+		ATLTestHooks.mediaHostEvent(true, false, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
+		b.hears(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT);
+	}
+
+	public void testHolderTakesOver() throws Exception {
+		Listener a = new Listener();
+		request(AudioManager.AUDIOFOCUS_GAIN, a);
+		ATLTestHooks.mediaHostEvent(true, false, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+		waitFor("ducked", () -> ATLTestHooks.mediaDuck() == 0.2f);
+		ATLTestHooks.setMediaActivation(1);
+		assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, request(AudioManager.AUDIOFOCUS_GAIN, a));
+		assertEquals("a fresh entry, unducked", 1f, ATLTestHooks.mediaDuck());
+		a.hearsNothing();
+		assertEquals(TAKE, ATLTestHooks.mediaSession());
+	}
+
+	public void testDelayedRequestTakesOver() throws Exception {
+		Listener a = new Listener(), b = new Listener();
+		request(AudioManager.AUDIOFOCUS_GAIN, a);
+		ATLTestHooks.mediaHostEvent(true, false, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
+		a.hears(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT);
+		ATLTestHooks.setMediaActivation(1);
+		assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+		             audio.requestAudioFocus(builder(AudioManager.AUDIOFOCUS_GAIN, b).setAcceptsDelayedFocusGain(true).build()));
+		a.hears(AudioManager.AUDIOFOCUS_LOSS);
+	}
+
+	// the entry waiting under the host loses to the request like the rest
+	public void testTakeOverPassesTheWaiting() throws Exception {
+		Listener a = new Listener(), b = new Listener(), c = new Listener();
+		request(AudioManager.AUDIOFOCUS_GAIN, a);
+		ATLTestHooks.mediaHostEvent(true, false, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
+		a.hears(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT);
+		ATLTestHooks.setMediaActivation(0);
+		assertEquals(AudioManager.AUDIOFOCUS_REQUEST_DELAYED,
+		             audio.requestAudioFocus(builder(AudioManager.AUDIOFOCUS_GAIN, b).setAcceptsDelayedFocusGain(true).build()));
+		ATLTestHooks.setMediaActivation(1);
+		assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, request(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT, c));
+		b.hears(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT);
+		a.hearsNothing();
+		audio.abandonAudioFocus(c);
+		b.hears(AudioManager.AUDIOFOCUS_GAIN);
+	}
+
+	// the interruption ended between the request's look and the media slot's: that end comes first
+	public void testRequestFindsTheEnd() throws Exception {
+		Listener a = new Listener(), b = new Listener();
+		request(AudioManager.AUDIOFOCUS_GAIN, a);
+		ATLTestHooks.mediaHostEvent(true, false, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
+		a.hears(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT);
+		ATLTestHooks.setMediaActivation(2);
+		assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, request(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT, b));
+		a.hears(AudioManager.AUDIOFOCUS_GAIN);
+		a.hears(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT);
+	}
+
+	public void testHostKeepsIt() throws Exception {
+		Listener a = new Listener(), b = new Listener();
+		request(AudioManager.AUDIOFOCUS_GAIN, a);
+		ATLTestHooks.mediaHostEvent(true, false, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
+		a.hears(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT);
+		ATLTestHooks.setMediaActivation(0);
+		assertEquals(AudioManager.AUDIOFOCUS_REQUEST_FAILED, request(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK, b));
+		ATLTestHooks.mediaHostEvent(false, true, 0);
+		a.hears(AudioManager.AUDIOFOCUS_GAIN);
+	}
+
 	public void testDelayedDuringInterruption() throws Exception {
 		Listener a = new Listener(), b = new Listener();
 		request(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK, a);
@@ -245,6 +323,34 @@ public class FocusTest extends android.test.InstrumentationTestCase {
 		} finally {
 			release.countDown();
 		}
+	}
+
+	// a request takes an end without shouldResume before the main thread does: the requester's entry
+	// goes silently, and its unchanged session is given again (iOS holds its engine until a set)
+	public void testRequestTakesTheEnd() throws Exception {
+		Listener a = new Listener();
+		request(AudioManager.AUDIOFOCUS_GAIN, a);
+		ATLTestHooks.mediaHostEvent(true, false, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
+		a.hears(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT);
+		CountDownLatch waiting = new CountDownLatch(1), release = new CountDownLatch(1);
+		new Handler(Looper.getMainLooper()).post(() -> {
+			waiting.countDown();
+			try {
+				release.await();
+			} catch (InterruptedException e) {
+			}
+		});
+		try {
+			assertTrue(waiting.await(5, TimeUnit.SECONDS));
+			ATLTestHooks.mediaHostEvent(false, false, 0);
+			int sets = ATLTestHooks.mediaSessionSets();
+			assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, request(AudioManager.AUDIOFOCUS_GAIN, a));
+			assertEquals(sets + 1, ATLTestHooks.mediaSessionSets());
+			assertEquals(TAKE, ATLTestHooks.mediaSession());
+		} finally {
+			release.countDown();
+		}
+		a.hearsNothing();
 	}
 
 	public void testAbandonDropsWaitingCallbacks() throws Exception {

@@ -31,6 +31,11 @@ JNIEXPORT void JNICALL Java_android_atl_ATLAudioFocus_nativeSession(JNIEnv *env,
 	atl_media_session_set(policy, recording);
 }
 
+JNIEXPORT jint JNICALL Java_android_atl_ATLAudioFocus_nativeTakeOver(JNIEnv *env, jclass class, jint policy, jboolean recording)
+{
+	return atl_media_session_try(policy, recording);
+}
+
 JNIEXPORT void JNICALL Java_android_atl_ATLAudioFocus_nativeDuck(JNIEnv *env, jclass class, jlong app, jfloat factor)
 {
 	if (app)
@@ -69,9 +74,19 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_mediaHostEvent(JNIEnv *env,
 	media_focus_host_event(began, should_resume, gain);
 }
 
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setMediaActivation(JNIEnv *env, jclass class, jint answer)
+{
+	atl_test_media_activation(answer);
+}
+
 JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_mediaSession(JNIEnv *env, jclass class)
 {
 	return atl_test_media_session();
+}
+
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_mediaSessionSets(JNIEnv *env, jclass class)
+{
+	return atl_test_media_session_sets();
 }
 
 JNIEXPORT jfloat JNICALL Java_android_atl_ATLTestHooks_mediaDuck(JNIEnv *env, jclass class)
