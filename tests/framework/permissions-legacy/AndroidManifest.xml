@@ -2,5 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.framework.permissionslegacy">
 	<uses-sdk android:minSdkVersion="19" android:targetSdkVersion="22"/>
 	<uses-permission android:name="android.permission.ACTIVITY_RECOGNITION"/>
-	<application android:label="framework permissions legacy"/>
+	<uses-permission android:name="android.permission.RECORD_AUDIO"/>
+	<application android:label="framework permissions legacy">
+		<activity android:name=".ReviewActivity"/>
+	</application>
 </manifest>

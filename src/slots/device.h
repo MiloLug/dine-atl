@@ -75,6 +75,7 @@ void device_connectivity_get(struct device_network *out);
 enum device_access_kind {
 	DEVICE_ACCESS_LOCATION,
 	DEVICE_ACCESS_MOTION, // the host's motion and fitness data
+	DEVICE_ACCESS_MICROPHONE,
 	DEVICE_ACCESS_KINDS,
 };
 enum device_access {
@@ -90,7 +91,7 @@ enum device_access device_access_get(enum device_access_kind kind);
  * foreground. Each call ends in exactly one atl_upcall_device_access_changed(kind), maybe on the
  * calling thread before it returns: at once when no prompt shows, else when the prompt is answered
  * or Dine goes to the background. No upcall comes otherwise. Never on UIKit's thread (ios reads
- * MOTION's status in the call, an IPC). */
+ * MOTION's status in the call, an IPC, and MICROPHONE's). */
 void device_access_request(enum device_access_kind kind);
 
 /* Location: the host's providers, each run at an interval while any app listens; fixes come through

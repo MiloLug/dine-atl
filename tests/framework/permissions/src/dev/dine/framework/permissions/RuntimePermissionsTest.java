@@ -24,12 +24,14 @@ public class RuntimePermissionsTest extends android.test.InstrumentationTestCase
 	private static final String COARSE = "android.permission.ACCESS_COARSE_LOCATION";
 	private static final String BACKGROUND = "android.permission.ACCESS_BACKGROUND_LOCATION";
 	private static final String MOTION = "android.permission.ACTIVITY_RECOGNITION";
+	private static final String MICROPHONE = "android.permission.RECORD_AUDIO";
 	private static final String ALLOW_LOCATION = "Allow only while using the app";
 	private static final String ALLOW = "Allow";
 	private static final String DENY = "Deny";
 	private static final String DONT_ASK = "Deny & don’t ask again";
 	private static final String LOCATION_QUESTION = "Allow framework permissions to access this device's location?";
 	private static final String MOTION_QUESTION = "Allow framework permissions to access your physical activity?";
+	private static final String MICROPHONE_QUESTION = "Allow framework permissions to record audio?";
 	private static final String GRANTED = "0";
 	private static final String DENIED = "-1";
 
@@ -44,8 +46,10 @@ public class RuntimePermissionsTest extends android.test.InstrumentationTestCase
 		try {
 			ATLTestHooks.setAccess(ATLPermissions.KIND_LOCATION, ATLPermissions.ACCESS_GRANTED);
 			ATLTestHooks.setAccess(ATLPermissions.KIND_MOTION, ATLPermissions.ACCESS_GRANTED);
+			ATLTestHooks.setAccess(ATLPermissions.KIND_MICROPHONE, ATLPermissions.ACCESS_GRANTED);
 			ATLTestHooks.accessRequests(ATLPermissions.KIND_LOCATION);
 			ATLTestHooks.accessRequests(ATLPermissions.KIND_MOTION);
+			ATLTestHooks.accessRequests(ATLPermissions.KIND_MICROPHONE);
 			ATLTestHooks.resetPermissions(PKG);
 			activity = (AskActivity)getInstrumentation().startActivitySync(new Intent(context, AskActivity.class));
 		} catch (Throwable t) {
@@ -227,6 +231,43 @@ public class RuntimePermissionsTest extends android.test.InstrumentationTestCase
 		assertEquals(Collections.singletonList(dialog(MOTION_QUESTION, ALLOW, null)), dialogs());
 		ATLTestHooks.setAccess(ATLPermissions.KIND_MOTION, ATLPermissions.ACCESS_DENIED);
 		assertFalse(granted(MOTION));
+	}
+
+	public void testRecordAudio() throws Exception {
+		ATLTestHooks.answerPermissions(PKG, ALLOW);
+		assertEquals(result(new String[] {MICROPHONE}, GRANTED), ask(MICROPHONE));
+		assertEquals(Collections.singletonList(dialog(MICROPHONE_QUESTION, ALLOW, null)), dialogs());
+		assertTrue(granted(MICROPHONE));
+		ATLTestHooks.setAccess(ATLPermissions.KIND_MICROPHONE, ATLPermissions.ACCESS_DENIED);
+		assertFalse(granted(MICROPHONE));
+	}
+
+	public void testRecordAudioWaitsForTheHost() throws Exception {
+		ATLTestHooks.setAccess(ATLPermissions.KIND_MICROPHONE, ATLPermissions.ACCESS_UNDETERMINED);
+		ATLTestHooks.answerPermissions(PKG, ALLOW);
+		request(MICROPHONE);
+		assertEquals(1, hostRequests(ATLPermissions.KIND_MICROPHONE, 1));
+		assertNull(activity.results.poll(200, TimeUnit.MILLISECONDS));
+		ATLTestHooks.setAccess(ATLPermissions.KIND_MICROPHONE, ATLPermissions.ACCESS_GRANTED);
+		assertEquals(result(new String[] {MICROPHONE}, GRANTED), take());
+		assertEquals(0, ATLTestHooks.accessRequests(ATLPermissions.KIND_LOCATION));
+		assertEquals(0, ATLTestHooks.accessRequests(ATLPermissions.KIND_MOTION));
+	}
+
+	// Deny asks the host nothing: on iOS the system's microphone question never shows
+	public void testRecordAudioDenyAsksNoHost() throws Exception {
+		ATLTestHooks.setAccess(ATLPermissions.KIND_MICROPHONE, ATLPermissions.ACCESS_UNDETERMINED);
+		ATLTestHooks.answerPermissions(PKG, DENY);
+		assertEquals(result(new String[] {MICROPHONE}, DENIED), ask(MICROPHONE));
+		assertEquals(0, ATLTestHooks.accessRequests(ATLPermissions.KIND_MICROPHONE));
+		assertTrue(rationale(MICROPHONE));
+	}
+
+	public void testADeniedHostDeniesRecordAudio() throws Exception {
+		ATLTestHooks.setAccess(ATLPermissions.KIND_MICROPHONE, ATLPermissions.ACCESS_DENIED);
+		ATLTestHooks.answerPermissions(PKG, ALLOW);
+		assertEquals(result(new String[] {MICROPHONE}, DENIED), ask(MICROPHONE));
+		assertEquals(0, ATLTestHooks.accessRequests(ATLPermissions.KIND_MICROPHONE));
 	}
 
 	public void testTwoGroupsAreAskedInOrder() throws Exception {

@@ -59,9 +59,10 @@ int media_out_frames_per_buffer(void);
 
 /* Input: a stream of frames from the host's microphone. */
 struct media_in;
-/* A stream as media_out_open's, keeping up to buffer_frames captured and not yet read; frames
- * captured while it is full are lost. Stopped until media_in_start. NULL when the host opens none,
- * also while Dine's microphone access (device.h) isn't granted. */
+/* A stream as media_out_open's, keeping up to buffer_frames captured and not yet read, more where
+ * the host captures in bigger passes; frames captured while it is full are lost. Stopped until
+ * media_in_start. NULL when the host opens none, also while Dine's microphone access (device.h)
+ * isn't granted. */
 struct media_in *media_in_open(int rate, int channels, enum media_encoding encoding, int buffer_frames);
 /* Moves up to frames captured into data and returns how many; never waits. */
 int media_in_read(struct media_in *in, void *data, int frames);

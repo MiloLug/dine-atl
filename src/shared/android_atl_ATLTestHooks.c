@@ -277,6 +277,17 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_stepMediaClock(JNIEnv *env,
 	atl_test_media_step(frames);
 }
 
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_feedMicrophone(JNIEnv *env, jclass class, jshortArray samples)
+{
+	jsize count = (*env)->GetArrayLength(env, samples);
+	jshort *copy = malloc((count ? count : 1) * sizeof(*copy));
+	if (!copy)
+		abort();
+	(*env)->GetShortArrayRegion(env, samples, 0, count, copy);
+	atl_test_media_microphone(copy, count);
+	free(copy);
+}
+
 JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_playingMediaVoices(JNIEnv *env, jclass class)
 {
 	return atl_test_media_playing_voices();

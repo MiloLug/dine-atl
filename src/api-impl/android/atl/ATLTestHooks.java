@@ -209,8 +209,8 @@ public final class ATLTestHooks {
 		access_turn.acquire();
 	}
 	public static void releaseAccess() {
-		clearAccess(ATLPermissions.KIND_LOCATION);
-		clearAccess(ATLPermissions.KIND_MOTION);
+		for (int kind = 0; kind < ATLPermissions.KINDS; kind++)
+			clearAccess(kind);
 		setForeground(true);
 		setLocationEnabled(-1);
 		access_turn.release();
@@ -219,8 +219,9 @@ public final class ATLTestHooks {
 	private static final java.util.concurrent.Semaphore media_sink_turn = new java.util.concurrent.Semaphore(1);
 	/* The test sink in stepped mode takes the output streams and the sounds opened from now on
 	 * until releaseMediaSink: silent, they play only stepMediaClock's frames. A sink sound is its
-	 * file's bytes as 16-bit stereo frames, loaded at the next step. The VM has one output: the
-	 * apps of a run take turns. */
+	 * file's bytes as 16-bit stereo frames, loaded at the next step. An AudioRecord opened meanwhile
+	 * records from the test microphone, never the machine's. The VM has one output: the apps of a
+	 * run take turns. */
 	public static void takeMediaSink() throws InterruptedException {
 		media_sink_turn.acquire();
 		takeMediaSinkNative();
@@ -232,6 +233,9 @@ public final class ATLTestHooks {
 	/* Each started stream of the stepped sink plays up to frames more of what it holds, and each
 	 * playing voice of its sounds frames more. */
 	public static native void stepMediaClock(int frames);
+	/* Each recording AudioRecord of the test microphone captures samples, frames of its channels,
+	 * as many as its buffer has room for; a float one gets each sample / 32768. */
+	public static native void feedMicrophone(short[] samples);
 	/* The test sink's voices playing now: not paused, not ended, not stopped. */
 	public static native int playingMediaVoices();
 	/* The test sink holds frames as a device's queue until releaseMediaSink: its streams'

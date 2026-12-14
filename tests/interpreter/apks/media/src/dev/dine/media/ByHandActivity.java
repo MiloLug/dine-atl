@@ -1,10 +1,14 @@
 package dev.dine.media;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioManager;
+import android.media.AudioRecord;
 import android.media.AudioTrack;
+import android.media.MediaRecorder;
 import android.media.SoundPool;
 import android.os.Bundle;
 import android.os.Handler;
@@ -16,7 +20,8 @@ import android.widget.LinearLayout;
  * come meanwhile; "Read volume" logs the music volume, to follow the volume buttons; the sound
  * buttons play the SoundPool section's wav and ogg once, the ogg looped until "Stop sounds", and a
  * burst of 20 short wav plays; the focus buttons request GAIN or MAY_DUCK and abandon it, the
- * listener logging what it hears. Lines start "media: by-hand ". */
+ * listener logging what it hears; "Record 1 s" asks for RECORD_AUDIO and logs a second's frames
+ * and their peak. Lines start "media: by-hand ". */
 public class ByHandActivity extends Activity {
 	private static final int RATE = 48000;
 	// the tone's thread; a stop clears it, so a quick restart can't keep the old one playing
@@ -73,7 +78,41 @@ public class ByHandActivity extends Activity {
 		button(layout, "Request focus", () -> MainActivity.log("by-hand focus request " + audio.requestAudioFocus(listener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)));
 		button(layout, "Request duck", () -> MainActivity.log("by-hand focus request " + audio.requestAudioFocus(listener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)));
 		button(layout, "Abandon focus", () -> MainActivity.log("by-hand focus abandon " + audio.abandonAudioFocus(listener)));
+		button(layout, "Record 1 s", () -> requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 1));
 		setContentView(layout);
+	}
+
+	@Override
+	public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+		if (grantResults.length == 1 && grantResults[0] == PackageManager.PERMISSION_GRANTED)
+			new Thread(this::record).start();
+		else
+			MainActivity.log("by-hand record denied");
+	}
+
+	private void record() {
+		AudioRecord record = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+		                                     AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT) * 4);
+		if (record.getState() != AudioRecord.STATE_INITIALIZED) {
+			MainActivity.log("by-hand record state " + record.getState());
+			record.release();
+			return;
+		}
+		short[] second = new short[RATE];
+		record.startRecording();
+		int read = 0;
+		while (read < second.length) {
+			int n = record.read(second, read, second.length - read);
+			if (n <= 0)
+				break;
+			read += n;
+		}
+		record.stop();
+		record.release();
+		int peak = 0;
+		for (int i = 0; i < read; i++)
+			peak = Math.max(peak, Math.abs(second[i]));
+		MainActivity.log("by-hand record read " + read + " peak " + peak);
 	}
 
 	private void button(LinearLayout layout, String text, Runnable action) {

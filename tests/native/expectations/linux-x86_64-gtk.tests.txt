@@ -1,6 +1,7 @@
 device-access
 device-connectivity
 device-delivery
+device-desktop-access
 device-hooks
 device-iio
 device-location

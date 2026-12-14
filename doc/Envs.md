@@ -23,7 +23,7 @@ The following environment variables are recognized by the main executable:
 
 ---
 
-`ATL_UGLY_ENABLE_MICROPHONE=` - if set, apps will be able record microphone audio using the relevant android APIs. (TODO: use bubblewrap)
+`ATL_UGLY_ENABLE_MICROPHONE=` - gtk: if set, the host allows the microphone (`desktop-linux`'s access), so `checkPermission` grants `RECORD_AUDIO` to an app whose permission question was answered "Allow", and apps can record through AudioRecord. (TODO: use bubblewrap)
 
 ---
 

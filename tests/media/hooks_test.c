@@ -4,7 +4,8 @@
  * none's rate; each stream stays with the side it opened on; a release back to the machine, or to
  * the real-time sink ATL_TEST_MEDIA_SINK=realtime started the process with; the rendered count. Sink
  * sounds, the file's size in frames, loaded at the next step, and their voices on the sink's clock:
- * loops, rate, pause, a loop count changed while playing. */
+ * loops, rate, pause, a loop count changed while playing. The test microphone: input opened after a
+ * take captures only fed samples, while started, as far as its buffer has room, in its encoding. */
 
 #include <pthread.h>
 #include <stdatomic.h>
@@ -182,6 +183,44 @@ void media_voice_loops(struct media_voice *voice, int loops)
 bool media_voice_active(struct media_voice *voice)
 {
 	return true;
+}
+
+struct media_in {
+	int unused;
+};
+static int machine_ins, machine_in_calls;
+
+struct media_in *media_in_open(int rate, int channels, enum media_encoding encoding, int buffer_frames)
+{
+	machine_ins++;
+	return calloc(1, sizeof(struct media_in));
+}
+
+int media_in_read(struct media_in *in, void *data, int frames)
+{
+	machine_in_calls++;
+	return 0;
+}
+
+void media_in_wait(struct media_in *in, int max_ms)
+{
+	machine_in_calls++;
+}
+
+void media_in_start(struct media_in *in)
+{
+	machine_in_calls++;
+}
+
+void media_in_stop(struct media_in *in)
+{
+	machine_in_calls++;
+}
+
+void media_in_close(struct media_in *in)
+{
+	machine_ins--;
+	free(in);
 }
 
 static int backend_session = -1;
@@ -404,6 +443,46 @@ static void sounds(void)
 	check(machine_sounds == 0 && machine_voices == 0, "the machine's sound and voice end on the machine");
 }
 
+static void microphone(void)
+{
+	struct media_in *machine = atl_media_in_open(8000, 1, MEDIA_ENCODING_PCM_16, 100);
+	atl_media_in_start(machine);
+	check(machine_ins == 1 && machine_in_calls == 1, "input opens on the machine before a take");
+	atl_test_media_take_sink();
+	struct media_in *in = atl_media_in_open(8000, 2, MEDIA_ENCODING_PCM_16, 3);
+	struct media_in *f = atl_media_in_open(8000, 1, MEDIA_ENCODING_PCM_FLOAT, 4);
+	check(machine_ins == 1 && machine_in_calls == 1, "after a take it opens on the test microphone");
+	int16_t samples[] = {1, -2, 3, -4, 5, -6, 7, -8, 16384};
+	atl_test_media_microphone(samples, 8);
+	int16_t got[8] = {0};
+	check(atl_media_in_read(in, got, 4) == 0, "a stopped input captures nothing");
+	atl_media_in_start(in);
+	atl_media_in_start(f);
+	atl_test_media_microphone(samples, 8);
+	check(atl_media_in_read(in, got, 4) == 3 && got[0] == 1 && got[1] == -2 && got[4] == 5 && got[5] == -6,
+	      "a started one captures fed frames of its channels, as many as its buffer holds");
+	check(atl_media_in_read(in, got, 4) == 0, "read once");
+	float floats[4] = {0};
+	check(atl_media_in_read(f, floats, 4) == 4 && floats[0] == 1 / 32768.0f && floats[3] == -4 / 32768.0f,
+	      "a float one gets each sample / 32768");
+	atl_test_media_microphone(samples + 8, 1);
+	check(atl_media_in_read(f, floats, 4) == 1 && floats[0] == 0.5f, "frames fed later follow");
+
+	int64_t before = now_ms();
+	atl_media_in_wait(in, 40);
+	check(now_ms() - before >= 30, "a wait with nothing captured lasts its time");
+	atl_media_in_stop(in);
+	atl_test_media_microphone(samples, 2);
+	check(atl_media_in_read(in, got, 4) == 0, "a stopped one captures no more");
+	atl_media_in_close(in);
+	atl_media_in_close(f);
+	atl_test_media_release_sink();
+	atl_media_in_read(machine, got, 1);
+	atl_media_in_stop(machine);
+	atl_media_in_close(machine);
+	check(machine_ins == 0 && machine_in_calls == 3, "the machine's input stays the machine's");
+}
+
 // in a child: ATL_TEST_MEDIA_SINK is read once per process
 static int realtime(void)
 {
@@ -446,6 +525,7 @@ int main(void)
 	check(WIFEXITED(status) && WEXITSTATUS(status) == 0, "the real-time sink's checks");
 	stepped();
 	sounds();
+	microphone();
 	check(atl_test_media_session() == -1, "no session before the first");
 	atl_media_session_set(MEDIA_SESSION_DUCK, true);
 	check(atl_test_media_session() == 6 && backend_session == 6, "the session goes to the backend and stays readable");

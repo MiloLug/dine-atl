@@ -332,12 +332,14 @@ dispatch_queue_t media_ios_queue(void)
 void media_ios_engine_stop(void)
 {
 	[engine stop];
+	media_ios_capture_stop();
 }
 
 void media_ios_reactivate(void)
 {
 	activate();
 	restart();
+	media_ios_capture_restart();
 }
 
 static void setup(void *context)
@@ -358,6 +360,7 @@ static void setup(void *context)
 	[center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
 		dispatch_async(queue, ^{
 			restart();
+			media_ios_capture_restart();
 		});
 	}];
 }

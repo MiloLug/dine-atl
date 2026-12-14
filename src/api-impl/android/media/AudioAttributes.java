@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  * From media/java/android/media/AudioAttributes.java at android-security-10.0.0_r75, modified
- * for ATL: no parceling, proto dumps, tags, bundles or capture presets; legacy stream types map
+ * for ATL: no parceling, proto dumps, tags or bundles; legacy stream types map
  * without audio product strategies, as on a device that has none.
  */
 package android.media;
@@ -87,9 +87,15 @@ public final class AudioAttributes {
 
 	private int mUsage = USAGE_UNKNOWN;
 	private int mContentType = CONTENT_TYPE_UNKNOWN;
+	private int mSource = MediaRecorder.AudioSource.AUDIO_SOURCE_INVALID;
 	private int mFlags = 0x0;
 
 	private AudioAttributes() {
+	}
+
+	/** @hide */
+	public int getCapturePreset() {
+		return mSource;
 	}
 
 	public int getContentType() {
@@ -127,6 +133,7 @@ public final class AudioAttributes {
 	public static class Builder {
 		private int mUsage = USAGE_UNKNOWN;
 		private int mContentType = CONTENT_TYPE_UNKNOWN;
+		private int mSource = MediaRecorder.AudioSource.AUDIO_SOURCE_INVALID;
 		private int mFlags = 0x0;
 		private boolean mMuteHapticChannels = true;
 
@@ -136,6 +143,7 @@ public final class AudioAttributes {
 		public Builder(AudioAttributes aa) {
 			mUsage = aa.mUsage;
 			mContentType = aa.mContentType;
+			mSource = aa.mSource;
 			mFlags = aa.getAllFlags();
 			mMuteHapticChannels = aa.areHapticChannelsMuted();
 		}
@@ -144,6 +152,7 @@ public final class AudioAttributes {
 			AudioAttributes aa = new AudioAttributes();
 			aa.mContentType = mContentType;
 			aa.mUsage = mUsage;
+			aa.mSource = mSource;
 			aa.mFlags = mFlags;
 			if (mMuteHapticChannels) {
 				aa.mFlags |= FLAG_MUTE_HAPTIC;
@@ -271,6 +280,34 @@ public final class AudioAttributes {
 			mMuteHapticChannels = muted;
 			return this;
 		}
+
+		/** @hide */
+		public Builder setCapturePreset(int preset) {
+			switch (preset) {
+				case MediaRecorder.AudioSource.DEFAULT:
+				case MediaRecorder.AudioSource.MIC:
+				case MediaRecorder.AudioSource.CAMCORDER:
+				case MediaRecorder.AudioSource.VOICE_RECOGNITION:
+				case MediaRecorder.AudioSource.VOICE_COMMUNICATION:
+				case MediaRecorder.AudioSource.UNPROCESSED:
+				case MediaRecorder.AudioSource.VOICE_PERFORMANCE:
+					mSource = preset;
+					break;
+				default:
+					Log.e(TAG, "Invalid capture preset " + preset + " for AudioAttributes");
+			}
+			return this;
+		}
+
+		/** @hide */
+		public Builder setInternalCapturePreset(int preset) {
+			if ((preset == MediaRecorder.AudioSource.HOTWORD) || (preset == MediaRecorder.AudioSource.REMOTE_SUBMIX) || (preset == MediaRecorder.AudioSource.RADIO_TUNER) || (preset == MediaRecorder.AudioSource.VOICE_DOWNLINK) || (preset == MediaRecorder.AudioSource.VOICE_UPLINK) || (preset == MediaRecorder.AudioSource.VOICE_CALL) || (preset == MediaRecorder.AudioSource.ECHO_REFERENCE)) {
+				mSource = preset;
+			} else {
+				setCapturePreset(preset);
+			}
+			return this;
+		}
 	}
 
 	@Override
@@ -282,12 +319,13 @@ public final class AudioAttributes {
 		AudioAttributes that = (AudioAttributes)o;
 		return ((mContentType == that.mContentType)
 		        && (mFlags == that.mFlags)
+		        && (mSource == that.mSource)
 		        && (mUsage == that.mUsage));
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(mContentType, mFlags, mUsage);
+		return Objects.hash(mContentType, mFlags, mSource, mUsage);
 	}
 
 	@Override

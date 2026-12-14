@@ -7,7 +7,9 @@
  * output streams and the sounds opened while it is on: silent, they play on a clock
  * (media_clock.h), never on the machine's device; else these are the backend's calls. A sink sound
  * decodes nothing: it is the file's bytes as 16-bit stereo frames at 48000 Hz, and fails to load
- * when the file is empty or doesn't open. Its voices play on the sink's clock. */
+ * when the file is empty or doesn't open. Its voices play on the sink's clock. An input stream
+ * opened while the stepped sink is on is the test microphone's: it captures only what
+ * atl_test_media_microphone gives, never the machine's. */
 
 #ifdef ATL_TEST_HOOKS
 struct media_out *atl_media_out_open(int rate, int channels, enum media_encoding encoding, int buffer_frames);
@@ -35,6 +37,12 @@ void atl_media_voice_gain(struct media_voice *voice, float left, float right);
 void atl_media_voice_rate(struct media_voice *voice, float rate);
 void atl_media_voice_loops(struct media_voice *voice, int loops);
 bool atl_media_voice_active(struct media_voice *voice);
+struct media_in *atl_media_in_open(int rate, int channels, enum media_encoding encoding, int buffer_frames);
+int atl_media_in_read(struct media_in *in, void *data, int frames);
+void atl_media_in_wait(struct media_in *in, int max_ms);
+void atl_media_in_start(struct media_in *in);
+void atl_media_in_stop(struct media_in *in);
+void atl_media_in_close(struct media_in *in);
 
 /* The test sink on in stepped mode from now on: its streams play only atl_test_media_step's
  * frames (ATLTestHooks.takeMediaSink). Streams stay with the side they opened on until their
@@ -46,6 +54,9 @@ void atl_test_media_release_sink(void);
 /* Each started stepped stream and each playing stepped voice plays up to frames more; first, the
  * stepped sounds loading end their load (stepMediaClock). */
 void atl_test_media_step(int frames);
+/* Each started test microphone stream captures count samples, frames of its channels, as many as
+ * it has room for (feedMicrophone). Any thread. */
+void atl_test_media_microphone(const int16_t *samples, int count);
 /* The sink's voices that play: not paused, ended or stopped (playingMediaVoices). */
 int atl_test_media_playing_voices(void);
 /* The test sink holds frames as a device's queue from now on: its timestamps trail played by
@@ -96,14 +107,14 @@ static inline void atl_media_voice_loops(struct media_voice *voice, int loops) {
 static inline bool atl_media_voice_active(struct media_voice *voice) { return media_voice_active(voice); }
 static inline void atl_media_session_set(enum media_session_policy policy, bool recording) { media_session_set(policy, recording); }
 static inline enum media_session_take atl_media_session_try(enum media_session_policy policy, bool recording) { return media_session_try(policy, recording); }
-#endif
-
 static inline struct media_in *atl_media_in_open(int rate, int channels, enum media_encoding encoding, int buffer_frames) { return media_in_open(rate, channels, encoding, buffer_frames); }
 static inline int atl_media_in_read(struct media_in *in, void *data, int frames) { return media_in_read(in, data, frames); }
 static inline void atl_media_in_wait(struct media_in *in, int max_ms) { media_in_wait(in, max_ms); }
 static inline void atl_media_in_start(struct media_in *in) { media_in_start(in); }
 static inline void atl_media_in_stop(struct media_in *in) { media_in_stop(in); }
 static inline void atl_media_in_close(struct media_in *in) { media_in_close(in); }
+#endif
+
 static inline float atl_media_volume_get(void) { return media_volume_get(); }
 static inline void atl_media_volume_set(float level) { media_volume_set(level); }
 

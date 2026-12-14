@@ -24,7 +24,7 @@ import java.util.Stack;
  * @hide AOSP 10's MediaFocusControl for every app of the VM, entries keyed by (app, listener). A
  * host interruption is a locked owner of no app (AOSP's in-call one) that a request first asks to
  * give way; its end with shouldResume lets the top regain, without it every holder gets LOSS. The
- * topmost app entry sets the session.
+ * topmost app entry sets the session's policy, a recording AudioRecord of any app its recording.
  */
 public final class ATLAudioFocus {
 	private static final String TAG = "MediaFocusControl";
@@ -52,7 +52,10 @@ public final class ATLAudioFocus {
 	private static Requester host; // the host's interruption while it lasts
 	private static final List<Client> registered = new ArrayList<>(); // AudioManager's listener map
 	private static final List<ATLLoadedApp> joined = new ArrayList<>();
+	private static final List<Recording> recordings = new ArrayList<>();
+	private static final List<ATLLoadedApp> ended = new ArrayList<>(); // their AudioRecords record no more
 	private static int session = SESSION_MIX;
+	private static boolean session_recording;
 
 	private ATLAudioFocus() {}
 
@@ -73,6 +76,16 @@ public final class ATLAudioFocus {
 
 		boolean same(Client other) {
 			return app == other.app && listener == other.listener;
+		}
+	}
+
+	private static final class Recording {
+		final ATLLoadedApp app;
+		final Object recorder;
+
+		Recording(ATLLoadedApp app, Object recorder) {
+			this.app = app;
+			this.recorder = recorder;
 		}
 	}
 
@@ -285,9 +298,21 @@ public final class ATLAudioFocus {
 				break;
 			}
 		}
-		if (policy != session) {
+		boolean recording = !recordings.isEmpty();
+		if (policy != session || recording != session_recording) {
 			session = policy;
-			nativeSession(policy, false);
+			session_recording = recording;
+			nativeSession(policy, recording);
+		}
+	}
+
+	/** AudioRecord's: recorder of app's records from now on, or no more. */
+	public static void recording(ATLLoadedApp app, Object recorder, boolean on) {
+		synchronized (ATLAudioFocus.class) {
+			recordings.removeIf(r -> r.recorder == recorder);
+			if (on && app != null && !ended.contains(app))
+				recordings.add(new Recording(app, recorder));
+			applySession();
 		}
 	}
 
@@ -327,7 +352,7 @@ public final class ATLAudioFocus {
 	private static boolean hostGivesWay(int gain, Client client) {
 		if (host == null)
 			return false;
-		switch (nativeTakeOver(policyOf(gain), false)) {
+		switch (nativeTakeOver(policyOf(gain), !recordings.isEmpty())) {
 			case TAKE_TAKEN:
 				stack.remove(host);
 				host = null;
@@ -441,6 +466,8 @@ public final class ATLAudioFocus {
 		synchronized (ATLAudioFocus.class) {
 			registered.removeIf(c -> c.app == app);
 			joined.remove(app);
+			recordings.removeIf(r -> r.app == app);
+			ended.add(app);
 			boolean wasTop = !stack.isEmpty() && stack.peek().client.app == app;
 			for (Iterator<Requester> it = stack.iterator(); it.hasNext();) {
 				Requester fr = it.next();

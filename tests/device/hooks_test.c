@@ -134,7 +134,7 @@ static int changed_upcalls; // atl_upcall_location_changed's
 
 static void host_access(void)
 {
-	const enum device_access_kind location = DEVICE_ACCESS_LOCATION, motion = DEVICE_ACCESS_MOTION;
+	const enum device_access_kind location = DEVICE_ACCESS_LOCATION, motion = DEVICE_ACCESS_MOTION, microphone = DEVICE_ACCESS_MICROPHONE;
 	check(atl_device_access_get(location) == DEVICE_ACCESS_DENIED, "the machine's access");
 	atl_device_access_request(location);
 	check(machine_access_requests == 1 && access_upcalls[location] == 1, "the machine takes a request");
@@ -181,6 +181,18 @@ static void host_access(void)
 	check(machine_access_requests == 2, "the machine takes requests again");
 	atl_test_device_clear_access(motion);
 	check(access_upcalls[motion] == 1 && machine_access_requests == 2, "the other kind's clear ends its own");
+
+	changed = changed_upcalls;
+	atl_test_device_set_access(microphone, DEVICE_ACCESS_GRANTED);
+	check(atl_device_access_get(microphone) == DEVICE_ACCESS_GRANTED && atl_device_access_get(motion) == DEVICE_ACCESS_DENIED
+	          && changed_upcalls == changed,
+	      "the microphone's access is its own and doesn't reach the location service");
+	atl_test_device_set_access(microphone, DEVICE_ACCESS_UNDETERMINED);
+	atl_device_access_request(microphone);
+	check(access_upcalls[microphone] == 0 && atl_test_device_take_access_requests(microphone) == 1, "a microphone request waits");
+	atl_test_device_clear_access(microphone);
+	check(access_upcalls[microphone] == 1 && access_upcalls[motion] == 1 && machine_access_requests == 2,
+	      "its clear ends it, the machine untouched");
 }
 
 static const struct device_location_provider machine_provider = {.name = "gps"};

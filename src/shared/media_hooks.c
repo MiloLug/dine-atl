@@ -415,6 +415,154 @@ bool atl_media_voice_active(struct media_voice *voice)
 	return test ? active : media_voice_active(voice);
 }
 
+// the test microphone's streams: rings of captured frames in the stream's encoding
+struct sink_in {
+	struct sink_in *next; // under lock, as the rest
+	int channels;
+	bool is_float, started;
+	uint64_t capacity, written, read;
+	char *ring;
+};
+
+static struct sink_in *sink_ins;
+static pthread_cond_t captured = PTHREAD_COND_INITIALIZER; // with lock
+
+// under lock
+static struct sink_in *test_in(struct media_in *in)
+{
+	for (struct sink_in *test = sink_ins; test; test = test->next) {
+		if (test == (struct sink_in *)in)
+			return test;
+	}
+	return NULL;
+}
+
+static size_t in_frame_bytes(const struct sink_in *test)
+{
+	return (size_t)test->channels * (test->is_float ? sizeof(float) : sizeof(int16_t));
+}
+
+struct media_in *atl_media_in_open(int rate, int channels, enum media_encoding encoding, int buffer_frames)
+{
+	if (sink_now() != STEPPED)
+		return media_in_open(rate, channels, encoding, buffer_frames);
+	struct sink_in *test = calloc(1, sizeof(*test));
+	if (!test)
+		abort();
+	test->channels = channels;
+	test->is_float = encoding == MEDIA_ENCODING_PCM_FLOAT;
+	test->capacity = buffer_frames;
+	test->ring = malloc(test->capacity * in_frame_bytes(test));
+	if (!test->ring)
+		abort();
+	pthread_mutex_lock(&lock);
+	test->next = sink_ins;
+	sink_ins = test;
+	pthread_mutex_unlock(&lock);
+	return (struct media_in *)test;
+}
+
+int atl_media_in_read(struct media_in *in, void *data, int frames)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_in *test = test_in(in);
+	int n = 0;
+	if (test) {
+		size_t bytes = in_frame_bytes(test);
+		for (; n < frames && test->read < test->written; n++, test->read++)
+			memcpy((char *)data + n * bytes, test->ring + (test->read % test->capacity) * bytes, bytes);
+	}
+	pthread_mutex_unlock(&lock);
+	return test ? n : media_in_read(in, data, frames);
+}
+
+void atl_media_in_wait(struct media_in *in, int max_ms)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_in *test = test_in(in);
+	if (test && test->read == test->written) {
+		struct timespec until;
+		clock_gettime(CLOCK_REALTIME, &until);
+		until.tv_sec += max_ms / 1000;
+		until.tv_nsec += (long)(max_ms % 1000) * 1000000;
+		if (until.tv_nsec >= 1000000000) {
+			until.tv_sec++;
+			until.tv_nsec -= 1000000000;
+		}
+		pthread_cond_timedwait(&captured, &lock, &until);
+	}
+	pthread_mutex_unlock(&lock);
+	if (!test)
+		media_in_wait(in, max_ms);
+}
+
+static void in_started(struct media_in *in, bool started)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_in *test = test_in(in);
+	if (test)
+		test->started = started;
+	pthread_mutex_unlock(&lock);
+	if (test)
+		return;
+	if (started)
+		media_in_start(in);
+	else
+		media_in_stop(in);
+}
+
+void atl_media_in_start(struct media_in *in)
+{
+	in_started(in, true);
+}
+
+void atl_media_in_stop(struct media_in *in)
+{
+	in_started(in, false);
+}
+
+void atl_media_in_close(struct media_in *in)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_in *test = NULL;
+	for (struct sink_in **at = &sink_ins; *at; at = &(*at)->next) {
+		if (*at == (struct sink_in *)in) {
+			test = *at;
+			*at = test->next;
+			break;
+		}
+	}
+	pthread_mutex_unlock(&lock);
+	if (!test) {
+		media_in_close(in);
+		return;
+	}
+	free(test->ring);
+	free(test);
+}
+
+void atl_test_media_microphone(const int16_t *samples, int count)
+{
+	pthread_mutex_lock(&lock);
+	for (struct sink_in *test = sink_ins; test; test = test->next) {
+		if (!test->started)
+			continue;
+		size_t bytes = in_frame_bytes(test);
+		for (int frame = 0; frame < count / test->channels && test->written - test->read < test->capacity; frame++) {
+			char *to = test->ring + (test->written++ % test->capacity) * bytes;
+			for (int channel = 0; channel < test->channels; channel++) {
+				int16_t sample = samples[frame * test->channels + channel];
+				if (test->is_float)
+					((float *)to)[channel] = sample / 32768.0f;
+				else
+					((int16_t *)to)[channel] = sample;
+			}
+		}
+	}
+	pthread_cond_broadcast(&captured);
+	pthread_mutex_unlock(&lock);
+}
+
 void atl_test_media_take_sink(void)
 {
 	pthread_once(&once, read_env);

@@ -47,7 +47,8 @@ static void call_all(void)
 		check(network.interface[0] == '\0', "no interface name");
 		check(network.id == 100, "AOSP 10's first network id");
 		check(device_access_get(DEVICE_ACCESS_LOCATION) == DEVICE_ACCESS_GRANTED
-		              && device_access_get(DEVICE_ACCESS_MOTION) == DEVICE_ACCESS_GRANTED,
+		              && device_access_get(DEVICE_ACCESS_MOTION) == DEVICE_ACCESS_GRANTED
+		              && device_access_get(DEVICE_ACCESS_MICROPHONE) == DEVICE_ACCESS_GRANTED,
 		      "every access granted");
 		device_access_request(DEVICE_ACCESS_LOCATION);
 		check(access_upcalls[DEVICE_ACCESS_LOCATION] == i + 1 && access_upcalls[DEVICE_ACCESS_MOTION] == 0,

@@ -1,3 +1,4 @@
+#import <AVFAudio/AVFAudio.h>
 #import <CoreLocation/CoreLocation.h>
 #import <CoreMotion/CoreMotion.h>
 #import <UIKit/UIKit.h>
@@ -50,6 +51,18 @@ static enum device_access motion_access(void)
 		case CMAuthorizationStatusNotDetermined:
 			return DEVICE_ACCESS_UNDETERMINED;
 		case CMAuthorizationStatusAuthorized:
+			return DEVICE_ACCESS_GRANTED;
+		default:
+			return DEVICE_ACCESS_DENIED;
+	}
+}
+
+static enum device_access microphone_access(void)
+{
+	switch (AVAudioApplication.sharedInstance.recordPermission) {
+		case AVAudioApplicationRecordPermissionUndetermined:
+			return DEVICE_ACCESS_UNDETERMINED;
+		case AVAudioApplicationRecordPermissionGranted:
 			return DEVICE_ACCESS_GRANTED;
 		default:
 			return DEVICE_ACCESS_DENIED;
@@ -112,6 +125,16 @@ static void start_once(void)
 }
 
 // on the main queue
+static void ask_microphone(void)
+{
+	[AVAudioApplication requestRecordPermissionWithCompletionHandler:^(BOOL granted) {
+		dispatch_async(dispatch_get_main_queue(), ^{
+			end_waiting(DEVICE_ACCESS_MICROPHONE);
+		});
+	}];
+}
+
+// on the main queue
 static void ask_motion(void)
 {
 	if (!pedometer)
@@ -133,6 +156,8 @@ enum device_access device_access_get(enum device_access_kind kind)
 	@autoreleasepool {
 		if (kind == DEVICE_ACCESS_MOTION)
 			return motion_access();
+		if (kind == DEVICE_ACCESS_MICROPHONE)
+			return microphone_access();
 		start_once();
 		pthread_mutex_lock(&lock);
 		while (!have_status && pthread_cond_timedwait(&status_came, &lock, &first_status_deadline) == 0)
@@ -148,10 +173,10 @@ void device_access_request(enum device_access_kind kind)
 	@autoreleasepool {
 		start_once();
 		bool location_kind = kind == DEVICE_ACCESS_LOCATION;
-		enum device_access motion = location_kind ? DEVICE_ACCESS_UNDETERMINED : motion_access();
+		enum device_access other = location_kind ? DEVICE_ACCESS_UNDETERMINED : device_access_get(kind);
 		dispatch_async(dispatch_get_main_queue(), ^{
 			// location's live status goes into the mirror before any upcall, so a read after it agrees
-			enum device_access now = location_kind ? mirror() : motion;
+			enum device_access now = location_kind ? mirror() : other;
 			if (now != DEVICE_ACCESS_UNDETERMINED
 			    || UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) {
 				atl_upcall_device_access_changed(kind);
@@ -161,6 +186,8 @@ void device_access_request(enum device_access_kind kind)
 				return;
 			if (location_kind)
 				[manager requestWhenInUseAuthorization];
+			else if (kind == DEVICE_ACCESS_MICROPHONE)
+				ask_microphone();
 			else
 				ask_motion();
 		});

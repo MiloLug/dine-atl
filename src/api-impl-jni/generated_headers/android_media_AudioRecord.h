@@ -7,43 +7,53 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_media_AudioRecord_STATE_UNINITIALIZED
+#define android_media_AudioRecord_STATE_UNINITIALIZED 0L
+#undef android_media_AudioRecord_STATE_INITIALIZED
+#define android_media_AudioRecord_STATE_INITIALIZED 1L
 #undef android_media_AudioRecord_RECORDSTATE_STOPPED
 #define android_media_AudioRecord_RECORDSTATE_STOPPED 1L
 #undef android_media_AudioRecord_RECORDSTATE_RECORDING
 #define android_media_AudioRecord_RECORDSTATE_RECORDING 3L
+#undef android_media_AudioRecord_SUCCESS
+#define android_media_AudioRecord_SUCCESS 0L
+#undef android_media_AudioRecord_ERROR
+#define android_media_AudioRecord_ERROR -1L
 #undef android_media_AudioRecord_ERROR_BAD_VALUE
 #define android_media_AudioRecord_ERROR_BAD_VALUE -2L
+#undef android_media_AudioRecord_ERROR_INVALID_OPERATION
+#define android_media_AudioRecord_ERROR_INVALID_OPERATION -3L
+#undef android_media_AudioRecord_ERROR_DEAD_OBJECT
+#define android_media_AudioRecord_ERROR_DEAD_OBJECT -6L
+#undef android_media_AudioRecord_READ_BLOCKING
+#define android_media_AudioRecord_READ_BLOCKING 0L
+#undef android_media_AudioRecord_READ_NON_BLOCKING
+#define android_media_AudioRecord_READ_NON_BLOCKING 1L
+#undef android_media_AudioRecord_ERROR_SETUP_NATIVEINITFAILED
+#define android_media_AudioRecord_ERROR_SETUP_NATIVEINITFAILED -20L
 /*
  * Class:     android_media_AudioRecord
- * Method:    native_constructor
- * Signature: (IIIII)J
+ * Method:    native_open
+ * Signature: (IIII)J
  */
-JNIEXPORT jlong JNICALL Java_android_media_AudioRecord_native_1constructor
-  (JNIEnv *, jobject, jint, jint, jint, jint, jint);
+JNIEXPORT jlong JNICALL Java_android_media_AudioRecord_native_1open
+  (JNIEnv *, jclass, jint, jint, jint, jint);
 
 /*
  * Class:     android_media_AudioRecord
- * Method:    native_record
+ * Method:    native_hold
  * Signature: (J)V
  */
-JNIEXPORT void JNICALL Java_android_media_AudioRecord_native_1record
-  (JNIEnv *, jobject, jlong);
+JNIEXPORT void JNICALL Java_android_media_AudioRecord_native_1hold
+  (JNIEnv *, jclass, jlong);
 
 /*
  * Class:     android_media_AudioRecord
- * Method:    native_stop
+ * Method:    native_drop
  * Signature: (J)V
  */
-JNIEXPORT void JNICALL Java_android_media_AudioRecord_native_1stop
-  (JNIEnv *, jobject, jlong);
-
-/*
- * Class:     android_media_AudioRecord
- * Method:    native_read
- * Signature: (J[SII)I
- */
-JNIEXPORT jint JNICALL Java_android_media_AudioRecord_native_1read
-  (JNIEnv *, jobject, jlong, jshortArray, jint, jint);
+JNIEXPORT void JNICALL Java_android_media_AudioRecord_native_1drop
+  (JNIEnv *, jclass, jlong);
 
 /*
  * Class:     android_media_AudioRecord
@@ -51,15 +61,55 @@ JNIEXPORT jint JNICALL Java_android_media_AudioRecord_native_1read
  * Signature: (J)V
  */
 JNIEXPORT void JNICALL Java_android_media_AudioRecord_native_1release
-  (JNIEnv *, jobject, jlong);
+  (JNIEnv *, jclass, jlong);
 
 /*
  * Class:     android_media_AudioRecord
- * Method:    getMinBufferSize
- * Signature: (III)I
+ * Method:    native_start
+ * Signature: (J)V
  */
-JNIEXPORT jint JNICALL Java_android_media_AudioRecord_getMinBufferSize
-  (JNIEnv *, jclass, jint, jint, jint);
+JNIEXPORT void JNICALL Java_android_media_AudioRecord_native_1start
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_media_AudioRecord
+ * Method:    native_stop
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_media_AudioRecord_native_1stop
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_media_AudioRecord
+ * Method:    native_read_byte
+ * Signature: (J[BIIIIZ)I
+ */
+JNIEXPORT jint JNICALL Java_android_media_AudioRecord_native_1read_1byte
+  (JNIEnv *, jclass, jlong, jbyteArray, jint, jint, jint, jint, jboolean);
+
+/*
+ * Class:     android_media_AudioRecord
+ * Method:    native_read_short
+ * Signature: (J[SIIIIZ)I
+ */
+JNIEXPORT jint JNICALL Java_android_media_AudioRecord_native_1read_1short
+  (JNIEnv *, jclass, jlong, jshortArray, jint, jint, jint, jint, jboolean);
+
+/*
+ * Class:     android_media_AudioRecord
+ * Method:    native_read_float
+ * Signature: (J[FIIIZ)I
+ */
+JNIEXPORT jint JNICALL Java_android_media_AudioRecord_native_1read_1float
+  (JNIEnv *, jclass, jlong, jfloatArray, jint, jint, jint, jboolean);
+
+/*
+ * Class:     android_media_AudioRecord
+ * Method:    native_read_direct
+ * Signature: (JLjava/nio/ByteBuffer;IIIZ)I
+ */
+JNIEXPORT jint JNICALL Java_android_media_AudioRecord_native_1read_1direct
+  (JNIEnv *, jclass, jlong, jobject, jint, jint, jint, jboolean);
 
 #ifdef __cplusplus
 }

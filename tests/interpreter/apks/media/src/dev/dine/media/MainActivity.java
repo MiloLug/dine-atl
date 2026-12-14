@@ -9,6 +9,7 @@ import android.util.Log;
  * and MainActivity finishes. */
 public class MainActivity extends Activity {
 	private static final String TAG = "media";
+	Microphone microphone;
 
 	static void log(String line) {
 		Log.i(TAG, "media: " + line);
@@ -18,9 +19,15 @@ public class MainActivity extends Activity {
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
 		Handler handler = new Handler();
-		new Sounds(this, handler, () -> new AudioOut((android.media.AudioManager)getSystemService(AUDIO_SERVICE), handler, () -> new Volume(this, () -> {
+		new Microphone(this, () -> new Sounds(this, handler, () -> new AudioOut((android.media.AudioManager)getSystemService(AUDIO_SERVICE), handler, () -> new Volume(this, () -> {
 			Log.i(TAG, "media done");
 			finish();
-		}).run()).run()).run();
+		}).run()).run()).run()).run();
+	}
+
+	@Override
+	public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+		if (requestCode == Microphone.REQUEST)
+			microphone.result(grantResults);
 	}
 }

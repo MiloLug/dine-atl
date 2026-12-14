@@ -17,6 +17,10 @@ extern "C" {
 #define android_atl_ATLPermissions_KIND_LOCATION 0L
 #undef android_atl_ATLPermissions_KIND_MOTION
 #define android_atl_ATLPermissions_KIND_MOTION 1L
+#undef android_atl_ATLPermissions_KIND_MICROPHONE
+#define android_atl_ATLPermissions_KIND_MICROPHONE 2L
+#undef android_atl_ATLPermissions_KINDS
+#define android_atl_ATLPermissions_KINDS 3L
 #undef android_atl_ATLPermissions_ACCESS_UNDETERMINED
 #define android_atl_ATLPermissions_ACCESS_UNDETERMINED 0L
 #undef android_atl_ATLPermissions_ACCESS_DENIED

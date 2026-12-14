@@ -150,6 +150,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/android_hardware_SystemSensorManager.c',
 	'src/shared/android_location_LocationManager.c',
 	'src/shared/android_media_AudioManager.c',
+	'src/shared/android_media_AudioRecord.c',
 	'src/shared/android_media_AudioTrack.c',
 	'src/shared/android_media_SoundPool.c',
 	'src/shared/android_net_ConnectivityManager.c',
@@ -269,8 +270,6 @@ if desktop
     'src/api-impl-jni/app/android_app_NotificationManager.c',
     'src/api-impl-jni/android_inputmethodservice_InputMethodService.c',
     'src/api-impl-jni/AssetInputStream.c',
-    'src/api-impl-jni/audio/android_media_AudioRecord.c',
-    'src/api-impl-jni/audio/audio.c',
     'src/api-impl-jni/com_google_android_gles_jni_GLImpl.c',
     'src/api-impl-jni/egl/com_google_android_gles_jni_EGLImpl.c',
     'src/api-impl-jni/gtk_util.c',
@@ -303,7 +302,6 @@ if desktop
   	wayland_protos_dep,
   ]
   legacy_link_with = [libandroid_so]
-  legacy_link_args = ['-lasound']
 endif
 
 if loop_backend == 'glib'
@@ -419,6 +417,8 @@ if not apple
                                      c_args: ['-UATL_TEST_HOOKS', '-DDEVICE_VIBRATOR_ON_MAX_MS=1000'],
                                      dependencies: dependency('threads')))
   if device_backend == 'desktop-linux'
+    test('device-desktop-access', executable('device-desktop-access-test', ['tests/device/desktop_access_test.c',
+                                                                          'src/backends/device/desktop-linux/access.c']))
     test('device-iio', executable('device-iio-test', ['tests/device/iio_test.c', 'src/backends/device/desktop-linux/sensors.c'],
                                   c_args: '-DIIO_DEVICES="' + meson.current_build_dir() / 'iio-test' + '"',
                                   dependencies: [dependency('glib-2.0'), graphene_dep, dependency('threads')]))
@@ -484,14 +484,16 @@ endif
 media_none_srcs = ['src/backends/media/none/in.c', 'src/backends/media/none/out.c', 'src/backends/media/none/session.c',
                    'src/backends/media/none/sound.c']
 if media_backend == 'desktop-linux'
-  backend_libs += static_library('atl_media_desktop_linux', ['src/backends/media/desktop-linux/out.c',
+  backend_libs += static_library('atl_media_desktop_linux', ['src/backends/media/desktop-linux/in.c',
+                                                              'src/backends/media/desktop-linux/out.c',
                                                               'src/backends/media/desktop-linux/sound.c',
                                                               'src/backends/media/desktop-linux/stub.c',
                                                               'src/backends/media/desktop-linux/volume.c'],
                                  dependencies: [dependency('alsa'), dependency('gtk4'), dependency('threads'), cc.find_library('m')])
 elif media_backend == 'ios'
-  backend_libs += static_library('atl_media_ios', ['src/backends/media/ios/out.m', 'src/backends/media/ios/session.m',
-                                                   'src/backends/media/ios/sound.m', 'src/backends/media/ios/stub.c',
+  backend_libs += static_library('atl_media_ios', ['src/backends/media/ios/in.m', 'src/backends/media/ios/out.m',
+                                                   'src/backends/media/ios/session.m',
+                                                   'src/backends/media/ios/sound.m',
                                                    'src/backends/media/ios/volume.m'],
                                  dependencies: [subproject('stb').get_variable('stb_vorbis_dep')])
 else

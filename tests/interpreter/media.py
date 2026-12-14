@@ -1,12 +1,17 @@
 """The media APK (apks/media/): its sections log `media: <feature> <step> <result>`, then `media
-done`, and MainActivity finishes, so ATL exits 0 by itself. Its SoundPool section loads its own
+done`, and MainActivity finishes, so ATL exits 0 by itself. Its Microphone section asks for
+RECORD_AUDIO: headless and gtk answer Allow from the dialog script, the phone row Deny, so iOS's own
+microphone prompt never shows; none has no microphone and gtk's host denies it
+(ATL_UGLY_ENABLE_MICROPHONE unset), so no row records. Its SoundPool section loads its own
 res/raw wav and ogg and plays them at volume 0. headless answers as the `none`
 backend, whose clock plays in real time; gtk's output goes to the test sink in real time
 (ATL_TEST_MEDIA_SINK), silent, and its volume is the PC's, which the APK only reads. On the phone
 the output is the engine's, silent: the tracks play at volume 0. What this can't show, a tone
 heard, `ByHandActivity` (its Start tone and Stop tone buttons) shows a person."""
 
-from scenario import Scenario, Start, check, ends, logged, source, wait
+import re
+
+from scenario import Scenario, Start, activate, check, ends, logged, source, wait
 
 START = Start(source("media"), "dev/dine/media/MainActivity")
 RATE = 48000
@@ -61,6 +66,15 @@ def music_volume(ctx) -> str | None:
     return None
 
 
+MICROPHONE_ASKED = (
+    "^media: microphone check denied$",
+    "^" + re.escape('dialog: show title="Allow media to record audio?" positive="Allow" negative="Deny"') + "$",
+)
+# the question's answer; no row's host lets the AudioRecord record
+def microphone(result: str) -> tuple[str, ...]:
+    return (f"^media: microphone result {result}$", "^media: microphone record state 0$")
+
+
 # AOSP 10's ids and statuses: samples and streams count from 1, a decoded file's status is 0
 SOUNDS = ("^media: sound load 1 2$", "^media: sound loaded wav 0 ogg 0$", "^media: sound play 1 2$",
           "^media: sound unload true true false$")
@@ -69,9 +83,10 @@ FOCUS = ("^media: focus request a 1$", "^media: focus request b 1$", "^media: fo
          "^media: focus abandon b 1$", "^media: focus a heard 1 on-main true$", "^media: focus done$")
 
 SCENARIOS = [
-    Scenario("main", START, targets=("headless",), serial=True, steps=[
+    Scenario("main", Start(START.apk, START.activity, env={"ATL_DIALOG_ANSWERS": "Allow"}), targets=("headless",), serial=True, steps=[
         ends(0),
         logged("^media done$"),
+        logged(*MICROPHONE_ASKED, *microphone("granted"), "^media: none in open$"),
         logged(*SOUNDS, "^media: sound rendered false$"),
         logged(f"^media: out min-buffer {BUFFER * 4}$",
                f"^media: out open state 1 play-state 1 frames {BUFFER} stream 3 session-odd true$",
@@ -104,10 +119,11 @@ SCENARIOS = [
                "^media: none voice stop$", "^media: none sound unload$"),
     ]),
     # apart from main, as its start differs
-    Scenario("main-gtk", Start(START.apk, START.activity, env={"ATL_TEST_MEDIA_SINK": "realtime"}), targets=("gtk",),
-             serial=True, steps=[
+    Scenario("main-gtk", Start(START.apk, START.activity, env={"ATL_TEST_MEDIA_SINK": "realtime", "ATL_DIALOG_ANSWERS": "Allow"}),
+             targets=("gtk",), serial=True, steps=[
         ends(0),
         logged("^media done$"),
+        logged("^media: microphone check denied$", *microphone("denied")),
         logged(*SOUNDS, "^media: sound rendered false$"),
         logged(f"^media: out min-buffer {BUFFER * 4}$", "^media: out head-after-write true$", "^media: out rendered false$",
                "^media: out timestamp true near-now true behind-head true$",
@@ -127,9 +143,13 @@ SCENARIOS = [
         logged(*FOCUS),
     ]),
     # no focus request: a GAIN would pause the phone's music
+    # Deny: iOS's own microphone prompt never shows
     Scenario("main-ios", START, targets=("ios",), steps=[
+        wait("dialog: presented"),
+        activate("Deny"),
         wait("media done", "nav: container dismissed exit"),
         ends(0),
+        logged("^media: microphone check denied$", *microphone("denied")),
         logged(*SOUNDS, "^media: sound rendered true$"),
         logged("^media: out head-after-write true$", "^media: out rendered true$",
                "^media: out timestamp true near-now true behind-head true$",

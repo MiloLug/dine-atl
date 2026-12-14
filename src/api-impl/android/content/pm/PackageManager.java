@@ -1879,11 +1879,6 @@ public class PackageManager {
 			case "android.permission.READ_EXTERNAL_STORAGE":
 			case "com.google.android.c2dm.permission.SEND":
 				return PERMISSION_GRANTED;
-			case "android.permission.RECORD_AUDIO":
-				if (System.getenv("ATL_UGLY_ENABLE_MICROPHONE") != null)
-					return PERMISSION_GRANTED;
-				else
-					return PERMISSION_DENIED;
 			default:
 				if (pkg == null && pkgName != null)
 					pkg = ATLLoadedAppManager.getPackageFromPackageName(pkgName);

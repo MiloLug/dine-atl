@@ -537,6 +537,18 @@ dev.dine.framework.media.AudioManagerTest#testAttributesStreamTypes
 dev.dine.framework.media.AudioManagerTest#testProperties
 dev.dine.framework.media.AudioManagerTest#testSessionIds
 dev.dine.framework.media.AudioManagerTest#testStreamVolumes
+dev.dine.framework.media.AudioRecordTest#testABlockingReadReturnsAtTheStop
+dev.dine.framework.media.AudioRecordTest#testADeniedHostNoRecord
+dev.dine.framework.media.AudioRecordTest#testBadArguments
+dev.dine.framework.media.AudioRecordTest#testByteBuffers
+dev.dine.framework.media.AudioRecordTest#testEightBitsAndFloats
+dev.dine.framework.media.AudioRecordTest#testMinBufferSize
+dev.dine.framework.media.AudioRecordTest#testNoPermissionNoRecord
+dev.dine.framework.media.AudioRecordTest#testRecordsWhatTheMicrophoneCaptures
+dev.dine.framework.media.AudioRecordTest#testReleaseEndsTheRecording
+dev.dine.framework.media.AudioRecordTest#testTheBuildersDefaults
+dev.dine.framework.media.AudioRecordTest#testTheStartChecksThePermission
+dev.dine.framework.media.AudioRecordTest#testTwoRecordsShareTheSession
 dev.dine.framework.media.AudioTrackTest#testBlockingWriteWaits
 dev.dine.framework.media.AudioTrackTest#testBuilder
 dev.dine.framework.media.AudioTrackTest#testHeadPosition
@@ -580,6 +592,7 @@ dev.dine.framework.media.SoundPoolTest#testSectionOfAFile
 dev.dine.framework.media.SoundPoolTest#testStreamIdsAndEnd
 dev.dine.framework.media.SoundPoolTest#testUnloadAndRelease
 dev.dine.framework.media.SoundPoolTest#testUnloadWhileLoading
+dev.dine.framework.permissions.RuntimePermissionsTest#testADeniedHostDeniesRecordAudio
 dev.dine.framework.permissions.RuntimePermissionsTest#testADeniedHostIsNotAsked
 dev.dine.framework.permissions.RuntimePermissionsTest#testAFragmentsRequestAndRationale
 dev.dine.framework.permissions.RuntimePermissionsTest#testAReducedHostGrantsOnlyCoarse
@@ -591,6 +604,9 @@ dev.dine.framework.permissions.RuntimePermissionsTest#testAllowGrantsFineAndTheC
 dev.dine.framework.permissions.RuntimePermissionsTest#testBackgroundLocationIsDenied
 dev.dine.framework.permissions.RuntimePermissionsTest#testDenyShowsTheRationale
 dev.dine.framework.permissions.RuntimePermissionsTest#testDenyThenAllow
+dev.dine.framework.permissions.RuntimePermissionsTest#testRecordAudio
+dev.dine.framework.permissions.RuntimePermissionsTest#testRecordAudioDenyAsksNoHost
+dev.dine.framework.permissions.RuntimePermissionsTest#testRecordAudioWaitsForTheHost
 dev.dine.framework.permissions.RuntimePermissionsTest#testTheRepeatOffersDontAskAgain
 dev.dine.framework.permissions.RuntimePermissionsTest#testTheResetMarker
 dev.dine.framework.permissions.RuntimePermissionsTest#testTheResultWaitsForTheHost
@@ -601,6 +617,7 @@ dev.dine.framework.permissions.StepSensorsTest#testAHostDenialWhileRegisteredWit
 dev.dine.framework.permissions.StepSensorsTest#testAResetWithholdsAtOnce
 dev.dine.framework.permissions.StepSensorsTest#testTheHostsDenialRefuses
 dev.dine.framework.permissions.StepSensorsTest#testTheStepSensorsNeedActivityRecognition
+dev.dine.framework.permissionslegacy.ReviewTest#testTheReviewAsksTheMicrophone
 dev.dine.framework.permissionslegacy.StepSensorsTest#testADenialWithholdsAgain
 dev.dine.framework.permissionslegacy.StepSensorsTest#testWithheldUntilTheGrant
 dev.dine.framework.shell.PickTest#testBadMimeTypesAreLeftOut

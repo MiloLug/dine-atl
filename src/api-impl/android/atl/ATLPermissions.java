@@ -47,6 +47,8 @@ public final class ATLPermissions {
 	// src/slots/device.h's device_access_kind and device_access
 	public static final int KIND_LOCATION = 0;
 	public static final int KIND_MOTION = 1;
+	public static final int KIND_MICROPHONE = 2;
+	public static final int KINDS = 3;
 	public static final int ACCESS_UNDETERMINED = 0;
 	public static final int ACCESS_DENIED = 1;
 	public static final int ACCESS_REDUCED = 2;
@@ -76,6 +78,8 @@ public final class ATLPermissions {
 	              KIND_LOCATION, "Allow %s to access this device's location?", "Allow only while using the app"),
 	    new Group(new String[] {Manifest.permission.ACTIVITY_RECOGNITION},
 	              KIND_MOTION, "Allow %s to access your physical activity?", "Allow"),
+	    new Group(new String[] {Manifest.permission.RECORD_AUDIO},
+	              KIND_MICROPHONE, "Allow %s to record audio?", "Allow"),
 	};
 
 	private static final int ALLOW = 0;
