@@ -12,13 +12,13 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/database/sqlite/DatabaseObjectNotClosedException.java at android-security-10.0.0_r75, unmodified.
  */
-/*
-** Modified to support SQLite extensions by the SQLite developers:
-** sqlite-dev@sqlite.org.
-*/
 
 package android.database.sqlite;
+
+import android.annotation.UnsupportedAppUsage;
 
 /**
  * An exception that indicates that garbage-collector is finalizing a database object
@@ -26,10 +26,11 @@ package android.database.sqlite;
  * @hide
  */
 public class DatabaseObjectNotClosedException extends RuntimeException {
-	private static final String s = "Application did not close the cursor or database object "
-	                              + "that was opened here";
+    private static final String s = "Application did not close the cursor or database object " +
+            "that was opened here";
 
-	public DatabaseObjectNotClosedException() {
-		super(s);
-	}
+    @UnsupportedAppUsage
+    public DatabaseObjectNotClosedException() {
+        super(s);
+    }
 }

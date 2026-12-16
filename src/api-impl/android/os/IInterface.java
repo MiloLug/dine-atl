@@ -12,6 +12,8 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/os/IInterface.java at android-security-10.0.0_r75, unmodified.
  */
 
 package android.os;
@@ -20,11 +22,12 @@ package android.os;
  * Base class for Binder interfaces.  When defining a new interface,
  * you must derive it from IInterface.
  */
-public interface IInterface {
-	/**
-	 * Retrieve the Binder object associated with this interface.
-	 * You must use this instead of a plain cast, so that proxy objects
-	 * can return the correct result.
-	 */
-	public IBinder asBinder();
+public interface IInterface
+{
+    /**
+     * Retrieve the Binder object associated with this interface.
+     * You must use this instead of a plain cast, so that proxy objects
+     * can return the correct result.
+     */
+    public IBinder asBinder();
 }

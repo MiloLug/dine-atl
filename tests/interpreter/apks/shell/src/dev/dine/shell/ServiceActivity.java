@@ -24,6 +24,9 @@ public class ServiceActivity extends Activity {
 			public void onServiceConnected(ComponentName name, IBinder service) {
 				connected[0] = true;
 			}
+
+			@Override
+			public void onServiceDisconnected(ComponentName name) {}
 		};
 		Intent gcm = new Intent("com.google.android.c2dm.intent.REGISTER").setPackage("com.google.android.gms");
 		log("bind " + bindService(gcm, connection, 0) + " connected " + connected[0]);

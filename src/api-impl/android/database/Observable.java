@@ -12,7 +12,10 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/database/Observable.java at android-security-10.0.0_r75, unmodified.
  */
+
 package android.database;
 
 import java.util.ArrayList;
@@ -26,57 +29,57 @@ import java.util.ArrayList;
  * @param T The observer type.
  */
 public abstract class Observable<T> {
-	/**
-	 * The list of observers.  An observer can be in the list at most
-	 * once and will never be null.
-	 */
-	protected final ArrayList<T> mObservers = new ArrayList<T>();
+    /**
+     * The list of observers.  An observer can be in the list at most
+     * once and will never be null.
+     */
+    protected final ArrayList<T> mObservers = new ArrayList<T>();
 
-	/**
-	 * Adds an observer to the list. The observer cannot be null and it must not already
-	 * be registered.
-	 * @param observer the observer to register
-	 * @throws IllegalArgumentException the observer is null
-	 * @throws IllegalStateException the observer is already registered
-	 */
-	public void registerObserver(T observer) {
-		if (observer == null) {
-			throw new IllegalArgumentException("The observer is null.");
-		}
-		synchronized (mObservers) {
-			if (mObservers.contains(observer)) {
-				throw new IllegalStateException("Observer " + observer + " is already registered.");
-			}
-			mObservers.add(observer);
-		}
-	}
+    /**
+     * Adds an observer to the list. The observer cannot be null and it must not already
+     * be registered.
+     * @param observer the observer to register
+     * @throws IllegalArgumentException the observer is null
+     * @throws IllegalStateException the observer is already registered
+     */
+    public void registerObserver(T observer) {
+        if (observer == null) {
+            throw new IllegalArgumentException("The observer is null.");
+        }
+        synchronized(mObservers) {
+            if (mObservers.contains(observer)) {
+                throw new IllegalStateException("Observer " + observer + " is already registered.");
+            }
+            mObservers.add(observer);
+        }
+    }
 
-	/**
-	 * Removes a previously registered observer. The observer must not be null and it
-	 * must already have been registered.
-	 * @param observer the observer to unregister
-	 * @throws IllegalArgumentException the observer is null
-	 * @throws IllegalStateException the observer is not yet registered
-	 */
-	public void unregisterObserver(T observer) {
-		if (observer == null) {
-			throw new IllegalArgumentException("The observer is null.");
-		}
-		synchronized (mObservers) {
-			int index = mObservers.indexOf(observer);
-			if (index == -1) {
-				throw new IllegalStateException("Observer " + observer + " was not registered.");
-			}
-			mObservers.remove(index);
-		}
-	}
+    /**
+     * Removes a previously registered observer. The observer must not be null and it
+     * must already have been registered.
+     * @param observer the observer to unregister
+     * @throws IllegalArgumentException the observer is null
+     * @throws IllegalStateException the observer is not yet registered
+     */
+    public void unregisterObserver(T observer) {
+        if (observer == null) {
+            throw new IllegalArgumentException("The observer is null.");
+        }
+        synchronized(mObservers) {
+            int index = mObservers.indexOf(observer);
+            if (index == -1) {
+                throw new IllegalStateException("Observer " + observer + " was not registered.");
+            }
+            mObservers.remove(index);
+        }
+    }
 
-	/**
-	 * Remove all registered observers.
-	 */
-	public void unregisterAll() {
-		synchronized (mObservers) {
-			mObservers.clear();
-		}
-	}
+    /**
+     * Remove all registered observers.
+     */
+    public void unregisterAll() {
+        synchronized(mObservers) {
+            mObservers.clear();
+        }
+    }
 }

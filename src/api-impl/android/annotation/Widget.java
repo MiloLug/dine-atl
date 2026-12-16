@@ -12,14 +12,16 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/annotation/Widget.java at android-security-10.0.0_r75, unmodified.
  */
 
 package android.annotation;
 
+import java.lang.annotation.Target;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
-import java.lang.annotation.Target;
 
 /**
  * Indicates a class is a widget usable by application developers to create UI.
@@ -31,7 +33,7 @@ import java.lang.annotation.Target;
  * </ul>
  * @hide
  */
-@Target({ElementType.TYPE})
+@Target({ ElementType.TYPE })
 @Retention(RetentionPolicy.SOURCE)
 public @interface Widget {
 }

@@ -12,6 +12,8 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/text/GetChars.java at android-security-10.0.0_r75, unmodified.
  */
 
 package android.text;
@@ -22,11 +24,12 @@ package android.text;
  * calling charAt() multiple times.
  */
 public interface GetChars
-    extends CharSequence {
-	/**
-	 * Exactly like String.getChars(): copy chars <code>start</code>
-	 * through <code>end - 1</code> from this CharSequence into <code>dest</code>
-	 * beginning at offset <code>destoff</code>.
-	 */
-	public void getChars(int start, int end, char[] dest, int destoff);
+extends CharSequence
+{
+    /**
+     * Exactly like String.getChars(): copy chars <code>start</code>
+     * through <code>end - 1</code> from this CharSequence into <code>dest</code>
+     * beginning at offset <code>destoff</code>.
+     */
+    public void getChars(int start, int end, char[] dest, int destoff);
 }

@@ -12,6 +12,8 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/animation/AnimatorListenerAdapter.java at android-security-10.0.0_r75, unmodified.
  */
 
 package android.animation;
@@ -21,37 +23,48 @@ package android.animation;
  * Any custom listener that cares only about a subset of the methods of this listener can
  * simply subclass this adapter class instead of implementing the interface directly.
  */
-public abstract class AnimatorListenerAdapter implements Animator.AnimatorListener /*,
-		Animator.AnimatorPauseListener*/
-{
-	/**
-	 * {@inheritDoc}
-	 */
-	public void onAnimationCancel(Animator animation) {
-	}
-	/**
-	 * {@inheritDoc}
-	 */
-	public void onAnimationEnd(Animator animation) {
-	}
-	/**
-	 * {@inheritDoc}
-	 */
-	public void onAnimationRepeat(Animator animation) {
-	}
-	/**
-	 * {@inheritDoc}
-	 */
-	public void onAnimationStart(Animator animation) {
-	}
-	/**
-	 * {@inheritDoc}
-	 */
-	public void onAnimationPause(Animator animation) {
-	}
-	/**
-	 * {@inheritDoc}
-	 */
-	public void onAnimationResume(Animator animation) {
-	}
+public abstract class AnimatorListenerAdapter implements Animator.AnimatorListener,
+        Animator.AnimatorPauseListener {
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void onAnimationCancel(Animator animation) {
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void onAnimationEnd(Animator animation) {
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void onAnimationRepeat(Animator animation) {
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void onAnimationStart(Animator animation) {
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void onAnimationPause(Animator animation) {
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void onAnimationResume(Animator animation) {
+    }
 }

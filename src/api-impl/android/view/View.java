@@ -2344,6 +2344,10 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 		return null;
 	}
 
+	public CharSequence getAccessibilityClassName() {
+		return View.class.getName();
+	}
+
 	private OnLongClickListener on_long_click_listener = null;
 	private float longClickX = Float.NaN;
 	private float longClickY = Float.NaN;

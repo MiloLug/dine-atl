@@ -12,11 +12,20 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/util/SparseIntArray.java at android-security-10.0.0_r75, unmodified.
  */
 
 package android.util;
 
+import android.annotation.UnsupportedAppUsage;
+
 import com.android.internal.util.ArrayUtils;
+import com.android.internal.util.GrowingArrayUtils;
+
+import libcore.util.EmptyArray;
+
+import java.util.Arrays;
 
 /**
  * SparseIntArrays map integers to integers.  Unlike a normal array of integers,
@@ -37,256 +46,272 @@ import com.android.internal.util.ArrayUtils;
  * {@link #keyAt(int)} and {@link #valueAt(int)}. Iterating over the keys using
  * <code>keyAt(int)</code> with ascending values of the index will return the
  * keys in ascending order, or the values corresponding to the keys in ascending
- * order in the case of <code>valueAt(int)<code>.</p>
+ * order in the case of <code>valueAt(int)</code>.</p>
  */
 public class SparseIntArray implements Cloneable {
-	private int[] mKeys;
-	private int[] mValues;
-	private int mSize;
+    @UnsupportedAppUsage(maxTargetSdk = 28) // Use keyAt(int)
+    private int[] mKeys;
+    @UnsupportedAppUsage(maxTargetSdk = 28) // Use valueAt(int), setValueAt(int, int)
+    private int[] mValues;
+    @UnsupportedAppUsage(maxTargetSdk = 28) // Use size()
+    private int mSize;
 
-	/**
-	 * Creates a new SparseIntArray containing no mappings.
-	 */
-	public SparseIntArray() {
-		this(10);
-	}
+    /**
+     * Creates a new SparseIntArray containing no mappings.
+     */
+    public SparseIntArray() {
+        this(10);
+    }
 
-	/**
-	 * Creates a new SparseIntArray containing no mappings that will not
-	 * require any additional memory allocation to store the specified
-	 * number of mappings.  If you supply an initial capacity of 0, the
-	 * sparse array will be initialized with a light-weight representation
-	 * not requiring any additional array allocations.
-	 */
-	public SparseIntArray(int initialCapacity) {
-		if (initialCapacity == 0) {
-			mKeys = ContainerHelpers.EMPTY_INTS;
-			mValues = ContainerHelpers.EMPTY_INTS;
-		} else {
-			initialCapacity = ArrayUtils.idealIntArraySize(initialCapacity);
-			mKeys = new int[initialCapacity];
-			mValues = new int[initialCapacity];
-		}
-		mSize = 0;
-	}
+    /**
+     * Creates a new SparseIntArray containing no mappings that will not
+     * require any additional memory allocation to store the specified
+     * number of mappings.  If you supply an initial capacity of 0, the
+     * sparse array will be initialized with a light-weight representation
+     * not requiring any additional array allocations.
+     */
+    public SparseIntArray(int initialCapacity) {
+        if (initialCapacity == 0) {
+            mKeys = EmptyArray.INT;
+            mValues = EmptyArray.INT;
+        } else {
+            mKeys = ArrayUtils.newUnpaddedIntArray(initialCapacity);
+            mValues = new int[mKeys.length];
+        }
+        mSize = 0;
+    }
 
-	@Override
-	public SparseIntArray clone() {
-		SparseIntArray clone = null;
-		try {
-			clone = (SparseIntArray)super.clone();
-			clone.mKeys = mKeys.clone();
-			clone.mValues = mValues.clone();
-		} catch (CloneNotSupportedException cnse) {
-			/* ignore */
-		}
-		return clone;
-	}
+    @Override
+    public SparseIntArray clone() {
+        SparseIntArray clone = null;
+        try {
+            clone = (SparseIntArray) super.clone();
+            clone.mKeys = mKeys.clone();
+            clone.mValues = mValues.clone();
+        } catch (CloneNotSupportedException cnse) {
+            /* ignore */
+        }
+        return clone;
+    }
 
-	/**
-	 * Gets the int mapped from the specified key, or <code>0</code>
-	 * if no such mapping has been made.
-	 */
-	public int get(int key) {
-		return get(key, 0);
-	}
+    /**
+     * Gets the int mapped from the specified key, or <code>0</code>
+     * if no such mapping has been made.
+     */
+    public int get(int key) {
+        return get(key, 0);
+    }
 
-	/**
-	 * Gets the int mapped from the specified key, or the specified value
-	 * if no such mapping has been made.
-	 */
-	public int get(int key, int valueIfKeyNotFound) {
-		int i = ContainerHelpers.binarySearch(mKeys, mSize, key);
+    /**
+     * Gets the int mapped from the specified key, or the specified value
+     * if no such mapping has been made.
+     */
+    public int get(int key, int valueIfKeyNotFound) {
+        int i = ContainerHelpers.binarySearch(mKeys, mSize, key);
 
-		if (i < 0) {
-			return valueIfKeyNotFound;
-		} else {
-			return mValues[i];
-		}
-	}
+        if (i < 0) {
+            return valueIfKeyNotFound;
+        } else {
+            return mValues[i];
+        }
+    }
 
-	/**
-	 * Removes the mapping from the specified key, if there was any.
-	 */
-	public void delete(int key) {
-		int i = ContainerHelpers.binarySearch(mKeys, mSize, key);
+    /**
+     * Removes the mapping from the specified key, if there was any.
+     */
+    public void delete(int key) {
+        int i = ContainerHelpers.binarySearch(mKeys, mSize, key);
 
-		if (i >= 0) {
-			removeAt(i);
-		}
-	}
+        if (i >= 0) {
+            removeAt(i);
+        }
+    }
 
-	/**
-	 * Removes the mapping at the given index.
-	 */
-	public void removeAt(int index) {
-		System.arraycopy(mKeys, index + 1, mKeys, index, mSize - (index + 1));
-		System.arraycopy(mValues, index + 1, mValues, index, mSize - (index + 1));
-		mSize--;
-	}
+    /**
+     * Removes the mapping at the given index.
+     */
+    public void removeAt(int index) {
+        System.arraycopy(mKeys, index + 1, mKeys, index, mSize - (index + 1));
+        System.arraycopy(mValues, index + 1, mValues, index, mSize - (index + 1));
+        mSize--;
+    }
 
-	/**
-	 * Adds a mapping from the specified key to the specified value,
-	 * replacing the previous mapping from the specified key if there
-	 * was one.
-	 */
-	public void put(int key, int value) {
-		int i = ContainerHelpers.binarySearch(mKeys, mSize, key);
+    /**
+     * Adds a mapping from the specified key to the specified value,
+     * replacing the previous mapping from the specified key if there
+     * was one.
+     */
+    public void put(int key, int value) {
+        int i = ContainerHelpers.binarySearch(mKeys, mSize, key);
 
-		if (i >= 0) {
-			mValues[i] = value;
-		} else {
-			i = ~i;
+        if (i >= 0) {
+            mValues[i] = value;
+        } else {
+            i = ~i;
 
-			if (mSize >= mKeys.length) {
-				int n = ArrayUtils.idealIntArraySize(mSize + 1);
+            mKeys = GrowingArrayUtils.insert(mKeys, mSize, i, key);
+            mValues = GrowingArrayUtils.insert(mValues, mSize, i, value);
+            mSize++;
+        }
+    }
 
-				int[] nkeys = new int[n];
-				int[] nvalues = new int[n];
+    /**
+     * Returns the number of key-value mappings that this SparseIntArray
+     * currently stores.
+     */
+    public int size() {
+        return mSize;
+    }
 
-				// Log.e("SparseIntArray", "grow " + mKeys.length + " to " + n);
-				System.arraycopy(mKeys, 0, nkeys, 0, mKeys.length);
-				System.arraycopy(mValues, 0, nvalues, 0, mValues.length);
+    /**
+     * Given an index in the range <code>0...size()-1</code>, returns
+     * the key from the <code>index</code>th key-value mapping that this
+     * SparseIntArray stores.
+     *
+     * <p>The keys corresponding to indices in ascending order are guaranteed to
+     * be in ascending order, e.g., <code>keyAt(0)</code> will return the
+     * smallest key and <code>keyAt(size()-1)</code> will return the largest
+     * key.</p>
+     *
+     * <p>For indices outside of the range <code>0...size()-1</code>, the behavior is undefined for
+     * apps targeting {@link android.os.Build.VERSION_CODES#P} and earlier, and an
+     * {@link ArrayIndexOutOfBoundsException} is thrown for apps targeting
+     * {@link android.os.Build.VERSION_CODES#Q} and later.</p>
+     */
+    public int keyAt(int index) {
+        if (index >= mSize && UtilConfig.sThrowExceptionForUpperArrayOutOfBounds) {
+            // The array might be slightly bigger than mSize, in which case, indexing won't fail.
+            // Check if exception should be thrown outside of the critical path.
+            throw new ArrayIndexOutOfBoundsException(index);
+        }
+        return mKeys[index];
+    }
 
-				mKeys = nkeys;
-				mValues = nvalues;
-			}
+    /**
+     * Given an index in the range <code>0...size()-1</code>, returns
+     * the value from the <code>index</code>th key-value mapping that this
+     * SparseIntArray stores.
+     *
+     * <p>The values corresponding to indices in ascending order are guaranteed
+     * to be associated with keys in ascending order, e.g.,
+     * <code>valueAt(0)</code> will return the value associated with the
+     * smallest key and <code>valueAt(size()-1)</code> will return the value
+     * associated with the largest key.</p>
+     *
+     * <p>For indices outside of the range <code>0...size()-1</code>, the behavior is undefined for
+     * apps targeting {@link android.os.Build.VERSION_CODES#P} and earlier, and an
+     * {@link ArrayIndexOutOfBoundsException} is thrown for apps targeting
+     * {@link android.os.Build.VERSION_CODES#Q} and later.</p>
+     */
+    public int valueAt(int index) {
+        if (index >= mSize && UtilConfig.sThrowExceptionForUpperArrayOutOfBounds) {
+            // The array might be slightly bigger than mSize, in which case, indexing won't fail.
+            // Check if exception should be thrown outside of the critical path.
+            throw new ArrayIndexOutOfBoundsException(index);
+        }
+        return mValues[index];
+    }
 
-			if (mSize - i != 0) {
-				// Log.e("SparseIntArray", "move " + (mSize - i));
-				System.arraycopy(mKeys, i, mKeys, i + 1, mSize - i);
-				System.arraycopy(mValues, i, mValues, i + 1, mSize - i);
-			}
+    /**
+     * Directly set the value at a particular index.
+     *
+     * <p>For indices outside of the range <code>0...size()-1</code>, the behavior is undefined for
+     * apps targeting {@link android.os.Build.VERSION_CODES#P} and earlier, and an
+     * {@link ArrayIndexOutOfBoundsException} is thrown for apps targeting
+     * {@link android.os.Build.VERSION_CODES#Q} and later.</p>
+     */
+    public void setValueAt(int index, int value) {
+        if (index >= mSize && UtilConfig.sThrowExceptionForUpperArrayOutOfBounds) {
+            // The array might be slightly bigger than mSize, in which case, indexing won't fail.
+            // Check if exception should be thrown outside of the critical path.
+            throw new ArrayIndexOutOfBoundsException(index);
+        }
+        mValues[index] = value;
+    }
 
-			mKeys[i] = key;
-			mValues[i] = value;
-			mSize++;
-		}
-	}
+    /**
+     * Returns the index for which {@link #keyAt} would return the
+     * specified key, or a negative number if the specified
+     * key is not mapped.
+     */
+    public int indexOfKey(int key) {
+        return ContainerHelpers.binarySearch(mKeys, mSize, key);
+    }
 
-	/**
-	 * Returns the number of key-value mappings that this SparseIntArray
-	 * currently stores.
-	 */
-	public int size() {
-		return mSize;
-	}
+    /**
+     * Returns an index for which {@link #valueAt} would return the
+     * specified key, or a negative number if no keys map to the
+     * specified value.
+     * Beware that this is a linear search, unlike lookups by key,
+     * and that multiple keys can map to the same value and this will
+     * find only one of them.
+     */
+    public int indexOfValue(int value) {
+        for (int i = 0; i < mSize; i++)
+            if (mValues[i] == value)
+                return i;
 
-	/**
-	 * Given an index in the range <code>0...size()-1</code>, returns
-	 * the key from the <code>index</code>th key-value mapping that this
-	 * SparseIntArray stores.
-	 *
-	 * <p>The keys corresponding to indices in ascending order are guaranteed to
-	 * be in ascending order, e.g., <code>keyAt(0)</code> will return the
-	 * smallest key and <code>keyAt(size()-1)</code> will return the largest
-	 * key.</p>
-	 */
-	public int keyAt(int index) {
-		return mKeys[index];
-	}
+        return -1;
+    }
 
-	/**
-	 * Given an index in the range <code>0...size()-1</code>, returns
-	 * the value from the <code>index</code>th key-value mapping that this
-	 * SparseIntArray stores.
-	 *
-	 * <p>The values corresponding to indices in ascending order are guaranteed
-	 * to be associated with keys in ascending order, e.g.,
-	 * <code>valueAt(0)</code> will return the value associated with the
-	 * smallest key and <code>valueAt(size()-1)</code> will return the value
-	 * associated with the largest key.</p>
-	 */
-	public int valueAt(int index) {
-		return mValues[index];
-	}
+    /**
+     * Removes all key-value mappings from this SparseIntArray.
+     */
+    public void clear() {
+        mSize = 0;
+    }
 
-	/**
-	 * Returns the index for which {@link #keyAt} would return the
-	 * specified key, or a negative number if the specified
-	 * key is not mapped.
-	 */
-	public int indexOfKey(int key) {
-		return ContainerHelpers.binarySearch(mKeys, mSize, key);
-	}
+    /**
+     * Puts a key/value pair into the array, optimizing for the case where
+     * the key is greater than all existing keys in the array.
+     */
+    public void append(int key, int value) {
+        if (mSize != 0 && key <= mKeys[mSize - 1]) {
+            put(key, value);
+            return;
+        }
 
-	/**
-	 * Returns an index for which {@link #valueAt} would return the
-	 * specified key, or a negative number if no keys map to the
-	 * specified value.
-	 * Beware that this is a linear search, unlike lookups by key,
-	 * and that multiple keys can map to the same value and this will
-	 * find only one of them.
-	 */
-	public int indexOfValue(int value) {
-		for (int i = 0; i < mSize; i++)
-			if (mValues[i] == value)
-				return i;
+        mKeys = GrowingArrayUtils.append(mKeys, mSize, key);
+        mValues = GrowingArrayUtils.append(mValues, mSize, value);
+        mSize++;
+    }
 
-		return -1;
-	}
+    /**
+     * Provides a copy of keys.
+     *
+     * @hide
+     * */
+    public int[] copyKeys() {
+        if (size() == 0) {
+            return null;
+        }
+        return Arrays.copyOf(mKeys, size());
+    }
 
-	/**
-	 * Removes all key-value mappings from this SparseIntArray.
-	 */
-	public void clear() {
-		mSize = 0;
-	}
+    /**
+     * {@inheritDoc}
+     *
+     * <p>This implementation composes a string by iterating over its mappings.
+     */
+    @Override
+    public String toString() {
+        if (size() <= 0) {
+            return "{}";
+        }
 
-	/**
-	 * Puts a key/value pair into the array, optimizing for the case where
-	 * the key is greater than all existing keys in the array.
-	 */
-	public void append(int key, int value) {
-		if (mSize != 0 && key <= mKeys[mSize - 1]) {
-			put(key, value);
-			return;
-		}
-
-		int pos = mSize;
-		if (pos >= mKeys.length) {
-			int n = ArrayUtils.idealIntArraySize(pos + 1);
-
-			int[] nkeys = new int[n];
-			int[] nvalues = new int[n];
-
-			// Log.e("SparseIntArray", "grow " + mKeys.length + " to " + n);
-			System.arraycopy(mKeys, 0, nkeys, 0, mKeys.length);
-			System.arraycopy(mValues, 0, nvalues, 0, mValues.length);
-
-			mKeys = nkeys;
-			mValues = nvalues;
-		}
-
-		mKeys[pos] = key;
-		mValues[pos] = value;
-		mSize = pos + 1;
-	}
-
-	/**
-	 * {@inheritDoc}
-	 *
-	 * <p>This implementation composes a string by iterating over its mappings.
-	 */
-	@Override
-	public String toString() {
-		if (size() <= 0) {
-			return "{}";
-		}
-
-		StringBuilder buffer = new StringBuilder(mSize * 28);
-		buffer.append('{');
-		for (int i = 0; i < mSize; i++) {
-			if (i > 0) {
-				buffer.append(", ");
-			}
-			int key = keyAt(i);
-			buffer.append(key);
-			buffer.append('=');
-			int value = valueAt(i);
-			buffer.append(value);
-		}
-		buffer.append('}');
-		return buffer.toString();
-	}
+        StringBuilder buffer = new StringBuilder(mSize * 28);
+        buffer.append('{');
+        for (int i=0; i<mSize; i++) {
+            if (i > 0) {
+                buffer.append(", ");
+            }
+            int key = keyAt(i);
+            buffer.append(key);
+            buffer.append('=');
+            int value = valueAt(i);
+            buffer.append(value);
+        }
+        buffer.append('}');
+        return buffer.toString();
+    }
 }

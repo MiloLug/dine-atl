@@ -12,11 +12,18 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/util/SparseBooleanArray.java at android-security-10.0.0_r75, unmodified.
  */
 
 package android.util;
 
+import android.annotation.UnsupportedAppUsage;
+
 import com.android.internal.util.ArrayUtils;
+import com.android.internal.util.GrowingArrayUtils;
+
+import libcore.util.EmptyArray;
 
 /**
  * SparseBooleanArrays map integers to booleans.
@@ -41,315 +48,305 @@ import com.android.internal.util.ArrayUtils;
  * order in the case of <code>valueAt(int)</code>.</p>
  */
 public class SparseBooleanArray implements Cloneable {
-	/**
-	 * Creates a new SparseBooleanArray containing no mappings.
-	 */
-	public SparseBooleanArray() {
-		this(10);
-	}
+    /**
+     * Creates a new SparseBooleanArray containing no mappings.
+     */
+    public SparseBooleanArray() {
+        this(10);
+    }
 
-	/**
-	 * Creates a new SparseBooleanArray containing no mappings that will not
-	 * require any additional memory allocation to store the specified
-	 * number of mappings.  If you supply an initial capacity of 0, the
-	 * sparse array will be initialized with a light-weight representation
-	 * not requiring any additional array allocations.
-	 */
-	public SparseBooleanArray(int initialCapacity) {
-		if (initialCapacity == 0) {
-			mKeys = ContainerHelpers.EMPTY_INTS;
-			mValues = ContainerHelpers.EMPTY_BOOLEANS;
-		} else {
-			initialCapacity = ArrayUtils.idealIntArraySize(initialCapacity);
-			mKeys = new int[initialCapacity];
-			mValues = new boolean[initialCapacity];
-		}
-		mSize = 0;
-	}
+    /**
+     * Creates a new SparseBooleanArray containing no mappings that will not
+     * require any additional memory allocation to store the specified
+     * number of mappings.  If you supply an initial capacity of 0, the
+     * sparse array will be initialized with a light-weight representation
+     * not requiring any additional array allocations.
+     */
+    public SparseBooleanArray(int initialCapacity) {
+        if (initialCapacity == 0) {
+            mKeys = EmptyArray.INT;
+            mValues = EmptyArray.BOOLEAN;
+        } else {
+            mKeys = ArrayUtils.newUnpaddedIntArray(initialCapacity);
+            mValues = new boolean[mKeys.length];
+        }
+        mSize = 0;
+    }
 
-	@Override
-	public SparseBooleanArray clone() {
-		SparseBooleanArray clone = null;
-		try {
-			clone = (SparseBooleanArray)super.clone();
-			clone.mKeys = mKeys.clone();
-			clone.mValues = mValues.clone();
-		} catch (CloneNotSupportedException cnse) {
-			/* ignore */
-		}
-		return clone;
-	}
+    @Override
+    public SparseBooleanArray clone() {
+        SparseBooleanArray clone = null;
+        try {
+            clone = (SparseBooleanArray) super.clone();
+            clone.mKeys = mKeys.clone();
+            clone.mValues = mValues.clone();
+        } catch (CloneNotSupportedException cnse) {
+            /* ignore */
+        }
+        return clone;
+    }
 
-	/**
-	 * Gets the boolean mapped from the specified key, or <code>false</code>
-	 * if no such mapping has been made.
-	 */
-	public boolean get(int key) {
-		return get(key, false);
-	}
+    /**
+     * Gets the boolean mapped from the specified key, or <code>false</code>
+     * if no such mapping has been made.
+     */
+    public boolean get(int key) {
+        return get(key, false);
+    }
 
-	/**
-	 * Gets the boolean mapped from the specified key, or the specified value
-	 * if no such mapping has been made.
-	 */
-	public boolean get(int key, boolean valueIfKeyNotFound) {
-		int i = ContainerHelpers.binarySearch(mKeys, mSize, key);
-		if (i < 0) {
-			return valueIfKeyNotFound;
-		} else {
-			return mValues[i];
-		}
-	}
+    /**
+     * Gets the boolean mapped from the specified key, or the specified value
+     * if no such mapping has been made.
+     */
+    public boolean get(int key, boolean valueIfKeyNotFound) {
+        int i = ContainerHelpers.binarySearch(mKeys, mSize, key);
 
-	/**
-	 * Removes the mapping from the specified key, if there was any.
-	 */
-	public void delete(int key) {
-		int i = ContainerHelpers.binarySearch(mKeys, mSize, key);
-		if (i >= 0) {
-			System.arraycopy(mKeys, i + 1, mKeys, i, mSize - (i + 1));
-			System.arraycopy(mValues, i + 1, mValues, i, mSize - (i + 1));
-			mSize--;
-		}
-	}
+        if (i < 0) {
+            return valueIfKeyNotFound;
+        } else {
+            return mValues[i];
+        }
+    }
 
-	/**
-	 * Removes the mapping at the specified index.
-	 * <p>
-	 * For indices outside of the range {@code 0...size()-1}, the behavior is undefined.
-	 */
-	public void removeAt(int index) {
-		System.arraycopy(mKeys, index + 1, mKeys, index, mSize - (index + 1));
-		System.arraycopy(mValues, index + 1, mValues, index, mSize - (index + 1));
-		mSize--;
-	}
+    /**
+     * Removes the mapping from the specified key, if there was any.
+     */
+    public void delete(int key) {
+        int i = ContainerHelpers.binarySearch(mKeys, mSize, key);
 
-	/**
-	 * Adds a mapping from the specified key to the specified value,
-	 * replacing the previous mapping from the specified key if there
-	 * was one.
-	 */
-	public void put(int key, boolean value) {
-		int i = ContainerHelpers.binarySearch(mKeys, mSize, key);
+        if (i >= 0) {
+            System.arraycopy(mKeys, i + 1, mKeys, i, mSize - (i + 1));
+            System.arraycopy(mValues, i + 1, mValues, i, mSize - (i + 1));
+            mSize--;
+        }
+    }
 
-		if (i >= 0) {
-			mValues[i] = value;
-		} else {
-			i = ~i;
+    /**
+     * Removes the mapping at the specified index.
+     * <p>
+     * For indices outside of the range {@code 0...size()-1}, the behavior is undefined.
+     */
+    public void removeAt(int index) {
+        System.arraycopy(mKeys, index + 1, mKeys, index, mSize - (index + 1));
+        System.arraycopy(mValues, index + 1, mValues, index, mSize - (index + 1));
+        mSize--;
+    }
 
-			if (mSize >= mKeys.length) {
-				int n = ArrayUtils.idealIntArraySize(mSize + 1);
+    /**
+     * Adds a mapping from the specified key to the specified value,
+     * replacing the previous mapping from the specified key if there
+     * was one.
+     */
+    public void put(int key, boolean value) {
+        int i = ContainerHelpers.binarySearch(mKeys, mSize, key);
 
-				int[] nkeys = new int[n];
-				boolean[] nvalues = new boolean[n];
+        if (i >= 0) {
+            mValues[i] = value;
+        } else {
+            i = ~i;
 
-				// Log.e("SparseIntArray", "grow " + mKeys.length + " to " + n);
-				System.arraycopy(mKeys, 0, nkeys, 0, mKeys.length);
-				System.arraycopy(mValues, 0, nvalues, 0, mValues.length);
+            mKeys = GrowingArrayUtils.insert(mKeys, mSize, i, key);
+            mValues = GrowingArrayUtils.insert(mValues, mSize, i, value);
+            mSize++;
+        }
+    }
 
-				mKeys = nkeys;
-				mValues = nvalues;
-			}
+    /**
+     * Returns the number of key-value mappings that this SparseBooleanArray
+     * currently stores.
+     */
+    public int size() {
+        return mSize;
+    }
 
-			if (mSize - i != 0) {
-				// Log.e("SparseIntArray", "move " + (mSize - i));
-				System.arraycopy(mKeys, i, mKeys, i + 1, mSize - i);
-				System.arraycopy(mValues, i, mValues, i + 1, mSize - i);
-			}
+    /**
+     * Given an index in the range <code>0...size()-1</code>, returns
+     * the key from the <code>index</code>th key-value mapping that this
+     * SparseBooleanArray stores.
+     *
+     * <p>The keys corresponding to indices in ascending order are guaranteed to
+     * be in ascending order, e.g., <code>keyAt(0)</code> will return the
+     * smallest key and <code>keyAt(size()-1)</code> will return the largest
+     * key.</p>
+     *
+     * <p>For indices outside of the range <code>0...size()-1</code>, the behavior is undefined for
+     * apps targeting {@link android.os.Build.VERSION_CODES#P} and earlier, and an
+     * {@link ArrayIndexOutOfBoundsException} is thrown for apps targeting
+     * {@link android.os.Build.VERSION_CODES#Q} and later.</p>
+     */
+    public int keyAt(int index) {
+        if (index >= mSize && UtilConfig.sThrowExceptionForUpperArrayOutOfBounds) {
+            // The array might be slightly bigger than mSize, in which case, indexing won't fail.
+            // Check if exception should be thrown outside of the critical path.
+            throw new ArrayIndexOutOfBoundsException(index);
+        }
+        return mKeys[index];
+    }
 
-			mKeys[i] = key;
-			mValues[i] = value;
-			mSize++;
-		}
-	}
+    /**
+     * Given an index in the range <code>0...size()-1</code>, returns
+     * the value from the <code>index</code>th key-value mapping that this
+     * SparseBooleanArray stores.
+     *
+     * <p>The values corresponding to indices in ascending order are guaranteed
+     * to be associated with keys in ascending order, e.g.,
+     * <code>valueAt(0)</code> will return the value associated with the
+     * smallest key and <code>valueAt(size()-1)</code> will return the value
+     * associated with the largest key.</p>
+     *
+     * <p>For indices outside of the range <code>0...size()-1</code>, the behavior is undefined for
+     * apps targeting {@link android.os.Build.VERSION_CODES#P} and earlier, and an
+     * {@link ArrayIndexOutOfBoundsException} is thrown for apps targeting
+     * {@link android.os.Build.VERSION_CODES#Q} and later.</p>
+     */
+    public boolean valueAt(int index) {
+        if (index >= mSize && UtilConfig.sThrowExceptionForUpperArrayOutOfBounds) {
+            // The array might be slightly bigger than mSize, in which case, indexing won't fail.
+            // Check if exception should be thrown outside of the critical path.
+            throw new ArrayIndexOutOfBoundsException(index);
+        }
+        return mValues[index];
+    }
 
-	/**
-	 * Returns the number of key-value mappings that this SparseBooleanArray
-	 * currently stores.
-	 */
-	public int size() {
-		return mSize;
-	}
+    /**
+     * Directly set the value at a particular index.
+     *
+     * <p>For indices outside of the range <code>0...size()-1</code>, the behavior is undefined for
+     * apps targeting {@link android.os.Build.VERSION_CODES#P} and earlier, and an
+     * {@link ArrayIndexOutOfBoundsException} is thrown for apps targeting
+     * {@link android.os.Build.VERSION_CODES#Q} and later.</p>
+     */
+    public void setValueAt(int index, boolean value) {
+        if (index >= mSize && UtilConfig.sThrowExceptionForUpperArrayOutOfBounds) {
+            // The array might be slightly bigger than mSize, in which case, indexing won't fail.
+            // Check if exception should be thrown outside of the critical path.
+            throw new ArrayIndexOutOfBoundsException(index);
+        }
+        mValues[index] = value;
+    }
 
-	/**
-	 * Given an index in the range <code>0...size()-1</code>, returns
-	 * the key from the <code>index</code>th key-value mapping that this
-	 * SparseBooleanArray stores.
-	 *
-	 * <p>The keys corresponding to indices in ascending order are guaranteed to
-	 * be in ascending order, e.g., <code>keyAt(0)</code> will return the
-	 * smallest key and <code>keyAt(size()-1)</code> will return the largest
-	 * key.</p>
-	 *
-	 * <p>For indices outside of the range <code>0...size()-1</code>, the behavior is undefined for
-	 * apps targeting {@link android.os.Build.VERSION_CODES#P} and earlier, and an
-	 * {@link ArrayIndexOutOfBoundsException} is thrown for apps targeting
-	 * {@link android.os.Build.VERSION_CODES#Q} and later.</p>
-	 */
-	public int keyAt(int index) {
-		return mKeys[index];
-	}
+    /** @hide */
+    public void setKeyAt(int index, int key) {
+        if (index >= mSize) {
+            // The array might be slightly bigger than mSize, in which case, indexing won't fail.
+            throw new ArrayIndexOutOfBoundsException(index);
+        }
+        mKeys[index] = key;
+    }
 
-	/**
-	 * Given an index in the range <code>0...size()-1</code>, returns
-	 * the value from the <code>index</code>th key-value mapping that this
-	 * SparseBooleanArray stores.
-	 *
-	 * <p>The values corresponding to indices in ascending order are guaranteed
-	 * to be associated with keys in ascending order, e.g.,
-	 * <code>valueAt(0)</code> will return the value associated with the
-	 * smallest key and <code>valueAt(size()-1)</code> will return the value
-	 * associated with the largest key.</p>
-	 *
-	 * <p>For indices outside of the range <code>0...size()-1</code>, the behavior is undefined for
-	 * apps targeting {@link android.os.Build.VERSION_CODES#P} and earlier, and an
-	 * {@link ArrayIndexOutOfBoundsException} is thrown for apps targeting
-	 * {@link android.os.Build.VERSION_CODES#Q} and later.</p>
-	 */
-	public boolean valueAt(int index) {
-		return mValues[index];
-	}
+    /**
+     * Returns the index for which {@link #keyAt} would return the
+     * specified key, or a negative number if the specified
+     * key is not mapped.
+     */
+    public int indexOfKey(int key) {
+        return ContainerHelpers.binarySearch(mKeys, mSize, key);
+    }
 
-	/**
-	 * Directly set the value at a particular index.
-	 *
-	 * <p>For indices outside of the range <code>0...size()-1</code>, the behavior is undefined for
-	 * apps targeting {@link android.os.Build.VERSION_CODES#P} and earlier, and an
-	 * {@link ArrayIndexOutOfBoundsException} is thrown for apps targeting
-	 * {@link android.os.Build.VERSION_CODES#Q} and later.</p>
-	 */
-	public void setValueAt(int index, boolean value) {
-		mValues[index] = value;
-	}
+    /**
+     * Returns an index for which {@link #valueAt} would return the
+     * specified key, or a negative number if no keys map to the
+     * specified value.
+     * Beware that this is a linear search, unlike lookups by key,
+     * and that multiple keys can map to the same value and this will
+     * find only one of them.
+     */
+    public int indexOfValue(boolean value) {
+        for (int i = 0; i < mSize; i++)
+            if (mValues[i] == value)
+                return i;
 
-	/** @hide */
-	public void setKeyAt(int index, int key) {
-		if (index >= mSize) {
-			// The array might be slightly bigger than mSize, in which case, indexing won't fail.
-			throw new ArrayIndexOutOfBoundsException(index);
-		}
-		mKeys[index] = key;
-	}
+        return -1;
+    }
 
-	/**
-	 * Returns the index for which {@link #keyAt} would return the
-	 * specified key, or a negative number if the specified
-	 * key is not mapped.
-	 */
-	public int indexOfKey(int key) {
-		return ContainerHelpers.binarySearch(mKeys, mSize, key);
-	}
+    /**
+     * Removes all key-value mappings from this SparseBooleanArray.
+     */
+    public void clear() {
+        mSize = 0;
+    }
 
-	/**
-	 * Returns an index for which {@link #valueAt} would return the
-	 * specified key, or a negative number if no keys map to the
-	 * specified value.
-	 * Beware that this is a linear search, unlike lookups by key,
-	 * and that multiple keys can map to the same value and this will
-	 * find only one of them.
-	 */
-	public int indexOfValue(boolean value) {
-		for (int i = 0; i < mSize; i++)
-			if (mValues[i] == value)
-				return i;
-		return -1;
-	}
+    /**
+     * Puts a key/value pair into the array, optimizing for the case where
+     * the key is greater than all existing keys in the array.
+     */
+    public void append(int key, boolean value) {
+        if (mSize != 0 && key <= mKeys[mSize - 1]) {
+            put(key, value);
+            return;
+        }
 
-	/**
-	 * Removes all key-value mappings from this SparseBooleanArray.
-	 */
-	public void clear() {
-		mSize = 0;
-	}
+        mKeys = GrowingArrayUtils.append(mKeys, mSize, key);
+        mValues = GrowingArrayUtils.append(mValues, mSize, value);
+        mSize++;
+    }
 
-	/**
-	 * Puts a key/value pair into the array, optimizing for the case where
-	 * the key is greater than all existing keys in the array.
-	 */
-	public void append(int key, boolean value) {
-		if (mSize != 0 && key <= mKeys[mSize - 1]) {
-			put(key, value);
-			return;
-		}
+    @Override
+    public int hashCode() {
+        int hashCode = mSize;
+        for (int i = 0; i < mSize; i++) {
+            hashCode = 31 * hashCode + mKeys[i] | (mValues[i] ? 1 : 0);
+        }
+        return hashCode;
+    }
 
-		int pos = mSize;
-		if (pos >= mKeys.length) {
-			int n = ArrayUtils.idealIntArraySize(pos + 1);
+    @Override
+    public boolean equals(Object that) {
+      if (this == that) {
+          return true;
+      }
 
-			int[] nkeys = new int[n];
-			boolean[] nvalues = new boolean[n];
+      if (!(that instanceof SparseBooleanArray)) {
+          return false;
+      }
 
-			// Log.e("SparseIntArray", "grow " + mKeys.length + " to " + n);
-			System.arraycopy(mKeys, 0, nkeys, 0, mKeys.length);
-			System.arraycopy(mValues, 0, nvalues, 0, mValues.length);
+      SparseBooleanArray other = (SparseBooleanArray) that;
+      if (mSize != other.mSize) {
+          return false;
+      }
 
-			mKeys = nkeys;
-			mValues = nvalues;
-		}
+      for (int i = 0; i < mSize; i++) {
+          if (mKeys[i] != other.mKeys[i]) {
+              return false;
+          }
+          if (mValues[i] != other.mValues[i]) {
+              return false;
+          }
+      }
+      return true;
+    }
 
-		mKeys[pos] = key;
-		mValues[pos] = value;
-		mSize = pos + 1;
-	}
+    /**
+     * {@inheritDoc}
+     *
+     * <p>This implementation composes a string by iterating over its mappings.
+     */
+    @Override
+    public String toString() {
+        if (size() <= 0) {
+            return "{}";
+        }
 
-	@Override
-	public int hashCode() {
-		int hashCode = mSize;
-		for (int i = 0; i < mSize; i++) {
-			hashCode = 31 * hashCode + mKeys[i] | (mValues[i] ? 1 : 0);
-		}
-		return hashCode;
-	}
+        StringBuilder buffer = new StringBuilder(mSize * 28);
+        buffer.append('{');
+        for (int i=0; i<mSize; i++) {
+            if (i > 0) {
+                buffer.append(", ");
+            }
+            int key = keyAt(i);
+            buffer.append(key);
+            buffer.append('=');
+            boolean value = valueAt(i);
+            buffer.append(value);
+        }
+        buffer.append('}');
+        return buffer.toString();
+    }
 
-	@Override
-	public boolean equals(Object that) {
-		if (this == that) {
-			return true;
-		}
-		if (!(that instanceof SparseBooleanArray)) {
-			return false;
-		}
-		SparseBooleanArray other = (SparseBooleanArray)that;
-		if (mSize != other.mSize) {
-			return false;
-		}
-		for (int i = 0; i < mSize; i++) {
-			if (mKeys[i] != other.mKeys[i]) {
-				return false;
-			}
-			if (mValues[i] != other.mValues[i]) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	/**
-	 * {@inheritDoc}
-	 *
-	 * <p>This implementation composes a string by iterating over its mappings.
-	 */
-	@Override
-	public String toString() {
-		if (size() <= 0) {
-			return "{}";
-		}
-		StringBuilder buffer = new StringBuilder(mSize * 28);
-		buffer.append('{');
-		for (int i = 0; i < mSize; i++) {
-			if (i > 0) {
-				buffer.append(", ");
-			}
-			int key = keyAt(i);
-			buffer.append(key);
-			buffer.append('=');
-			boolean value = valueAt(i);
-			buffer.append(value);
-		}
-		buffer.append('}');
-		return buffer.toString();
-	}
-	private int[] mKeys;
-	private boolean[] mValues;
-	private int mSize;
+    @UnsupportedAppUsage(maxTargetSdk = 28) // Use keyAt(int)
+    private int[] mKeys;
+    @UnsupportedAppUsage(maxTargetSdk = 28) // Use valueAt(int), setValueAt(int, boolean)
+    private boolean[] mValues;
+    @UnsupportedAppUsage(maxTargetSdk = 28) // Use size()
+    private int mSize;
 }

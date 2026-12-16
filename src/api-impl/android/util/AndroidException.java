@@ -12,6 +12,8 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/util/AndroidException.java at android-security-10.0.0_r75, unmodified.
  */
 
 package android.util;
@@ -19,19 +21,26 @@ package android.util;
 /**
  * Base class for all checked exceptions thrown by the Android frameworks.
  */
-public class AndroidException extends Exception{
-	public AndroidException(){}
+public class AndroidException extends Exception {
+    public AndroidException() {
+    }
 
-	public AndroidException(String name){
-		super(name);
-}
+    public AndroidException(String name) {
+        super(name);
+    }
 
-public AndroidException(String name, Throwable cause) {
-	super(name, cause);
-}
+    public AndroidException(String name, Throwable cause) {
+        super(name, cause);
+    }
 
-public AndroidException(Exception cause) {
-	super(cause);
-}
-}
-;
+    public AndroidException(Exception cause) {
+        super(cause);
+    }
+
+    /** @hide */
+    protected AndroidException(String message, Throwable cause, boolean enableSuppression,
+            boolean writableStackTrace) {
+        super(message, cause, enableSuppression, writableStackTrace);
+    }
+};
+

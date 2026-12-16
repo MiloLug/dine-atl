@@ -12,16 +12,18 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/annotation/Nullable.java at android-security-10.0.0_r75, unmodified.
  */
 package android.annotation;
+
+import java.lang.annotation.Retention;
+import java.lang.annotation.Target;
 
 import static java.lang.annotation.ElementType.FIELD;
 import static java.lang.annotation.ElementType.METHOD;
 import static java.lang.annotation.ElementType.PARAMETER;
-import static java.lang.annotation.RetentionPolicy.CLASS;
-
-import java.lang.annotation.Retention;
-import java.lang.annotation.Target;
+import static java.lang.annotation.RetentionPolicy.SOURCE;
 
 /**
  * Denotes that a parameter, field or method return value can be null.
@@ -39,7 +41,7 @@ import java.lang.annotation.Target;
  * @returnDoc This value may be {@code null}.
  * @hide
  */
-@Retention(CLASS)
+@Retention(SOURCE)
 @Target({METHOD, PARAMETER, FIELD})
 public @interface Nullable {
 }

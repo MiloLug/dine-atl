@@ -6,8 +6,8 @@ file lists what this fork ports and where it came from, for the notices a distri
 `NOTICE-AOSP.txt` is the attribution notice of frameworks/base's NOTICE file that the license's
 section 4(d) asks a distribution to carry.
 
-- A whole-file copy keeps AOSP's header, which also names the AOSP file and tag and says it is
-  modified.
+- A whole-file copy keeps AOSP's header, which also names the AOSP file and tag and says whether
+  it is modified.
 - A file with ported parts starts with a "Portions Copyright (C) <year> The Android Open Source
   Project" notice that names the AOSP file and tag; the ported blocks are marked
   `/* Copyright (C) <year> The Android Open Source Project */`.
@@ -194,6 +194,31 @@ name another project.
 | `security/keystore/StrongBoxUnavailableException.java`, `SecureKeyImportUnavailableException.java` | `keystore/java/android/security/keystore/` | the whole files without an `android.security.KeyStoreException` cause |
 | `security/keystore/UserAuthArgs.java`, `ArrayUtils.java`, `Utils.java`, `KeyExpiredException.java`, `KeyNotYetValidException.java`, `KeyPermanentlyInvalidatedException.java`, `UserNotAuthenticatedException.java`, `UserPresenceUnavailableException.java` | `keystore/java/android/security/keystore/` | the whole files |
 | `annotation/StringDef.java`, `annotation/TestApi.java` | `core/java/android/annotation/` | the whole files |
+| `animation/` `AnimatorListenerAdapter`, `TypeEvaluator` | the same files in `core/java/android/animation/` | the whole files |
+| `annotation/` `FloatRange`, `IntRange`, `NonNull`, `Nullable`, `SystemApi`, `TargetApi`, `Widget` | the same files in `core/java/android/annotation/` | the whole files |
+| `content/` `AsyncQueryHandler`, `ContentUris`, `Loader`, `MutableContextWrapper`, `ServiceConnection` | the same files in `core/java/android/content/` | the whole files |
+| `database/` `AbstractWindowedCursor`, `ContentObservable`, `Observable`, `StaleDataException` | the same files in `core/java/android/database/` | the whole files |
+| `database/sqlite/DatabaseObjectNotClosedException.java` | `core/java/android/database/sqlite/DatabaseObjectNotClosedException.java` | the whole file |
+| `graphics/Xfermode.java` | `graphics/java/android/graphics/Xfermode.java` | the whole file |
+| `graphics/drawable/` `Animatable`, `Animatable2` | the same files in `graphics/java/android/graphics/drawable/` | the whole files |
+| `graphics/drawable/shapes/` `OvalShape`, `PathShape` | the same files in `graphics/java/android/graphics/drawable/shapes/` | the whole files |
+| `hardware/camera2/CameraAccessException.java` | `core/java/android/hardware/camera2/CameraAccessException.java` | the whole file |
+| `net/` `UriCodec`, `UrlQuerySanitizer` | the same files in `core/java/android/net/` | the whole files |
+| `os/` `BadParcelableException`, `DeadObjectException`, `IInterface`, `ParcelFormatException` | the same files in `core/java/android/os/` | the whole files |
+| `provider/` `BaseColumns`, `Column` | the same files in `core/java/android/provider/` | the whole files |
+| `speech/tts/UtteranceProgressListener.java` | `core/java/android/speech/tts/UtteranceProgressListener.java` | the whole file |
+| `text/` `Annotation`, `AutoText`, `GetChars`, `Spannable`, `Spanned` | the same files in `core/java/android/text/` | the whole files |
+| `text/method/` `MovementMethod`, `TransformationMethod` | the same files in `core/java/android/text/method/` | the whole files |
+| `text/style/` `DynamicDrawableSpan`, `ParagraphStyle`, `UpdateAppearance`, `UpdateLayout` | the same files in `core/java/android/text/style/` | the whole files |
+| `util/` `AndroidException`, `AndroidRuntimeException`, `Base64OutputStream`, `DebugUtils`, `LongSparseArray`, `LruCache`, `Pair`, `Pools`, `SparseArray`, `SparseBooleanArray`, `SparseIntArray`, `SparseLongArray`, `StateSet`, `UtilConfig`, `XmlPullAttributes` | the same files in `core/java/android/util/` | the whole files |
+| `view/` `SoundEffectConstants`, `ViewManager` | the same files in `core/java/android/view/` | the whole files |
+| `view/animation/` `Interpolator`, `Transformation` | the same files in `core/java/android/view/animation/` | the whole files |
+| `view/inputmethod/InputMethodSession.java` | `core/java/android/view/inputmethod/InputMethodSession.java` | the whole file |
+| `webkit/` `ServiceWorkerClient`, `ValueCallback`, `WebResourceRequest`, `WebResourceResponse` | the same files in `core/java/android/webkit/` | the whole files |
+| `widget/` `Filter`, `FilterQueryProvider`, `Filterable`, `ListAdapter`, `SectionIndexer`, `TextSwitcher`, `ThemedSpinnerAdapter` | the same files in `core/java/android/widget/` | the whole files |
+| `../com/android/internal/util/GrowingArrayUtils.java` | `core/java/com/android/internal/util/GrowingArrayUtils.java` | the whole file |
+| `../javax/microedition/khronos/egl/EGLSurface.java` | `opengl/java/javax/microedition/khronos/egl/EGLSurface.java` | the whole file |
+| `../javax/microedition/khronos/opengles/GL10Ext.java` | `opengl/java/javax/microedition/khronos/opengles/GL10Ext.java` | the whole file |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 

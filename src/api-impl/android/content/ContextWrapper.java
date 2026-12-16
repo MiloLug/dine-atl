@@ -11,21 +11,21 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.Objects;
 
 public class ContextWrapper extends Context {
-	protected Context baseContext;
+	protected Context mBase;
 
 	public ContextWrapper(Context baseContext) {
-		this.baseContext = baseContext;
+		this.mBase = baseContext;
 	}
 
 	public Context getBaseContext() {
-		return baseContext;
+		return mBase;
 	}
 
 	protected void attachBaseContext(Context baseContext) {
-		if (this.baseContext != null) {
+		if (this.mBase != null) {
 			throw new IllegalStateException("Base context already set");
 		}
-		this.baseContext = baseContext;
+		this.mBase = baseContext;
 	}
 
 	public void atl_attach_base_context(Context baseContext) {
@@ -35,106 +35,106 @@ public class ContextWrapper extends Context {
 
 	@Override
 	public Resources.Theme getTheme() {
-		return this.baseContext.getTheme();
+		return this.mBase.getTheme();
 	}
 
 	@Override
 	public ApplicationInfo getApplicationInfo() {
-		return this.baseContext.getApplicationInfo();
+		return this.mBase.getApplicationInfo();
 	}
 
 	@Override
 	public Object getSystemService(String name) {
-		return this.baseContext.getSystemService(name);
+		return this.mBase.getSystemService(name);
 	}
 
 	@Override
 	public Object getSystemService(Class<?> serviceClass) throws InstantiationException, IllegalAccessException, InvocationTargetException {
-		return this.baseContext.getSystemService(serviceClass);
+		return this.mBase.getSystemService(serviceClass);
 	}
 
 	@Override
 	public Resources getResources() {
-		return this.baseContext.getResources();
+		return this.mBase.getResources();
 	}
 
 	@Override
 	public ClassLoader getClassLoader() {
-		return this.baseContext.getClassLoader();
+		return this.mBase.getClassLoader();
 	}
 
 	@Override
 	public ComponentName startService(Intent intent) {
-		return this.baseContext.startService(intent);
+		return this.mBase.startService(intent);
 	}
 
 	@Override
 	public boolean bindService(Intent intent, ServiceConnection serviceConnection, int flags) {
-		return this.baseContext.bindService(intent, serviceConnection, flags);
+		return this.mBase.bindService(intent, serviceConnection, flags);
 	}
 
 	@Override
 	public void startActivity(Intent intent) {
-		this.baseContext.startActivity(intent);
+		this.mBase.startActivity(intent);
 	}
 
 	@Override
 	public void setTheme(int resId) {
-		this.baseContext.setTheme(resId);
+		this.mBase.setTheme(resId);
 	}
 
 	@Override
 	public boolean isRestricted() {
-		return this.baseContext.isRestricted();
+		return this.mBase.isRestricted();
 	}
 
 	@Override
 	public boolean stopService(Intent intent) {
-		return this.baseContext.stopService(intent);
+		return this.mBase.stopService(intent);
 	}
 
 	@Override
 	public Context createPackageContext(String packageName, int flags) throws PackageManager.NameNotFoundException {
-		return this.baseContext.createPackageContext(packageName, flags);
+		return this.mBase.createPackageContext(packageName, flags);
 	}
 
 	@Override
 	public Context createConfigurationContext(Configuration configuration) {
-		return this.baseContext.createConfigurationContext(configuration);
+		return this.mBase.createConfigurationContext(configuration);
 	}
 
 	@Override
 	public Context createDisplayContext(Display display) {
-		return this.baseContext.createDisplayContext(display);
+		return this.mBase.createDisplayContext(display);
 	}
 
 	@Override
 	public boolean isDeviceProtectedStorage() {
-		return this.baseContext.isDeviceProtectedStorage();
+		return this.mBase.isDeviceProtectedStorage();
 	}
 
 	@Override
 	public Context createDeviceProtectedStorageContext() {
-		return this.baseContext.createDeviceProtectedStorageContext();
+		return this.mBase.createDeviceProtectedStorageContext();
 	}
 
 	@Override
 	public int getThemeResId() {
-		return this.baseContext.getThemeResId();
+		return this.mBase.getThemeResId();
 	}
 
 	@Override
 	public Looper getMainLooper() {
-		return this.baseContext.getMainLooper();
+		return this.mBase.getMainLooper();
 	}
 
 	@Override
 	public ATLLoadedApp get_atl_loaded_app() {
-		return this.baseContext.get_atl_loaded_app();
+		return this.mBase.get_atl_loaded_app();
 	}
 
 	@Override
 	public ATLLoadedApp atl_process_app() {
-		return this.baseContext.atl_process_app();
+		return this.mBase.atl_process_app();
 	}
 }

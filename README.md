@@ -109,3 +109,20 @@ If you want to contribute, and find the codebase overwhelming, don't hesitate to
 
 - the correct format for changing verbosity of messages going through android's logging library is `ANDROID_LOG_TAGS=*:v` (where `*` is "all tags" and `v` is "verbosity `verbose` or lesser"  
 (note that specifying anything other than `*` as the tag will not work with the host version of liblog)
+
+### License
+
+Code written by Lia Va for this fork is under the MIT license (`LICENSE-MIT.txt`), except code
+ported or moved from upstream ATL, which keeps ATL's license until it is reviewed.
+
+Code by others keeps the license its header or folder states:
+
+- upstream ATL code: the GNU GPL version 3 (`LICENSE.txt`);
+- AOSP code: the Apache License 2.0 (`LICENSE-APACHE-2.0.txt`, `NOTICE-AOSP.txt`); the fork's own
+  ports are listed in `doc/AOSP.md`;
+- TagSoup (`src/api-impl/org/ccil/cowan/tagsoup/`): the Apache License 2.0;
+- the Wayland protocol XML in `protocol/`: the notice in each file;
+- `src/api-impl-jni/views/gdkarrayimpl.c` (from GTK) and the UnifiedPush D-Bus XML in
+  `src/backends/system/desktop-linux/`: the GNU LGPL, as their headers state.
+
+A build that includes GPL code is under the GPL as a whole.

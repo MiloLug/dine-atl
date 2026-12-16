@@ -12,9 +12,12 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From opengl/java/javax/microedition/khronos/egl/EGLSurface.java at android-security-10.0.0_r75, unmodified.
  */
 
 package javax.microedition.khronos.egl;
 
-public abstract class EGLSurface {
+public abstract class EGLSurface
+{
 }

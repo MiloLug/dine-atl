@@ -12,26 +12,28 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/view/ViewManager.java at android-security-10.0.0_r75, unmodified.
  */
 
 package android.view;
 
-/**
- * Interface to let you add and remove child views to an Activity. To get an instance
- * of this class, call {@link android.content.Context#getSystemService(java.lang.String) Context.getSystemService()}.
- */
-public interface ViewManager {
-	/**
-	 * Assign the passed LayoutParams to the passed View and add the view to the window.
-	 * <p>Throws {@link android.view.WindowManager.BadTokenException} for certain programming
-	 * errors, such as adding a second view to a window without removing the first view.
-	 * <p>Throws {@link android.view.WindowManager.InvalidDisplayException} if the window is on a
-	 * secondary {@link Display} and the specified display can't be found
-	 * (see {@link android.app.Presentation}).
-	 * @param view The view to be added to this window.
-	 * @param params The LayoutParams to assign to view.
-	 */
-	public void addView(View view, ViewGroup.LayoutParams params);
-	public void updateViewLayout(View view, ViewGroup.LayoutParams params);
-	public void removeView(View view);
+/** Interface to let you add and remove child views to an Activity. To get an instance
+  * of this class, call {@link android.content.Context#getSystemService(java.lang.String) Context.getSystemService()}.
+  */
+public interface ViewManager
+{
+    /**
+     * Assign the passed LayoutParams to the passed View and add the view to the window.
+     * <p>Throws {@link android.view.WindowManager.BadTokenException} for certain programming
+     * errors, such as adding a second view to a window without removing the first view.
+     * <p>Throws {@link android.view.WindowManager.InvalidDisplayException} if the window is on a
+     * secondary {@link Display} and the specified display can't be found
+     * (see {@link android.app.Presentation}).
+     * @param view The view to be added to this window.
+     * @param params The LayoutParams to assign to view.
+     */
+    public void addView(View view, ViewGroup.LayoutParams params);
+    public void updateViewLayout(View view, ViewGroup.LayoutParams params);
+    public void removeView(View view);
 }

@@ -25,6 +25,9 @@ import java.util.regex.Pattern;
 
 public class TextUtils {
 	/** @hide */
+	public static final int ANNOTATION = 18;
+
+	/** @hide */
 	public static CharSequence stringOrSpannedString(CharSequence source) {
 		if (source == null)
 			return null;

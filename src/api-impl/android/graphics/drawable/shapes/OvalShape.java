@@ -12,6 +12,8 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From graphics/java/android/graphics/drawable/shapes/OvalShape.java at android-security-10.0.0_r75, unmodified.
  */
 
 package android.graphics.drawable.shapes;
@@ -30,22 +32,23 @@ import android.graphics.RectF;
  */
 public class OvalShape extends RectShape {
 
-	public OvalShape() {}
+    public OvalShape() {}
 
-	@Override
-	public void draw(Canvas canvas, Paint paint) {
-		canvas.drawOval(rect(), paint);
-	}
+    @Override
+    public void draw(Canvas canvas, Paint paint) {
+        canvas.drawOval(rect(), paint);
+    }
 
-	@Override
-	public void getOutline(Outline outline) {
-		final RectF rect = rect();
-		outline.setOval((int)Math.ceil(rect.left), (int)Math.ceil(rect.top),
-		                (int)Math.floor(rect.right), (int)Math.floor(rect.bottom));
-	}
+    @Override
+    public void getOutline(Outline outline) {
+        final RectF rect = rect();
+        outline.setOval((int) Math.ceil(rect.left), (int) Math.ceil(rect.top),
+                (int) Math.floor(rect.right), (int) Math.floor(rect.bottom));
+    }
 
-	@Override
-	public OvalShape clone() throws CloneNotSupportedException {
-		return (OvalShape)super.clone();
-	}
+    @Override
+    public OvalShape clone() throws CloneNotSupportedException {
+        return (OvalShape) super.clone();
+    }
 }
+

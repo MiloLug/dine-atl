@@ -8,9 +8,15 @@ public class AnimatedVectorDrawable extends Drawable implements Animatable2 {
 		return false;
 	}
 
+	public void clearAnimationCallbacks() {}
+
 	public void start() {}
 
 	public void stop() {}
+
+	public boolean isRunning() {
+		return false;
+	}
 
 	@Override
 	public ConstantState getConstantState() {

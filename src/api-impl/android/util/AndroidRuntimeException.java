@@ -12,6 +12,8 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/util/AndroidRuntimeException.java at android-security-10.0.0_r75, unmodified.
  */
 
 package android.util;
@@ -19,19 +21,20 @@ package android.util;
 /**
  * Base class for all unchecked exceptions thrown by the Android frameworks.
  */
-public class AndroidRuntimeException extends RuntimeException{
-	public AndroidRuntimeException(){}
+public class AndroidRuntimeException extends RuntimeException {
+    public AndroidRuntimeException() {
+    }
 
-	public AndroidRuntimeException(String name){
-		super(name);
-}
+    public AndroidRuntimeException(String name) {
+        super(name);
+    }
 
-public AndroidRuntimeException(String name, Throwable cause) {
-	super(name, cause);
-}
+    public AndroidRuntimeException(String name, Throwable cause) {
+        super(name, cause);
+    }
 
-public AndroidRuntimeException(Exception cause) {
-	super(cause);
-}
-}
-;
+    public AndroidRuntimeException(Exception cause) {
+        super(cause);
+    }
+};
+

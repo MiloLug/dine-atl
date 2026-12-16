@@ -12,6 +12,8 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/content/MutableContextWrapper.java at android-security-10.0.0_r75, unmodified.
  */
 
 package android.content;
@@ -21,18 +23,18 @@ package android.content;
  * be modified after it is initially set.
  */
 public class MutableContextWrapper extends ContextWrapper {
-	public MutableContextWrapper(Context base) {
-		super(base);
-	}
-
-	/**
-	* Change the base context for this ContextWrapper. All calls will then be
-	* delegated to the base context.  Unlike ContextWrapper, the base context
-	* can be changed even after one is already set.
-	* 
-	* @param base The new base context for this wrapper.
-	*/
-	public void setBaseContext(Context base) {
-		this.baseContext = base;
-	}
+    public MutableContextWrapper(Context base) {
+        super(base);
+    }
+    
+    /**
+     * Change the base context for this ContextWrapper. All calls will then be
+     * delegated to the base context.  Unlike ContextWrapper, the base context
+     * can be changed even after one is already set.
+     * 
+     * @param base The new base context for this wrapper.
+     */
+    public void setBaseContext(Context base) {
+        mBase = base;
+    }
 }
