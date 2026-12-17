@@ -5,6 +5,7 @@
 #include "../generated_headers/android_content_res_XmlBlock.h"
 
 #include "../defines.h"
+#include "jni_calls.h"
 
 JNIEXPORT jlong JNICALL Java_android_content_res_XmlBlock_nativeCreate(JNIEnv *env, jclass this, jbyteArray data, jint offset, jint length)
 {
@@ -39,7 +40,7 @@ JNIEXPORT jint JNICALL Java_android_content_res_XmlBlock_nativeNext(JNIEnv *env,
 				return code;
 
 			case BAD_DOCUMENT:
-				(*env)->ThrowNew(env, (*env)->FindClass(env, "org/xmlpull/v1/XmlPullParserException"), "ResXMLParser_next returned BAD_DOCUMENT");
+				(*env)->ThrowNew(env, jc_class(env, JC_CLASS_XmlPullParserException), "ResXMLParser_next returned BAD_DOCUMENT");
 				return code;
 			default:
 				continue;

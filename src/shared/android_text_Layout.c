@@ -6,6 +6,7 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_text_Layout.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 #include "src/slots/gfx.h"
 
 #include "text.h"
@@ -380,7 +381,7 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1draw_1custom_1canvas(JNI
 		uint16_t *text = shown(layout, line, &len);
 		jstring string = (*env)->NewString(env, text, len);
 		free(text);
-		(*env)->CallVoidMethod(env, canvas, handle_cache.canvas.drawText, string, (jint)0, (jint)len, (jfloat)line_left(layout, line), (jfloat)(i * line_height(layout) - layout->metrics.ascent), paint);
+		jc_Canvas_drawText(env, canvas, string, (jint)0, (jint)len, (jfloat)line_left(layout, line), (jfloat)(i * line_height(layout) - layout->metrics.ascent), paint);
 		(*env)->DeleteLocalRef(env, string);
 		if ((*env)->ExceptionCheck(env))
 			return;

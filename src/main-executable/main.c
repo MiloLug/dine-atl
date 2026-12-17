@@ -9,6 +9,7 @@
 
 #include "../api-impl-jni/defines.h"
 #include "../api-impl-jni/util.h"
+#include "jni_calls.h"
 #include "../api-impl-jni/app/android_app_Activity.h"
 #include "../api-impl-jni/content/android_content_Context.h"
 #include "../shared/app.h"
@@ -157,7 +158,7 @@ static void parse_string_extras(JNIEnv *env, char **extra_string_keys, jobject i
 			fprintf(stderr, "extra string arg not in 'key=value' format: '%s'\n", *arg);
 			exit(1);
 		}
-		(*env)->CallObjectMethod(env, intent, handle_cache.intent.putExtraCharSequence, _JSTRING(keyval[0]), _JSTRING(keyval[1]));
+		jc_Intent_putExtraCharSequence(env, intent, _JSTRING(keyval[0]), _JSTRING(keyval[1]));
 		g_strfreev(keyval);
 	}
 	g_regex_unref(regex);
@@ -173,11 +174,11 @@ static gboolean on_drop(GtkDropTarget *target, const GValue *value, double x, do
 
 	JNIEnv *env = get_jni_env();
 	(*env)->PushLocalFrame(env, 8); // GTK calls it from the base JNI frame
-	jobject intent = (*env)->NewObject(env, handle_cache.intent.class, handle_cache.intent.constructor);
-	_SET_OBJ_FIELD(intent, "action", "Ljava/lang/String;", _JSTRING("android.intent.action.SEND"));
-	_SET_OBJ_FIELD(intent, "data", "Landroid/net/Uri;", (*env)->CallStaticObjectMethod(env, handle_cache.uri.class, handle_cache.uri.parse, _JSTRING(data)));
+	jobject intent = jc_Intent_new(env);
+	jc_set_Intent_action(env, intent, _JSTRING("android.intent.action.SEND"));
+	jc_set_Intent_data(env, intent, jc_Uri_parse(env, _JSTRING(data)));
 
-	jobject activity = (*env)->CallStaticObjectMethod(env, handle_cache.context.class, handle_cache.context.resolveActivityInternal, host_app->record, intent);
+	jobject activity = jc_Context_resolveActivityInternal(env, host_app->record, intent);
 	exit_on_exception(env);
 	gboolean resolved = activity != NULL;
 	if (resolved)
@@ -278,9 +279,7 @@ static void start_app(GtkApplication *app, char **apks, int napks, const char *p
 		atl_exit(env, 1);
 	atl_app_take_attaches(env, host_app);
 
-	// Apps which extract libraries on their own can place them anywhere in their data dir. Therefore, we add <data dir>/** to the
-	// BIONIC_LD_LIBRARY_PATH. While <data dir>/lib is already matched by the wildcard, it needs to be specified again to allow loading
-	// libraries by libname from <data dir>/lib
+	// apps extract libraries anywhere in their data dir, hence its /**; /lib again, or loading from it by libname fails
 	char *ld_path = getenv("BIONIC_LD_LIBRARY_PATH");
 	ld_path = (ld_path ? ld_path : "");
 	ld_path = g_strdup_printf("%s/lib:%s/**:%s", host_app->data_dir, host_app->data_dir, ld_path);
@@ -334,13 +333,11 @@ static void start_app(GtkApplication *app, char **apks, int napks, const char *p
 		jobject intent = NULL;
 
 		if (d->extra_string_keys) {
-			intent = (*env)->NewObject(env, handle_cache.intent.class, handle_cache.intent.constructor);
+			intent = jc_Intent_new(env);
 			parse_string_extras(env, d->extra_string_keys, intent);
 		}
 
-		(*env)->CallStaticObjectMethod(env, handle_cache.instrumentation.class,
-		                               _STATIC_METHOD(handle_cache.instrumentation.class, "create", "(Landroid/atl/ATLLoadedApp;Ljava/lang/String;Landroid/content/Intent;)Landroid/app/Instrumentation;"),
-		                               host_app->record, _JSTRING(d->apk_instrumentation_class), intent);
+		jc_Instrumentation_create(env, host_app->record, _JSTRING(d->apk_instrumentation_class), intent);
 
 		exit_on_exception(env);
 	}
@@ -352,7 +349,7 @@ static void start_app(GtkApplication *app, char **apks, int napks, const char *p
 			g_free(uri_option);
 
 		if (d->extra_string_keys) {
-			jobject intent = _GET_OBJ_FIELD(activity_object, "intent", "Landroid/content/Intent;");
+			jobject intent = jc_get_Activity_intent(env, activity_object);
 			parse_string_extras(env, d->extra_string_keys, intent);
 			(*env)->DeleteLocalRef(env, intent);
 			g_strfreev(d->extra_string_keys);
@@ -361,12 +358,12 @@ static void start_app(GtkApplication *app, char **apks, int napks, const char *p
 	/* -- set the window title and app icon -- */
 
 	if (!d->apk_instrumentation_class) {
-		jstring package_name_jstr = (*env)->CallObjectMethod(env, application_object, handle_cache.context.get_package_name);
+		jstring package_name_jstr = jc_Context_getPackageName(env, application_object);
 		package_name = package_name_jstr ? _CSTRING(package_name_jstr) : NULL;
 		exit_on_exception(env);
 	}
 
-	jstring app_icon_path_jstr = (*env)->CallObjectMethod(env, application_object, handle_cache.application.get_app_icon_path);
+	jstring app_icon_path_jstr = jc_Application_get_app_icon_path(env, application_object);
 	const char *app_icon_path = app_icon_path_jstr ? _CSTRING(app_icon_path_jstr) : NULL;
 	exit_on_exception(env);
 
@@ -378,7 +375,7 @@ static void start_app(GtkApplication *app, char **apks, int napks, const char *p
 
 		XdpPortal *portal = xdp_portal_new();
 
-		const char *app_label = _CSTRING((*env)->CallObjectMethod(env, application_object, _METHOD(handle_cache.application.class, "get_app_label", "()Ljava/lang/String;")));
+		const char *app_label = _CSTRING(jc_Application_get_app_label(env, application_object));
 		exit_on_exception(env);
 
 		GVariant *icon_serialized = NULL;
@@ -397,8 +394,8 @@ static void start_app(GtkApplication *app, char **apks, int napks, const char *p
 				g_free(app_icon_path_full);
 			} else {
 				/* the icon is a generalized Drawable, let's render it into an SVG */
-				_SET_STATIC_BOOL_FIELD((*env)->FindClass(env, "android/graphics/drawable/VectorDrawable"), "direct_draw_override", true);
-				GdkPaintable *icon_paintable = _PTR((*env)->CallLongMethod(env, application_object, handle_cache.application.get_app_icon_paintable));
+				jc_set_VectorDrawable_direct_draw_override(env, true);
+				GdkPaintable *icon_paintable = _PTR(jc_Application_get_app_icon_paintable(env, application_object));
 				GString *svg_string = g_string_new("");
 				cairo_surface_t *svg_surface = cairo_svg_surface_create_for_stream(cairo_write_func_gstring, svg_string, 108, 108);
 				cairo_t *cr = cairo_create(svg_surface);
@@ -418,8 +415,7 @@ static void start_app(GtkApplication *app, char **apks, int napks, const char *p
 			}
 		}
 
-		jmethodID get_supported_mime_types = _METHOD(handle_cache.application.class, "get_supported_mime_types", "()Ljava/lang/String;");
-		jstring supported_mime_types_jstr = (*env)->CallObjectMethod(env, application_object, get_supported_mime_types);
+		jstring supported_mime_types_jstr = jc_Application_get_supported_mime_types(env, application_object);
 		const char *supported_mime_types = supported_mime_types_jstr ? _CSTRING(supported_mime_types_jstr) : NULL;
 		exit_on_exception(env);
 
@@ -514,7 +510,7 @@ static void start_app(GtkApplication *app, char **apks, int napks, const char *p
 	if (input_queue_callback) {
 		jobject input_queue = g_object_get_data(G_OBJECT(window), "input_queue");
 
-		(*env)->CallVoidMethod(env, input_queue_callback, handle_cache.input_queue_callback.onInputQueueCreated, input_queue);
+		jc_InputQueue_Callback_onInputQueueCreated(env, input_queue_callback, input_queue);
 		exit_on_exception(env);
 	}
 

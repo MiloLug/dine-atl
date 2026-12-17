@@ -1,5 +1,6 @@
 #include "defines.h"
 #include "util.h"
+#include "jni_calls.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -18,7 +19,7 @@ struct loop_main *prepare_main_looper(JNIEnv *env)
 {
 	struct loop_main *loop = loop_main_prepare();
 
-	(*env)->CallStaticVoidMethod(env, handle_cache.looper.class, handle_cache.looper.prepareMainLooper);
+	jc_Looper_prepareMainLooper(env);
 	exit_on_exception(env);
 	return loop;
 }

@@ -1,0 +1,421 @@
+# android.app
+android.app.Activity
+  atlPerformCreate
+  onPostCreate(Bundle)
+  atlPerformStart
+  atlWindowFocusChanged
+  atlPerformResume
+  atlPerformPostResume
+  atlPerformDestroy
+  atlPerformStop
+  onRestart
+  atlPerformPause
+  onBackPressed
+  onNewIntent
+  atlFinishing
+  atlDeliverResults
+  createMainActivity
+  field window
+  field lifecycle
+  field finishing
+  field soft_forward
+  field destroyed
+  field intent
+android.app.Application
+  get_app_icon_path
+  get_app_icon_paintable
+  get_app_label
+  get_supported_mime_types
+android.app.Dialog
+  atlDialogResult
+  field context
+  field window
+android.app.Instrumentation
+  create
+android.app.NotificationManager
+  field context
+# android.atl
+android.atl.ATLAudioFocus
+  hostChanged
+  appEnded
+android.atl.ATLCanvas
+  new(long, int, int)
+  atlReset
+  field handle
+android.atl.ATLClipboard
+  hostChanged
+android.atl.ATLInstaller
+  prepareApp
+  cliInstall
+  cliUninstall
+android.atl.ATLKeystore$Entry
+  new
+android.atl.ATLLoadedApp
+  classPath()
+  dataDir
+  getApplication
+  start
+  applyNight
+  getSystemApplication
+  field group
+  field config
+  field native_app
+  field open_menu
+android.atl.ATLLoadedAppManager
+  loaded
+android.atl.ATLPermissions
+  accessDone
+android.atl.ATLPush
+  endpoint
+  message
+android.atl.ATLShell
+  picked
+android.atl.GVariantBuilderParcel
+  new
+android.atl.GVariantIterParcel
+  new
+# android.content
+android.content.ComponentName
+  field mClass
+android.content.Context
+  getPackageName
+  sendBroadcast(Intent)
+  startActivity(Intent)
+  startService
+  atl_process_app
+  getClassLoader
+  resolveActivityInternal
+  field sys_config
+android.content.Intent
+  new()
+  putExtra(String, CharSequence) as putExtraCharSequence
+  putExtra(String, byte[]) as putExtraByteArray
+  putExtra(String, int) as putExtraInt
+  putExtra(String, long) as putExtraLong
+  putExtra(String, Parcelable) as putExtraParcelable
+  getDataString
+  setClassName(Context, String)
+  field action
+  field data
+  field component
+  field extras
+  field packageName
+android.content.res.AssetManager
+  extractFromAPK
+  field mObject
+android.content.res.Configuration
+  field screenWidthDp
+  field screenHeightDp
+  field screenLayout
+  field uiMode
+  field keyboard
+  field keyboardHidden
+  field hardKeyboardHidden
+# android.database
+android.database.CursorWindow
+  clear
+  setNumColumns
+  allocRow
+  freeLastRow
+  putNull
+  putLong
+  putDouble
+  putString
+  putBlob
+android.database.sqlite.SQLiteCustomFunction
+  dispatchCallback
+  field name
+  field numArgs
+# android.graphics
+android.graphics.Bitmap
+  getNativeInstance
+  field width
+  field height
+  field stride
+  field config
+  field bytes
+  field native_bitmap
+android.graphics.Bitmap$Config
+  field android_memory_format
+android.graphics.Canvas
+  drawText(CharSequence, int, int, float, float, Paint)
+android.graphics.Paint$FontMetrics
+  field top
+  field ascent
+  field descent
+  field bottom
+  field leading
+android.graphics.Paint$FontMetricsInt
+  field top
+  field ascent
+  field descent
+  field bottom
+  field leading
+android.graphics.Rect
+  field left
+  field top
+  field right
+  field bottom
+android.graphics.RectF
+  field left
+  field top
+  field right
+  field bottom
+android.graphics.drawable.Drawable
+  draw
+  setBounds(int, int, int, int)
+  getIntrinsicWidth
+  getIntrinsicHeight
+  field paintable
+android.graphics.drawable.VectorDrawable
+  field direct_draw_override
+# android.hardware, android.location, android.net
+android.hardware.Sensor
+  setType
+  field mName
+  field mVendor
+  field mRequiredPermission
+  field mStringType
+  field mVersion
+  field mHandle
+  field mMinDelay
+  field mMaxDelay
+  field mFlags
+  field mMaxRange
+  field mResolution
+  field mPower
+android.hardware.SystemSensorManager$BaseEventQueue
+  post
+android.location.LocationManager$Record
+  post
+  released
+android.net.ConnectivityManager
+  networkChanged
+  appEnded
+android.net.ConnectivityManager$DeviceNetwork
+  field connected
+  field validated
+  field metered
+  field restricted
+  field transports
+  field iface
+  field id
+android.net.Uri
+  parse
+  field EMPTY
+# android.media
+android.media.AudioTrack
+  atlAppEnded
+android.media.MediaCodec$BufferInfo
+  field flags
+  field offset
+  field size
+  field presentationTimeUs
+android.media.MediaPlayer$OnCompletionListener
+  onCompletion
+android.media.SoundPool
+  hostLoaded
+android.media.session.MediaSession$Callback
+  onPlay
+  onPause
+  onSkipToNext
+  onSkipToPrevious
+  onSeekTo
+# android.os
+android.os.Bundle
+  get
+  keySet
+android.os.Looper
+  loop
+  prepareMainLooper
+  myLooper
+  field mQueue
+android.os.Message
+  isAsynchronous
+  field next
+  field target
+  field when
+android.os.MessageQueue
+  field mMessages
+android.os.Parcel
+  writeParcelable
+  readParcelable
+android.os.Parcelable
+# android.util
+android.util.AttributeSet
+  getAttributeValue(String, String)
+  getAttributeIntValue(String, String, int)
+android.util.TypedValue
+  field type
+  field data
+  field resourceId
+  field assetCookie
+  field string
+# android.view
+android.view.ATLInput
+  touch
+  touchPosted
+  key
+android.view.Display
+  field window_width
+  field window_height
+  field density_dpi
+android.view.InputQueue
+  field native_ptr
+android.view.InputQueue$Callback
+  onInputQueueCreated
+android.view.KeyEvent
+  new(long, long, int, int, int, int, int, int, int, int)
+  field unicodeValue
+android.view.MotionEvent
+  new(int, int, long, long, int[], float[]) as new_pointers
+  new(int, int, long, float, float, float, float) as new_single
+  new(int, int, long, float, float, float, float, float, float) as new_scroll
+android.view.Surface
+  field widget
+android.view.SurfaceView
+  surfaceCreated
+  surfaceChanged
+android.view.View
+  onDraw
+  dispatchDraw
+  draw(Canvas)
+  computeScroll
+  onGenericMotionEvent
+  dispatchGenericMotionEvent
+  dispatchHoverEvent
+  measure
+  getMeasuredWidth
+  getMeasuredHeight
+  getSuggestedMinimumWidth
+  getSuggestedMinimumHeight
+  setMeasuredDimension
+  layoutInternal
+  atlDraw
+  atlScrolled
+  getId
+  getIdName
+  getAllSuperClasses
+  dispatchAttachedToWindow
+  dispatchDetachedFromWindow
+  propagateInvalidation
+  performClick
+  isClickable
+  getScrollX
+  getScrollY
+  getContext
+  field widget
+  field oldWidthMeasureSpec
+  field oldHeightMeasureSpec
+  field translationX
+  field translationY
+android.view.ViewTreeObserver
+  atlDispatchOnGlobalLayout
+  atlDispatchOnPreDraw
+  field window
+  field global_layout_observation
+  field pre_draw_observation
+android.view.Window
+  updateFrame
+  dispatchInsets()
+  atlSetFrame
+  atlSetVisible
+  atlLeaked
+  atlConfigurationChanged
+  atlPostFrame
+  field decorView
+  field context
+  field creator
+  field native_window
+android.view.inputmethod.InputConnection
+  commitText
+  getTextBeforeCursor
+  getTextAfterCursor
+  deleteSurroundingText
+# android.webkit, android.widget
+android.webkit.WebView
+  internalGetAssetManager
+  internalLoadChanged
+  internalShouldOverrideUrlLoading
+android.widget.Adapter
+  getCount
+android.widget.AdapterView$OnItemSelectedListener
+  onItemSelected
+android.widget.DatePicker
+  onDateChange
+android.widget.EditText
+  atlEdited
+  atlEditorAction
+  atlToolkitFocus
+android.widget.PopupMenu
+  atlMenuResult
+android.widget.SeekBar$OnSeekBarChangeListener
+  onProgressChanged
+  onStartTrackingTouch
+  onStopTrackingTouch
+android.widget.Spinner
+  field popupBackground
+android.widget.SpinnerAdapter
+  getDropDownView
+android.widget.TimePicker
+  onTimeChange
+  field hour_spin_widget
+  field minute_spin_widget
+  field btn_widget
+# java
+java.io.FileDescriptor
+  new()
+  getInt$ as getInt
+  setInt$ as setInt
+java.lang.CharSequence
+  toString
+java.lang.Class as JavaClass
+  getName
+  getClassLoader()
+java.lang.Runtime
+  getRuntime
+  loadLibrary(String, ClassLoader)
+java.lang.String
+java.lang.System
+  exit
+java.lang.Thread
+  currentThread
+  dispatchUncaughtException
+java.lang.ThreadGroup
+  field embedderTag
+  field mainThreadGroup
+java.nio.Buffer
+  array
+  arrayOffset
+  field address
+  field _elementSizeShift
+  field position
+  field limit
+java.util.Set
+  toArray()
+# thrown from C
+android.database.sqlite.SQLiteAbortException
+android.database.sqlite.SQLiteAccessPermException
+android.database.sqlite.SQLiteBindOrColumnIndexOutOfRangeException
+android.database.sqlite.SQLiteBlobTooBigException
+android.database.sqlite.SQLiteCantOpenDatabaseException
+android.database.sqlite.SQLiteConstraintException
+android.database.sqlite.SQLiteDatabaseCorruptException
+android.database.sqlite.SQLiteDatabaseLockedException
+android.database.sqlite.SQLiteDatatypeMismatchException
+android.database.sqlite.SQLiteDiskIOException
+android.database.sqlite.SQLiteDoneException
+android.database.sqlite.SQLiteException
+android.database.sqlite.SQLiteFullException
+android.database.sqlite.SQLiteMisuseException
+android.database.sqlite.SQLiteOutOfMemoryException
+android.database.sqlite.SQLiteReadOnlyDatabaseException
+android.database.sqlite.SQLiteTableLockedException
+android.os.OperationCanceledException
+java.io.FileNotFoundException
+java.io.IOException
+java.lang.Exception
+java.lang.IndexOutOfBoundsException
+java.lang.NullPointerException
+java.security.KeyStoreException
+org.xmlpull.v1.XmlPullParserException

@@ -4,7 +4,6 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <libgen.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +12,7 @@
 
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 
 #include "app.h"
 #include "startup.h"
@@ -137,13 +137,11 @@ int atl_app_prepare(JNIEnv *env, struct atl_app *app, char *const *apks, int nap
 	}
 	jobjectArray apk_array = NULL;
 	if (napks) {
-		apk_array = (*env)->NewObjectArray(env, napks, (*env)->FindClass(env, "java/lang/String"), NULL);
+		apk_array = (*env)->NewObjectArray(env, napks, jc_class(env, JC_CLASS_String), NULL);
 		for (int i = 0; i < napks; i++)
 			(*env)->SetObjectArrayElement(env, apk_array, i, _JSTRING(apks[i]));
 	}
-	jclass installer = (*env)->FindClass(env, "android/atl/ATLInstaller");
-	jmethodID prepare = installer ? (*env)->GetStaticMethodID(env, installer, "prepareApp", "([Ljava/lang/String;Ljava/lang/String;J)Landroid/atl/ATLLoadedApp;") : NULL;
-	jobject record = prepare ? (*env)->CallStaticObjectMethod(env, installer, prepare, apk_array, package ? _JSTRING(package) : NULL, _INTPTR(app)) : NULL;
+	jobject record = jc_ATLInstaller_prepareApp(env, apk_array, package ? _JSTRING(package) : NULL, _INTPTR(app));
 	if ((*env)->ExceptionCheck(env)) {
 		(*env)->ExceptionDescribe(env);
 		(*env)->ExceptionClear(env); // ART's ExceptionDescribe leaves it pending
@@ -271,33 +269,26 @@ int atl_vm_init(JNIEnv *env, const struct atl_window_config *window)
 {
 	atl_screen = *window;
 
-	// DisplayMetrics reads density_dpi once, in <clinit>: set before set_up_handle_cache initializes classes
-	jclass display_class = (*env)->FindClass(env, "android/view/Display");
-	_SET_STATIC_INT_FIELD(display_class, "window_width", window->width);
-	_SET_STATIC_INT_FIELD(display_class, "window_height", window->height);
-	_SET_STATIC_INT_FIELD(display_class, "density_dpi", window->density_dpi);
+	// DisplayMetrics reads density_dpi once, in <clinit>: set before any other access initializes classes
+	jc_set_Display_window_width(env, window->width);
+	jc_set_Display_window_height(env, window->height);
+	jc_set_Display_density_dpi(env, window->density_dpi);
 
 	/* -- register our JNI library under the appropriate classloader -- */
 
 	/* 'android/view/View' is part of the "hax.dex" package, any other function from that package would serve just as well */
-	jmethodID getClassLoader = _METHOD((*env)->FindClass(env, "java/lang/Class"), "getClassLoader", "()Ljava/lang/ClassLoader;");
-	jobject class_loader = (*env)->CallObjectMethod(env, (*env)->FindClass(env, "android/view/View"), getClassLoader);
-
-	jclass java_runtime_class = (*env)->FindClass(env, "java/lang/Runtime");
-
-	jmethodID getRuntime = _STATIC_METHOD(java_runtime_class, "getRuntime", "()Ljava/lang/Runtime;");
-	jobject java_runtime = (*env)->CallStaticObjectMethod(env, java_runtime_class, getRuntime);
-
-	/* this method is private, but it seems we get away with calling it from C */
-	jmethodID loadLibrary_with_classloader = _METHOD(java_runtime_class, "loadLibrary", "(Ljava/lang/String;Ljava/lang/ClassLoader;)V");
-	(*env)->CallVoidMethod(env, java_runtime, loadLibrary_with_classloader, _JSTRING("translation_layer_main"), class_loader);
+	jobject class_loader = jc_JavaClass_getClassLoader(env, jc_class(env, JC_CLASS_View));
+	jc_Runtime_loadLibrary(env, jc_Runtime_getRuntime(env), _JSTRING("translation_layer_main"), class_loader);
 	if ((*env)->ExceptionCheck(env)) {
 		(*env)->ExceptionDescribe(env);
 		return -1;
 	}
 
 	(*env)->GetJavaVM(env, &jvm);
-	set_up_handle_cache(env);
+	// initialized before any app thread runs: Context's <clinit> installs the keystore provider; Uri's
+	// makes a subclass of Uri, so two threads starting one each would wait on each other forever
+	(*env)->DeleteLocalRef(env, jc_get_Context_sys_config(env));
+	(*env)->DeleteLocalRef(env, jc_get_Uri_EMPTY(env));
 	return 0;
 }
 
@@ -323,40 +314,27 @@ jobject atl_app_create(JNIEnv *env, struct atl_app *app, struct ui_window *windo
 	atl_task_apply(app);
 	atl_night_apply(env, app);
 
-	jobject application = (*env)->CallObjectMethod(env, app->record, _METHOD_OF(app->record, "start", "(J)Landroid/app/Application;"), _INTPTR(window));
+	jobject application = jc_ATLLoadedApp_start(env, app->record, _INTPTR(window));
 	exit_on_exception(env);
 	return application;
 }
 
 jobject atl_activity_create_main(JNIEnv *env, struct atl_app *app, const char *activity_class, const char *uri)
 {
-	jobject activity = (*env)->CallStaticObjectMethod(env, handle_cache.activity.class,
-	                                                  _STATIC_METHOD(handle_cache.activity.class, "createMainActivity", "(Landroid/atl/ATLLoadedApp;Ljava/lang/String;JLjava/lang/String;)Landroid/app/Activity;"),
-	                                                  app->record, _JSTRING(activity_class), _INTPTR(app->window), uri ? _JSTRING(uri) : NULL);
+	jobject activity = jc_Activity_createMainActivity(env, app->record, _JSTRING(activity_class), _INTPTR(app->window),
+	                                                  uri ? _JSTRING(uri) : NULL);
 	exit_on_exception(env);
 	return activity;
 }
 
 void atl_exit(JNIEnv *env, int status)
 {
-	jclass system = (*env)->FindClass(env, "java/lang/System");
-	jmethodID exit = (*env)->GetStaticMethodID(env, system, "exit", "(I)V");
-	(*env)->CallStaticVoidMethod(env, system, exit, status);
+	jc_System_exit(env, status);
 }
 
-static int call_installer(JNIEnv *env, const char *name, const char *signature, ...)
+// the status an ATLInstaller call returned, 1 for one that threw
+static int installer_status(JNIEnv *env, int status)
 {
-	jclass installer = (*env)->FindClass(env, "android/atl/ATLInstaller");
-	if (!installer) {
-		(*env)->ExceptionDescribe(env);
-		(*env)->ExceptionClear(env);
-		return 1;
-	}
-	jmethodID method = (*env)->GetStaticMethodID(env, installer, name, signature);
-	va_list args;
-	va_start(args, signature);
-	int status = (*env)->CallStaticIntMethodV(env, installer, method, args);
-	va_end(args);
 	if ((*env)->ExceptionCheck(env)) {
 		(*env)->ExceptionDescribe(env);
 		(*env)->ExceptionClear(env);
@@ -367,13 +345,13 @@ static int call_installer(JNIEnv *env, const char *name, const char *signature, 
 
 int atl_install(JNIEnv *env, char *const *apks, int napks, bool allow_fake_signature)
 {
-	jobjectArray array = (*env)->NewObjectArray(env, napks, (*env)->FindClass(env, "java/lang/String"), NULL);
+	jobjectArray array = (*env)->NewObjectArray(env, napks, jc_class(env, JC_CLASS_String), NULL);
 	for (int i = 0; i < napks; i++)
 		(*env)->SetObjectArrayElement(env, array, i, _JSTRING(apks[i]));
-	return call_installer(env, "cliInstall", "([Ljava/lang/String;Z)I", array, (jboolean)allow_fake_signature);
+	return installer_status(env, jc_ATLInstaller_cliInstall(env, array, allow_fake_signature));
 }
 
 int atl_uninstall(JNIEnv *env, const char *package)
 {
-	return call_installer(env, "cliUninstall", "(Ljava/lang/String;)I", _JSTRING(package));
+	return installer_status(env, jc_ATLInstaller_cliUninstall(env, _JSTRING(package)));
 }

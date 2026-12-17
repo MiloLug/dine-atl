@@ -3,6 +3,7 @@
 
 #include "../defines.h"
 #include "../util.h"
+#include "jni_calls.h"
 
 #include "WrapperWidget.h"
 #include "src/backends/ui/gtk/gtk_ui.h"
@@ -38,19 +39,17 @@ static void on_change_value(GtkRange *self, GtkScrollType *scroll, gdouble value
 {
 	JNIEnv *env = get_jni_env();
 	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(self)));
-	jclass listener_class = _CLASS(listener);
-	jmethodID on_progress_changed = _METHOD(listener_class, "onProgressChanged", "(Landroid/widget/SeekBar;IZ)V");
-	jmethodID on_start_tracking = _METHOD(listener_class, "onStartTrackingTouch", "(Landroid/widget/SeekBar;)V");
-	jmethodID on_stop_tracking = _METHOD(listener_class, "onStopTrackingTouch", "(Landroid/widget/SeekBar;)V");
-	(*env)->DeleteLocalRef(env, listener_class); // GTK calls it from the base JNI frame
-	(*env)->CallVoidMethod(env, listener, on_start_tracking, wrapper->jobj);
-	(*env)->CallVoidMethod(env, listener, on_progress_changed, wrapper->jobj, (int)value, TRUE);
-	(*env)->CallVoidMethod(env, listener, on_stop_tracking, wrapper->jobj);
+	jc_SeekBar_OnSeekBarChangeListener_onStartTrackingTouch(env, listener, wrapper->jobj);
+	exit_on_exception(env);
+	jc_SeekBar_OnSeekBarChangeListener_onProgressChanged(env, listener, wrapper->jobj, (int)value, TRUE);
+	exit_on_exception(env);
+	jc_SeekBar_OnSeekBarChangeListener_onStopTrackingTouch(env, listener, wrapper->jobj);
+	exit_on_exception(env);
 }
 
 JNIEXPORT void JNICALL Java_android_widget_SeekBar_setOnSeekBarChangeListener(JNIEnv *env, jobject this, jobject listener)
 {
-	GtkRange *range = GTK_RANGE(_PTR(_GET_LONG_FIELD(this, "widget")));
+	GtkRange *range = GTK_RANGE(_PTR(jc_get_View_widget(env, this)));
 	g_signal_handlers_disconnect_matched(range, G_SIGNAL_MATCH_FUNC, 0, 0, NULL, on_change_value, NULL);
 	if (listener) {
 		g_signal_connect(range, "change_value", G_CALLBACK(on_change_value), _REF(listener));

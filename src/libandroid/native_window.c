@@ -52,6 +52,7 @@
 
 // FIXME: put the header in a common place
 #include "../api-impl-jni/defines.h"
+#include "jni_calls.h"
 
 #include "native_window.h"
 
@@ -267,7 +268,7 @@ ANativeWindow *ANativeWindow_fromSurface(JNIEnv *env, jobject surface)
 		.global_remove = wl_registry_global_remove_handler
 	};
 
-	GtkWidget *surface_view_widget = gtk_widget_get_first_child(_PTR(_GET_LONG_FIELD(surface, "widget")));
+	GtkWidget *surface_view_widget = gtk_widget_get_first_child(_PTR(jc_get_Surface_widget(env, surface)));
 	GtkWidget *window = GTK_WIDGET(gtk_widget_get_native(surface_view_widget));
 	while ((width = gtk_widget_get_width(surface_view_widget)) == 0) {
 		// FIXME: UGLY: this loop waits until the SurfaceView widget gets mapped

@@ -4,13 +4,13 @@
  * at android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md.
  */
 #include <math.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_view_Window.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 #include "src/slots/host.h"
 #include "src/slots/loop.h"
 #include "src/slots/ui.h"
@@ -50,15 +50,14 @@ struct atl_subwindow {
 	struct atl_subwindow *next; // the app's in show order, the topmost last
 };
 
-static void call_window(JNIEnv *env, struct atl_subwindow *window, jmethodID method, ...)
+// for one call into the Java Window, which window_called ends; NULL: collected
+static jobject window_local(JNIEnv *env, struct atl_subwindow *window)
 {
-	jobject java_window = (*env)->NewLocalRef(env, window->java_window);
-	if (!java_window)
-		return;
-	va_list args;
-	va_start(args, method);
-	(*env)->CallVoidMethodV(env, java_window, method, args);
-	va_end(args);
+	return (*env)->NewLocalRef(env, window->java_window);
+}
+
+static void window_called(JNIEnv *env, jobject java_window)
+{
 	clear_app_exception(env);
 	(*env)->DeleteLocalRef(env, java_window);
 }
@@ -73,7 +72,7 @@ static jweak token(const struct atl_subwindow *window)
 static bool token_alive(JNIEnv *env, jweak activity)
 {
 	jobject local = (*env)->NewLocalRef(env, activity);
-	bool alive = local && !_GET_BOOL_FIELD(local, "destroyed");
+	bool alive = local && !jc_get_Activity_destroyed(env, local);
 	if (local)
 		(*env)->DeleteLocalRef(env, local);
 	return alive;
@@ -122,7 +121,11 @@ void windows_update(JNIEnv *env, struct atl_app *app)
 			continue;
 		window->visible = visible;
 		// a listener may show or dismiss windows: that update has pushed them by its return
-		call_window(env, window, handle_cache.window.atlSetVisible, visible);
+		jobject java_window = window_local(env, window);
+		if (java_window) {
+			jc_Window_atlSetVisible(env, java_window, visible);
+			window_called(env, java_window);
+		}
 	}
 	push_roots(app);
 	windows_state_changed(app);
@@ -190,8 +193,11 @@ void windows_dispatch_insets(struct atl_app *app)
 {
 	JNIEnv *env = get_jni_env();
 	for (struct atl_subwindow *window = app->subwindows; window; window = window->next) {
-		if (window->visible && window->root)
-			call_window(env, window, handle_cache.window.dispatchInsets);
+		jobject java_window = window->visible && window->root ? window_local(env, window) : NULL;
+		if (java_window) {
+			jc_Window_dispatchInsets(env, java_window);
+			window_called(env, java_window);
+		}
 	}
 }
 
@@ -199,8 +205,11 @@ void windows_dispatch_configuration(struct atl_app *app)
 {
 	JNIEnv *env = get_jni_env();
 	for (struct atl_subwindow *window = app->subwindows; window; window = window->next) {
-		if (window->requested && !window->leaked)
-			call_window(env, window, handle_cache.window.atlConfigurationChanged);
+		jobject java_window = window->requested && !window->leaked ? window_local(env, window) : NULL;
+		if (java_window) {
+			jc_Window_atlConfigurationChanged(env, java_window);
+			window_called(env, java_window);
+		}
 	}
 }
 
@@ -212,7 +221,11 @@ void windows_owner_closed(JNIEnv *env, struct atl_app *app, jobject activity)
 		if (!token(window) || !window->requested || !(*env)->IsSameObject(env, token(window), activity))
 			continue;
 		window->leaked = true;
-		call_window(env, window, handle_cache.window.atlLeaked, activity);
+		jobject java_window = window_local(env, window);
+		if (java_window) {
+			jc_Window_atlLeaked(env, java_window, activity);
+			window_called(env, java_window);
+		}
 		release(env, window);
 	}
 	windows_update(env, app);
@@ -224,8 +237,8 @@ void windows_token_visible(JNIEnv *env, struct atl_app *app, jobject activity, b
 		app->token_shown = activity;
 	else if (app->token_shown && (*env)->IsSameObject(env, app->token_shown, activity))
 		app->token_shown = NULL;
-	jobject java_window = _GET_OBJ_FIELD(activity, "window", "Landroid/view/Window;");
-	(*env)->CallVoidMethod(env, java_window, handle_cache.window.atlSetVisible, visible);
+	jobject java_window = jc_get_Activity_window(env, activity);
+	jc_Window_atlSetVisible(env, java_window, visible);
 	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, java_window);
 	windows_update(env, app);
@@ -239,7 +252,7 @@ JNIEXPORT jlong JNICALL Java_android_view_Window_nativeAddSubwindow(JNIEnv *env,
 		window->app = atl_app_current();
 	window->java_window = (*env)->NewWeakGlobalRef(env, this);
 	window->state.brightness = -1;
-	_SET_LONG_FIELD(this, "native_window", _INTPTR(window->app->window)); // its views observe the app window's passes
+	jc_set_Window_native_window(env, this, _INTPTR(window->app->window)); // its views observe the app window's passes
 	window->decor = (*env)->NewWeakGlobalRef(env, root);
 	window->owner = owner ? (*env)->NewWeakGlobalRef(env, owner) : NULL;
 	window->parent = _PTR(parent);
@@ -594,7 +607,12 @@ static void frame_placed(struct atl_subwindow *window, const struct atl_window_f
 {
 	windows_panned(window);
 	const struct atl_window_frame *frame = &window->frame;
-	call_window(get_jni_env(), window, handle_cache.window.atlSetFrame, frame->left, frame->top, frame->width, frame->height);
+	JNIEnv *env = get_jni_env();
+	jobject java_window = window_local(env, window);
+	if (java_window) {
+		jc_Window_atlSetFrame(env, java_window, frame->left, frame->top, frame->width, frame->height);
+		window_called(env, java_window);
+	}
 	if (window->state.n_exclusion_rects && (frame->left != old->left || frame->top != old->top))
 		atl_exclusion_update(window->app);
 }
@@ -719,8 +737,8 @@ const char *windows_test_closed(struct atl_subwindow *const *shown, size_t n)
 		if (shown[i]->visible)
 			continue;
 		jobject java_window = (*env)->NewLocalRef(env, shown[i]->java_window);
-		jobject creator = java_window ? _GET_OBJ_FIELD(java_window, "creator", "Landroid/view/Window$Callback;") : NULL;
-		bool dialog = creator && (*env)->IsInstanceOf(env, creator, handle_cache.dialog.class);
+		jobject creator = java_window ? jc_get_Window_creator(env, java_window) : NULL;
+		bool dialog = creator && (*env)->IsInstanceOf(env, creator, jc_class(env, JC_CLASS_Dialog));
 		clear_app_exception(env);
 		if (creator)
 			(*env)->DeleteLocalRef(env, creator);

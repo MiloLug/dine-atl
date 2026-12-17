@@ -2,6 +2,7 @@
 #include <stdlib.h>
 
 #include "src/api-impl-jni/defines.h"
+#include "jni_calls.h"
 #include "src/api-impl-jni/generated_headers/android_graphics_Region.h"
 
 #include "region.h"
@@ -59,10 +60,10 @@ JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeIsComplex(JNIEnv *
 JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeGetBounds(JNIEnv *env, jclass class, jlong region, jobject bounds)
 {
 	struct region_rect r = region_bounds(_PTR(region));
-	_SET_INT_FIELD(bounds, "left", r.left);
-	_SET_INT_FIELD(bounds, "top", r.top);
-	_SET_INT_FIELD(bounds, "right", r.right);
-	_SET_INT_FIELD(bounds, "bottom", r.bottom);
+	jc_set_Rect_left(env, bounds, r.left);
+	jc_set_Rect_top(env, bounds, r.top);
+	jc_set_Rect_right(env, bounds, r.right);
+	jc_set_Rect_bottom(env, bounds, r.bottom);
 	return !region_is_empty(_PTR(region));
 }
 

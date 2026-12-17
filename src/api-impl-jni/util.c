@@ -9,6 +9,7 @@
 
 #include "src/api-impl-jni/defines.h"
 #include "util.h"
+#include "jni_calls.h"
 
 #include "../shared/app.h"
 
@@ -89,7 +90,7 @@ char *attribute_set_get_string(JNIEnv *env, jobject attrs, char *attribute, char
 	if (!schema)
 		schema = "http://schemas.android.com/apk/res/android";
 
-	jstring string = (jstring)(*env)->CallObjectMethod(env, attrs, handle_cache.attribute_set.getAttributeValue_string, _JSTRING(schema), _JSTRING(attribute));
+	jstring string = (jstring)jc_AttributeSet_getAttributeValue(env, attrs, _JSTRING(schema), _JSTRING(attribute));
 	return jstring_to_utf8(env, string);
 }
 
@@ -101,7 +102,7 @@ int attribute_set_get_int(JNIEnv *env, jobject attrs, char *attribute, char *sch
 	if (!schema)
 		schema = "http://schemas.android.com/apk/res/android";
 
-	return (*env)->CallIntMethod(env, attrs, handle_cache.attribute_set.getAttributeValue_int, _JSTRING(schema), _JSTRING(attribute), default_value);
+	return jc_AttributeSet_getAttributeIntValue(env, attrs, _JSTRING(schema), _JSTRING(attribute), default_value);
 }
 
 JavaVM *jvm;
@@ -128,7 +129,7 @@ void _gdb_get_java_stack_trace(void)
 void _gdb_force_java_stack_trace(void)
 {
 	JNIEnv *env = get_jni_env();
-	(*env)->ThrowNew(env, (*env)->FindClass(env, "java/lang/Exception"), "forced stack trace");
+	(*env)->ThrowNew(env, jc_class(env, JC_CLASS_Exception), "forced stack trace");
 	(*env)->ExceptionDescribe(env);
 	(*env)->ExceptionClear(env);
 }
@@ -139,9 +140,8 @@ void exit_on_exception(JNIEnv *env)
 	if (!exception)
 		return;
 	(*env)->ExceptionClear(env);
-	jclass thread_class = (*env)->FindClass(env, "java/lang/Thread");
-	jobject thread = (*env)->CallStaticObjectMethod(env, thread_class, _STATIC_METHOD(thread_class, "currentThread", "()Ljava/lang/Thread;"));
-	(*env)->CallVoidMethod(env, thread, _METHOD(thread_class, "dispatchUncaughtException", "(Ljava/lang/Throwable;)V"), exception);
+	jobject thread = jc_Thread_currentThread(env);
+	jc_Thread_dispatchUncaughtException(env, thread, exception);
 	// an app's own handler may return or throw; the default one exits with 10
 	if ((*env)->ExceptionCheck(env))
 		(*env)->ExceptionDescribe(env);
@@ -161,7 +161,7 @@ bool clear_app_exception(JNIEnv *env)
 void extract_from_apk(struct atl_app *app, const char *path, const char *target)
 {
 	JNIEnv *env = get_jni_env();
-	(*env)->CallStaticVoidMethod(env, handle_cache.asset_manager.class, handle_cache.asset_manager.extractFromAPK, _JSTRING(app->apk_class_path), _JSTRING(path), _JSTRING(target));
+	jc_AssetManager_extractFromAPK(env, _JSTRING(app->apk_class_path), _JSTRING(path), _JSTRING(target));
 }
 
 /* logging with fallback to stderr */
@@ -213,7 +213,6 @@ int android_log_printf(android_LogPriority prio, const char *tag, const char *fm
 
 void *get_nio_buffer(JNIEnv *env, jobject buffer, jarray *array_ref, jbyte **array)
 {
-	jclass class;
 	void *pointer;
 	int elementSizeShift, position;
 
@@ -221,16 +220,15 @@ void *get_nio_buffer(JNIEnv *env, jobject buffer, jarray *array_ref, jbyte **arr
 		*array_ref = NULL;
 		return NULL;
 	}
-	class = _CLASS(buffer);
-	pointer = _PTR((*env)->GetLongField(env, buffer, _FIELD_ID(class, "address", "J")));
-	elementSizeShift = (*env)->GetIntField(env, buffer, _FIELD_ID(class, "_elementSizeShift", "I"));
-	position = (*env)->GetIntField(env, buffer, _FIELD_ID(class, "position", "I"));
+	pointer = _PTR(jc_get_Buffer_address(env, buffer));
+	elementSizeShift = jc_get_Buffer__elementSizeShift(env, buffer);
+	position = jc_get_Buffer_position(env, buffer);
 	if (pointer) { // buffer is direct
 		*array_ref = NULL;
 		pointer += position << elementSizeShift;
 	} else { // buffer is indirect
-		*array_ref = (*env)->CallObjectMethod(env, buffer, _METHOD(class, "array", "()Ljava/lang/Object;"));
-		jint offset = (*env)->CallIntMethod(env, buffer, _METHOD(class, "arrayOffset", "()I"));
+		*array_ref = jc_Buffer_array(env, buffer);
+		jint offset = jc_Buffer_arrayOffset(env, buffer);
 		pointer = *array = (*env)->GetPrimitiveArrayCritical(env, *array_ref, NULL);
 		pointer += (offset + position) << elementSizeShift;
 	}
@@ -245,10 +243,5 @@ void release_nio_buffer(JNIEnv *env, jarray array_ref, jbyte *array)
 
 int get_nio_buffer_size(JNIEnv *env, jobject buffer)
 {
-	jclass class = _CLASS(buffer);
-	;
-	int limit = (*env)->GetIntField(env, buffer, _FIELD_ID(class, "limit", "I"));
-	int position = (*env)->GetIntField(env, buffer, _FIELD_ID(class, "position", "I"));
-
-	return limit - position;
+	return jc_get_Buffer_limit(env, buffer) - jc_get_Buffer_position(env, buffer);
 }

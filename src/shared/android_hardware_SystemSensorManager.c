@@ -8,6 +8,7 @@
 #include "src/api-impl-jni/generated_headers/android_hardware_SystemSensorManager.h"
 #include "src/api-impl-jni/generated_headers/android_hardware_SystemSensorManager_BaseEventQueue.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 
 #include "device_delivery.h"
 #include "device_hooks.h"
@@ -94,19 +95,19 @@ JNIEXPORT jboolean JNICALL Java_android_hardware_SystemSensorManager_nativeGetSe
 	jstring vendor = _JSTRING(sensor->vendor ?: "");
 	jstring none = _JSTRING("");
 	jstring permission = _JSTRING(permission_of(sensor));
-	_SET_OBJ_FIELD(java_sensor, "mName", "Ljava/lang/String;", name);
-	_SET_OBJ_FIELD(java_sensor, "mVendor", "Ljava/lang/String;", vendor);
-	_SET_INT_FIELD(java_sensor, "mVersion", sensor->version);
-	_SET_INT_FIELD(java_sensor, "mHandle", index);
-	_SET_FLOAT_FIELD(java_sensor, "mMaxRange", sensor->max_range);
-	_SET_FLOAT_FIELD(java_sensor, "mResolution", sensor->resolution);
-	_SET_FLOAT_FIELD(java_sensor, "mPower", sensor->power_ma);
-	_SET_INT_FIELD(java_sensor, "mMinDelay", sensor->min_delay_us);
-	_SET_INT_FIELD(java_sensor, "mMaxDelay", sensor->max_delay_us);
-	_SET_INT_FIELD(java_sensor, "mFlags", flags_of(sensor));
-	_SET_OBJ_FIELD(java_sensor, "mRequiredPermission", "Ljava/lang/String;", permission);
-	if (!(*env)->CallBooleanMethod(env, java_sensor, _METHOD_OF(java_sensor, "setType", "(I)Z"), sensor->type))
-		_SET_OBJ_FIELD(java_sensor, "mStringType", "Ljava/lang/String;", none);
+	jc_set_Sensor_mName(env, java_sensor, name);
+	jc_set_Sensor_mVendor(env, java_sensor, vendor);
+	jc_set_Sensor_mVersion(env, java_sensor, sensor->version);
+	jc_set_Sensor_mHandle(env, java_sensor, index);
+	jc_set_Sensor_mMaxRange(env, java_sensor, sensor->max_range);
+	jc_set_Sensor_mResolution(env, java_sensor, sensor->resolution);
+	jc_set_Sensor_mPower(env, java_sensor, sensor->power_ma);
+	jc_set_Sensor_mMinDelay(env, java_sensor, sensor->min_delay_us);
+	jc_set_Sensor_mMaxDelay(env, java_sensor, sensor->max_delay_us);
+	jc_set_Sensor_mFlags(env, java_sensor, flags_of(sensor));
+	jc_set_Sensor_mRequiredPermission(env, java_sensor, permission);
+	if (!jc_Sensor_setType(env, java_sensor, sensor->type))
+		jc_set_Sensor_mStringType(env, java_sensor, none);
 	(*env)->DeleteLocalRef(env, name);
 	(*env)->DeleteLocalRef(env, vendor);
 	(*env)->DeleteLocalRef(env, none);
@@ -127,7 +128,7 @@ static void post(JNIEnv *env, struct atl_device_delivery_job *job)
 	jobject queue = (*env)->NewLocalRef(env, java_queue->queue);
 	if (!queue) // collected: its finalizer frees the native queue
 		return;
-	(*env)->CallVoidMethod(env, queue, _METHOD_OF(queue, "post", "()V"));
+	jc_SystemSensorManager_BaseEventQueue_post(env, queue);
 	(*env)->DeleteLocalRef(env, queue);
 }
 
@@ -155,7 +156,7 @@ JNIEXPORT jlong JNICALL Java_android_hardware_SystemSensorManager_00024BaseEvent
 		abort();
 	atl_device_delivery_init(env, &java_queue->job, post);
 	java_queue->queue = _WEAK_REF(queue);
-	struct atl_app *app = _PTR(_GET_LONG_FIELD(record, "native_app"));
+	struct atl_app *app = _PTR(jc_get_ATLLoadedApp_native_app(env, record));
 	return _INTPTR(sensor_service_queue_new(app, signal_queue, release_queue, java_queue));
 }
 

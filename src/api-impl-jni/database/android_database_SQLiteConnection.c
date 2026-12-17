@@ -32,6 +32,7 @@
 
 #include "../defines.h"
 #include "../util.h"
+#include "jni_calls.h"
 #include "../generated_headers/android_database_sqlite_SQLiteConnection.h"
 #include "android_database_SQLiteCommon.h"
 
@@ -215,7 +216,7 @@ static void sqliteCustomFunctionCallback(sqlite3_context *context, int argc, sql
 	jobject functionObjGlobal = sqlite3_user_data(context);
 	jobject functionObj = (*env)->NewLocalRef(env, functionObjGlobal);
 
-	jobjectArray argsArray = (*env)->NewObjectArray(env, argc, (*env)->FindClass(env, "java/lang/String"), NULL);
+	jobjectArray argsArray = (*env)->NewObjectArray(env, argc, jc_class(env, JC_CLASS_String), NULL);
 	if (argsArray) {
 		for (int i = 0; i < argc; i++) {
 			const jchar *arg = sqlite3_value_text16(argv[i]);
@@ -232,10 +233,8 @@ static void sqliteCustomFunctionCallback(sqlite3_context *context, int argc, sql
 			}
 		}
 
-		jclass custom_function_class = (*env)->FindClass(env, "android/database/sqlite/SQLiteCustomFunction");
 		// TODO: Support functions that return values.
-		(*env)->CallVoidMethod(env, functionObj,
-		                       _METHOD(custom_function_class, "dispatchCallback", "([Ljava/lang/String;)V"), argsArray);
+		jc_SQLiteCustomFunction_dispatchCallback(env, functionObj, argsArray);
 
 	error:
 		(*env)->DeleteLocalRef(env, argsArray);
@@ -262,10 +261,8 @@ JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeRegis
 {
 	struct SQLiteConnection *connection = _PTR(connectionPtr);
 
-	jclass custom_function_class = (*env)->FindClass(env, "android/database/sqlite/SQLiteCustomFunction");
-
-	jstring nameStr = (*env)->GetObjectField(env, functionObj, _FIELD_ID(custom_function_class, "name", "Ljava/lang/String;"));
-	jint numArgs = (*env)->GetIntField(env, functionObj, _FIELD_ID(custom_function_class, "numArgs", "I"));
+	jstring nameStr = jc_get_SQLiteCustomFunction_name(env, functionObj);
+	jint numArgs = jc_get_SQLiteCustomFunction_numArgs(env, functionObj);
 
 	jobject functionObjGlobal = (*env)->NewGlobalRef(env, functionObj);
 
@@ -519,31 +516,6 @@ JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativeExec
 }
 
 /*
-** Note: The following symbols must be in the same order as the corresponding
-** elements in the aMethod[] array in function nativeExecuteForCursorWindow().
-*/
-enum CWMethodNames {
-	CW_CLEAR = 0,
-	CW_SETNUMCOLUMNS = 1,
-	CW_ALLOCROW = 2,
-	CW_FREELASTROW = 3,
-	CW_PUTNULL = 4,
-	CW_PUTLONG = 5,
-	CW_PUTDOUBLE = 6,
-	CW_PUTSTRING = 7,
-	CW_PUTBLOB = 8
-};
-
-/*
-** An instance of this structure represents a single CursorWindow java method.
-*/
-struct CWMethod {
-	jmethodID id;      /* Method id */
-	const char *zName; /* Method name */
-	const char *zSig;  /* Method JNI signature */
-};
-
-/*
 ** Append the contents of the row that SQL statement pStmt currently points to
 ** to the CursorWindow object passed as the second argument. The CursorWindow
 ** currently contains iRow rows. Return true on success or false if an error
@@ -553,30 +525,29 @@ static jboolean copyRowToWindow(
     JNIEnv *env,
     jobject win,
     int iRow,
-    sqlite3_stmt *pStmt,
-    struct CWMethod *aMethod)
+    sqlite3_stmt *pStmt)
 {
 	int nCol = sqlite3_column_count(pStmt);
 	int i;
 	jboolean bOk;
 
-	bOk = (*env)->CallBooleanMethod(env, win, aMethod[CW_ALLOCROW].id);
+	bOk = jc_CursorWindow_allocRow(env, win);
 	for (i = 0; bOk && i < nCol; i++) {
 		switch (sqlite3_column_type(pStmt, i)) {
 			case SQLITE_NULL: {
-				bOk = (*env)->CallBooleanMethod(env, win, aMethod[CW_PUTNULL].id, iRow, i);
+				bOk = jc_CursorWindow_putNull(env, win, iRow, i);
 				break;
 			}
 
 			case SQLITE_INTEGER: {
 				jlong val = sqlite3_column_int64(pStmt, i);
-				bOk = (*env)->CallBooleanMethod(env, win, aMethod[CW_PUTLONG].id, val, iRow, i);
+				bOk = jc_CursorWindow_putLong(env, win, val, iRow, i);
 				break;
 			}
 
 			case SQLITE_FLOAT: {
 				jdouble val = sqlite3_column_double(pStmt, i);
-				bOk = (*env)->CallBooleanMethod(env, win, aMethod[CW_PUTDOUBLE].id, val, iRow, i);
+				bOk = jc_CursorWindow_putDouble(env, win, val, iRow, i);
 				break;
 			}
 
@@ -584,7 +555,7 @@ static jboolean copyRowToWindow(
 				jchar *pStr = (jchar *)sqlite3_column_text16(pStmt, i);
 				int nStr = sqlite3_column_bytes16(pStmt, i) / sizeof(jchar);
 				jstring val = (*env)->NewString(env, pStr, nStr);
-				bOk = (*env)->CallBooleanMethod(env, win, aMethod[CW_PUTSTRING].id, val, iRow, i);
+				bOk = jc_CursorWindow_putString(env, win, val, iRow, i);
 				(*env)->DeleteLocalRef(env, val);
 				break;
 			}
@@ -595,14 +566,14 @@ static jboolean copyRowToWindow(
 				int n = sqlite3_column_bytes(pStmt, i);
 				jbyteArray val = (*env)->NewByteArray(env, n);
 				(*env)->SetByteArrayRegion(env, val, 0, n, p);
-				bOk = (*env)->CallBooleanMethod(env, win, aMethod[CW_PUTBLOB].id, val, iRow, i);
+				bOk = jc_CursorWindow_putBlob(env, win, val, iRow, i);
 				(*env)->DeleteLocalRef(env, val);
 				break;
 			}
 		}
 
 		if (bOk == 0) {
-			(*env)->CallVoidMethod(env, win, aMethod[CW_FREELASTROW].id);
+			jc_CursorWindow_freeLastRow(env, win);
 		}
 	}
 
@@ -612,14 +583,13 @@ static jboolean copyRowToWindow(
 static jboolean setWindowNumColumns(
     JNIEnv *env,
     jobject win,
-    sqlite3_stmt *pStmt,
-    struct CWMethod *aMethod)
+    sqlite3_stmt *pStmt)
 {
 	int nCol;
 
-	(*env)->CallVoidMethod(env, win, aMethod[CW_CLEAR].id);
+	jc_CursorWindow_clear(env, win);
 	nCol = sqlite3_column_count(pStmt);
-	return (*env)->CallBooleanMethod(env, win, aMethod[CW_SETNUMCOLUMNS].id, (jint)nCol);
+	return jc_CursorWindow_setNumColumns(env, win, (jint)nCol);
 }
 
 /*
@@ -660,37 +630,12 @@ JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativeExec
 {
 	sqlite3_stmt *pStmt = _PTR(statementPtr);
 
-	struct CWMethod aMethod[] = {
-		{0,         "clear",                     "()V"},
-		{0, "setNumColumns",                    "(I)Z"},
-		{0,      "allocRow",                     "()Z"},
-		{0,   "freeLastRow",                     "()V"},
-		{0,       "putNull",                   "(II)Z"},
-		{0,       "putLong",                  "(JII)Z"},
-		{0,     "putDouble",                  "(DII)Z"},
-		{0,     "putString", "(Ljava/lang/String;II)Z"},
-		{0,       "putBlob",                 "([BII)Z"},
-	};
-	jclass cls; /* Class android.database.CursorWindow */
-	int i;      /* Iterator variable */
 	int nRow;
 	jboolean bOk;
 	int iStart; /* First row copied to CursorWindow */
 
-	/* Locate all required CursorWindow methods. */
-	cls = (*env)->FindClass(env, "android/database/CursorWindow");
-	for (i = 0; i < (sizeof(aMethod) / sizeof(struct CWMethod)); i++) {
-		aMethod[i].id = (*env)->GetMethodID(env, cls, aMethod[i].zName, aMethod[i].zSig);
-		if (aMethod[i].id == NULL) {
-			char msgBuf[512];
-			snprintf(msgBuf, sizeof(msgBuf), "Failed to find method CursorWindow.%s()", aMethod[i].zName);
-			(*env)->ThrowNew(env, (*env)->FindClass(env, "java/lang/Exception"), msgBuf);
-			return 0;
-		}
-	}
-
 	/* Set the number of columns in the window */
-	bOk = setWindowNumColumns(env, win, pStmt, aMethod);
+	bOk = setWindowNumColumns(env, win, pStmt);
 	if (bOk == 0)
 		return 0;
 
@@ -699,19 +644,19 @@ JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativeExec
 	while (sqlite3_step(pStmt) == SQLITE_ROW) {
 		/* Only copy in rows that occur at or after row index iStart. */
 		if (nRow >= iStart && bOk) {
-			bOk = copyRowToWindow(env, win, (nRow - iStart), pStmt, aMethod);
+			bOk = copyRowToWindow(env, win, (nRow - iStart), pStmt);
 			if (bOk == 0) {
 				/* The CursorWindow object ran out of memory. If row iRowRequired was
 				** not successfully added before this happened, clear the CursorWindow
 				** and try to add the current row again.  */
 				if (nRow <= iRowRequired) {
-					bOk = setWindowNumColumns(env, win, pStmt, aMethod);
+					bOk = setWindowNumColumns(env, win, pStmt);
 					if (bOk == 0) {
 						sqlite3_reset(pStmt);
 						return 0;
 					}
 					iStart = nRow;
-					bOk = copyRowToWindow(env, win, (nRow - iStart), pStmt, aMethod);
+					bOk = copyRowToWindow(env, win, (nRow - iStart), pStmt);
 				}
 
 				/* If the CursorWindow is still full and the countAllRows flag is not

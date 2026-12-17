@@ -4,6 +4,7 @@
 #include "../../shared/app.h"
 #include "../defines.h"
 #include "../util.h"
+#include "jni_calls.h"
 #include "src/backends/host/gtk/intents.h"
 
 #include "mpris-dbus.h"
@@ -123,7 +124,7 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowNotificati
 	}
 	if (icon_jstr) {
 		const char *icon_path = (*env)->GetStringUTFChars(env, icon_jstr, NULL);
-		jobject context = _GET_OBJ_FIELD(this, "context", "Landroid/content/Context;");
+		jobject context = jc_get_NotificationManager_context(env, this);
 		struct atl_app *app = atl_app_of(env, context);
 		(*env)->DeleteLocalRef(env, context);
 		extract_from_apk(app, icon_path, icon_path);

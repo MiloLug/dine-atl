@@ -7,6 +7,7 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_atl_ATLLoadedApp.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 #include "src/slots/host.h"
 
 #include "app.h"
@@ -34,12 +35,12 @@ struct atl_app *atl_app_new(void)
 
 static jobject group_of(JNIEnv *env, struct atl_app *app)
 {
-	return _GET_OBJ_FIELD(app->record, "group", "Ljava/lang/ThreadGroup;");
+	return jc_get_ATLLoadedApp_group(env, app->record);
 }
 
-static char *string_of(JNIEnv *env, jobject object, const char *method)
+// takes over the local ref
+static char *string_of(JNIEnv *env, jstring string)
 {
-	jstring string = (*env)->CallObjectMethod(env, object, _METHOD_OF(object, method, "()Ljava/lang/String;"));
 	const char *chars = (*env)->GetStringUTFChars(env, string, NULL);
 	char *copy = strdup(chars);
 	(*env)->ReleaseStringUTFChars(env, string, chars);
@@ -50,12 +51,10 @@ static char *string_of(JNIEnv *env, jobject object, const char *method)
 void atl_app_bind(JNIEnv *env, struct atl_app *app, jobject record)
 {
 	app->record = _REF(record);
-	app->apk_class_path = string_of(env, record, "classPath");
-	app->data_dir = string_of(env, record, "dataDir");
+	app->apk_class_path = string_of(env, jc_ATLLoadedApp_classPath(env, record));
+	app->data_dir = string_of(env, jc_ATLLoadedApp_dataDir(env, record));
 	jobject group = group_of(env, app);
-	jclass group_class = (*env)->FindClass(env, "java/lang/ThreadGroup");
-	(*env)->SetLongField(env, group, (*env)->GetFieldID(env, group_class, "embedderTag", "J"), _INTPTR(app));
-	(*env)->DeleteLocalRef(env, group_class);
+	jc_set_ThreadGroup_embedderTag(env, group, _INTPTR(app));
 	(*env)->DeleteLocalRef(env, group);
 }
 
@@ -83,27 +82,21 @@ void atl_app_take_attaches(JNIEnv *env, struct atl_app *app)
 
 jobject atl_app_application(JNIEnv *env, struct atl_app *app)
 {
-	return (*env)->CallObjectMethod(env, app->record, _METHOD_OF(app->record, "getApplication", "()Landroid/app/Application;"));
+	return jc_ATLLoadedApp_getApplication(env, app->record);
 }
 
 struct atl_app *atl_app_of(JNIEnv *env, jobject context)
 {
-	static jmethodID atl_process_app;
-	static jfieldID native_app;
-	if (!atl_process_app) { // native_app first: another thread may see atl_process_app set
-		native_app = (*env)->GetFieldID(env, (*env)->FindClass(env, "android/atl/ATLLoadedApp"), "native_app", "J");
-		atl_process_app = _METHOD(handle_cache.context.class, "atl_process_app", "()Landroid/atl/ATLLoadedApp;");
-	}
-	jobject record = (*env)->CallObjectMethod(env, context, atl_process_app);
+	jobject record = jc_Context_atl_process_app(env, context);
 	exit_on_exception(env);
-	struct atl_app *app = record ? _PTR((*env)->GetLongField(env, record, native_app)) : NULL;
+	struct atl_app *app = record ? _PTR(jc_get_ATLLoadedApp_native_app(env, record)) : NULL;
 	(*env)->DeleteLocalRef(env, record);
 	return app;
 }
 
 struct atl_app *atl_app_of_window(JNIEnv *env, jobject window)
 {
-	jobject context = _GET_OBJ_FIELD(window, "context", "Landroid/content/Context;");
+	jobject context = jc_get_Window_context(env, window);
 	struct atl_app *app = atl_app_of(env, context);
 	(*env)->DeleteLocalRef(env, context);
 	return app;

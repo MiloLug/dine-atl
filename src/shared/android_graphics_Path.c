@@ -1,6 +1,7 @@
 #include <graphene.h>
 
 #include "src/api-impl-jni/defines.h"
+#include "jni_calls.h"
 #include "src/api-impl-jni/generated_headers/android_graphics_Path.h"
 #include "src/slots/gfx.h"
 
@@ -143,10 +144,10 @@ JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1set_1last_1point(JNIE
 
 static void set_rect(JNIEnv *env, jobject rect, const struct gfx_rect *r)
 {
-	_SET_FLOAT_FIELD(rect, "left", r->left);
-	_SET_FLOAT_FIELD(rect, "top", r->top);
-	_SET_FLOAT_FIELD(rect, "right", r->right);
-	_SET_FLOAT_FIELD(rect, "bottom", r->bottom);
+	jc_set_RectF_left(env, rect, r->left);
+	jc_set_RectF_top(env, rect, r->top);
+	jc_set_RectF_right(env, rect, r->right);
+	jc_set_RectF_bottom(env, rect, r->bottom);
 }
 
 JNIEXPORT void JNICALL Java_android_graphics_Path_native_1get_1bounds(JNIEnv *env, jclass class, jlong path, jobject rect)

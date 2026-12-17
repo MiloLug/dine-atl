@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "src/api-impl-jni/defines.h"
+#include "jni_calls.h"
 #include "src/api-impl-jni/generated_headers/android_graphics_Matrix.h"
 
 #include "matrix.h"
@@ -117,8 +118,8 @@ JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1postConcat(JNIEn
 JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1mapRect(JNIEnv *env, jclass class, jlong matrix_ptr, jobject dest, jobject src)
 {
 	graphene_matrix_t *matrix = (graphene_matrix_t *)_PTR(matrix_ptr);
-	float left = _GET_FLOAT_FIELD(src, "left"), top = _GET_FLOAT_FIELD(src, "top");
-	float right = _GET_FLOAT_FIELD(src, "right"), bottom = _GET_FLOAT_FIELD(src, "bottom");
+	float left = jc_get_RectF_left(env, src), top = jc_get_RectF_top(env, src);
+	float right = jc_get_RectF_right(env, src), bottom = jc_get_RectF_bottom(env, src);
 	float x[4], y[4];
 	map_point(matrix, left, top, &x[0], &y[0]);
 	map_point(matrix, right, top, &x[1], &y[1]);
@@ -132,10 +133,10 @@ JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1mapRect(JNIEnv *
 		max_y = fmaxf(max_y, y[i]);
 	}
 
-	_SET_FLOAT_FIELD(dest, "left", min_x);
-	_SET_FLOAT_FIELD(dest, "top", min_y);
-	_SET_FLOAT_FIELD(dest, "right", max_x);
-	_SET_FLOAT_FIELD(dest, "bottom", max_y);
+	jc_set_RectF_left(env, dest, min_x);
+	jc_set_RectF_top(env, dest, min_y);
+	jc_set_RectF_right(env, dest, max_x);
+	jc_set_RectF_bottom(env, dest, max_y);
 	return rect_stays_rect(matrix);
 }
 
@@ -209,18 +210,18 @@ JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1postRotate__JF(J
 JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1setRectToRect(JNIEnv *env, jclass class, jlong matrix_ptr, jobject src, jobject dest, jint stf)
 {
 	graphene_matrix_t *matrix = (graphene_matrix_t *)_PTR(matrix_ptr);
-	graphene_matrix_init_translate(matrix, &GRAPHENE_POINT3D_INIT(-_GET_FLOAT_FIELD(src, "left"), -_GET_FLOAT_FIELD(src, "top"), 0));
-	float src_width = _GET_FLOAT_FIELD(src, "right") - _GET_FLOAT_FIELD(src, "left");
-	float src_height = _GET_FLOAT_FIELD(src, "bottom") - _GET_FLOAT_FIELD(src, "top");
-	float dest_width = _GET_FLOAT_FIELD(dest, "right") - _GET_FLOAT_FIELD(dest, "left");
-	float dest_height = _GET_FLOAT_FIELD(dest, "bottom") - _GET_FLOAT_FIELD(dest, "top");
+	graphene_matrix_init_translate(matrix, &GRAPHENE_POINT3D_INIT(-jc_get_RectF_left(env, src), -jc_get_RectF_top(env, src), 0));
+	float src_width = jc_get_RectF_right(env, src) - jc_get_RectF_left(env, src);
+	float src_height = jc_get_RectF_bottom(env, src) - jc_get_RectF_top(env, src);
+	float dest_width = jc_get_RectF_right(env, dest) - jc_get_RectF_left(env, dest);
+	float dest_height = jc_get_RectF_bottom(env, dest) - jc_get_RectF_top(env, dest);
 	float factor_x = dest_width / src_width;
 	float factor_y = dest_height / src_height;
 	if (stf != SCALE_TO_FIT_FILL) {
 		factor_x = factor_y = (factor_x < factor_y) ? factor_x : factor_y;
 	}
 	graphene_matrix_scale(matrix, factor_x, factor_y, 1.f);
-	graphene_point3d_t translation = GRAPHENE_POINT3D_INIT(_GET_FLOAT_FIELD(dest, "left"), _GET_FLOAT_FIELD(dest, "top"), 0);
+	graphene_point3d_t translation = GRAPHENE_POINT3D_INIT(jc_get_RectF_left(env, dest), jc_get_RectF_top(env, dest), 0);
 	if (stf == SCALE_TO_FIT_CENTER) {
 		translation.x += (dest_width - src_width * factor_x) / 2;
 		translation.y += (dest_height - src_height * factor_y) / 2;

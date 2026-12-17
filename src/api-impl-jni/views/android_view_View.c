@@ -5,6 +5,7 @@
 
 #include "../defines.h"
 #include "../gtk_util.h"
+#include "jni_calls.h"
 
 #include "../views/AndroidLayout.h"
 #include "../widgets/WrapperWidget.h"
@@ -39,8 +40,8 @@ static GSList *hover_exits_pending;
 static void call_hover_callback(jobject this, int action, float x, float y, float raw_x, float raw_y)
 {
 	JNIEnv *env = get_jni_env();
-	jobject motion_event = (*env)->NewObject(env, handle_cache.motion_event.class, handle_cache.motion_event.constructor_single, SOURCE_CLASS_POINTER, action, 0, x, y, raw_x, raw_y);
-	(*env)->CallBooleanMethod(env, this, handle_cache.view.dispatchHoverEvent, motion_event);
+	jobject motion_event = jc_MotionEvent_new_single(env, SOURCE_CLASS_POINTER, action, 0, x, y, raw_x, raw_y);
+	jc_View_dispatchHoverEvent(env, this, motion_event);
 	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, motion_event); // GTK calls back in the base JNI frame
 }
@@ -113,12 +114,10 @@ static gboolean scroll_cb(GtkEventControllerScroll *controller, gdouble dx, gdou
 		dx /= MAGIC_SCROLL_FACTOR;
 		dy /= MAGIC_SCROLL_FACTOR;
 	}
-	jobject motion_event = (*env)->NewObject(env, handle_cache.motion_event.class,
-	                                         handle_cache.motion_event.constructor_scroll,
-	                                         SOURCE_CLASS_POINTER, ACTION_SCROLL,
-	                                         gdk_event_get_time(event), x, y, raw_x, raw_y, dx, -dy);
+	jobject motion_event = jc_MotionEvent_new_scroll(env, SOURCE_CLASS_POINTER, ACTION_SCROLL, gdk_event_get_time(event),
+	                                                 x, y, raw_x, raw_y, dx, -dy);
 
-	gboolean ret = (*env)->CallBooleanMethod(env, this, handle_cache.view.dispatchGenericMotionEvent, motion_event);
+	gboolean ret = jc_View_dispatchGenericMotionEvent(env, this, motion_event);
 	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, motion_event);
 

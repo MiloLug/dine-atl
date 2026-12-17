@@ -2,6 +2,7 @@
 #include <stdlib.h>
 
 #include "src/api-impl-jni/defines.h"
+#include "jni_calls.h"
 #include "src/api-impl-jni/generated_headers/android_graphics_Paint.h"
 #include "src/slots/gfx.h"
 
@@ -180,10 +181,10 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1get_1text_1bounds(JNI
 	struct gfx_rect rect;
 	gfx_text_bounds(_PTR(paint_ptr), buffer, end - start, &rect);
 	free(buffer);
-	_SET_INT_FIELD(bounds, "left", floorf(rect.left));
-	_SET_INT_FIELD(bounds, "top", floorf(rect.top));
-	_SET_INT_FIELD(bounds, "right", ceilf(rect.right));
-	_SET_INT_FIELD(bounds, "bottom", ceilf(rect.bottom));
+	jc_set_Rect_left(env, bounds, floorf(rect.left));
+	jc_set_Rect_top(env, bounds, floorf(rect.top));
+	jc_set_Rect_right(env, bounds, ceilf(rect.right));
+	jc_set_Rect_bottom(env, bounds, ceilf(rect.bottom));
 }
 
 // the recommended line spacing
@@ -192,11 +193,11 @@ JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1font_1metrics(
 	struct gfx_font_metrics font;
 	gfx_text_font_metrics(_PTR(paint_ptr), &font);
 	if (metrics) {
-		_SET_FLOAT_FIELD(metrics, "top", font.top);
-		_SET_FLOAT_FIELD(metrics, "ascent", font.ascent);
-		_SET_FLOAT_FIELD(metrics, "descent", font.descent);
-		_SET_FLOAT_FIELD(metrics, "bottom", font.bottom);
-		_SET_FLOAT_FIELD(metrics, "leading", font.leading);
+		jc_set_Paint_FontMetrics_top(env, metrics, font.top);
+		jc_set_Paint_FontMetrics_ascent(env, metrics, font.ascent);
+		jc_set_Paint_FontMetrics_descent(env, metrics, font.descent);
+		jc_set_Paint_FontMetrics_bottom(env, metrics, font.bottom);
+		jc_set_Paint_FontMetrics_leading(env, metrics, font.leading);
 	}
 	return font.descent - font.ascent + font.leading;
 }
@@ -206,11 +207,11 @@ JNIEXPORT jint JNICALL Java_android_graphics_Paint_native_1get_1font_1metrics_1i
 	struct atl_font_metrics_int font;
 	atl_font_metrics_int(_PTR(paint_ptr), &font);
 	if (metrics) {
-		_SET_INT_FIELD(metrics, "top", font.top);
-		_SET_INT_FIELD(metrics, "ascent", font.ascent);
-		_SET_INT_FIELD(metrics, "descent", font.descent);
-		_SET_INT_FIELD(metrics, "bottom", font.bottom);
-		_SET_INT_FIELD(metrics, "leading", font.leading);
+		jc_set_Paint_FontMetricsInt_top(env, metrics, font.top);
+		jc_set_Paint_FontMetricsInt_ascent(env, metrics, font.ascent);
+		jc_set_Paint_FontMetricsInt_descent(env, metrics, font.descent);
+		jc_set_Paint_FontMetricsInt_bottom(env, metrics, font.bottom);
+		jc_set_Paint_FontMetricsInt_leading(env, metrics, font.leading);
 	}
 	return font.descent - font.ascent + font.leading;
 }

@@ -6,6 +6,7 @@
 
 #include "../defines.h"
 #include "../util.h"
+#include "jni_calls.h"
 
 #include "../AssetInputStream.h"
 #include "WrapperWidget.h"
@@ -31,8 +32,8 @@ static void asset_uri_scheme_request_cb(WebKitURISchemeRequest *request, gpointe
 	path += 1; // remove the leading '/'
 	JNIEnv *env = get_jni_env();
 	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(webkit_uri_scheme_request_get_web_view(request))));
-	jobject asset_manager_obj = (*env)->CallObjectMethod(env, wrapper->jobj, handle_cache.webview.internalGetAssetManager);
-	struct AssetManager *asset_manager = _PTR(_GET_LONG_FIELD(asset_manager_obj, "mObject"));
+	jobject asset_manager_obj = jc_WebView_internalGetAssetManager(env, wrapper->jobj);
+	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, asset_manager_obj));
 	(*env)->DeleteLocalRef(env, asset_manager_obj); // WebKit calls it from the base JNI frame
 	struct Asset *asset = AssetManager_openNonAsset(asset_manager, path, ACCESS_STREAMING);
 	if (!asset) {
@@ -49,7 +50,8 @@ static void web_view_load_changed(WebKitWebView *web_view, WebKitLoadEvent load_
 	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(web_view)));
 	JNIEnv *env = get_jni_env();
 	jstring uri = _JSTRING(webkit_web_view_get_uri(web_view));
-	(*env)->CallVoidMethod(env, wrapper->jobj, handle_cache.webview.internalLoadChanged, load_event, uri);
+	jc_WebView_internalLoadChanged(env, wrapper->jobj, load_event, uri);
+	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, uri); // WebKit calls it from the base JNI frame
 }
 
@@ -63,7 +65,8 @@ static gboolean decide_policy(WebKitWebView *web_view, WebKitPolicyDecision *dec
 
 		JNIEnv *env = get_jni_env();
 		jstring uri_jstring = _JSTRING(uri);
-		jboolean result = (*env)->CallBooleanMethod(env, wrapper->jobj, handle_cache.webview.internalShouldOverrideUrlLoading, uri_jstring);
+		jboolean result = jc_WebView_internalShouldOverrideUrlLoading(env, wrapper->jobj, uri_jstring);
+		exit_on_exception(env);
 		(*env)->DeleteLocalRef(env, uri_jstring); // WebKit calls it from the base JNI frame
 		if (result)
 			webkit_policy_decision_ignore(decision);

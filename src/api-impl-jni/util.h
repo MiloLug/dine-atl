@@ -5,7 +5,6 @@
 #include <stdbool.h>
 
 #include "defines.h"
-#include "handle_cache.h"
 
 extern JavaVM *jvm;
 

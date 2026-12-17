@@ -1,6 +1,7 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_atl_ATLPush.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 #include "src/slots/system.h"
 
 #include "app.h"
@@ -32,16 +33,13 @@ void push_service_deliver(const struct push_delivery *delivery)
 {
 	JNIEnv *env = get_jni_env();
 	(*env)->PushLocalFrame(env, 8); // posted callbacks run in the base JNI frame, which never pops
-	jclass class = (*env)->FindClass(env, "android/atl/ATLPush");
 	jstring token = _JSTRING(delivery->token);
 	if (delivery->endpoint) {
-		(*env)->CallStaticVoidMethod(env, class, _STATIC_METHOD(class, "endpoint", "(Landroid/atl/ATLLoadedApp;Ljava/lang/String;Ljava/lang/String;)V"),
-		                             delivery->app->record, token, _JSTRING(delivery->endpoint));
+		jc_ATLPush_endpoint(env, delivery->app->record, token, _JSTRING(delivery->endpoint));
 	} else {
 		jbyteArray message = (*env)->NewByteArray(env, delivery->len);
 		(*env)->SetByteArrayRegion(env, message, 0, delivery->len, delivery->message);
-		(*env)->CallStaticVoidMethod(env, class, _STATIC_METHOD(class, "message", "(Landroid/atl/ATLLoadedApp;Ljava/lang/String;[B)V"),
-		                             delivery->app->record, token, message);
+		jc_ATLPush_message(env, delivery->app->record, token, message);
 	}
 	exit_on_exception(env);
 	(*env)->PopLocalFrame(env, NULL);

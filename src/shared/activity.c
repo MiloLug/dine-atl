@@ -7,6 +7,7 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_app_Activity.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 #include "src/slots/host.h"
 #include "src/slots/loop.h"
 #include "src/slots/ui.h"
@@ -32,9 +33,9 @@ static void backlog_push(struct atl_app *app, jobject activity)
 
 static struct ui_view *get_decor_view(JNIEnv *env, jobject activity)
 {
-	jobject window_jobj = _GET_OBJ_FIELD(activity, "window", "Landroid/view/Window;");
-	jobject decor_view_jobj = _GET_OBJ_FIELD(window_jobj, "decorView", "Landroid/view/ViewGroup;");
-	struct ui_view *decor = _PTR(_GET_LONG_FIELD(decor_view_jobj, "widget"));
+	jobject window_jobj = jc_get_Activity_window(env, activity);
+	jobject decor_view_jobj = jc_get_Window_decorView(env, window_jobj);
+	struct ui_view *decor = _PTR(jc_get_View_widget(env, decor_view_jobj));
 	(*env)->DeleteLocalRef(env, decor_view_jobj);
 	(*env)->DeleteLocalRef(env, window_jobj);
 	return decor;
@@ -44,9 +45,12 @@ static struct ui_view *get_decor_view(JNIEnv *env, jobject activity)
  * traversal after onResume to after onDestroy). */
 static void set_decor_attached(JNIEnv *env, jobject activity, bool attached)
 {
-	jobject window_jobj = _GET_OBJ_FIELD(activity, "window", "Landroid/view/Window;");
-	jobject decor_view_jobj = _GET_OBJ_FIELD(window_jobj, "decorView", "Landroid/view/ViewGroup;");
-	(*env)->CallVoidMethod(env, decor_view_jobj, attached ? handle_cache.view.dispatchAttachedToWindow : handle_cache.view.dispatchDetachedFromWindow);
+	jobject window_jobj = jc_get_Activity_window(env, activity);
+	jobject decor_view_jobj = jc_get_Window_decorView(env, window_jobj);
+	if (attached)
+		jc_View_dispatchAttachedToWindow(env, decor_view_jobj);
+	else
+		jc_View_dispatchDetachedFromWindow(env, decor_view_jobj);
 	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, decor_view_jobj);
 	(*env)->DeleteLocalRef(env, window_jobj);
@@ -64,19 +68,19 @@ enum {
 // onPause for a resumed activity, then onStop; nothing for one that isn't started
 static void activity_step_down(JNIEnv *env, struct atl_app *app, jobject activity)
 {
-	int lifecycle = _GET_INT_FIELD(activity, "lifecycle");
+	int lifecycle = jc_get_Activity_lifecycle(env, activity);
 	if (lifecycle != RESUMED && lifecycle != STARTED)
 		return;
 	if (lifecycle == RESUMED) {
-		(*env)->CallVoidMethod(env, activity, handle_cache.activity.performPause);
+		jc_Activity_atlPerformPause(env, activity);
 		exit_on_exception(env);
-		_SET_INT_FIELD(activity, "lifecycle", STARTED);
+		jc_set_Activity_lifecycle(env, activity, STARTED);
 	}
 	windows_token_visible(env, app, activity, false); // AOSP: hidden once paused, before onStop
 
-	(*env)->CallVoidMethod(env, activity, handle_cache.activity.performStop);
+	jc_Activity_atlPerformStop(env, activity);
 	exit_on_exception(env);
-	_SET_INT_FIELD(activity, "lifecycle", STOPPED);
+	jc_set_Activity_lifecycle(env, activity, STOPPED);
 }
 
 static void activity_close(JNIEnv *env, struct atl_app *app, jobject activity)
@@ -85,7 +89,7 @@ static void activity_close(JNIEnv *env, struct atl_app *app, jobject activity)
 	set_decor_attached(env, activity, false);
 	ui_window_remove_activity(app->window, get_decor_view(env, activity));
 
-	(*env)->CallVoidMethod(env, activity, handle_cache.activity.performDestroy);
+	jc_Activity_atlPerformDestroy(env, activity);
 	exit_on_exception(env);
 	windows_owner_closed(env, app, activity); // after onDestroy, as AOSP's closeAll: it may dismiss them
 }
@@ -93,57 +97,57 @@ static void activity_close(JNIEnv *env, struct atl_app *app, jobject activity)
 static void activity_unfocus(JNIEnv *env, struct atl_app *app, jobject activity)
 {
 	activity_step_down(env, app, activity);
-	(*env)->CallVoidMethod(env, activity, handle_cache.activity.onWindowFocusChanged, false);
+	jc_Activity_atlWindowFocusChanged(env, activity, false);
 	exit_on_exception(env);
 }
 
 // forward: the resume of an activity opened or brought to the front, not one that a finished one uncovers
 static void activity_focus(JNIEnv *env, struct atl_app *app, jobject activity, bool forward)
 {
-	if (_GET_BOOL_FIELD(activity, "finishing"))
+	if (jc_get_Activity_finishing(env, activity))
 		return;
-	_SET_BOOL_FIELD(activity, "soft_forward", forward); // its first window focus reads it: the soft input state
+	jc_set_Activity_soft_forward(env, activity, forward); // its first window focus reads it: the soft input state
 
-	(*env)->CallVoidMethod(env, activity, handle_cache.activity.deliverResults);
+	jc_Activity_atlDeliverResults(env, activity);
 	exit_on_exception(env);
-	if (_GET_BOOL_FIELD(activity, "finishing"))
+	if (jc_get_Activity_finishing(env, activity))
 		return;
 
-	if (_GET_INT_FIELD(activity, "lifecycle") == STOPPED) {
-		(*env)->CallVoidMethod(env, activity, handle_cache.activity.onRestart);
+	if (jc_get_Activity_lifecycle(env, activity) == STOPPED) {
+		jc_Activity_onRestart(env, activity);
 		exit_on_exception(env);
-		if (_GET_BOOL_FIELD(activity, "finishing"))
+		if (jc_get_Activity_finishing(env, activity))
 			return;
 	}
 
-	(*env)->CallVoidMethod(env, activity, handle_cache.activity.performStart);
+	jc_Activity_atlPerformStart(env, activity);
 	exit_on_exception(env);
-	_SET_INT_FIELD(activity, "lifecycle", STARTED);
-	if (_GET_BOOL_FIELD(activity, "finishing"))
+	jc_set_Activity_lifecycle(env, activity, STARTED);
+	if (jc_get_Activity_finishing(env, activity))
 		return;
 
 	ui_window_show_activity(app->window, get_decor_view(env, activity));
-	jobject window = _GET_OBJ_FIELD(activity, "window", "Landroid/view/Window;");
-	(*env)->CallVoidMethod(env, window, handle_cache.window.updateFrame);
+	jobject window = jc_get_Activity_window(env, activity);
+	jc_Window_updateFrame(env, window);
 	exit_on_exception(env);
-	(*env)->CallVoidMethod(env, window, handle_cache.window.dispatchInsets);
+	jc_Window_dispatchInsets(env, window);
 	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, window);
 
-	(*env)->CallVoidMethod(env, activity, handle_cache.activity.performResume);
+	jc_Activity_atlPerformResume(env, activity);
 	exit_on_exception(env);
-	_SET_INT_FIELD(activity, "lifecycle", RESUMED);
-	if (_GET_BOOL_FIELD(activity, "finishing"))
+	jc_set_Activity_lifecycle(env, activity, RESUMED);
+	if (jc_get_Activity_finishing(env, activity))
 		return;
 
-	(*env)->CallVoidMethod(env, activity, handle_cache.activity.performPostResume);
+	jc_Activity_atlPerformPostResume(env, activity);
 	exit_on_exception(env);
-	if (_GET_BOOL_FIELD(activity, "finishing"))
+	if (jc_get_Activity_finishing(env, activity))
 		return;
 	windows_token_visible(env, app, activity, true); // AOSP's makeVisible, after the resume
 
 	if (app->window_ready) { // else activity_window_ready tells it, after the first layout
-		(*env)->CallVoidMethod(env, activity, handle_cache.activity.onWindowFocusChanged, true);
+		jc_Activity_atlWindowFocusChanged(env, activity, true);
 		exit_on_exception(env);
 	}
 }
@@ -151,10 +155,7 @@ static void activity_focus(JNIEnv *env, struct atl_app *app, jobject activity, b
 // whether back does more than closing the last activity
 static bool back_has_target(JNIEnv *env, struct atl_app *app)
 {
-	jmethodID on_back_pressed = _METHOD_OF(app->activity_current, "onBackPressed", "()V");
-	exit_on_exception(env);
-
-	return app->backlog_len > 1 || handle_cache.activity.onBackPressed != on_back_pressed;
+	return app->backlog_len > 1 || jc_overrides(env, app->activity_current, JC_Activity_onBackPressed);
 }
 
 static void activity_update_current(JNIEnv *env, struct atl_app *app, bool forward)
@@ -168,7 +169,7 @@ static void activity_update_current(JNIEnv *env, struct atl_app *app, bool forwa
 
 		if (activity_new)
 			activity_focus(env, app, activity_new, forward);
-		if (activity_new && _GET_BOOL_FIELD(activity_new, "finishing"))
+		if (activity_new && jc_get_Activity_finishing(env, activity_new))
 			return;
 
 		app->activity_current = activity_new;
@@ -187,7 +188,7 @@ void activity_window_ready(struct atl_app *app)
 
 	app->window_ready = true;
 	if (app->activity_current) {
-		(*env)->CallVoidMethod(env, app->activity_current, handle_cache.activity.onWindowFocusChanged, true);
+		jc_Activity_atlWindowFocusChanged(env, app->activity_current, true);
 		exit_on_exception(env);
 	}
 
@@ -196,9 +197,9 @@ void activity_window_ready(struct atl_app *app)
 
 jobject activity_shown_window(JNIEnv *env, struct atl_app *app)
 {
-	if (!app->task_front || !app->backlog_len || _GET_BOOL_FIELD(app->backlog[app->backlog_len - 1], "finishing"))
+	if (!app->task_front || !app->backlog_len || jc_get_Activity_finishing(env, app->backlog[app->backlog_len - 1]))
 		return NULL;
-	return _GET_OBJ_FIELD(app->backlog[app->backlog_len - 1], "window", "Landroid/view/Window;");
+	return jc_get_Activity_window(env, app->backlog[app->backlog_len - 1]);
 }
 
 bool activity_window_shown(JNIEnv *env, struct atl_app *app, jobject window)
@@ -230,8 +231,8 @@ void activity_back(struct atl_app *app)
 	if (!app->activity_current)
 		return;
 	(*env)->PushLocalFrame(env, 4);
-	jobject window = _GET_OBJ_FIELD(app->activity_current, "window", "Landroid/view/Window;");
-	jobject decor = _GET_OBJ_FIELD(window, "decorView", "Landroid/view/ViewGroup;");
+	jobject window = jc_get_Activity_window(env, app->activity_current);
+	jobject decor = jc_get_Window_decorView(env, window);
 	struct atl_key key = {.action = ATL_KEY_DOWN, .code = ATL_KEYCODE_BACK, .down_time = atl_uptime_ms()};
 	key.time = key.down_time;
 	atl_upcall_key((struct atl_ref *)decor, &key);
@@ -330,17 +331,17 @@ void activity_start(JNIEnv *env, struct atl_app *app, jobject activity_object)
 	if (app->activity_current)
 		activity_unfocus(env, app, app->activity_current);
 	app->activity_current = NULL;
-	(*env)->CallVoidMethod(env, activity_object, handle_cache.activity.performCreate, NULL);
+	jc_Activity_atlPerformCreate(env, activity_object, NULL);
 	exit_on_exception(env);
 
-	if (_GET_BOOL_FIELD(activity_object, "finishing")) { // finish() in onCreate: Android goes on to onDestroy
-		(*env)->CallVoidMethod(env, activity_object, handle_cache.activity.performDestroy);
+	if (jc_get_Activity_finishing(env, activity_object)) { // finish() in onCreate: Android goes on to onDestroy
+		jc_Activity_atlPerformDestroy(env, activity_object);
 		exit_on_exception(env);
 		windows_owner_closed(env, app, activity_object);
 		return;
 	}
 
-	(*env)->CallVoidMethod(env, activity_object, handle_cache.activity.onPostCreate, NULL);
+	jc_Activity_onPostCreate(env, activity_object, NULL);
 	exit_on_exception(env);
 
 	backlog_push(app, _REF(activity_object));
@@ -400,12 +401,12 @@ JNIEXPORT jboolean JNICALL Java_android_app_Activity_nativeResumeActivity(JNIEnv
 				memcpy(activities_to_close, &app->backlog[i + 1], n_to_close * sizeof(*activities_to_close));
 				app->backlog_len = i + 1;
 				for (size_t j = 0; j < n_to_close; j++) { // AOSP finishes them with RESULT_CANCELED
-					(*env)->CallVoidMethod(env, activities_to_close[j], handle_cache.activity.finishing);
+					jc_Activity_atlFinishing(env, activities_to_close[j]);
 					exit_on_exception(env);
 				}
 			}
 
-			(*env)->CallVoidMethod(env, app->backlog[i], handle_cache.activity.onNewIntent, intent);
+			jc_Activity_onNewIntent(env, app->backlog[i], intent);
 			exit_on_exception(env);
 			found = JNI_TRUE;
 			break;

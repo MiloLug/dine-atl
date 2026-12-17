@@ -23,6 +23,7 @@
 
 #include "../defines.h"
 #include "../util.h"
+#include "jni_calls.h"
 #include "../generated_headers/android_media_MediaCodec.h"
 #include "../../libandroid/native_window.h"
 #include "../widgets/android_view_SurfaceView.h"
@@ -274,7 +275,7 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1video(JN
 		i++;
 	}
 
-	SurfaceViewWidget *surface_view_widget = SURFACE_VIEW_WIDGET(gtk_widget_get_first_child(_PTR(_GET_LONG_FIELD(surface_obj, "widget"))));
+	SurfaceViewWidget *surface_view_widget = SURFACE_VIEW_WIDGET(gtk_widget_get_first_child(_PTR(jc_get_Surface_widget(env, surface_obj))));
 	ctx->video.surface_view_widget = surface_view_widget;
 }
 
@@ -335,10 +336,10 @@ JNIEXPORT jint JNICALL Java_android_media_MediaCodec_native_1dequeueOutputBuffer
 	ret = avcodec_receive_frame(codec_ctx, frame);
 	if (ret < 0) {
 		if (ret == AVERROR_EOF) {
-			_SET_INT_FIELD(buffer_info, "flags", android_media_MediaCodec_BUFFER_FLAG_END_OF_STREAM);
-			_SET_INT_FIELD(buffer_info, "offset", 0);
-			_SET_INT_FIELD(buffer_info, "size", 0);
-			_SET_LONG_FIELD(buffer_info, "presentationTimeUs", 0);
+			jc_set_MediaCodec_BufferInfo_flags(env, buffer_info, android_media_MediaCodec_BUFFER_FLAG_END_OF_STREAM);
+			jc_set_MediaCodec_BufferInfo_offset(env, buffer_info, 0);
+			jc_set_MediaCodec_BufferInfo_size(env, buffer_info, 0);
+			jc_set_MediaCodec_BufferInfo_presentationTimeUs(env, buffer_info, 0);
 			av_frame_free(&frame);
 			// set the buffer to NULL, so we don't try to render it
 			uint8_t *raw_buffer = get_nio_buffer(env, buffer, &array_ref, &array);
@@ -353,8 +354,8 @@ JNIEXPORT jint JNICALL Java_android_media_MediaCodec_native_1dequeueOutputBuffer
 		av_frame_free(&frame);
 		return INFO_TRY_AGAIN_LATER;
 	}
-	_SET_INT_FIELD(buffer_info, "flags", 0);
-	_SET_LONG_FIELD(buffer_info, "presentationTimeUs", frame->pts);
+	jc_set_MediaCodec_BufferInfo_flags(env, buffer_info, 0);
+	jc_set_MediaCodec_BufferInfo_presentationTimeUs(env, buffer_info, frame->pts);
 
 	if (codec_ctx->codec_type == AVMEDIA_TYPE_AUDIO) {
 		if (!ctx->audio.swr) {
@@ -379,8 +380,8 @@ JNIEXPORT jint JNICALL Java_android_media_MediaCodec_native_1dequeueOutputBuffer
 		uint8_t *raw_buffer = get_nio_buffer(env, buffer, &array_ref, &array);
 		int outSamples = swr_convert(ctx->audio.swr, &raw_buffer, frame->nb_samples, (uint8_t const **)(frame->data), frame->nb_samples);
 		release_nio_buffer(env, array_ref, array);
-		_SET_INT_FIELD(buffer_info, "offset", 0);
-		_SET_INT_FIELD(buffer_info, "size", outSamples * 2 * codec_ctx->ch_layout.nb_channels);
+		jc_set_MediaCodec_BufferInfo_offset(env, buffer_info, 0);
+		jc_set_MediaCodec_BufferInfo_size(env, buffer_info, outSamples * 2 * codec_ctx->ch_layout.nb_channels);
 
 		av_frame_free(&frame);
 	} else if (codec_ctx->codec_type == AVMEDIA_TYPE_VIDEO) {
@@ -388,8 +389,8 @@ JNIEXPORT jint JNICALL Java_android_media_MediaCodec_native_1dequeueOutputBuffer
 		uint8_t *raw_buffer = get_nio_buffer(env, buffer, &array_ref, &array);
 		*((AVFrame **)raw_buffer) = frame;
 		release_nio_buffer(env, array_ref, array);
-		_SET_INT_FIELD(buffer_info, "offset", 0);
-		_SET_INT_FIELD(buffer_info, "size", sizeof(AVFrame *));
+		jc_set_MediaCodec_BufferInfo_offset(env, buffer_info, 0);
+		jc_set_MediaCodec_BufferInfo_size(env, buffer_info, sizeof(AVFrame *));
 	}
 	return 0;
 }

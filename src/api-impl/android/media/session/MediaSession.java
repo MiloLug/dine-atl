@@ -1,3 +1,8 @@
+/*
+ * Portions Copyright (C) 2014 The Android Open Source Project, from frameworks/base
+ * media/java/android/media/session/MediaSession.java at android-security-10.0.0_r75, Apache
+ * License 2.0; see doc/AOSP.md.
+ */
 package android.media.session;
 
 import android.app.PendingIntent;
@@ -15,7 +20,18 @@ public class MediaSession {
 
 	public static final class Token {}
 
-	public static abstract class Callback {}
+	/* Copyright (C) 2014 The Android Open Source Project */
+	public static abstract class Callback {
+		public void onPlay() {}
+
+		public void onPause() {}
+
+		public void onSkipToNext() {}
+
+		public void onSkipToPrevious() {}
+
+		public void onSeekTo(long pos) {}
+	}
 
 	public static class QueueItem {
 		long id;

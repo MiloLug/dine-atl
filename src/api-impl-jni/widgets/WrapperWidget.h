@@ -15,9 +15,7 @@ struct _WrapperWidget {
 	JavaVM *jvm;
 	jobject jobj;
 	jobject canvas;
-	jmethodID draw_method;
-	jmethodID measure_method;
-	jmethodID computeScroll_method;
+	bool draws, scrolls; // its view's traits
 	int layout_width;
 	int layout_height;
 	int real_width;

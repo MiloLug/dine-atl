@@ -3,6 +3,7 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_atl_ATLPermissions.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 #include "src/slots/device.h"
 #include "src/slots/loop.h"
 
@@ -33,11 +34,8 @@ static void deliver(void *data)
 {
 	struct access_wait *wait = data;
 	JNIEnv *env = get_jni_env();
-	(*env)->PushLocalFrame(env, 4); // posted callbacks run in the base JNI frame, which never pops
-	jclass class = (*env)->FindClass(env, "android/atl/ATLPermissions");
-	(*env)->CallStaticVoidMethod(env, class, _STATIC_METHOD(class, "accessDone", "(I)V"), wait->id);
+	jc_ATLPermissions_accessDone(env, wait->id);
 	exit_on_exception(env);
-	(*env)->PopLocalFrame(env, NULL);
 	free(wait);
 }
 

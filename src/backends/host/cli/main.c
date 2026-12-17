@@ -9,7 +9,7 @@
 
 #include "src/api-impl-jni/app/android_app_Activity.h"
 #include "src/api-impl-jni/defines.h"
-#include "src/api-impl-jni/handle_cache.h"
+#include "jni_calls.h"
 #include "src/backends/ui/headless/input.h"
 #include "src/shared/app.h"
 #include "src/shared/host_linux.h"
@@ -203,8 +203,7 @@ static void *read_commands(void *data)
 
 static void start_instrumentation(JNIEnv *env, struct atl_app *app, const char *class_name)
 {
-	jmethodID create = _STATIC_METHOD(handle_cache.instrumentation.class, "create", "(Landroid/atl/ATLLoadedApp;Ljava/lang/String;Landroid/content/Intent;)Landroid/app/Instrumentation;");
-	(*env)->CallStaticObjectMethod(env, handle_cache.instrumentation.class, create, app->record, _JSTRING(class_name), NULL);
+	jc_Instrumentation_create(env, app->record, _JSTRING(class_name), NULL);
 	if ((*env)->ExceptionCheck(env)) {
 		// create handles Exceptions itself; after an Error no runner thread would ever exit
 		(*env)->ExceptionDescribe(env);

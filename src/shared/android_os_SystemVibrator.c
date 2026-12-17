@@ -1,6 +1,7 @@
 #include <stdlib.h>
 
 #include "src/api-impl-jni/defines.h"
+#include "jni_calls.h"
 #include "src/api-impl-jni/generated_headers/android_os_SystemVibrator.h"
 
 #include "device_hooks.h"
@@ -37,7 +38,7 @@ JNIEXPORT void JNICALL Java_android_os_SystemVibrator_nativeVibrate(JNIEnv *env,
 	jint *amplitude_elements = (*env)->GetIntArrayElements(env, amplitudes, NULL);
 	vibration.timings = timing_elements;
 	vibration.amplitudes = amplitude_elements;
-	struct atl_app *app = owner ? _PTR(_GET_LONG_FIELD(owner, "native_app")) : NULL;
+	struct atl_app *app = owner ? _PTR(jc_get_ATLLoadedApp_native_app(env, owner)) : NULL;
 	vibrator_service_vibrate(app, token, &vibration);
 	(*env)->ReleaseIntArrayElements(env, amplitudes, amplitude_elements, JNI_ABORT);
 	(*env)->ReleaseLongArrayElements(env, timings, timing_elements, JNI_ABORT);

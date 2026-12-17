@@ -1,6 +1,7 @@
 #include <stdlib.h>
 
 #include "src/api-impl-jni/defines.h"
+#include "jni_calls.h"
 #include "src/api-impl-jni/generated_headers/android_widget_ProgressBar.h"
 #include "src/slots/ui.h"
 
@@ -23,5 +24,5 @@ JNIEXPORT void JNICALL Java_android_widget_ProgressBar_native_1setProgress(JNIEn
 
 JNIEXPORT void JNICALL Java_android_widget_ProgressBar_native_1setIndeterminate(JNIEnv *env, jobject this, jboolean indeterminate)
 {
-	ui_progress_set_indeterminate(_PTR(_GET_LONG_FIELD(this, "widget")), indeterminate);
+	ui_progress_set_indeterminate(_PTR(jc_get_View_widget(env, this)), indeterminate);
 }

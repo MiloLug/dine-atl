@@ -105,8 +105,28 @@ if not meson.is_cross_build()
   jni_headers_dep = declare_dependency(sources: hax_jar)
 endif
 
+# typed wrappers for C's calls into Java; a cross build takes them from the native build, beside its jars
+jni_calls_inc = include_directories('src/jni_calls')
+if meson.is_cross_build()
+  jni_calls_dir = get_option('jni_calls_dir')
+  jni_calls_src = files(jni_calls_dir / 'jni_calls.c')
+  jni_calls_dep = declare_dependency(include_directories: jni_calls_inc, compile_args: '-I' + jni_calls_dir)
+else
+  core_jar = bootclasspath_dir / 'core-all_classes.jar'
+  jni_calls = custom_target('jni_calls',
+                            input: ['src/jni_calls/jni_calls.list', hax_jar],
+                            output: ['jni_calls.h', 'jni_calls.c'],
+                            depend_files: core_jar,
+                            command: [find_program('build-aux/jni_calls.py'), '--list', '@INPUT0@', '--header', '@OUTPUT0@',
+                                      '--source', '@OUTPUT1@', '@INPUT1@', core_jar],
+                            install: true, install_dir: get_option('includedir') / 'atl')
+  jni_calls_src = jni_calls[1]
+  jni_calls_dep = declare_dependency(sources: jni_calls[0], include_directories: [jni_calls_inc, include_directories('.')])
+endif
+jni_calls_srcs = [jni_calls_src, 'src/jni_calls/jni_calls_rt.c']
+
 # code shared by every build: JNI, ART/libcore, androidfw, sqlite, graphene and libc only
-atl_shared = static_library('atl_shared', [
+atl_shared = static_library('atl_shared', jni_calls_srcs + [
 	'src/api-impl-jni/android_atl_ATLInstaller.c',
 	'src/api-impl-jni/android_atl_ATLPaths.c',
 	'src/api-impl-jni/android_content_res_AssetManager.c',
@@ -117,7 +137,6 @@ atl_shared = static_library('atl_shared', [
 	'src/api-impl-jni/database/android_database_SQLiteConnection.c',
 	'src/api-impl-jni/database/android_database_SQLiteGlobal.c',
 	'src/api-impl-jni/android_os_MessageQueue.c',
-	'src/api-impl-jni/handle_cache.c',
 	'src/api-impl-jni/os/android_os_Process.c',
 	'src/api-impl-jni/util.c',
 	'src/shared/access_service.c',
@@ -196,7 +215,7 @@ atl_shared = static_library('atl_shared', [
 	'src/shared/windows.c',
 ] + (test_hooks ? ['src/shared/android_atl_ATLTestHooks.c', 'src/shared/device_hooks.c', 'src/shared/media_hooks.c',
                     'src/shared/system_hooks.c', 'src/shared/shell_hooks.c', 'src/shared/test_hooks.c'] : []),
-   dependencies: [jni_dep, sqlite3_dep, art_incdir_dep, graphene_dep, jni_headers_dep],
+   dependencies: [jni_dep, sqlite3_dep, art_incdir_dep, graphene_dep, jni_headers_dep, jni_calls_dep],
    c_args: ['-D_LARGEFILE64_SOURCE'] + (desktop ? ['-DATL_LIBANDROID'] : []))
 
 backend_libs = []
@@ -246,7 +265,7 @@ if desktop
                                             soversion: 0,
                                             dependencies: [
                                             	dependency('gtk4'), dependency('jni'), dependency('vulkan'), dependency('openxr').partial_dependency(includes: true),
-                                            	art_incdir_dep
+                                            	art_incdir_dep, jni_calls_dep
                                             ],
                                             c_args: [
                                             	'-D_LARGEFILE64_SOURCE',
@@ -329,7 +348,7 @@ if host_backend == 'gtk'
   backend_libs += static_library('atl_host_gtk', ['src/backends/host/gtk/host.c', 'src/backends/host/gtk/intents.c',
                                                   'src/backends/host/gtk/android_atl_GVariantBuilderParcel.c',
                                                   'src/backends/host/gtk/android_atl_GVariantIterParcel.c'],
-                                 dependencies: [dependency('gtk4'), jni_dep, jni_headers_dep])
+                                 dependencies: [dependency('gtk4'), jni_dep, jni_headers_dep, jni_calls_dep])
 elif host_backend == 'cli'
   backend_libs += static_library('atl_host_cli', 'src/backends/host/cli/host.c')
 endif
@@ -353,7 +372,7 @@ else
                                    'src/backends/ui/gtk/widgets.c',
                                    'src/backends/ui/gtk/window.c',
                                  ] + (test_hooks ? ['src/backends/ui/gtk/agent.c', 'src/backends/ui/gtk/dump.c'] : []),
-                                 dependencies: [dependency('gtk4'), dependency('libportal'), dependency('jni')])
+                                 dependencies: [dependency('gtk4'), dependency('libportal'), dependency('jni'), jni_calls_dep])
 endif
 
 record_srcs = ['src/backends/gfx/record/canvas.c', 'src/backends/gfx/record/paint.c']
@@ -400,8 +419,9 @@ else
 endif
 if not apple
   test('device-none', executable('device-none-test', ['tests/device/none_test.c', 'src/backends/none_log.c'] + device_none_srcs))
-  test('device-delivery', executable('device-delivery-test', ['tests/device/delivery_test.c', 'src/shared/device_delivery.c'],
-                                     dependencies: [jni_dep, dependency('threads')]))
+  test('device-delivery', executable('device-delivery-test',
+                                     jni_calls_srcs + ['tests/device/delivery_test.c', 'src/shared/device_delivery.c'],
+                                     dependencies: [jni_dep, jni_calls_dep, dependency('threads')]))
   test('device-hooks', executable('device-hooks-test', ['tests/device/hooks_test.c', 'src/shared/device_hooks.c'],
                                   c_args: '-DATL_TEST_HOOKS', dependencies: dependency('threads')))
   test('device-access', executable('device-access-test', ['tests/device/access_test.c', 'src/shared/access_service.c'],
@@ -535,7 +555,7 @@ else
   	install: true,
   	install_dir: get_option('libdir') / 'java/dex/android_translation_layer/natives',
   	install_rpath: '$ORIGIN/:' + get_option('prefix') / get_option('libdir') / 'art',
-  	dependencies: [jni_dep, sqlite3_dep, libart_dep, jni_headers_dep] + legacy_deps,
+  	dependencies: [jni_dep, sqlite3_dep, libart_dep, jni_headers_dep, jni_calls_dep] + legacy_deps,
   	link_with: legacy_link_with,
   	link_args: legacy_link_args,
   	c_args: ['-D_LARGEFILE64_SOURCE'] + legacy_c_args)
@@ -556,7 +576,7 @@ if host_backend == 'gtk'
                                           ],
                                           install: true,
                                           dependencies: [
-                                          	dependency('gtk4'), jni_dep, declare_dependency(link_with: libtranslationlayer_so), libart_dep, dependency('dl'), cc.find_library('dl_bio'), cc.find_library('c_bio'), dependency('libportal'), dependency('fontconfig'),
+                                          	dependency('gtk4'), jni_dep, jni_calls_dep, declare_dependency(link_with: libtranslationlayer_so), libart_dep, dependency('dl'), cc.find_library('dl_bio'), cc.find_library('c_bio'), dependency('libportal'), dependency('fontconfig'),
                                           ],
                                           link_args: [
                                           	'-rdynamic'
@@ -574,7 +594,7 @@ if host_backend == 'cli'
                'src/main-executable/bionic_compat.c',
                'src/shared/host_linux.c',
              ],
-             dependencies: [jni_dep, declare_dependency(link_with: libtranslationlayer_so), libart_dep, cc.find_library('dl_bio')],
+             dependencies: [jni_dep, jni_calls_dep, declare_dependency(link_with: libtranslationlayer_so), libart_dep, cc.find_library('dl_bio')],
              install: true,
              install_rpath: get_option('prefix') / get_option('libdir') / 'art' + ':' +
                             get_option('prefix') / get_option('libdir') / 'java/dex/android_translation_layer/natives')

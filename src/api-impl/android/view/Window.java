@@ -1022,7 +1022,7 @@ public class Window {
 		layoutChanged();
 	}
 
-	// activity.c calls it by name (handle_cache) when the activity is shown
+	// activity.c calls it when the activity is shown
 	private void updateFrame() {
 		styleBars();
 		boolean immersive = (view_system_ui & (View.SYSTEM_UI_FLAG_IMMERSIVE | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)) != 0

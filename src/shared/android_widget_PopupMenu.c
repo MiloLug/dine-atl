@@ -3,6 +3,7 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_widget_PopupMenu.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 #include "src/slots/loop.h"
 #include "src/slots/ui.h"
 
@@ -25,8 +26,7 @@ struct posted_answer {
 static void tell_java(JNIEnv *env, struct atl_menu *menu, int index)
 {
 	menu->answered = true;
-	jmethodID result = _METHOD_OF(menu->popup, "atlMenuResult", "(I)V");
-	(*env)->CallVoidMethod(env, menu->popup, result, index);
+	jc_PopupMenu_atlMenuResult(env, menu->popup, index);
 	clear_app_exception(env);
 }
 

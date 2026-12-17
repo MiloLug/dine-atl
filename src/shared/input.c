@@ -3,6 +3,7 @@
 
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 #include "src/slots/loop.h"
 
 #include "app.h"
@@ -30,19 +31,22 @@ static jobject motion_event_new(JNIEnv *env, const struct atl_touch *touch)
 	jfloatArray coords_array = (*env)->NewFloatArray(env, touch->count * 4);
 	(*env)->SetIntArrayRegion(env, ids_array, 0, touch->count, ids);
 	(*env)->SetFloatArrayRegion(env, coords_array, 0, touch->count * 4, coords);
-	return (*env)->NewObject(env, handle_cache.motion_event.class, handle_cache.motion_event.constructor, SOURCE_TOUCHSCREEN,
-	                         touch->action, (jlong)touch->down_time, (jlong)touch->time, ids_array, coords_array);
+	return jc_MotionEvent_new_pointers(env, SOURCE_TOUCHSCREEN, touch->action, (jlong)touch->down_time,
+	                                   (jlong)touch->time, ids_array, coords_array);
 }
 
-static bool call_entry(JNIEnv *env, jmethodID entry, jobject root, jobject event)
+// one of ATLInput's static methods
+typedef jboolean input_entry(JNIEnv *env, jobject root, jobject event);
+
+static bool call_entry(JNIEnv *env, input_entry *entry, jobject root, jobject event)
 {
-	jboolean handled = (*env)->CallStaticBooleanMethod(env, handle_cache.atl_input.class, entry, root, event);
+	jboolean handled = entry(env, root, event);
 	if (clear_app_exception(env))
 		return false;
 	return handled;
 }
 
-static bool touch_call(struct atl_ref *root, const struct atl_touch *touch, jmethodID entry)
+static bool touch_call(struct atl_ref *root, const struct atl_touch *touch, input_entry *entry)
 {
 	JNIEnv *env = get_jni_env();
 	(*env)->PushLocalFrame(env, 8);
@@ -54,7 +58,7 @@ static bool touch_call(struct atl_ref *root, const struct atl_touch *touch, jmet
 
 bool atl_upcall_touch(struct atl_ref *root, const struct atl_touch *touch)
 {
-	return touch_call(root, touch, handle_cache.atl_input.touch);
+	return touch_call(root, touch, jc_ATLInput_touch);
 }
 
 struct posted_touch {
@@ -65,7 +69,7 @@ struct posted_touch {
 static void deliver_posted(void *data)
 {
 	struct posted_touch *posted = data;
-	touch_call(posted->root, &posted->touch, handle_cache.atl_input.touch_posted);
+	touch_call(posted->root, &posted->touch, jc_ATLInput_touchPosted);
 	atl_ref_free(posted->root);
 	free(posted);
 }
@@ -98,11 +102,11 @@ bool atl_upcall_key(struct atl_ref *root, const struct atl_key *key)
 	jobject root_obj = (*env)->NewLocalRef(env, (jobject)root);
 	bool handled = false;
 	if (root_obj) {
-		jobject event = (*env)->NewObject(env, handle_cache.key_event.class, handle_cache.key_event.constructor_full, (jlong)key->down_time,
-		                                  (jlong)key->time, key->action, key->code, key->repeat, key->meta, VIRTUAL_KEYBOARD, 0,
-		                                  key->canceled ? KEY_FLAG_CANCELED : 0, SOURCE_KEYBOARD);
-		_SET_INT_FIELD(event, "unicodeValue", key_character(key->unicode));
-		handled = call_entry(env, handle_cache.atl_input.key, root_obj, event);
+		jobject event = jc_KeyEvent_new(env, (jlong)key->down_time, (jlong)key->time, key->action, key->code,
+		                                key->repeat, key->meta, VIRTUAL_KEYBOARD, 0,
+		                                key->canceled ? KEY_FLAG_CANCELED : 0, SOURCE_KEYBOARD);
+		jc_set_KeyEvent_unicodeValue(env, event, key_character(key->unicode));
+		handled = call_entry(env, jc_ATLInput_key, root_obj, event);
 	}
 	(*env)->PopLocalFrame(env, NULL);
 	return handled;
@@ -114,7 +118,7 @@ void atl_upcall_scrolled(struct atl_ref *view, int x, int y)
 	jobject view_obj = (*env)->NewLocalRef(env, (jobject)view);
 	if (!view_obj) // collected; its node goes with the finalizer's free
 		return;
-	(*env)->CallVoidMethod(env, view_obj, handle_cache.view.atlScrolled, x, y);
+	jc_View_atlScrolled(env, view_obj, x, y);
 	clear_app_exception(env);
 	(*env)->DeleteLocalRef(env, view_obj);
 }
@@ -131,8 +135,8 @@ void atl_upcall_edit_report(struct atl_ref *view, const struct atl_edit_report *
 	(*env)->PushLocalFrame(env, 8);
 	jobject view_obj = view_local(env, view);
 	if (view_obj) {
-		(*env)->CallVoidMethod(env, view_obj, handle_cache.edit_text.atlEdited, utf8_to_jstring(env, report->prev), report->prev_start, report->prev_end,
-		                       utf8_to_jstring(env, report->text), report->start, report->end, (jint)report->seq);
+		jc_EditText_atlEdited(env, view_obj, utf8_to_jstring(env, report->prev), report->prev_start, report->prev_end,
+		                      utf8_to_jstring(env, report->text), report->start, report->end, (jint)report->seq);
 		clear_app_exception(env);
 	}
 	(*env)->PopLocalFrame(env, NULL);
@@ -144,7 +148,7 @@ void atl_upcall_edit_action(struct atl_ref *view)
 	(*env)->PushLocalFrame(env, 4);
 	jobject view_obj = view_local(env, view);
 	if (view_obj) {
-		(*env)->CallVoidMethod(env, view_obj, handle_cache.edit_text.atlEditorAction);
+		jc_EditText_atlEditorAction(env, view_obj);
 		clear_app_exception(env);
 	}
 	(*env)->PopLocalFrame(env, NULL);
@@ -156,7 +160,7 @@ void atl_upcall_edit_focus(struct atl_ref *view, bool focused, bool keyboard)
 	(*env)->PushLocalFrame(env, 4);
 	jobject view_obj = view_local(env, view);
 	if (view_obj) {
-		(*env)->CallVoidMethod(env, view_obj, handle_cache.edit_text.atlToolkitFocus, focused, keyboard);
+		jc_EditText_atlToolkitFocus(env, view_obj, focused, keyboard);
 		clear_app_exception(env);
 	}
 	(*env)->PopLocalFrame(env, NULL);

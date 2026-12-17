@@ -3,6 +3,7 @@
 
 #include "../api-impl-jni/defines.h"
 #include "../api-impl-jni/util.h"
+#include "jni_calls.h"
 #include "../backends/host/gtk/intents.h"
 #include "../shared/app.h"
 
@@ -15,7 +16,7 @@ static void action_start_activity(GSimpleAction *action, GVariant *parameter, gp
 
 	jobject context = atl_app_application(env, *(struct atl_app **)user_data);
 	jobject intent = intent_deserialize(env, context, parameter);
-	(*env)->CallVoidMethod(env, context, handle_cache.context.startActivity, intent);
+	jc_Context_startActivity(env, context, intent);
 	exit_on_exception(env);
 	(*env)->PopLocalFrame(env, NULL);
 }
@@ -27,7 +28,7 @@ static void action_start_service(GSimpleAction *action, GVariant *parameter, gpo
 
 	jobject context = atl_app_application(env, *(struct atl_app **)user_data);
 	jobject intent = intent_deserialize(env, context, parameter);
-	(*env)->CallObjectMethod(env, context, handle_cache.context.startService, intent);
+	jc_Context_startService(env, context, intent);
 	exit_on_exception(env);
 	(*env)->PopLocalFrame(env, NULL);
 }
@@ -39,7 +40,7 @@ static void action_send_broadcast(GSimpleAction *action, GVariant *parameter, gp
 
 	jobject context = atl_app_application(env, *(struct atl_app **)user_data);
 	jobject intent = intent_deserialize(env, context, parameter);
-	(*env)->CallVoidMethod(env, context, handle_cache.context.sendBroadcast, intent);
+	jc_Context_sendBroadcast(env, context, intent);
 	exit_on_exception(env);
 	(*env)->PopLocalFrame(env, NULL);
 }

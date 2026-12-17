@@ -2,6 +2,7 @@
 
 #include "../defines.h"
 #include "../util.h"
+#include "jni_calls.h"
 
 #include "WrapperWidget.h"
 #include "src/backends/ui/gtk/gtk_ui.h"
@@ -63,9 +64,9 @@ JNIEXPORT jlong JNICALL Java_android_widget_TimePicker_native_1constructor(JNIEn
 	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), vbox);
 	wrapper_widget_set_jobject(WRAPPER_WIDGET(wrapper), env, this);
 
-	_SET_LONG_FIELD(this, "hour_spin_widget", _INTPTR(hours_spin_btn));
-	_SET_LONG_FIELD(this, "minute_spin_widget", _INTPTR(minutes_spin_btn));
-	_SET_LONG_FIELD(this, "btn_widget", _INTPTR(button));
+	jc_set_TimePicker_hour_spin_widget(env, this, _INTPTR(hours_spin_btn));
+	jc_set_TimePicker_minute_spin_widget(env, this, _INTPTR(minutes_spin_btn));
+	jc_set_TimePicker_btn_widget(env, this, _INTPTR(button));
 
 	input_take_native(vbox);
 	return _INTPTR(vbox);
@@ -88,7 +89,7 @@ static void clicked_cb(GtkWidget *button, gpointer user_data)
 	JNIEnv *env = get_jni_env();
 	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(gtk_widget_get_parent(gtk_widget_get_parent(button))));
 
-	(*env)->CallVoidMethod(env, wrapper->jobj, handle_cache.time_picker.onTimeChange);
+	jc_TimePicker_onTimeChange(env, wrapper->jobj);
 
 	exit_on_exception(env);
 }

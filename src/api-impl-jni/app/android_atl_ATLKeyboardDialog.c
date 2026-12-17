@@ -8,6 +8,7 @@
 
 #include "../defines.h"
 #include "../util.h"
+#include "jni_calls.h"
 #include "../generated_headers/android_atl_ATLKeyboardDialog.h"
 #include "src/backends/ui/gtk/gtk_ui.h"
 #include "src/shared/app.h"
@@ -156,9 +157,9 @@ static int connect_osk_dbus_iface(GtkWidget *dialog)
 
 JNIEXPORT jlong JNICALL Java_android_atl_ATLKeyboardDialog_nativeInit(JNIEnv *env, jobject this)
 {
-	jobject java_window = _GET_OBJ_FIELD(this, "window", "Landroid/view/Window;");
-	jobject decor = _GET_OBJ_FIELD(java_window, "decorView", "Landroid/view/ViewGroup;");
-	GtkWidget *decor_widget = _PTR(_GET_LONG_FIELD(decor, "widget"));
+	jobject java_window = jc_get_Dialog_window(env, this);
+	jobject decor = jc_get_Window_decorView(env, java_window);
+	GtkWidget *decor_widget = _PTR(jc_get_View_widget(env, decor));
 	(*env)->DeleteLocalRef(env, decor);
 	(*env)->DeleteLocalRef(env, java_window);
 

@@ -2,6 +2,7 @@
 
 #include "../defines.h"
 #include "../util.h"
+#include "jni_calls.h"
 
 #include "AdapterView.h"
 #include "WrapperWidget.h"
@@ -44,7 +45,7 @@ G_DEFINE_TYPE(RangeListItem, range_list_item, G_TYPE_OBJECT)
 static void row_view_release(gpointer view)
 {
 	JNIEnv *env = get_jni_env();
-	(*env)->CallVoidMethod(env, view, handle_cache.view.dispatchDetachedFromWindow);
+	jc_View_dispatchDetachedFromWindow(env, view);
 	exit_on_exception(env);
 	_UNREF(view);
 }
@@ -62,8 +63,8 @@ static void bind_listitem_cb(GtkListItemFactory *factory, GtkListItem *list_item
 		printf("invalid index: %d >= %d\n", index, n_items);
 		exit(0);
 	}
-	jmethodID getView = _METHOD_OF(model->adapter, "getDropDownView", "(ILandroid/view/View;Landroid/view/ViewGroup;)Landroid/view/View;");
-	jobject view = (*env)->CallObjectMethod(env, model->adapter, getView, index, wrapper ? wrapper->jobj : NULL, model->jobject);
+	jobject view = jc_SpinnerAdapter_getDropDownView(env, model->adapter, index, wrapper ? wrapper->jobj : NULL, model->jobject);
+	exit_on_exception(env);
 	/* the wrapper's ref is weak: the row keeps the view alive while its widget is the row's child,
 	 * and the view is attached as a row's root while bound */
 	jobject old_view = g_object_steal_data(G_OBJECT(list_item), "atl-view");
@@ -71,12 +72,12 @@ static void bind_listitem_cb(GtkListItemFactory *factory, GtkListItem *list_item
 		row_view_release(old_view);
 	else if (old_view)
 		_UNREF(old_view);
-	(*env)->CallVoidMethod(env, view, handle_cache.view.dispatchAttachedToWindow);
+	jc_View_dispatchAttachedToWindow(env, view);
 	exit_on_exception(env);
 	g_object_set_data_full(G_OBJECT(list_item), "atl-view", _REF(view), row_view_release);
-	GtkWidget *child = gtk_widget_get_parent(GTK_WIDGET(_PTR(_GET_LONG_FIELD(view, "widget"))));
-	jobject background_drawable = _GET_OBJ_FIELD(this, "popupBackground", "Landroid/graphics/drawable/Drawable;");
-	GdkPaintable *background_paintable = background_drawable ? GDK_PAINTABLE(_PTR(_GET_LONG_FIELD(background_drawable, "paintable"))) : NULL;
+	GtkWidget *child = gtk_widget_get_parent(GTK_WIDGET(_PTR(jc_get_View_widget(env, view))));
+	jobject background_drawable = jc_get_Spinner_popupBackground(env, this);
+	GdkPaintable *background_paintable = background_drawable ? GDK_PAINTABLE(_PTR(jc_get_Drawable_paintable(env, background_drawable))) : NULL;
 	wrapper_widget_set_background(WRAPPER_WIDGET(child), background_paintable);
 	gtk_list_item_set_child(list_item, child);
 	(*env)->PopLocalFrame(env, NULL);
@@ -104,11 +105,14 @@ JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setAdapter(JNIEnv *en
 	GtkDropDown *dropdown = GTK_DROP_DOWN(_PTR(widget_ptr));
 	RangeListModel *model = RANGE_LIST_MODEL(gtk_drop_down_get_model(dropdown));
 
+	guint n_items = adapter ? jc_Adapter_getCount(env, adapter) : 0;
+	if ((*env)->ExceptionCheck(env))
+		return;
 	if (model->adapter)
 		_UNREF(model->adapter);
 	model->adapter = adapter ? _REF(adapter) : NULL;
 	guint old_n_items = model->n_items;
-	model->n_items = adapter ? (*env)->CallIntMethod(env, adapter, _METHOD_OF(adapter, "getCount", "()I")) : 0;
+	model->n_items = n_items;
 	g_list_model_items_changed(G_LIST_MODEL(model), 0, old_n_items, model->n_items);
 }
 
@@ -120,13 +124,13 @@ static void on_selected_changed(GtkDropDown *dropdown, GParamSpec *pspec, jobjec
 	if (!selected)
 		return;
 	RangeListModel *model = RANGE_LIST_ITEM(selected)->model;
-	jmethodID onItemSelected = _METHOD_OF(listener, "onItemSelected", "(Landroid/widget/AdapterView;Landroid/view/View;IJ)V");
-	(*env)->CallVoidMethod(env, listener, onItemSelected, model->jobject, NULL, index, (long)0);
+	jc_AdapterView_OnItemSelectedListener_onItemSelected(env, listener, model->jobject, NULL, index, 0);
+	exit_on_exception(env);
 }
 
 JNIEXPORT void JNICALL Java_android_widget_Spinner_setOnItemSelectedListener(JNIEnv *env, jobject this, jobject listener)
 {
-	GtkDropDown *dropdown = GTK_DROP_DOWN(_PTR(_GET_LONG_FIELD(this, "widget")));
+	GtkDropDown *dropdown = GTK_DROP_DOWN(_PTR(jc_get_View_widget(env, this)));
 	g_signal_connect(dropdown, "notify::selected", G_CALLBACK(on_selected_changed), _REF(listener));
 }
 

@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include "../api-impl-jni/defines.h"
+#include "jni_calls.h"
 #include "generated_headers/android_opengl_GLUtils.h"
 #include "../libandroid/bitmap.h"
 #include "../shared/bitmap.h"
@@ -75,7 +76,7 @@ JNIEXPORT jint JNICALL Java_android_opengl_GLUtils_native_1texImage2D(
 	GLsizei width = bitmap_info.width;
 	GLsizei height = bitmap_info.height;
 	GLenum format = get_pixel_format_from_internal_format(internalformat);
-	struct gfx_bitmap *native = _PTR((*env)->CallLongMethod(env, bitmap, _METHOD_OF(bitmap, "getNativeInstance", "()J")));
+	struct gfx_bitmap *native = _PTR(jc_Bitmap_getNativeInstance(env, bitmap));
 	uint8_t *pixels = malloc((size_t)bitmap_info.stride * height);
 	bitmap_pack(native, pixels, bitmap_info.stride);
 	glTexImage2D(target, level, internalformat, width, height, border, format,

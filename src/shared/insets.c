@@ -7,6 +7,7 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_view_Window.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 #include "src/slots/host.h"
 #include "src/slots/loop.h"
 
@@ -119,7 +120,7 @@ static void insets_changed(void *data)
 	(*env)->PushLocalFrame(env, 8); // posted callbacks run in the base JNI frame, which never pops
 	jobject window = activity_shown_window(env, app);
 	if (window) {
-		(*env)->CallVoidMethod(env, window, handle_cache.window.dispatchInsets);
+		jc_Window_dispatchInsets(env, window);
 		exit_on_exception(env);
 	}
 	(*env)->PopLocalFrame(env, NULL);

@@ -10,6 +10,7 @@
 #include "src/api-impl-jni/app/android_app_Activity.h"
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 #include "src/api-impl-jni/widgets/WrapperWidget.h"
 #include "src/shared/app.h"
 #include "src/shared/input.h"
@@ -347,16 +348,16 @@ static const char *back(void)
 {
 	JNIEnv *env = get_jni_env();
 	(*env)->PushLocalFrame(env, 4);
-	jobject menu = _GET_OBJ_FIELD(host_app->record, "open_menu", "Landroid/widget/PopupMenu;");
+	jobject menu = jc_get_ATLLoadedApp_open_menu(env, host_app->record);
 	jobject activity = host_app->activity_current ? (*env)->NewLocalRef(env, host_app->activity_current) : NULL;
-	bool finishing = activity && _GET_BOOL_FIELD(activity, "finishing");
+	bool finishing = activity && jc_get_Activity_finishing(env, activity);
 	size_t n;
 	struct atl_subwindow **shown = windows_test_shown(host_app, &n);
 	activity_back(host_app);
 	const char *closed = windows_test_closed(shown, n);
-	if (menu && !_GET_OBJ_FIELD(host_app->record, "open_menu", "Landroid/widget/PopupMenu;"))
+	if (menu && !jc_get_ATLLoadedApp_open_menu(env, host_app->record))
 		closed = "menu";
-	else if (!closed && activity && !finishing && _GET_BOOL_FIELD(activity, "finishing"))
+	else if (!closed && activity && !finishing && jc_get_Activity_finishing(env, activity))
 		closed = "activity";
 	clear_app_exception(env);
 	free(shown);

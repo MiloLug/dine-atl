@@ -4,6 +4,7 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_atl_ATLTestHooks.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 #include "src/shared/app.h"
 #include "src/shared/nav.h"
 #include "src/shared/permissions_reset.h"
@@ -18,7 +19,7 @@
 
 static struct gfx_bitmap *bitmap_of(JNIEnv *env, jobject bitmap)
 {
-	return _PTR(_GET_LONG_FIELD(bitmap, "native_bitmap"));
+	return _PTR(jc_get_Bitmap_native_bitmap(env, bitmap));
 }
 
 static int row_bytes(const struct gfx_bitmap *bitmap)
@@ -53,7 +54,7 @@ JNIEXPORT jbyteArray JNICALL Java_android_atl_ATLTestHooks_lockPixels(JNIEnv *en
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_unlockPixels(JNIEnv *env, jclass class, jobject bitmap_object, jbyteArray pixels)
 {
 #ifdef ATL_LIBANDROID
-	uint8_t *buffer = _PTR(_GET_LONG_FIELD(bitmap_object, "bytes"));
+	uint8_t *buffer = _PTR(jc_get_Bitmap_bytes(env, bitmap_object));
 	if (buffer) // sized by the lock, not the bitmap, which may be recycled since
 		(*env)->GetByteArrayRegion(env, pixels, 0, (*env)->GetArrayLength(env, pixels), (jbyte *)buffer);
 	AndroidBitmap_unlockPixels(env, bitmap_object);

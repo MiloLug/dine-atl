@@ -25,6 +25,7 @@
 #include <stdlib.h>
 
 #include "android_database_SQLiteCommon.h"
+#include "jni_calls.h"
 
 /* throw a SQLiteException with a message appropriate for the error in handle */
 void throw_sqlite3_exception_handle(JNIEnv *env, sqlite3 *handle)
@@ -71,75 +72,74 @@ void throw_sqlite3_exception_errcode(JNIEnv *env, int errcode, const char *messa
 void throw_sqlite3_exception_errcode_message(JNIEnv *env, int errcode,
                                              const char *sqlite3Message, const char *message)
 {
-	const char *exceptionClass;
+	enum jc_class_id exception_class;
 	switch (errcode & 0xff) { /* mask off extended error code */
 		case SQLITE_IOERR:
-			exceptionClass = "android/database/sqlite/SQLiteDiskIOException";
+			exception_class = JC_CLASS_SQLiteDiskIOException;
 			break;
 		case SQLITE_CORRUPT:
 		case SQLITE_NOTADB: // treat "unsupported file format" error as corruption also
-			exceptionClass = "android/database/sqlite/SQLiteDatabaseCorruptException";
+			exception_class = JC_CLASS_SQLiteDatabaseCorruptException;
 			break;
 		case SQLITE_CONSTRAINT:
-			exceptionClass = "android/database/sqlite/SQLiteConstraintException";
+			exception_class = JC_CLASS_SQLiteConstraintException;
 			break;
 		case SQLITE_ABORT:
-			exceptionClass = "android/database/sqlite/SQLiteAbortException";
+			exception_class = JC_CLASS_SQLiteAbortException;
 			break;
 		case SQLITE_DONE:
-			exceptionClass = "android/database/sqlite/SQLiteDoneException";
+			exception_class = JC_CLASS_SQLiteDoneException;
 			sqlite3Message = NULL; // SQLite error message is irrelevant in this case
 			break;
 		case SQLITE_FULL:
-			exceptionClass = "android/database/sqlite/SQLiteFullException";
+			exception_class = JC_CLASS_SQLiteFullException;
 			break;
 		case SQLITE_MISUSE:
-			exceptionClass = "android/database/sqlite/SQLiteMisuseException";
+			exception_class = JC_CLASS_SQLiteMisuseException;
 			break;
 		case SQLITE_PERM:
-			exceptionClass = "android/database/sqlite/SQLiteAccessPermException";
+			exception_class = JC_CLASS_SQLiteAccessPermException;
 			break;
 		case SQLITE_BUSY:
-			exceptionClass = "android/database/sqlite/SQLiteDatabaseLockedException";
+			exception_class = JC_CLASS_SQLiteDatabaseLockedException;
 			break;
 		case SQLITE_LOCKED:
-			exceptionClass = "android/database/sqlite/SQLiteTableLockedException";
+			exception_class = JC_CLASS_SQLiteTableLockedException;
 			break;
 		case SQLITE_READONLY:
-			exceptionClass = "android/database/sqlite/SQLiteReadOnlyDatabaseException";
+			exception_class = JC_CLASS_SQLiteReadOnlyDatabaseException;
 			break;
 		case SQLITE_CANTOPEN:
-			exceptionClass = "android/database/sqlite/SQLiteCantOpenDatabaseException";
+			exception_class = JC_CLASS_SQLiteCantOpenDatabaseException;
 			break;
 		case SQLITE_TOOBIG:
-			exceptionClass = "android/database/sqlite/SQLiteBlobTooBigException";
+			exception_class = JC_CLASS_SQLiteBlobTooBigException;
 			break;
 		case SQLITE_RANGE:
-			exceptionClass = "android/database/sqlite/SQLiteBindOrColumnIndexOutOfRangeException";
+			exception_class = JC_CLASS_SQLiteBindOrColumnIndexOutOfRangeException;
 			break;
 		case SQLITE_NOMEM:
-			exceptionClass = "android/database/sqlite/SQLiteOutOfMemoryException";
+			exception_class = JC_CLASS_SQLiteOutOfMemoryException;
 			break;
 		case SQLITE_MISMATCH:
-			exceptionClass = "android/database/sqlite/SQLiteDatatypeMismatchException";
+			exception_class = JC_CLASS_SQLiteDatatypeMismatchException;
 			break;
 		case SQLITE_INTERRUPT:
-			exceptionClass = "android/os/OperationCanceledException";
+			exception_class = JC_CLASS_OperationCanceledException;
 			break;
 		default:
-			exceptionClass = "android/database/sqlite/SQLiteException";
+			exception_class = JC_CLASS_SQLiteException;
 			break;
 	}
 
+	printf("throwing for SQLite error %d\n", errcode);
 	if (sqlite3Message) {
 		char *zFullmsg = sqlite3_mprintf(
 		    "%s (code %d)%s%s", sqlite3Message, errcode,
 		    (message ? ": " : ""), (message ? message : ""));
-		printf("throwing new %s\n", exceptionClass);
-		(*env)->ThrowNew(env, (*env)->FindClass(env, exceptionClass), zFullmsg);
+		(*env)->ThrowNew(env, jc_class(env, exception_class), zFullmsg);
 		sqlite3_free(zFullmsg);
 	} else {
-		printf("throwing new %s\n", exceptionClass);
-		(*env)->ThrowNew(env, (*env)->FindClass(env, exceptionClass), message);
+		(*env)->ThrowNew(env, jc_class(env, exception_class), message);
 	}
 }

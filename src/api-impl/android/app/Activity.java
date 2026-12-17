@@ -214,7 +214,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
 				call.call(callbacks);
 	}
 
-	// what the native lifecycle calls (shared/activity.c through handle_cache) run
+	// what the native lifecycle calls (shared/activity.c) run
 	final void atlPerformCreate(final Bundle savedInstanceState) {
 		dispatch(c -> c.onActivityPreCreated(this, savedInstanceState), true, false);
 		onCreate(savedInstanceState);

@@ -2,6 +2,7 @@
 
 #include "../defines.h"
 #include "../util.h"
+#include "jni_calls.h"
 
 #include "WrapperWidget.h"
 #include "src/backends/ui/gtk/gtk_ui.h"
@@ -25,7 +26,7 @@ static void day_selected_cb(GtkWidget *calendar, gpointer user_data)
 	JNIEnv *env = get_jni_env();
 	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(calendar));
 
-	(*env)->CallVoidMethod(env, wrapper->jobj, handle_cache.date_picker.onDateChange);
+	jc_DatePicker_onDateChange(env, wrapper->jobj);
 
 	exit_on_exception(env);
 }

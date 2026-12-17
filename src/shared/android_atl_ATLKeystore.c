@@ -1,11 +1,12 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_atl_ATLKeystore.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 #include "src/slots/system.h"
 
 static void throw_failed(JNIEnv *env)
 {
-	(*env)->ThrowNew(env, (*env)->FindClass(env, "java/security/KeyStoreException"), "System error");
+	(*env)->ThrowNew(env, jc_class(env, JC_CLASS_KeyStoreException), "System error");
 }
 
 /* The backends take no NULL. */
@@ -13,7 +14,7 @@ static bool null_thrown(JNIEnv *env, jstring s, const char *message)
 {
 	if (s)
 		return false;
-	(*env)->ThrowNew(env, (*env)->FindClass(env, "java/lang/NullPointerException"), message);
+	(*env)->ThrowNew(env, jc_class(env, JC_CLASS_NullPointerException), message);
 	return true;
 }
 
@@ -52,8 +53,7 @@ JNIEXPORT jobject JNICALL Java_android_atl_ATLKeystore_get(JNIEnv *env, jclass c
 	jbyteArray array = (*env)->NewByteArray(env, len);
 	(*env)->SetByteArrayRegion(env, array, 0, len, blob);
 	free(blob);
-	jclass entry = (*env)->FindClass(env, "android/atl/ATLKeystore$Entry");
-	return (*env)->NewObject(env, entry, _METHOD(entry, "<init>", "([BJ)V"), array, (jlong)created_ms);
+	return jc_ATLKeystore_Entry_new(env, array, (jlong)created_ms);
 }
 
 JNIEXPORT void JNICALL Java_android_atl_ATLKeystore_delete(JNIEnv *env, jclass class, jstring package, jstring alias)
@@ -82,7 +82,7 @@ JNIEXPORT jobjectArray JNICALL Java_android_atl_ATLKeystore_aliases(JNIEnv *env,
 		throw_failed(env);
 		return NULL;
 	}
-	jobjectArray array = (*env)->NewObjectArray(env, n, (*env)->FindClass(env, "java/lang/String"), NULL);
+	jobjectArray array = (*env)->NewObjectArray(env, n, jc_class(env, JC_CLASS_String), NULL);
 	for (size_t i = 0; i < n; i++) {
 		jstring alias = utf8_to_jstring(env, aliases[i]);
 		(*env)->SetObjectArrayElement(env, array, i, alias);

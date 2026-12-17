@@ -13,6 +13,7 @@
 
 #include "../api-impl-jni/defines.h"
 #include "../api-impl-jni/util.h"
+#include "jni_calls.h"
 
 struct AAssetDir {
 	struct AssetDir *asset_dir;
@@ -130,5 +131,5 @@ void AAssetDir_close(struct AAssetDir *dir)
 
 struct AssetManager *AAssetManager_fromJava(JNIEnv *env, jobject asset_manager)
 {
-	return _PTR(_GET_LONG_FIELD(asset_manager, "mObject"));
+	return _PTR(jc_get_AssetManager_mObject(env, asset_manager));
 }

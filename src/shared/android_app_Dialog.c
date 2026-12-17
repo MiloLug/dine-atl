@@ -6,6 +6,7 @@
 #include "src/api-impl-jni/generated_headers/android_app_AlertDialog.h"
 #include "src/api-impl-jni/generated_headers/android_app_Dialog.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 #include "src/slots/loop.h"
 #include "src/slots/ui.h"
 
@@ -21,7 +22,7 @@ _Static_assert(UI_ALERT_CHECK_SINGLE == android_app_AlertDialog_CHECK_SINGLE && 
 
 JNIEXPORT jlong JNICALL Java_android_app_Dialog_nativeInit(JNIEnv *env, jobject this)
 {
-	jobject context = _GET_OBJ_FIELD(this, "context", "Landroid/content/Context;");
+	jobject context = jc_get_Dialog_context(env, this);
 	struct atl_app *app = atl_app_of(env, context);
 	(*env)->DeleteLocalRef(env, context);
 	if (!app) // a Context of a package no host runs: the app whose main thread makes the dialog

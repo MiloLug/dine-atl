@@ -35,8 +35,7 @@ JavaVMOption *atl_vm_options(const struct atl_paths *paths, int *count);
 void atl_vm_options_free(JavaVMOption *options, int count);
 /* Creates the VM, then atl_vm_init. Exits on error. */
 JNIEnv *atl_vm_start(const struct atl_paths *paths, char *const *extra_jvm_options, const struct atl_window_config *window);
-/* On a VM created with atl_vm_options: loads translation_layer_main and fills the handle cache.
- * -1 on error. */
+/* On a VM created with atl_vm_options: loads translation_layer_main. -1 on error. */
 int atl_vm_init(JNIEnv *env, const struct atl_window_config *window);
 /* After atl_vm_init: a run by path (apks, the base first; installed unless the registry holds
  * them) or of an installed package; binds app to the package's record and makes its data and lib

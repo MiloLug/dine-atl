@@ -3,6 +3,7 @@
 
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 #include "src/slots/host.h"
 
 #include "intents.h"
@@ -11,21 +12,21 @@ GVariant *intent_serialize(JNIEnv *env, jobject intent)
 {
 	if (!intent)
 		return NULL;
-	jstring action_jstr = _GET_OBJ_FIELD(intent, "action", "Ljava/lang/String;");
-	jobject component = _GET_OBJ_FIELD(intent, "component", "Landroid/content/ComponentName;");
-	jstring className_jstr = component ? _GET_OBJ_FIELD(component, "mClass", "Ljava/lang/String;") : NULL;
-	jstring data_jstr = (*env)->CallObjectMethod(env, intent, handle_cache.intent.getDataString);
+	jstring action_jstr = jc_get_Intent_action(env, intent);
+	jobject component = jc_get_Intent_component(env, intent);
+	jstring className_jstr = component ? jc_get_ComponentName_mClass(env, component) : NULL;
+	jstring data_jstr = jc_Intent_getDataString(env, intent);
 
 	GVariantBuilder extras_builder;
 	g_variant_builder_init(&extras_builder, G_VARIANT_TYPE_VARDICT);
-	jobject extras = _GET_OBJ_FIELD(intent, "extras", "Landroid/os/Bundle;");
-	jobject extras_key_set = (*env)->CallObjectMethod(env, extras, handle_cache.bundle.keySet);
-	jobjectArray extras_keys = (*env)->CallObjectMethod(env, extras_key_set, handle_cache.set.toArray);
+	jobject extras = jc_get_Intent_extras(env, intent);
+	jobject extras_key_set = jc_Bundle_keySet(env, extras);
+	jobjectArray extras_keys = jc_Set_toArray(env, extras_key_set);
 	jsize extras_keys_length = (*env)->GetArrayLength(env, extras_keys);
-	jclass parcelable_class = (*env)->FindClass(env, "android/os/Parcelable");
-	for (jint i = 0; i < extras_keys_length; i++) {
+	jclass parcelable_class = jc_class(env, JC_CLASS_Parcelable);
+	for (jint i = 0; i < extras_keys_length && !(*env)->ExceptionCheck(env); i++) {
 		jstring key_jstr = (*env)->GetObjectArrayElement(env, extras_keys, i);
-		jobject value_jobj = (*env)->CallObjectMethod(env, extras, handle_cache.bundle.get, key_jstr);
+		jobject value_jobj = jc_Bundle_get(env, extras, key_jstr);
 		if (!key_jstr || !value_jobj)
 			continue;
 		const char *key = (*env)->GetStringUTFChars(env, key_jstr, NULL);
@@ -36,8 +37,8 @@ GVariant *intent_serialize(JNIEnv *env, jobject intent)
 		} else if ((*env)->IsInstanceOf(env, value_jobj, parcelable_class)) {
 			GVariantBuilder parcel_builder;
 			g_variant_builder_init(&parcel_builder, G_VARIANT_TYPE_TUPLE);
-			jobject parcel = (*env)->NewObject(env, handle_cache.builder_parcel.class, handle_cache.builder_parcel.constructor, _INTPTR(&parcel_builder));
-			(*env)->CallVoidMethod(env, parcel, handle_cache.parcel.writeParcelable, value_jobj, 0);
+			jobject parcel = jc_GVariantBuilderParcel_new(env, _INTPTR(&parcel_builder));
+			jc_Parcel_writeParcelable(env, parcel, value_jobj, 0);
 			GVariant *parcel_variant = g_variant_builder_end(&parcel_builder);
 			g_variant_builder_add(&extras_builder, "{sv}", key, parcel_variant);
 			(*env)->DeleteLocalRef(env, parcel);
@@ -74,39 +75,38 @@ jobject intent_deserialize(JNIEnv *env, jobject context, GVariant *variant)
 	const char *className = className_copy[0] ? className_copy : NULL;
 	const char *data = data_copy[0] ? data_copy : NULL;
 
-	jobject intent = (*env)->NewObject(env, handle_cache.intent.class, handle_cache.intent.constructor);
-	_SET_OBJ_FIELD(intent, "action", "Ljava/lang/String;", _JSTRING(action));
+	jobject intent = jc_Intent_new(env);
+	jc_set_Intent_action(env, intent, _JSTRING(action));
 	if (className)
-		(*env)->CallObjectMethod(env, intent, handle_cache.intent.setClassName, context, _JSTRING(className));
+		jc_Intent_setClassName(env, intent, context, _JSTRING(className));
 	if (data)
-		_SET_OBJ_FIELD(intent, "data", "Landroid/net/Uri;", (*env)->CallStaticObjectMethod(env, handle_cache.uri.class, handle_cache.uri.parse, _JSTRING(data)));
+		jc_set_Intent_data(env, intent, jc_Uri_parse(env, _JSTRING(data)));
 	const char *key;
 	GVariant *value;
 	while (g_variant_iter_loop(extras, "{sv}", &key, &value)) {
 		if (g_variant_is_of_type(value, G_VARIANT_TYPE_STRING)) {
-			(*env)->CallObjectMethod(env, intent, handle_cache.intent.putExtraCharSequence, _JSTRING(key), _JSTRING(g_variant_get_string(value, NULL)));
+			jc_Intent_putExtraCharSequence(env, intent, _JSTRING(key), _JSTRING(g_variant_get_string(value, NULL)));
 		} else if (g_variant_is_of_type(value, G_VARIANT_TYPE_INT32)) {
-			(*env)->CallObjectMethod(env, intent, handle_cache.intent.putExtraInt, _JSTRING(key), g_variant_get_int32(value));
+			jc_Intent_putExtraInt(env, intent, _JSTRING(key), g_variant_get_int32(value));
 		} else if (g_variant_is_of_type(value, G_VARIANT_TYPE_INT64)) {
-			(*env)->CallObjectMethod(env, intent, handle_cache.intent.putExtraLong, _JSTRING(key), g_variant_get_int64(value));
+			jc_Intent_putExtraLong(env, intent, _JSTRING(key), g_variant_get_int64(value));
 		} else if (g_variant_is_of_type(value, G_VARIANT_TYPE_BYTESTRING)) {
 			gsize size;
 			const int8_t *message = g_variant_get_fixed_array(value, &size, 1);
 			jbyteArray bytesMessage = (*env)->NewByteArray(env, size);
 			(*env)->SetByteArrayRegion(env, bytesMessage, 0, size, message);
-			(*env)->CallObjectMethod(env, intent, handle_cache.intent.putExtraByteArray, _JSTRING(key), bytesMessage);
+			jc_Intent_putExtraByteArray(env, intent, _JSTRING(key), bytesMessage);
 		} else if (g_variant_is_of_type(value, G_VARIANT_TYPE_TUPLE)) {
 			GVariantIter parcel_iter;
 			g_variant_iter_init(&parcel_iter, value);
-			jobject parcel = (*env)->NewObject(env, handle_cache.iter_parcel.class, handle_cache.iter_parcel.constructor, _INTPTR(&parcel_iter));
-			jmethodID getClassLoader = _METHOD(handle_cache.context.class, "getClassLoader", "()Ljava/lang/ClassLoader;");
-			jobject class_loader = (*env)->CallObjectMethod(env, context, getClassLoader);
-			jobject parcelable = (*env)->CallObjectMethod(env, parcel, handle_cache.parcel.readParcelable, class_loader);
+			jobject parcel = jc_GVariantIterParcel_new(env, _INTPTR(&parcel_iter));
+			jobject class_loader = jc_Context_getClassLoader(env, context);
+			jobject parcelable = jc_Parcel_readParcelable(env, parcel, class_loader);
 			if ((*env)->ExceptionCheck(env)) {
 				(*env)->ExceptionDescribe(env);
 				(*env)->ExceptionClear(env);
 			}
-			(*env)->CallObjectMethod(env, intent, handle_cache.intent.putExtraParcelable, _JSTRING(key), parcelable);
+			jc_Intent_putExtraParcelable(env, intent, _JSTRING(key), parcelable);
 			(*env)->DeleteLocalRef(env, parcelable);
 			(*env)->DeleteLocalRef(env, parcel);
 		}
@@ -151,8 +151,8 @@ void host_start_external_service(struct atl_app *app, struct atl_ref *intent_ref
 		fprintf(stderr, "host: no session bus for another app's service\n");
 		return;
 	}
+	jstring package_jstr = jc_get_Intent_packageName(env, intent);
 	GVariant *variant = intent_serialize(env, intent);
-	jstring package_jstr = _GET_OBJ_FIELD(intent, "packageName", "Ljava/lang/String;");
 	const char *package = (*env)->GetStringUTFChars(env, package_jstr, NULL);
 	char *object_path = g_strdup_printf("/%s", package);
 	g_strdelimit(object_path, ".", '/');

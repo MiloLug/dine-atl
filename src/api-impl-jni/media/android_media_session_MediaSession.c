@@ -1,5 +1,6 @@
 #include "../defines.h"
 #include "../util.h"
+#include "jni_calls.h"
 
 #include "mpris-dbus.h"
 
@@ -12,11 +13,15 @@ MediaPlayer2Player *mpris_player = NULL;
 static jobject callback = NULL;
 static jlong last_position = 0; // playback_position - SystemClock.elapsedRealtime in ms
 
-static gboolean on_media_player_handle_action(MediaPlayer2Player *mpris_player, GDBusMethodInvocation *invocation, char *method)
+// one of MediaSession.Callback's methods
+typedef void callback_method(JNIEnv *env, jobject callback);
+
+static gboolean on_media_player_handle_action(MediaPlayer2Player *mpris_player, GDBusMethodInvocation *invocation, callback_method *method)
 {
 	if (callback) {
 		JNIEnv *env = get_jni_env();
-		(*env)->CallVoidMethod(env, callback, _METHOD_OF(callback, method, "()V"));
+		method(env, callback);
+		exit_on_exception(env);
 	}
 	g_dbus_method_invocation_return_value(invocation, g_variant_new("()"));
 	return TRUE;
@@ -25,7 +30,7 @@ static gboolean on_media_player_handle_action(MediaPlayer2Player *mpris_player, 
 static gboolean on_media_player_handle_play_pause(MediaPlayer2Player *mpris_player, GDBusMethodInvocation *invocation, gpointer user_data)
 {
 	gboolean is_playing = !strcmp("Playing", media_player2_player_get_playback_status(mpris_player));
-	return on_media_player_handle_action(mpris_player, invocation, is_playing ? "onPause" : "onPlay");
+	return on_media_player_handle_action(mpris_player, invocation, is_playing ? jc_MediaSession_Callback_onPause : jc_MediaSession_Callback_onPlay);
 }
 
 static gboolean on_media_player_handle_seek(MediaPlayer2Player *mpris_player, GDBusMethodInvocation *invocation, gint64 offset_us, gpointer user_data)
@@ -33,7 +38,8 @@ static gboolean on_media_player_handle_seek(MediaPlayer2Player *mpris_player, GD
 	if (callback) {
 		JNIEnv *env = get_jni_env();
 		last_position += offset_us / 1000;
-		(*env)->CallVoidMethod(env, callback, _METHOD_OF(callback, "onSeekTo", "(J)V"), last_position + Java_android_os_SystemClock_elapsedRealtime(env, NULL));
+		jc_MediaSession_Callback_onSeekTo(env, callback, last_position + Java_android_os_SystemClock_elapsedRealtime(env, NULL));
+		exit_on_exception(env);
 	}
 	media_player2_player_complete_seek(mpris_player, invocation);
 	return TRUE;
@@ -43,7 +49,8 @@ static gboolean on_media_player_handle_set_position(MediaPlayer2Player *mpris_pl
 {
 	if (callback) {
 		JNIEnv *env = get_jni_env();
-		(*env)->CallVoidMethod(env, callback, _METHOD_OF(callback, "onSeekTo", "(J)V"), pos_us / 1000);
+		jc_MediaSession_Callback_onSeekTo(env, callback, pos_us / 1000);
+		exit_on_exception(env);
 	}
 	media_player2_player_complete_set_position(mpris_player, invocation);
 	return TRUE;
@@ -62,10 +69,10 @@ JNIEXPORT void JNICALL Java_android_media_session_MediaSession_nativeSetState(JN
 	if (!mpris_player) {
 		mpris_player = media_player2_player_skeleton_new();
 		g_object_connect(mpris_player,
-		                 "signal::handle-play", on_media_player_handle_action, "onPlay",
-		                 "signal::handle-pause", on_media_player_handle_action, "onPause",
-		                 "signal::handle-next", on_media_player_handle_action, "onSkipToNext",
-		                 "signal::handle-previous", on_media_player_handle_action, "onSkipToPrevious",
+		                 "signal::handle-play", on_media_player_handle_action, jc_MediaSession_Callback_onPlay,
+		                 "signal::handle-pause", on_media_player_handle_action, jc_MediaSession_Callback_onPause,
+		                 "signal::handle-next", on_media_player_handle_action, jc_MediaSession_Callback_onSkipToNext,
+		                 "signal::handle-previous", on_media_player_handle_action, jc_MediaSession_Callback_onSkipToPrevious,
 		                 "signal::handle-play-pause", on_media_player_handle_play_pause, NULL,
 		                 "signal::handle-seek", on_media_player_handle_seek, NULL,
 		                 "signal::handle-set-position", on_media_player_handle_set_position, NULL,

@@ -3,6 +3,7 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_atl_ATLClipboard.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 
 #include "app.h"
 #include "clipboard_service.h"
@@ -32,7 +33,7 @@ static jobjectArray clip_to_java(JNIEnv *env, const struct system_clip *clip)
 {
 	if (!clip->text && !clip->html && !clip->uri)
 		return NULL;
-	jobjectArray array = (*env)->NewObjectArray(env, 3, (*env)->FindClass(env, "java/lang/String"), NULL);
+	jobjectArray array = (*env)->NewObjectArray(env, 3, jc_class(env, JC_CLASS_String), NULL);
 	const char *fields[] = {clip->text, clip->html, clip->uri};
 	for (int i = 0; i < 3; i++) {
 		jstring string = string_or_null(env, fields[i]);
@@ -88,12 +89,8 @@ JNIEXPORT void JNICALL Java_android_atl_ATLClipboard_nativeWatch(JNIEnv *env, jc
 void clipboard_service_deliver(struct atl_app *app, uint64_t count)
 {
 	JNIEnv *env = get_jni_env();
-	(*env)->PushLocalFrame(env, 4); // posted callbacks run in the base JNI frame, which never pops
-	jclass class = (*env)->FindClass(env, "android/atl/ATLClipboard");
-	(*env)->CallStaticVoidMethod(env, class, _STATIC_METHOD(class, "hostChanged", "(Landroid/atl/ATLLoadedApp;J)V"), app->record,
-	                             (jlong)count);
+	jc_ATLClipboard_hostChanged(env, app->record, (jlong)count);
 	exit_on_exception(env);
-	(*env)->PopLocalFrame(env, NULL);
 }
 
 #ifdef ATL_TEST_HOOKS

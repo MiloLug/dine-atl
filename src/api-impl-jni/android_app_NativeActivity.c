@@ -40,14 +40,6 @@
 //#include "android_view_InputChannel.h"
 //#include "android_view_KeyEvent.h"
 
-/*static struct {
-	jmethodID finish;
-	jmethodID setWindowFlags;
-	jmethodID setWindowFormat;
-	jmethodID showIme;
-	jmethodID hideIme;
-} gNativeActivityClassInfo;*/
-
 typedef void ANativeActivity_createFunc(ANativeActivity *activity, void *savedState, size_t savedStateSize);
 
 // ------------------------------------------------------------------------
@@ -176,60 +168,6 @@ void NativeCode_destroy(struct NativeCode *this)
 	}
 	free(this);
 }
-
-// ------------------------------------------------------------------------
-
-/*
- * Callback for handling native events on the application's main thread.
- */
-/*static int mainWorkCallback(int fd, int events, void* data)
-{
-	struct NativeCode* code = (struct NativeCode*)data;
-	if ((events & POLLIN) == 0) {
-		printf("STUB - mainWorkCallback - returning -1\n");
-		return 1;
-	}
-
-	struct ActivityWork work;
-	if (!read_work(code->mainWorkRead, &work)) {
-		return 1;
-	}
-
-	printf("STUB - mainWorkCallback\n");
-	//printf("mainWorkCallback: cmd=%d", work.cmd);
-
-	switch (work.cmd) {
-		case CMD_FINISH: {
-			code->(*env)->CallVoidMethod(env, code->clazz, gNativeActivityClassInfo.finish);
-			code->messageQueue->raiseAndClearException(code->env, "finish");
-		} break;
-		case CMD_SET_WINDOW_FORMAT: {
-			code->(*env)->CallVoidMethod(env, code->clazz,
-					gNativeActivityClassInfo.setWindowFormat, work.arg1);
-			code->messageQueue->raiseAndClearException(code->env, "setWindowFormat");
-		} break;
-		case CMD_SET_WINDOW_FLAGS: {
-			code->(*env)->CallVoidMethod(env, code->clazz,
-					gNativeActivityClassInfo.setWindowFlags, work.arg1, work.arg2);
-			code->messageQueue->raiseAndClearException(code->env, "setWindowFlags");
-		} break;
-		case CMD_SHOW_SOFT_INPUT: {
-			code->(*env)->CallVoidMethod(env, code->clazz,
-					gNativeActivityClassInfo.showIme, work.arg1);
-			code->messageQueue->raiseAndClearException(code->env, "showIme");
-		} break;
-		case CMD_HIDE_SOFT_INPUT: {
-			code->(*env)->CallVoidMethod(env, code->clazz,
-					gNativeActivityClassInfo.hideIme, work.arg1);
-			code->messageQueue->raiseAndClearException(code->env, "hideIme");
-		} break;
-		default:
-			printf("Unknown work command: %d", work.cmd);
-			break;
-	}
-
-	return 1;
-}*/
 
 // ------------------------------------------------------------------------
 

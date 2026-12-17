@@ -4,6 +4,7 @@
 
 #include "../defines.h"
 #include "../util.h"
+#include "jni_calls.h"
 #include "../generated_headers/android_graphics_drawable_Drawable.h"
 #include "java_paintable.h"
 
@@ -16,22 +17,20 @@ static void java_paintable_snapshot(GdkPaintable *gdk_paintable, GdkSnapshot *sn
 {
 	JNIEnv *env = get_jni_env();
 	JavaPaintable *paintable = JAVA_PAINTABLE(gdk_paintable);
-	jclass canvas_class = (*env)->FindClass(env, "android/atl/ATLCanvas");
-	jmethodID canvas_constructor = _METHOD(canvas_class, "<init>", "(JII)V");
-	jobject canvas = (*env)->NewObject(env, canvas_class, canvas_constructor, _INTPTR(snapshot), (int)width, (int)height);
-	(*env)->CallVoidMethod(env, paintable->drawable, handle_cache.drawable.setBounds, 0, 0, (int)width, (int)height);
-	(*env)->CallVoidMethod(env, paintable->drawable, handle_cache.drawable.draw, canvas);
+	jobject canvas = jc_ATLCanvas_new(env, _INTPTR(snapshot), (int)width, (int)height);
+	jc_Drawable_setBounds(env, paintable->drawable, 0, 0, (int)width, (int)height);
+	if (!(*env)->ExceptionCheck(env))
+		jc_Drawable_draw(env, paintable->drawable, canvas);
 	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, canvas);
-	(*env)->DeleteLocalRef(env, canvas_class);
 }
 
 static int java_paintable_get_intrinsic_width(GdkPaintable *gdk_paintable)
 {
 	JNIEnv *env = get_jni_env();
 	JavaPaintable *paintable = JAVA_PAINTABLE(gdk_paintable);
-	jmethodID getIntrinsicWidth = _METHOD(handle_cache.drawable.class, "getIntrinsicWidth", "()I");
-	int width = (*env)->CallIntMethod(env, paintable->drawable, getIntrinsicWidth);
+	int width = jc_Drawable_getIntrinsicWidth(env, paintable->drawable);
+	exit_on_exception(env);
 	return width > 0 ? width : 0;
 }
 
@@ -39,8 +38,8 @@ static int java_paintable_get_intrinsic_height(GdkPaintable *gdk_paintable)
 {
 	JNIEnv *env = get_jni_env();
 	JavaPaintable *paintable = JAVA_PAINTABLE(gdk_paintable);
-	jmethodID getIntrinsicHeight = _METHOD(handle_cache.drawable.class, "getIntrinsicHeight", "()I");
-	int height = (*env)->CallIntMethod(env, paintable->drawable, getIntrinsicHeight);
+	int height = jc_Drawable_getIntrinsicHeight(env, paintable->drawable);
+	exit_on_exception(env);
 	return height > 0 ? height : 0;
 }
 

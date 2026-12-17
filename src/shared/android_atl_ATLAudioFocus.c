@@ -3,6 +3,7 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_atl_ATLAudioFocus.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 
 #include "app.h"
 #include "media_focus.h"
@@ -45,11 +46,8 @@ JNIEXPORT void JNICALL Java_android_atl_ATLAudioFocus_nativeDuck(JNIEnv *env, jc
 void media_focus_deliver(struct atl_app *app)
 {
 	JNIEnv *env = get_jni_env();
-	(*env)->PushLocalFrame(env, 4); // posted callbacks run in the base JNI frame, which never pops
-	jclass class = (*env)->FindClass(env, "android/atl/ATLAudioFocus");
-	(*env)->CallStaticVoidMethod(env, class, _STATIC_METHOD(class, "hostChanged", "()V"));
+	jc_ATLAudioFocus_hostChanged(env);
 	exit_on_exception(env);
-	(*env)->PopLocalFrame(env, NULL);
 }
 
 void media_java_app_end(struct atl_app *app)
@@ -58,14 +56,10 @@ void media_java_app_end(struct atl_app *app)
 	if (!app->record)
 		return; // Java never saw it; a null app in ATLAudioFocus names the host
 	JNIEnv *env = get_jni_env();
-	(*env)->PushLocalFrame(env, 4);
-	jclass track = (*env)->FindClass(env, "android/media/AudioTrack");
-	(*env)->CallStaticVoidMethod(env, track, _STATIC_METHOD(track, "atlAppEnded", "(Landroid/atl/ATLLoadedApp;)V"), app->record);
+	jc_AudioTrack_atlAppEnded(env, app->record);
 	exit_on_exception(env);
-	jclass focus = (*env)->FindClass(env, "android/atl/ATLAudioFocus");
-	(*env)->CallStaticVoidMethod(env, focus, _STATIC_METHOD(focus, "appEnded", "(Landroid/atl/ATLLoadedApp;)V"), app->record);
+	jc_ATLAudioFocus_appEnded(env, app->record);
 	exit_on_exception(env);
-	(*env)->PopLocalFrame(env, NULL);
 }
 
 #ifdef ATL_TEST_HOOKS

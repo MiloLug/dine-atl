@@ -1,6 +1,7 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_media_SoundPool.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 
 #include "app.h"
 #include "media_service.h"
@@ -67,9 +68,6 @@ JNIEXPORT jboolean JNICALL Java_android_media_SoundPool_native_1active(JNIEnv *e
 void media_service_sound_loaded(struct atl_app *app, uint64_t key, bool ok)
 {
 	JNIEnv *env = get_jni_env();
-	(*env)->PushLocalFrame(env, 4); // posted callbacks run in the base JNI frame, which never pops
-	jclass class = (*env)->FindClass(env, "android/media/SoundPool");
-	(*env)->CallStaticVoidMethod(env, class, _STATIC_METHOD(class, "hostLoaded", "(JZ)V"), (jlong)key, (jboolean)ok);
+	jc_SoundPool_hostLoaded(env, (jlong)key, (jboolean)ok);
 	exit_on_exception(env);
-	(*env)->PopLocalFrame(env, NULL);
 }

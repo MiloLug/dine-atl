@@ -229,3 +229,30 @@ this will then be passed to other native functions that will operate on the back
 }
 
 ```
+
+##### calling Java from C
+
+C code calls Java through typed wrappers, never through `FindClass` or `GetMethodID`. To call a method, read
+a field or make an object that no C code uses yet:
+
+1. Add it to `src/jni_calls/jni_calls.list`, under its class:
+```
+android.widget.TimePicker
+  onTimeChange
+  field btn_widget
+```
+   `new` is a constructor. Parameter types are only needed to pick one of several overloads
+   (`remove(int) as removeAt`); `as` gives the C name.
+2. Include `"jni_calls.h"` and call the wrapper:
+```C
+jlong button = jc_get_TimePicker_btn_widget(env, this);
+jc_TimePicker_onTimeChange(env, this);
+jobject array = (*env)->NewObjectArray(env, 2, jc_class(env, JC_CLASS_String), NULL);
+```
+
+The build generates `jni_calls.h` from the list and the class files (`build-aux/jni_calls.py`), so a misspelt
+member stops it with the line of the list, and a wrong number of arguments doesn't compile.
+
+- No exception may be pending when a wrapper is called. One that the Java method throws stays pending.
+- `jc_class` returns a reference that the table owns: don't delete it.
+- `jc_overrides(env, view, JC_View_onDraw)` says whether the object's class has its own version of a method.

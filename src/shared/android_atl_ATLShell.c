@@ -3,6 +3,7 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_atl_ATLShell.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 
 #include "fd_path.h"
 #include "picked_files.h"
@@ -102,12 +103,10 @@ void picked_files_deliver(struct atl_app *app, uint64_t request, const uint64_t 
 	(*env)->PushLocalFrame(env, n + 8); // posted callbacks run in the base JNI frame, which never pops
 	jlongArray id_array = (*env)->NewLongArray(env, n);
 	(*env)->SetLongArrayRegion(env, id_array, 0, n, (const jlong *)ids);
-	jobjectArray path_array = (*env)->NewObjectArray(env, n, (*env)->FindClass(env, "java/lang/String"), NULL);
+	jobjectArray path_array = (*env)->NewObjectArray(env, n, jc_class(env, JC_CLASS_String), NULL);
 	for (int i = 0; i < n; i++)
 		(*env)->SetObjectArrayElement(env, path_array, i, utf8_to_jstring(env, paths[i]));
-	jclass class = (*env)->FindClass(env, "android/atl/ATLShell");
-	(*env)->CallStaticVoidMethod(env, class, _STATIC_METHOD(class, "picked", "(J[J[Ljava/lang/String;)V"), (jlong)request, id_array,
-	                             path_array);
+	jc_ATLShell_picked(env, (jlong)request, id_array, path_array);
 	exit_on_exception(env);
 	(*env)->PopLocalFrame(env, NULL);
 }

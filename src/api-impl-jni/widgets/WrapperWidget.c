@@ -2,6 +2,7 @@
 
 #include "../defines.h"
 #include "../gtk_util.h"
+#include "jni_calls.h"
 #include "src/shared/view.h"
 #include "src/slots/gfx.h"
 
@@ -42,7 +43,7 @@ static void wrapper_widget_get_property(GObject *object, guint property_id, GVal
 
 	switch ((WrapperWidgetProperty)property_id) {
 		case ATL_ID: {
-			jint id_jint = (*env)->CallIntMethod(env, jobj, handle_cache.view.getId);
+			jint id_jint = jc_View_getId(env, jobj);
 			exit_on_exception(env);
 
 			g_value_take_string(value, g_markup_printf_escaped("0x%08x", id_jint));
@@ -50,7 +51,7 @@ static void wrapper_widget_get_property(GObject *object, guint property_id, GVal
 		}
 
 		case ATL_ID_NAME: {
-			jstring id_name_jstring = (*env)->CallObjectMethod(env, jobj, handle_cache.view.getIdName);
+			jstring id_name_jstring = jc_View_getIdName(env, jobj);
 			exit_on_exception(env);
 
 			const char *id_name = (*env)->GetStringUTFChars(env, id_name_jstring, NULL);
@@ -61,7 +62,7 @@ static void wrapper_widget_get_property(GObject *object, guint property_id, GVal
 		}
 
 		case ATL_CLASS_NAME: {
-			jstring class_name_jstring = (*env)->CallObjectMethod(env, class, _METHOD_OF(class, "getName", "()Ljava/lang/String;"));
+			jstring class_name_jstring = jc_JavaClass_getName(env, class);
 			exit_on_exception(env);
 
 			const char *class_name = (*env)->GetStringUTFChars(env, class_name_jstring, NULL);
@@ -72,7 +73,7 @@ static void wrapper_widget_get_property(GObject *object, guint property_id, GVal
 		}
 
 		case ATL_SUPER_CLASS_NAMES: {
-			jstring super_classes_names_obj = (*env)->CallObjectMethod(env, jobj, handle_cache.view.getAllSuperClasses);
+			jstring super_classes_names_obj = jc_View_getAllSuperClasses(env, jobj);
 			exit_on_exception(env);
 
 			const char *super_classes_names = (*env)->GetStringUTFChars(env, super_classes_names_obj, NULL);
@@ -145,17 +146,17 @@ void wrapper_widget_allocate(GtkWidget *widget, int width, int height, int basel
 		.height = height,
 	};
 
-	if (wrapper->computeScroll_method) {
+	if (wrapper->scrolls) {
 		// The child needs to know its size before calling computeScroll, so we allocate it twice.
 		// second allocate will not trigger onLayout, because of unchanged size
 		gtk_widget_size_allocate(wrapper->child, &allocation, baseline);
 
 		JNIEnv *env;
 		(*wrapper->jvm)->GetEnv(wrapper->jvm, (void **)&env, JNI_VERSION_1_6);
-		(*env)->CallVoidMethod(env, wrapper->jobj, wrapper->computeScroll_method);
+		jc_View_computeScroll(env, wrapper->jobj);
 		exit_on_exception(env);
-		allocation.x = -(*env)->CallIntMethod(env, wrapper->jobj, handle_cache.view.getScrollX);
-		allocation.y = -(*env)->CallIntMethod(env, wrapper->jobj, handle_cache.view.getScrollY);
+		allocation.x = -jc_View_getScrollX(env, wrapper->jobj);
+		allocation.y = -jc_View_getScrollY(env, wrapper->jobj);
 	}
 
 	if (ATL_IS_ANDROID_LAYOUT(gtk_widget_get_layout_manager(wrapper->child))) {
@@ -179,8 +180,6 @@ void wrapper_widget_allocate(GtkWidget *widget, int width, int height, int basel
 
 /* this is used to avoid queing layout changes in the middle of snapshotting */
 int snapshot_in_progress = 0;
-static jfieldID canvas_handle_field;
-static jmethodID canvas_reset_method;
 static void wrapper_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
 {
 	snapshot_in_progress++;
@@ -189,15 +188,15 @@ static void wrapper_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
 	if (wrapper->real_height > 0 && wrapper->real_width > 0) {
 		gtk_snapshot_push_clip(snapshot, &GRAPHENE_RECT_INIT(0, 0, wrapper->real_width, wrapper->real_height));
 	}
-	if (wrapper->draw_method) {
+	if (wrapper->draws) {
 		JNIEnv *env = get_jni_env();
 		// a layer by default: blend modes reach the view's own drawing, not what's below (as on iOS)
 		gtk_snapshot_push_isolation(snapshot, GSK_ISOLATION_BACKGROUND);
 		gfx_canvas_save((struct gfx_canvas *)snapshot); // its transforms end with its draw
-		(*env)->SetLongField(env, wrapper->canvas, canvas_handle_field, _INTPTR(snapshot));
+		jc_set_ATLCanvas_handle(env, wrapper->canvas, _INTPTR(snapshot));
 		// a widget keeps one canvas: each draw starts its Java state again, as the snapshot does
-		(*env)->CallVoidMethod(env, wrapper->canvas, canvas_reset_method, wrapper->real_width ?: gtk_widget_get_width(widget), wrapper->real_height ?: gtk_widget_get_height(widget));
-		(*env)->CallVoidMethod(env, wrapper->jobj, wrapper->draw_method, wrapper->canvas);
+		jc_ATLCanvas_atlReset(env, wrapper->canvas, wrapper->real_width ?: gtk_widget_get_width(widget), wrapper->real_height ?: gtk_widget_get_height(widget));
+		jc_View_draw(env, wrapper->jobj, wrapper->canvas);
 		exit_on_exception(env);
 		gfx_canvas_restore((struct gfx_canvas *)snapshot);
 		gtk_snapshot_pop(snapshot);
@@ -260,7 +259,7 @@ static guint queue_queue_redraw(GtkWidget *widget)
 
 void wrapper_widget_queue_draw(WrapperWidget *wrapper)
 {
-	if (wrapper->draw_method) {
+	if (wrapper->draws) {
 		/* schedule the call to gtk_widget_queue_draw for a future event loop pass in case we're currently inside the snapshot */
 		/* GTK+ uses G_PRIORITY_HIGH_IDLE + 10 for resizing operations, and G_PRIORITY_HIGH_IDLE + 20 for redrawing operations. */
 		g_idle_add_full(G_PRIORITY_HIGH_IDLE + 20, G_SOURCE_FUNC(queue_queue_redraw), g_object_ref(wrapper), NULL);
@@ -268,7 +267,7 @@ void wrapper_widget_queue_draw(WrapperWidget *wrapper)
 
 	if (wrapper->child)
 		gtk_widget_queue_draw(wrapper->child);
-	if (wrapper->computeScroll_method) {
+	if (wrapper->scrolls) {
 		atl_safe_gtk_widget_queue_allocate(GTK_WIDGET(wrapper));
 	}
 }
@@ -281,19 +280,10 @@ void wrapper_widget_setup(WrapperWidget *wrapper, struct atl_ref *view_ref, cons
 	(*env)->GetJavaVM(env, &jvm);
 	wrapper->jvm = jvm;
 	wrapper->jobj = jobj;
-	if (traits->draws) {
-		wrapper->draw_method = _METHOD_OF(jobj, "draw", "(Landroid/graphics/Canvas;)V");
-		jclass canvas_class = (*env)->FindClass(env, "android/atl/ATLCanvas");
-		jmethodID canvas_constructor = _METHOD(canvas_class, "<init>", "(JII)V");
-		wrapper->canvas = _REF((*env)->NewObject(env, canvas_class, canvas_constructor, 0, 0, 0));
-		canvas_handle_field = _FIELD_ID(canvas_class, "handle", "J");
-		canvas_reset_method = _METHOD(canvas_class, "atlReset", "(II)V");
-		(*env)->DeleteLocalRef(env, canvas_class);
-	}
-
-	if (traits->scrolls) {
-		wrapper->computeScroll_method = _METHOD_OF(jobj, "computeScroll", "()V");
-	}
+	wrapper->draws = traits->draws;
+	wrapper->scrolls = traits->scrolls;
+	if (traits->draws)
+		wrapper->canvas = _REF(jc_ATLCanvas_new(env, 0, 0, 0));
 }
 
 void wrapper_widget_set_jobject(WrapperWidget *wrapper, JNIEnv *env, jobject jobj)
@@ -332,7 +322,8 @@ void wrapper_widget_set_background(WrapperWidget *wrapper, GdkPaintable *paintab
 static void on_paint(GdkFrameClock *self, WrapperWidget *wrapper)
 {
 	JNIEnv *env = get_jni_env();
-	(*env)->CallVoidMethod(env, wrapper->jobj, handle_cache.view.propagateInvalidation);
+	jc_View_propagateInvalidation(env, wrapper->jobj);
+	exit_on_exception(env);
 }
 
 static void on_realize(GtkWidget *wrapper, gpointer user_data)

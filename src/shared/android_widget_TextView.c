@@ -3,13 +3,14 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_widget_TextView.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 #include "src/slots/ui.h"
 
 #include "view.h"
 
 static struct ui_view *text_view(JNIEnv *env, jobject this)
 {
-	return _PTR(_GET_LONG_FIELD(this, "widget"));
+	return _PTR(jc_get_View_widget(env, this));
 }
 
 JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor(JNIEnv *env, jobject this, jobject context, jobject attrs)

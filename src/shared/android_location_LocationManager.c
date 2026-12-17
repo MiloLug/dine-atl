@@ -3,6 +3,7 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_location_LocationManager.h"
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 
 #include "device_delivery.h"
 #include "device_hooks.h"
@@ -28,14 +29,14 @@ struct java_record {
 static void post(JNIEnv *env, struct atl_device_delivery_job *job)
 {
 	jobject record = ((struct java_record *)job)->record;
-	(*env)->CallVoidMethod(env, record, _METHOD_OF(record, "post", "()V"));
+	jc_LocationManager_Record_post(env, record);
 }
 
 static void free_java_record(JNIEnv *env, struct atl_device_delivery_job *job)
 {
 	struct java_record *java_record = (struct java_record *)job;
 	jobject record = java_record->record;
-	(*env)->CallVoidMethod(env, record, _METHOD_OF(record, "released", "()V"));
+	jc_LocationManager_Record_released(env, record);
 	_UNREF(record);
 	free(java_record);
 }
@@ -106,7 +107,7 @@ JNIEXPORT jlong JNICALL Java_android_location_LocationManager_nativeRequest(JNIE
 		abort();
 	atl_device_delivery_init(env, &java_record->job, post);
 	java_record->record = _REF(record);
-	struct location_request *request = location_service_request(_PTR(_GET_LONG_FIELD(app, "native_app")), (uint32_t)mask, interval_ms, distance_m, single, withheld,
+	struct location_request *request = location_service_request(_PTR(jc_get_ATLLoadedApp_native_app(env, app)), (uint32_t)mask, interval_ms, distance_m, single, withheld,
 	                                                            signal_record, release_record, java_record);
 	if (!request) { // no release follows
 		_UNREF(java_record->record);

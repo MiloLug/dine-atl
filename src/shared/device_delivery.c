@@ -2,6 +2,7 @@
 #include <stdio.h>
 
 #include "src/api-impl-jni/util.h"
+#include "jni_calls.h"
 
 #include "device_delivery.h"
 
@@ -68,12 +69,9 @@ void atl_device_delivery_init(JNIEnv *env, struct atl_device_delivery_job *job,
 	pthread_mutex_lock(&start_lock);
 	if (!started) {
 		started = true;
-		jclass class = (*env)->FindClass(env, "java/lang/ThreadGroup");
-		jfieldID field = (*env)->GetStaticFieldID(env, class, "mainThreadGroup", "Ljava/lang/ThreadGroup;");
-		jobject main_group = (*env)->GetStaticObjectField(env, class, field);
+		jobject main_group = jc_get_ThreadGroup_mainThreadGroup(env);
 		group = (*env)->NewGlobalRef(env, main_group);
 		(*env)->DeleteLocalRef(env, main_group);
-		(*env)->DeleteLocalRef(env, class);
 		pthread_t thread;
 		if (pthread_create(&thread, NULL, deliver, NULL))
 			fprintf(stderr, "device: no delivery thread\n");

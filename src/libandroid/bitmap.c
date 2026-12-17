@@ -4,6 +4,7 @@
 
 // FIXME: put the header in a common place
 #include "../api-impl-jni/defines.h"
+#include "jni_calls.h"
 #include "../shared/bitmap.h"
 #include "bitmap.h"
 
@@ -11,25 +12,25 @@
 #define ANDROID_BITMAP_RESULT_JNI_EXCEPTION -2
 
 /* app threads that never return to Java keep every local ref they make */
-static int config_int(JNIEnv *env, jobject bitmap, const char *field)
+static int config_format(JNIEnv *env, jobject bitmap)
 {
-	jobject config = _GET_OBJ_FIELD(bitmap, "config", "Landroid/graphics/Bitmap$Config;");
-	int value = _GET_INT_FIELD(config, field);
+	jobject config = jc_get_Bitmap_config(env, bitmap);
+	int value = jc_get_Bitmap_Config_android_memory_format(env, config);
 	(*env)->DeleteLocalRef(env, config);
 	return value;
 }
 
 static struct gfx_bitmap *native_of(JNIEnv *env, jobject bitmap)
 {
-	return _PTR((*env)->CallLongMethod(env, bitmap, _METHOD_OF(bitmap, "getNativeInstance", "()J")));
+	return _PTR(jc_Bitmap_getNativeInstance(env, bitmap));
 }
 
 int AndroidBitmap_getInfo(JNIEnv *env, jobject bitmap, struct AndroidBitmapInfo *info)
 {
-	info->width = _GET_INT_FIELD(bitmap, "width");
-	info->height = _GET_INT_FIELD(bitmap, "height");
-	info->stride = _GET_INT_FIELD(bitmap, "stride");
-	info->format = config_int(env, bitmap, "android_memory_format");
+	info->width = jc_get_Bitmap_width(env, bitmap);
+	info->height = jc_get_Bitmap_height(env, bitmap);
+	info->stride = jc_get_Bitmap_stride(env, bitmap);
+	info->format = config_format(env, bitmap);
 	return ANDROID_BITMAP_RESULT_SUCCESS;
 }
 
@@ -39,25 +40,25 @@ int AndroidBitmap_lockPixels(JNIEnv *env, jobject bitmap, void **pixels)
 	struct gfx_bitmap *native = native_of(env, bitmap);
 	if (!native) // recycled
 		return ANDROID_BITMAP_RESULT_JNI_EXCEPTION;
-	int stride = _GET_INT_FIELD(bitmap, "stride");
+	int stride = jc_get_Bitmap_stride(env, bitmap);
 	uint8_t *buffer = malloc((size_t)stride * native->height);
 	bitmap_pack(native, buffer, stride);
-	_SET_LONG_FIELD(bitmap, "bytes", _INTPTR(buffer));
+	jc_set_Bitmap_bytes(env, bitmap, _INTPTR(buffer));
 	*pixels = buffer;
 	return ANDROID_BITMAP_RESULT_SUCCESS;
 }
 
 int AndroidBitmap_unlockPixels(JNIEnv *env, jobject bitmap)
 {
-	uint8_t *buffer = _PTR(_GET_LONG_FIELD(bitmap, "bytes"));
+	uint8_t *buffer = _PTR(jc_get_Bitmap_bytes(env, bitmap));
 	if (!buffer) {
 		fprintf(stderr, "AndroidBitmap_unlockPixels: no pixels; was AndroidBitmap_lockPixels called?\n");
 		return -1; // ANDROID_BITMAP_RESULT_BAD_PARAMETER
 	}
 	struct gfx_bitmap *native = native_of(env, bitmap);
 	if (native) // else recycled while locked
-		bitmap_unpack(native, buffer, _GET_INT_FIELD(bitmap, "stride"));
+		bitmap_unpack(native, buffer, jc_get_Bitmap_stride(env, bitmap));
 	free(buffer);
-	_SET_LONG_FIELD(bitmap, "bytes", 0);
+	jc_set_Bitmap_bytes(env, bitmap, 0);
 	return native ? ANDROID_BITMAP_RESULT_SUCCESS : ANDROID_BITMAP_RESULT_JNI_EXCEPTION;
 }

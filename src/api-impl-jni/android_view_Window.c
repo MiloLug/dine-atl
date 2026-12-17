@@ -1,6 +1,7 @@
 #include <gtk/gtk.h>
 
 #include "defines.h"
+#include "jni_calls.h"
 
 #include "generated_headers/android_view_Window.h"
 
@@ -22,7 +23,7 @@ JNIEXPORT void JNICALL Java_android_view_Window_take_1input_1queue(JNIEnv *env, 
 	input_queue->fd = -1;
 	input_queue->controller = controller;
 
-	_SET_LONG_FIELD(queue, "native_ptr", _INTPTR(input_queue));
+	jc_set_InputQueue_native_ptr(env, queue, _INTPTR(input_queue));
 
 	// we need to keep these for later, so they can be called after OnCreate finishes
 	g_object_set_data(G_OBJECT(window), "input_queue_callback", (gpointer)_REF(callback));

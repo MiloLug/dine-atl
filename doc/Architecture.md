@@ -43,7 +43,7 @@ artbridge makes, one per app.
 
 3. `start_app`:
 	1. `atl_prepare`: opens the prefix and finds api-impl.jar, framework-res.apk and, for `--instrument`, the test runner's jar
-	2. `atl_vm_start`: creates the VM with those on the classpath (the app's APKs aren't on it), sets the screen's size and density, loads `libtranslation_layer_main.so` with the framework's class loader (so the classes that declare the native methods can use them) and fills the JNI handle cache
+	2. `atl_vm_start`: creates the VM with those on the classpath (the app's APKs aren't on it), sets the screen's size and density, loads `libtranslation_layer_main.so` with the framework's class loader (so the classes that declare the native methods can use them)
 	3. `atl_app_new` and `atl_app_prepare`: `ATLInstaller.prepareApp` installs the given APKs unless the registry holds them already, or looks `--package` up, and returns the app's record (`ATLLoadedApp`, with the app's own class loader); the app's data dir is made
 	4. builds the GtkApplicationWindow with its stack of activities and extracts the app's native libraries
 	5. `atl_app_create`: joins the calling thread to the app, makes its main Looper, applies a Home, front or night mode that was set before the start, and calls `ATLLoadedApp.start`, which makes the Application, creates the manifest's content providers and calls `Application.onCreate`
