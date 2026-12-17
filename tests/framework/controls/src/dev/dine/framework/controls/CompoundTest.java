@@ -11,7 +11,7 @@ import android.view.View;
 import java.util.ArrayList;
 import java.util.List;
 
-// CompoundButton's checked state is Java's: a click toggles, then the listeners run (AOSP 10)
+// CompoundButton's checked state is Java's: a click toggles, then the listeners run (AOSP)
 @SuppressWarnings("deprecation")
 public class CompoundTest extends android.test.InstrumentationTestCase {
 	private final List<String> log = new ArrayList<String>();

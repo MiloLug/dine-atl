@@ -107,7 +107,7 @@ public class Settings {
 				case "always_finish_activities":
 					return 0; // we certainly don't aggressively kill activities :P
 				case HAPTIC_FEEDBACK_ENABLED:
-					return 1; // AOSP 10 SettingsProvider's def_haptic_feedback
+					return 1; // AOSP SettingsProvider's def_haptic_feedback
 				default:
 					Slog.w(TAG, "!!!! getInt: unknown key: >" + key + "<");
 					return null;

@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 
 // The host's activities (ATLShell) on the test shell: the app's own activities first, then the
-// host's; what neither takes throws with AOSP 10's checkStartActivityResult messages.
+// host's; what neither takes throws with AOSP's checkStartActivityResult messages.
 public class ResolutionTest extends android.test.InstrumentationTestCase {
 	private static final String PKG = "dev.dine.framework.shell";
 	private static final String BROWSER = "atl/atl.browser";
@@ -164,7 +164,7 @@ public class ResolutionTest extends android.test.InstrumentationTestCase {
 		assertEquals("links open mailto:a@dine.example\n", calls("links open mailto:a@dine.example\n"));
 	}
 
-	// AOSP 10 Browser2's typed filter
+	// AOSP Browser2's typed filter
 	public void testTypedLinks() {
 		opens(false, "https");
 		assertEquals(BROWSER, resolved(new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("https://example.com/p"), "text/html")));
@@ -234,7 +234,7 @@ public class ResolutionTest extends android.test.InstrumentationTestCase {
 			PendingIntent.getActivity(context, 0, view("market://p"), 0).send();
 			fail("sent");
 		} catch (PendingIntent.CanceledException e) {
-			// as AOSP 10's negative start result
+			// as AOSP's negative start result
 		}
 		PendingIntent.getActivity(context, 0, view("https://example.com/p"), 0).send();
 		assertEquals("links open https://example.com/p\n", calls("links open https://example.com/p\n"));

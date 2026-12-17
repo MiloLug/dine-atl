@@ -34,7 +34,7 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   signal until a take; event order across sensors and flushes; a burst kept whole; a full queue
   dropping its oldest over all its sensors; a disabled sensor's waiting events; a failed post; app
   end and free); source `tests/device/sensors_test.c`.
-- `device-location`: the shared location service on a fake backend of two providers, as AOSP 10's
+- `device-location`: the shared location service on a fake backend of two providers, as AOSP's
   LocationManagerService (each provider at the smallest interval of every app's requests, a
   replacement keeping it running; passive and fused requests; the first fix, minimum time with its
   jitter and minimum distance; a single request's provider stopped at its take; one signal until a
@@ -42,7 +42,7 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   inside a start; withheld requests as AOSP's app op: no provider run, no fix, their last fix still
   advanced, changes still signalled, a pending fix dropped at withholding); source
   `tests/device/location_test.c`.
-- `device-vibrator`: the shared vibrator service on a fake vibrator, as AOSP 10's VibratorService
+- `device-vibrator`: the shared vibrator service on a fake vibrator, as AOSP's VibratorService
   (one-shots and waveforms as its VibrateThread plays them, timed from each device call's return,
   an on longer than the slot takes as pieces, the last vibration winning but for its two rules, prebaked effects and their fallbacks,
   cancel by token, app end); source `tests/device/vibrator_test.c`.
@@ -79,7 +79,7 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
 
 - `media-none`: the media slot's `none` backend (a silent output that plays at its rate on the
   monotonic clock, holds while paused and after a stop's play-out, drops on a flush; no
-  microphone; sounds loaded with their upcall inside the load, voices ended at once; AOSP 10's
+  microphone; sounds loaded with their upcall inside the load, voices ended at once; AOSP's
   default music volume) and each call's line printed once; source `tests/media/none_test.c`.
 - `media-hooks`: the media slot's test hooks in front of a fake backend (the machine's output until
   a take, then the test sink's stepped streams: a stop's play-out, pause, flush, a starved

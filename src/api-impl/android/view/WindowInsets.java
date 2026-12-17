@@ -15,7 +15,7 @@ public class WindowInsets {
 	// the system window insets of Android before API 30: these bars
 	private static final int SYSTEM_WINDOW = Type.STATUS_BARS | Type.NAVIGATION_BARS | Type.CAPTION_BAR;
 
-	/* by Type.indexOf, null entries are Insets.NONE; as AOSP 10: a null map is consumed, and
+	/* by Type.indexOf, null entries are Insets.NONE; as AOSP: a null map is consumed, and
 	 * consuming the system window insets drops every type's */
 	private final Insets[] typeInsets;
 	private final Insets[] maxInsets; // the stable insets' source
@@ -43,7 +43,7 @@ public class WindowInsets {
 		return new WindowInsets(null, maxInsets, visible);
 	}
 
-	// consumed insets stay consumed, as on AOSP 10
+	// consumed insets stay consumed, as on AOSP
 	public WindowInsets replaceSystemWindowInsets(int left, int top, int right, int bottom) {
 		if (typeInsets == null)
 			return this;
@@ -187,7 +187,7 @@ public class WindowInsets {
 		return inset(insets.left, insets.top, insets.right, insets.bottom);
 	}
 
-	// every type's insets shrink by the amounts, floored at 0, as on AOSP 10
+	// every type's insets shrink by the amounts, floored at 0, as on AOSP
 	public WindowInsets inset(int left, int top, int right, int bottom) {
 		if (left < 0 || top < 0 || right < 0 || bottom < 0)
 			throw new IllegalArgumentException("insets must be non-negative");
@@ -206,7 +206,7 @@ public class WindowInsets {
 		return result;
 	}
 
-	// a Builder's maps stay consumed (null) until something is set, as on AOSP 10
+	// a Builder's maps stay consumed (null) until something is set, as on AOSP
 	public static final class Builder {
 		private Insets[] typeInsets;
 		private Insets[] maxInsets;

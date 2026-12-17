@@ -803,7 +803,7 @@ public class GradientDrawable extends Drawable {
 
 					final float level = st.mUseLevel ? (float)getLevel() / 10000.0f : 1.0f;
 					float radius = level * st.mGradientRadius;
-					if (radius <= 0) // AOSP 10's: RadialGradient throws on 0
+					if (radius <= 0) // AOSP's: RadialGradient throws on 0
 						radius = 0.001f;
 
 					mFillPaint.setShader(new RadialGradient(x0, y0,

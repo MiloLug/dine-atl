@@ -3,7 +3,7 @@ package dev.dine.framework.controls;
 import android.content.Context;
 import android.util.AttributeSet;
 
-/* AOSP 10 gives each of these widgets the (Context, AttributeSet, int) and (Context, AttributeSet, int,
+/* AOSP gives each of these widgets the (Context, AttributeSet, int) and (Context, AttributeSet, int,
  * int) constructors (api/current.txt at android-10.0.0_r47); an app's own subclass, and AppCompat's
  * replacements for <CheckBox> and <RadioButton>, call the three-argument one through super. */
 @SuppressWarnings("deprecation")

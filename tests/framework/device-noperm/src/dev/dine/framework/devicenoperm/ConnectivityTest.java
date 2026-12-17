@@ -6,7 +6,7 @@ import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 
 // An app without ACCESS_NETWORK_STATE or CHANGE_NETWORK_STATE: ConnectivityManager's reads and
-// callbacks throw as AOSP 10's ConnectivityService and NetworkPolicyManagerService do.
+// callbacks throw as AOSP's ConnectivityService and NetworkPolicyManagerService do.
 public class ConnectivityTest extends android.test.InstrumentationTestCase {
 	private Context context;
 	private ConnectivityManager manager;

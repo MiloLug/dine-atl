@@ -10,7 +10,7 @@ import android.hardware.SensorManager;
 import java.util.ArrayList;
 import java.util.List;
 
-// AOSP 10's permission on the step sensors of an app targeting Q: ACTIVITY_RECOGNITION with the
+// AOSP's permission on the step sensors of an app targeting Q: ACTIVITY_RECOGNITION with the
 // host's motion access behind it, and a grant lost while registered, over the test hooks' sensors
 public class StepSensorsTest extends android.test.InstrumentationTestCase {
 	private static final long WAIT_MS = 5000;

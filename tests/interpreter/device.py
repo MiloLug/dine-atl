@@ -64,7 +64,7 @@ def one_network(ctx) -> str | None:
     return None
 
 
-# AOSP 10's answers to an app without a location permission
+# AOSP's answers to an app without a location permission
 NO_LOCATION = (
     "^" + re.escape('device: location request-gps SecurityException: "gps" location provider requires '
                     'ACCESS_FINE_LOCATION permission.') + "$",

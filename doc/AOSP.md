@@ -14,8 +14,11 @@ section 4(d) asks a distribution to carry.
 - Upstream ATL's own AOSP copies carry AOSP's header: `grep -rl "The Android Open Source Project"
   src/api-impl` finds them.
 
-The fork's ports come from the tag `android-security-10.0.0_r75`, the one dine-art's ART is on.
-A file at that tag: `curl -s "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-security-10.0.0_r75/<path>?format=TEXT" | base64 -d`.
+A port may come from any AOSP release, newer ones included, and names its tag in its header. A row
+that names no other tag is at `android-security-10.0.0_r75`, the tag dine-art's ART is on. What a
+note or comment says AOSP does was read at the tag in its header or row, that one when none is
+named; another release may differ.
+A file at a tag: `curl -s "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/<tag>/<path>?format=TEXT" | base64 -d`.
 Paths are relative to `src/api-impl/android/` here and to `frameworks/base` in AOSP unless they
 name another project.
 
@@ -38,7 +41,7 @@ name another project.
 | `webkit/MimeTypeMap.java` | `core/java/android/webkit/MimeTypeMap.java` | the whole file, on libcore's `MimeUtils`; no `remapGenericMimeType` |
 | `content/ContentProvider.java` | `core/java/android/content/ContentProvider.java` | `getStreamTypes`, `openTypedAssetFile` |
 | `content/pm/PackageManager.java` | `services/core/java/com/android/server/pm/ComponentResolver.java` | `RESOLVE_PRIORITY_SORTER`, less preferredOrder and system |
-| `content/pm/` `ApplicationInfo`, `PackageItemInfo`, `ComponentInfo`, `ActivityInfo`, `ServiceInfo`, `ProviderInfo`, `PermissionInfo`, `PermissionGroupInfo`, `InstrumentationInfo`, `FeatureInfo`, `ConfigurationInfo` | the same files in `core/java/android/content/pm/`, AOSP 8.1 (:=multi-app::MA1=:'s plan) | `writeToParcel` and `CREATOR` where ATL's fields match; compared only for `ServiceInfo`, which matches `android-8.1.0_r81` (AOSP 10 adds `mForegroundServiceType`) |
+| `content/pm/` `ApplicationInfo`, `PackageItemInfo`, `ComponentInfo`, `ActivityInfo`, `ServiceInfo`, `ProviderInfo`, `PermissionInfo`, `PermissionGroupInfo`, `InstrumentationInfo`, `FeatureInfo`, `ConfigurationInfo` | the same files in `core/java/android/content/pm/`, AOSP 8.1 (:=multi-app::MA1=:'s plan) | `writeToParcel` and `CREATOR` where ATL's fields match; compared only for `ServiceInfo`, which matches `android-8.1.0_r81` (`android-security-10.0.0_r75` adds `mForegroundServiceType`) |
 | `hardware/` `Sensor`, `SensorEvent`, `SensorEventListener`, `SensorEventListener2`, `SensorEventCallback`, `SensorListener`, `TriggerEvent`, `TriggerEventListener`, `SensorAdditionalInfo`, `SensorDirectChannel` | the same files in `core/java/android/hardware/` | the whole files |
 | `hardware/SensorManager.java` | `core/java/android/hardware/SensorManager.java` | the whole file; no `@SystemService`, no `createDirectChannel(HardwareBuffer)` (:=general-todo::ATL-195=: in `notes/general-todo.md`); `sensorListGrew` for the test hooks' sensors |
 | `hardware/LegacySensorManager.java` | `core/java/android/hardware/LegacySensorManager.java` | the whole file; the default display's rotation at each event for `IWindowManager.watchRotation` |

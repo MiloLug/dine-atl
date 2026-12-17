@@ -318,7 +318,7 @@ public final class ContextImpl extends Context {
 		// Two way Messenger interface for GCM. Request and response are send over Messenger.
 		// Wrap it on top of the old intent interface for compatibility with our gcm_service
 		if ("com.google.android.c2dm.intent.REGISTER".equals(intent.getAction())) {
-			// AOSP 10 bindServiceCommon: false when no app has the service
+			// AOSP bindServiceCommon: false when no app has the service
 			if (!nativeStartsExternalServices())
 				return false;
 			Messenger requestMessenger = new Messenger(new Handler(getMainLooper()) {

@@ -67,7 +67,7 @@ public final class ATLShell {
 
 	// the actions AOSP's browser, email, messaging and dialer apps take for the schemes they open
 	private static final String[] LINK_ACTIONS = {Intent.ACTION_VIEW, Intent.ACTION_SENDTO, Intent.ACTION_DIAL};
-	// AOSP 10 Browser2's typed filter (packages/apps/Browser2, android-security-10.0.0_r75)
+	// AOSP Browser2's typed filter (packages/apps/Browser2, android-security-10.0.0_r75)
 	private static final String[] BROWSER_TYPES = {"text/html", "text/plain", "application/xhtml+xml", "application/vnd.wap.xhtml+xml"};
 	// where the host's sheet or picker plays Android's chooser or DocumentsUI: the host comes first
 	private static final List<String> HOST_FIRST = Arrays.asList(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE,
@@ -125,7 +125,7 @@ public final class ATLShell {
 			filters.add(filter(actions, LINK_CATEGORIES, new String[0], new String[0]));
 			filters.add(filter(actions, LINK_CATEGORIES, new String[0], new String[] {"*/*"}));
 		} else if (PICKER.equals(name)) {
-			// AOSP 10 DocumentsUI's PickActivity filters (packages/apps/DocumentsUI AndroidManifest.xml)
+			// AOSP DocumentsUI's PickActivity filters (packages/apps/DocumentsUI AndroidManifest.xml)
 			String[] categories = {Intent.CATEGORY_DEFAULT, Intent.CATEGORY_OPENABLE};
 			for (String action : new String[] {Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_CREATE_DOCUMENT, Intent.ACTION_GET_CONTENT})
 				filters.add(filter(new String[] {action}, categories, new String[0], new String[] {"*/*"}));

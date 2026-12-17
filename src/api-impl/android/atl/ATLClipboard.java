@@ -18,7 +18,7 @@ import android.util.Slog;
 import java.util.ArrayList;
 
 /**
- * @hide The process's clipboard service, as AOSP 10's ClipboardService for its one user, kept on the
+ * @hide The process's clipboard service, as AOSP's ClipboardService for its one user, kept on the
  * host clipboard (the system slot). While the host's count is the one an app's write returned,
  * reads give that clip whole, intents and content URIs included; after another app's copy, a clip
  * built from the host's item. Every app's ClipboardManager calls it.

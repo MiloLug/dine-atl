@@ -6,7 +6,7 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.os.Process;
 
-// WallpaperManager for an app without SET_WALLPAPER, over the system slot's test wallpaper: AOSP 10's
+// WallpaperManager for an app without SET_WALLPAPER, over the system slot's test wallpaper: AOSP's
 // WallpaperManagerService checks the permission before anything else.
 public class WallpaperManagerTest extends android.test.InstrumentationTestCase {
 	private Context context;

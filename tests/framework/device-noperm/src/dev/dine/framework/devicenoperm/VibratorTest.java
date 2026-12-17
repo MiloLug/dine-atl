@@ -9,7 +9,7 @@ import android.os.Vibrator;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 
-// An app without VIBRATE: the Vibrator throws as AOSP 10's VibratorService does, and a view's
+// An app without VIBRATE: the Vibrator throws as AOSP's VibratorService does, and a view's
 // haptic feedback still plays, as PhoneWindowManager vibrates as the system.
 public class VibratorTest extends android.test.InstrumentationTestCase {
 	private Context context;

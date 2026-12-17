@@ -7,7 +7,7 @@
 #include "src/slots/media.h"
 
 /* The media slot for every app: the tracks (AudioTrack), recorders (AudioRecord), sounds and
- * voices (SoundPool) each app owns, ended at its end; the state rules of AOSP 10's AudioTrack.cpp
+ * voices (SoundPool) each app owns, ended at its end; the state rules of AOSP's AudioTrack.cpp
  * a track keeps, its blocking write and a static track's feeding. No JNI. Every call takes any
  * thread but UIKit's. A track or recorder call needs a reference to it: its creator's, which the
  * release drops, or a hold. Once its app ended, one plays or records no more and a write or read

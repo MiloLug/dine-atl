@@ -1691,7 +1691,7 @@ public class Resources {
 					mTmpConfig.locale = Locale.getDefault();
 					mTmpConfig.setLayoutDirection(mTmpConfig.locale);
 				}
-				configChanges = mConfiguration.updateFrom(mTmpConfig); // AOSP 10's caches take the Java bits
+				configChanges = mConfiguration.updateFrom(mTmpConfig); // AOSP's caches take the Java bits
 			}
 			if (mConfiguration.locale == null) {
 				mConfiguration.locale = Locale.getDefault();

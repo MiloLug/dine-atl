@@ -9,7 +9,7 @@ import android.hardware.SensorManager;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-// targetSdk 27 without ACTIVITY_RECOGNITION: AOSP 10 gives the step sensors to an app built before Q
+// targetSdk 27 without ACTIVITY_RECOGNITION: AOSP gives the step sensors to an app built before Q
 public class StepSensorsTest extends android.test.InstrumentationTestCase {
 	public void testTheStepCounterNeedsNoPermissionBeforeQ() throws Exception {
 		SensorManager manager = (SensorManager)getInstrumentation().getTargetContext().getSystemService(Context.SENSOR_SERVICE);

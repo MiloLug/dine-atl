@@ -225,9 +225,9 @@ public class PackageManager {
 	 */
 	public static final int PERMISSION_DENIED = -1;
 
-	/** @hide AOSP 10's (a SystemApi): the user answered the permission's question with a denial */
+	/** @hide AOSP's (a SystemApi): the user answered the permission's question with a denial */
 	public static final int FLAG_PERMISSION_USER_SET = 1 << 0;
-	/** @hide AOSP 10's (a SystemApi): the user denied it and asked not to be asked again */
+	/** @hide AOSP's (a SystemApi): the user denied it and asked not to be asked again */
 	public static final int FLAG_PERMISSION_USER_FIXED = 1 << 1;
 
 	/**
@@ -1866,7 +1866,7 @@ public class PackageManager {
 		return checkPermission(permName, pkgName, null);
 	}
 
-	// AOSP 10 grants a normal permission to the packages that request it; ATL's other grants are
+	// AOSP grants a normal permission to the packages that request it; ATL's other grants are
 	// its own. pkg: pkgName's, or null to look it up.
 	private static int checkPermission(String permName, String pkgName, PackageParser.Package pkg) {
 		if (permName != null && permName.endsWith(".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"))

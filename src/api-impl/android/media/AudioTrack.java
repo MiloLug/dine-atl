@@ -14,7 +14,7 @@ import java.nio.ByteBuffer;
 import java.nio.NioUtils;
 import java.util.ArrayList;
 
-/* AOSP 10's AudioTrack over media_service.h, which plays and counts the frames: AudioTrack.cpp's
+/* AOSP's AudioTrack over media_service.h, which plays and counts the frames: AudioTrack.cpp's
  * states, head position, markers and periodic notifications are kept here. */
 public class AudioTrack {
 	/* Copyright (C) 2008 The Android Open Source Project */

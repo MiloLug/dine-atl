@@ -29,7 +29,7 @@ import java.util.Locale;
 /**
  * @hide The files the host's picker gave this app, as content://atl.picked/<grant>/<display name>:
  * only the app a grant went to opens it, with the grant's FLAG_GRANT_* modes, until the app ends.
- * Answers as AOSP 10's DocumentsProvider for a document the app was granted.
+ * Answers as AOSP's DocumentsProvider for a document the app was granted.
  */
 public final class ATLPickedFiles extends ContentProvider {
 	public static final String AUTHORITY = "atl.picked";

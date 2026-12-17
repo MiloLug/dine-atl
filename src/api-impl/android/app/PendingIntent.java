@@ -38,7 +38,7 @@ public class PendingIntent implements Parcelable {
 
 	/**
 	 * fillIn's extras are added to a copy of the intent; the creator's context sends it. An activity
-	 * intent nothing starts is CanceledException, as AOSP 10's negative start result.
+	 * intent nothing starts is CanceledException, as AOSP's negative start result.
 	 */
 	public void send(Context context, int code, Intent fillIn) throws CanceledException {
 		Intent sent = new Intent(intent);

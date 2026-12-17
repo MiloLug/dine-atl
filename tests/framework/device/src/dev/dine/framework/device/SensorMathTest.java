@@ -2,7 +2,7 @@ package dev.dine.framework.device;
 
 import android.hardware.SensorManager;
 
-// SensorManager's static math; the expected values are what AOSP 10's own SensorManager.java gives
+// SensorManager's static math; the expected values are what AOSP's own SensorManager.java gives
 // for these inputs on a host JDK
 public class SensorMathTest extends junit.framework.TestCase {
 	private static final float EPSILON = 1e-5f;

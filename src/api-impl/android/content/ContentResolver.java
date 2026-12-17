@@ -136,7 +136,7 @@ public class ContentResolver {
 		             queryArgs.getString(QUERY_ARG_SQL_SORT_ORDER));
 	}
 
-	// a file:// uri answers null, as AOSP 10's
+	// a file:// uri answers null, as AOSP's
 	public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
 		ContentProvider provider = ContentProvider.atl_get_content_provider(processApp(), uri.getAuthority());
 		return provider != null ? provider.query(uri, projection, selection, selectionArgs, sortOrder) : null;

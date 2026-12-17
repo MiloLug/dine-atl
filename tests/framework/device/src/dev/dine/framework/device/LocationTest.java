@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-// The app's LocationManager over the test hooks' location providers, as AOSP 10's
+// The app's LocationManager over the test hooks' location providers, as AOSP's
 // LocationManagerService serves an app with runtime location permissions.
 public class LocationTest extends android.test.InstrumentationTestCase {
 	private static final long WAIT_MS = 5000;

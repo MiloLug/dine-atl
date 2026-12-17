@@ -45,7 +45,7 @@ static void call_all(void)
 		      "a connected, validated, unmetered network without restrictions");
 		check(network.transports == 1u << 1, "WIFI (NetworkCapabilities.TRANSPORT_WIFI) only");
 		check(network.interface[0] == '\0', "no interface name");
-		check(network.id == 100, "AOSP 10's first network id");
+		check(network.id == 100, "AOSP's first network id");
 		check(device_access_get(DEVICE_ACCESS_LOCATION) == DEVICE_ACCESS_GRANTED
 		              && device_access_get(DEVICE_ACCESS_MOTION) == DEVICE_ACCESS_GRANTED
 		              && device_access_get(DEVICE_ACCESS_MICROPHONE) == DEVICE_ACCESS_GRANTED,

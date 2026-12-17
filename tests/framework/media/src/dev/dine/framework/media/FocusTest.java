@@ -17,7 +17,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
-// AOSP 10's focus stack, one for the VM. The host's interruptions come from the test hook, as the
+// AOSP's focus stack, one for the VM. The host's interruptions come from the test hook, as the
 // media slot's upcall: a host entry holding GAIN_TRANSIENT, or MAY_DUCK, which stands for another
 // app's request (the framework ducks only another app's losers).
 public class FocusTest extends android.test.InstrumentationTestCase {

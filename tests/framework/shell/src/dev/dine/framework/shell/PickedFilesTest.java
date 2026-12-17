@@ -20,7 +20,7 @@ import java.io.OutputStream;
 import java.util.List;
 
 // The host picker's grants as content://atl.picked URIs: only the app a grant went to opens it, with
-// its modes; AOSP 10's persistable permissions over them; the types of the files and MimeTypeMap.
+// its modes; AOSP's persistable permissions over them; the types of the files and MimeTypeMap.
 public class PickedFilesTest extends android.test.InstrumentationTestCase {
 	private static final int READ = Intent.FLAG_GRANT_READ_URI_PERMISSION;
 	private static final int WRITE = Intent.FLAG_GRANT_WRITE_URI_PERMISSION;

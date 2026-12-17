@@ -179,7 +179,7 @@ public final class ATLLoadedApp {
 	}
 
 	/**
-	 * Throws the SecurityException an AOSP 10 system service throws for a permission the calling
+	 * Throws the SecurityException an AOSP system service throws for a permission the calling
 	 * app lacks (ContextImpl.enforceCallingOrSelfPermission's), message first when not null.
 	 */
 	public void enforcePermission(String permission, String message) {

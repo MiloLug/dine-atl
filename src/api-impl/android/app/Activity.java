@@ -475,7 +475,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
 		}
 	}
 
-	/** Called by native code ahead of a start's lifecycle calls, where AOSP 10 delivers results. */
+	/** Called by native code ahead of a start's lifecycle calls, where AOSP delivers results. */
 	final void atlDeliverResults() {
 		PendingResult[] results;
 		ArrayList<PendingResult> pending = pendingResults;

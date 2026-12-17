@@ -75,7 +75,7 @@ def microphone(result: str) -> tuple[str, ...]:
     return (f"^media: microphone result {result}$", "^media: microphone record state 0$")
 
 
-# AOSP 10's ids and statuses: samples and streams count from 1, a decoded file's status is 0
+# AOSP's ids and statuses: samples and streams count from 1, a decoded file's status is 0
 SOUNDS = ("^media: sound load 1 2$", "^media: sound loaded wav 0 ogg 0$", "^media: sound play 1 2$",
           "^media: sound unload true true false$")
 

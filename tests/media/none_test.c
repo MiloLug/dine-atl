@@ -1,6 +1,6 @@
 /* The none media backend: every answer (a silent output that plays at its rate on the monotonic
  * clock, heard as played, holds while paused and after a stop's play-out, drops on a flush; no
- * microphone; sounds loaded with their upcall inside the load, voices ended at once; AOSP 10's
+ * microphone; sounds loaded with their upcall inside the load, voices ended at once; AOSP's
  * default music volume), and each call's line printed once per process. */
 
 #include <stdio.h>
@@ -160,7 +160,7 @@ static void call_all(void)
 
 		media_session_set(MEDIA_SESSION_TAKE, true);
 		check(media_session_try(MEDIA_SESSION_TAKE, false) == MEDIA_SESSION_KEPT, "no host gives way");
-		check(media_volume_get() == 5.0f / 15, "AOSP 10's default music volume, 5 of 15");
+		check(media_volume_get() == 5.0f / 15, "AOSP's default music volume, 5 of 15");
 		media_volume_set(1);
 		check(media_volume_get() == 5.0f / 15, "a volume set changes nothing");
 	}

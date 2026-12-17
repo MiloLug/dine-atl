@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
-// The app's ClipboardManager over the system slot's test host clipboard, as AOSP 10's
+// The app's ClipboardManager over the system slot's test host clipboard, as AOSP's
 // ClipboardService answers one app: reads and change calls only while one of its activities has
 // window focus, writes any time.
 public class ClipboardManagerTest extends android.test.InstrumentationTestCase {

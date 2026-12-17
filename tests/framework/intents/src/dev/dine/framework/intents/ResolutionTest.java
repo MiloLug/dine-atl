@@ -17,7 +17,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** This APK's manifest filters through PackageManager and broadcasts, as AOSP 10 matches them. */
+/** This APK's manifest filters through PackageManager and broadcasts, as AOSP matches them. */
 public class ResolutionTest extends AndroidTestCase {
 	private static final String PKG = "dev.dine.framework.intents";
 	private static final String TEXT = PKG + ".TEXT";

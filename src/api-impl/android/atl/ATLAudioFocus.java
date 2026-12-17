@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Stack;
 
 /**
- * @hide AOSP 10's MediaFocusControl for every app of the VM, entries keyed by (app, listener). A
+ * @hide AOSP's MediaFocusControl for every app of the VM, entries keyed by (app, listener). A
  * host interruption is a locked owner of no app (AOSP's in-call one) that a request first asks to
  * give way; its end with shouldResume lets the top regain, without it every holder gets LOSS. The
  * topmost app entry sets the session's policy, a recording AudioRecord of any app its recording.

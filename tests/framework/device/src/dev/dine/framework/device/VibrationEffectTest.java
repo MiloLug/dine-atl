@@ -3,7 +3,7 @@ package dev.dine.framework.device;
 import android.os.VibrationEffect;
 import java.util.Arrays;
 
-// VibrationEffect's validation and shapes, as AOSP 10's
+// VibrationEffect's validation and shapes, as AOSP's
 public class VibrationEffectTest extends android.test.InstrumentationTestCase {
 	private static final int D = VibrationEffect.DEFAULT_AMPLITUDE;
 

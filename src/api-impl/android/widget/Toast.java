@@ -15,7 +15,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 
-/* AOSP 10's Toast API. Text toasts go to the ui slot (ui_toast_show), which shows them natively;
+/* AOSP's Toast API. Text toasts go to the ui slot (ui_toast_show), which shows them natively;
  * a setView toast is a TYPE_TOAST window. Each app shows one at a time from its queue, on its main
  * thread, as NotificationManagerService does for the device. */
 public class Toast {

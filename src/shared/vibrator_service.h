@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* The device slot's vibrator for every app, as AOSP 10's VibratorService: one vibration plays at
+/* The device slot's vibrator for every app, as AOSP's VibratorService: one vibration plays at
  * a time, timed by a thread of the service; a new one stops it unless VibratorService.vibrate's
  * rules keep it. No JNI: SystemVibrator's natives build the vibrations
  * (android_os_SystemVibrator.c). Every call takes any thread. */

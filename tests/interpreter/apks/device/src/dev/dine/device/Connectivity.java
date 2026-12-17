@@ -9,7 +9,7 @@ import android.net.NetworkInfo;
 import android.os.Handler;
 
 /* The connectivity section: the device's network as an app reads it, a default callback's first
- * onAvailable sequence, and AOSP 10's register rules. A machine offline sends no onAvailable: the
+ * onAvailable sequence, and AOSP's register rules. A machine offline sends no onAvailable: the
  * wait ends after WAIT_MS and says so. */
 class Connectivity {
 	private static final int WAIT_MS = 5000;

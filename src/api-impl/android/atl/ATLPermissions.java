@@ -188,7 +188,7 @@ public final class ATLPermissions {
 	public static void request(Activity activity, String[] permissions, int code, Fragment fragment) {
 		PackageParser.Package pkg = ATLLoadedAppManager.getPackageFromPackageName(activity.getPackageName());
 		if (pkg != null && pkg.applicationInfo.targetSdkVersion < Build.VERSION_CODES.M) {
-			// AOSP 10's GrantPermissionsActivity cancels a request of an app built before runtime permissions
+			// AOSP's GrantPermissionsActivity cancels a request of an app built before runtime permissions
 			post(activity, () -> activity.atlPermissionsResult(fragment, code, new String[0], new int[0]));
 			return;
 		}

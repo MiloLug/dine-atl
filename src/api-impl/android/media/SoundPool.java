@@ -28,7 +28,7 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
-/* AOSP 10's SoundPool over media_service.h, which decodes the samples and plays the voices: the
+/* AOSP's SoundPool over media_service.h, which decodes the samples and plays the voices: the
  * sample and channel ids, SoundPool.cpp's channel list (priority stealing, a sample's own idle
  * channel first) and its states are kept here. A voice that ended frees its channel at the next
  * call, where AOSP's callback thread frees it at once. A load's end goes through the app's main

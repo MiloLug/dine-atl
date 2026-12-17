@@ -116,7 +116,7 @@ public class SystemSensorManager extends SensorManager {
     }
 
     /* Copyright (C) 2010 The Android Open Source Project: SensorService::canAccessSensor. The app op
-     * is ATL's: a legacy app's (targetSdk < 23) answer to its review, else allowed, as AOSP 10 leaves
+     * is ATL's: a legacy app's (targetSdk < 23) answer to its review, else allowed, as AOSP leaves
      * it for the others. A legacy app is asked only after its onCreate here, so its op withholds
      * rather than refuses. */
     private int access(Sensor sensor) {

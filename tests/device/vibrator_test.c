@@ -1,4 +1,4 @@
-/* The vibrator service on a fake device vibrator, as AOSP 10's VibratorService: one-shots and
+/* The vibrator service on a fake device vibrator, as AOSP's VibratorService: one-shots and
  * waveforms timed as VibrateThread plays them, an on longer than the slot takes as pieces, the
  * last vibration winning but for VibratorService.vibrate's two rules, prebaked effects and their
  * fallbacks, cancel by token, app end. Times are checked as lower bounds only. */

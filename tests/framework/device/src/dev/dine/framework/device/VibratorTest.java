@@ -12,7 +12,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.View;
 import java.util.Arrays;
 
-// The app's Vibrator, its permission, and View's haptic feedback as AOSP 10's PhoneWindowManager
+// The app's Vibrator, its permission, and View's haptic feedback as AOSP's PhoneWindowManager
 // maps it, over the device slot's test vibrator. The patterns are ATL's framework-res's:
 // config_virtualKeyVibePattern {0, 20}, config_longPressVibePattern {0, 30},
 // config_clockTickVibePattern {0, 10}.

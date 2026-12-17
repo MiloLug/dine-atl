@@ -9,7 +9,7 @@ import android.text.Spanned;
 import android.text.style.StyleSpan;
 import java.util.Arrays;
 
-// AOSP 10's ClipData, ClipDescription and the Intent parts they use, in one app: no clipboard.
+// AOSP's ClipData, ClipDescription and the Intent parts they use, in one app: no clipboard.
 public class ClipDataTest extends android.test.InstrumentationTestCase {
 	private Context context;
 

@@ -3,7 +3,7 @@ package dev.dine.framework.lifecycle;
 import android.app.Activity;
 import android.content.Intent;
 
-// startActivitySync returns an activity or throws, as AOSP 10's, with its messages and the cause of a failed start
+// startActivitySync returns an activity or throws, as AOSP's, with its messages and the cause of a failed start
 public class StartSyncTest extends android.test.InstrumentationTestCase {
 	private RuntimeException startFailure(Intent intent) {
 		try {

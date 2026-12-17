@@ -11,7 +11,7 @@ import android.os.Looper;
 import java.util.Collections;
 
 // An app without ACCESS_FINE_LOCATION or ACCESS_COARSE_LOCATION: LocationManager's own argument
-// checks, then the SecurityExceptions of AOSP 10's LocationManagerService.
+// checks, then the SecurityExceptions of AOSP's LocationManagerService.
 public class LocationTest extends android.test.InstrumentationTestCase {
 	private LocationManager manager;
 	private final Looper main = Looper.getMainLooper();

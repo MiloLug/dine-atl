@@ -16,7 +16,7 @@ enum media_encoding {
 	MEDIA_ENCODING_PCM_16 = 2,    // signed 16-bit, native endian
 	MEDIA_ENCODING_PCM_FLOAT = 4, // 32-bit float, -1 to 1
 };
-#define MEDIA_MAX_CHANNELS 8 // AOSP 10's FCC_8
+#define MEDIA_MAX_CHANNELS 8 // AOSP's FCC_8
 
 /* Output: a stream of frames to the host's output device. */
 struct media_out;
@@ -78,7 +78,7 @@ void media_in_close(struct media_in *in);
  * that a voice call from an upcall's Java code takes: they never wait on a thread that upcalls. */
 struct media_sound;
 struct media_voice;
-/* Decodes the file at path, at most 1 MB of PCM (AOSP 10 SoundPool's heap); the end of the decode
+/* Decodes the file at path, at most 1 MB of PCM (AOSP SoundPool's heap); the end of the decode
  * comes as atl_upcall_media_sound_loaded(token, ok), maybe before this returns. The file may be
  * deleted once this returns. */
 struct media_sound *media_sound_load(const char *path, uint64_t token);

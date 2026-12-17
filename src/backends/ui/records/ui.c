@@ -139,7 +139,7 @@ static int draw_tree(struct ui_view *view)
 	if (view->visibility != UI_VIEW_VISIBLE)
 		return 0;
 	int drawn = 0;
-	// as AOSP 10's updateDisplayListIfDirty; its own bit, so an invalidate inside brings the next step
+	// as AOSP's updateDisplayListIfDirty; its own bit, so an invalidate inside brings the next step
 	if (view->scroll_due) {
 		view->scroll_due = false;
 		atl_upcall_view_compute_scroll(view->ref);

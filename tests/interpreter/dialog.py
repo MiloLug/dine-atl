@@ -153,7 +153,7 @@ SCENARIOS = [
         "message onClick -1",
         "dialog: close",
     ]),
-    # a message and items: the message shows, the items don't (AOSP 10's setupContent); "OK" opens an
+    # a message and items: the message shows, the items don't (AOSP's setupContent); "OK" opens an
     # alert with a custom title and items, whose panel keeps its two rows after a late setMessage;
     # "Blue" opens a list alert whose late message doesn't show
     scripted("mixed", "MixedActivity", "OK;Blue;Red", [

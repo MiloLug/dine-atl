@@ -8,7 +8,7 @@ import android.os.Handler;
 import android.util.Log;
 import android.widget.TextView;
 
-/* An alert with a message and items shows the message only, as AOSP 10's AlertController; "OK" opens
+/* An alert with a message and items shows the message only, as AOSP's AlertController; "OK" opens
  * one with a custom title and items, whose panel makes room for the rows and keeps them after a late
  * setMessage (AOSP sets the list up once, in onCreate); "Blue" opens a list alert whose late message
  * doesn't show either; "Red" ends it. */

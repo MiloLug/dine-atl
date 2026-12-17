@@ -58,7 +58,7 @@ enum {
 	DEVICE_TRANSPORT_WIFI = 1,
 	DEVICE_TRANSPORT_ETHERNET = 3,
 };
-#define DEVICE_FIRST_NETWORK_ID 100 // AOSP 10 ConnectivityService's MIN_NET_ID
+#define DEVICE_FIRST_NETWORK_ID 100 // AOSP ConnectivityService's MIN_NET_ID
 struct device_network {
 	bool connected, validated, metered, restricted; // restricted: data saver, Low Data Mode
 	unsigned transports; // a bit per NetworkCapabilities.TRANSPORT_*
@@ -102,7 +102,7 @@ struct device_location_provider {
 	bool requires_network, requires_satellite, requires_cell, has_monetary_cost;
 	bool supports_altitude, supports_speed, supports_bearing;
 };
-// the fields a fix has: AOSP 10 Location's HAS_*_MASK values
+// the fields a fix has: AOSP Location's HAS_*_MASK values
 enum {
 	DEVICE_FIX_ALTITUDE = 1,
 	DEVICE_FIX_SPEED = 2,

@@ -14,7 +14,7 @@ enum media_session_take media_session_try(enum media_session_policy policy, bool
 	return MEDIA_SESSION_KEPT;
 }
 
-// AOSP 10's default music volume, index 5 of 15 (AudioService's boot defaults)
+// AOSP's default music volume, index 5 of 15 (AudioService's boot defaults)
 float media_volume_get(void)
 {
 	static atomic_bool logged;

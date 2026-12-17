@@ -28,7 +28,7 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-// AOSP 10's AndroidKeyStore: keystore keys reach the workaround provider's ciphers and MACs, every
+// AOSP's AndroidKeyStore: keystore keys reach the workaround provider's ciphers and MACs, every
 // other key Bouncy Castle's; the keys live in the system slot's keystore.
 public class KeyStoreTest extends android.test.InstrumentationTestCase {
 	private static final String STORE = "AndroidKeyStore";

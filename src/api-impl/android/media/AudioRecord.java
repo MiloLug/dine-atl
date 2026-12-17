@@ -14,7 +14,7 @@ import android.content.pm.PackageManager;
 import android.util.Log;
 import java.nio.ByteBuffer;
 
-/* AOSP 10's AudioRecord over media_service.h, which captures. The constructor checks RECORD_AUDIO,
+/* AOSP's AudioRecord over media_service.h, which captures. The constructor checks RECORD_AUDIO,
  * as AudioFlinger's recordingAllowed, so no app reaches the slot's input without it. */
 public class AudioRecord {
 	private static final String TAG = "android.media.AudioRecord";

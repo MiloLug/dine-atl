@@ -15,7 +15,7 @@ import java.io.IOException;
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
 
-/* AOSP 10's API over the gfx slot's nine-patch drawable; copies from the constant state share its
+/* AOSP's API over the gfx slot's nine-patch drawable; copies from the constant state share its
  * bitmap and chunk. */
 public class NinePatchDrawable extends Drawable {
 	private NinePatchState state;

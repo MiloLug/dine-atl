@@ -2,7 +2,7 @@ package android.content.pm;
 
 import java.util.HashMap;
 
-// AOSP 10's platform permissions and their base protection levels: the <permission>s of
+// AOSP's platform permissions and their base protection levels: the <permission>s of
 // core/res/AndroidManifest.xml at android-security-10.0.0_r75; doc/AOSP.md has the command that
 // wrote TABLE. ATL's framework-res lacks some of them, so it can't answer.
 final class PlatformPermissions {
