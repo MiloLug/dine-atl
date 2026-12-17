@@ -9,6 +9,9 @@ device-none
 device-portal
 device-sensors
 device-vibrator
+libandroid-configuration
+libandroid-sensor
+libandroid-trace
 loop
 media-focus
 media-hooks

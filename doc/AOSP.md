@@ -73,7 +73,7 @@ name another project.
 | `media/session/MediaSession.java` | `media/java/android/media/session/MediaSession.java` | `Callback`'s empty `onPlay`, `onPause`, `onSkipToNext`, `onSkipToPrevious`, `onSeekTo` |
 | `content/pm/PlatformPermissions.java` | `core/res/AndroidManifest.xml` | the `<permission>`s' names and base protection levels, as `TABLE`; the command below wrote it |
 | `../../shared/sensor_service.c` (under `src/`) | `frameworks/native`: `services/sensorservice/SensorService.cpp`, `SensorEventConnection.cpp` | `enable`'s clamp of the period to the sensor's delays; `flushSensor` skipping a sensor without access; a queue's bound, the 4 KiB socket plus `computeMaxCacheSizeLocked`'s cache without FIFO sensors, dropping the oldest as `appendEventsToCacheLocked` |
-| `../../shared/android_hardware_SystemSensorManager.c` (under `src/`) | `frameworks/native`: `libs/sensor/Sensor.cpp` | the reporting mode and the required permission per sensor type |
+| `../../shared/sensor_service.c` (under `src/`) | `frameworks/native`: `libs/sensor/Sensor.cpp` | the reporting mode and the required permission per sensor type |
 | `../../backends/device/ios/sensors.m` (under `src/`) | `frameworks/native`: `services/sensorservice/OrientationSensor.cpp` | `TYPE_ORIENTATION`'s azimuth, pitch and roll from the rotation matrix |
 | `../../shared/location_service.c` (under `src/`) | `services/core/java/com/android/server/LocationManagerService.java` | `shouldBroadcastSafeLocked`'s first fix, minimum time with its jitter and minimum distance; `applyRequirementsLocked`'s smallest interval; `handleLocationChangedLocked`'s drop of an incomplete fix and its disposal of a spent single request at once; the app op as a withheld request: `applyRequirementsLocked` runs no provider for it, `handleLocationChangedLocked` sets its last broadcast fix before the op check and counts no update |
 | `../../shared/location_service.c` (under `src/`) | `location/java/android/location/Location.java` | `computeDistanceAndBearing`'s distance |
@@ -199,9 +199,11 @@ name another project.
 | `security/keystore/UserAuthArgs.java`, `ArrayUtils.java`, `Utils.java`, `KeyExpiredException.java`, `KeyNotYetValidException.java`, `KeyPermanentlyInvalidatedException.java`, `UserNotAuthenticatedException.java`, `UserPresenceUnavailableException.java` | `keystore/java/android/security/keystore/` | the whole files |
 | `annotation/StringDef.java`, `annotation/TestApi.java` | `core/java/android/annotation/` | the whole files |
 | `animation/` `AnimatorListenerAdapter`, `ArgbEvaluator`, `Keyframe`, `TimeAnimator`, `TypeEvaluator` | the same files in `core/java/android/animation/` | the whole files |
-| `annotation/` `ColorInt`, `DrawableRes`, `FloatRange`, `IntRange`, `NonNull`, `Nullable`, `SdkConstant`, `StringRes`, `SystemApi`, `TargetApi`, `Widget` | the same files in `core/java/android/annotation/` | the whole files |
+| `annotation/` `AnyRes`, `ColorInt`, `DrawableRes`, `FloatRange`, `IntRange`, `NonNull`, `Nullable`, `SdkConstant`, `StringRes`, `SystemApi`, `TargetApi`, `Widget` | the same files in `core/java/android/annotation/` | the whole files |
 | `compat/annotation/UnsupportedAppUsage.java` | `tools/platform-compat`'s `java/android/compat/annotation/UnsupportedAppUsage.java` at `android-13.0.0_r84` | the whole file |
 | `content/` `AsyncQueryHandler`, `ContentUris`, `Loader`, `MutableContextWrapper`, `ServiceConnection`, `UriMatcher` | the same files in `core/java/android/content/` | the whole files |
+| `content/res/` `StringBlock`, `XmlBlock` | the same files in `core/java/android/content/res/` | the whole files |
+| `content/res/Resources.java` | `core/java/android/content/res/ResourcesImpl.java`, `Resources.java` | `adjustLanguageTag`; `ID_NULL` |
 | `content/pm/Signature.java` | `core/java/android/content/pm/Signature.java` | the whole file |
 | `content/pm/PackageUserState.java` | `core/java/android/content/pm/PackageUserState.java` at `android-4.4.4_r2` | the whole file |
 | `database/` `AbstractWindowedCursor`, `ContentObservable`, `MergeCursor`, `Observable`, `StaleDataException` | the same files in `core/java/android/database/` | the whole files |
@@ -227,7 +229,8 @@ name another project.
 | `text/` `Annotation`, `AutoText`, `GetChars`, `Selection`, `Spannable`, `Spanned`, `TextDirectionHeuristic`, `TextDirectionHeuristics` | the same files in `core/java/android/text/` | the whole files |
 | `text/` `SpannableString`, `SpannableStringInternal`, `SpannedString` | the same files in `core/java/android/text/` at `android-4.4.4_r2` | the whole files |
 | `text/method/` `MovementMethod`, `TransformationMethod` | the same files in `core/java/android/text/method/` | the whole files |
-| `text/style/` `DynamicDrawableSpan`, `ParagraphStyle`, `UpdateAppearance`, `UpdateLayout` | the same files in `core/java/android/text/style/` | the whole files |
+| `text/style/` `DynamicDrawableSpan`, `ParagraphStyle`, `UpdateAppearance`, `UpdateLayout`, `WrapTogetherSpan` | the same files in `core/java/android/text/style/` | the whole files |
+| `text/style/LineHeightSpan.java` | `core/java/android/text/style/LineHeightSpan.java` at `android-9.0.0_r46` | the whole file |
 | `util/` `AndroidException`, `AndroidRuntimeException`, `Base64`, `Base64InputStream`, `Base64OutputStream`, `DebugUtils`, `FloatMath`, `JsonWriter`, `LongSparseArray`, `LruCache`, `Pair`, `Pools`, `SparseArray`, `SparseBooleanArray`, `SparseIntArray`, `SparseLongArray`, `StateSet`, `StringBuilderPrinter`, `UtilConfig`, `XmlPullAttributes` | the same files in `core/java/android/util/` | the whole files |
 | `util/` `ArraySet`, `MathUtils` | the same files in `core/java/android/util/` at `android-13.0.0_r84` | the whole files |
 | `util/Patterns.java` | `core/java/android/util/Patterns.java` at `android-14.0.0_r29` | the whole file |
@@ -240,6 +243,7 @@ name another project.
 | `widget/` `ExpandableListConnector`, `ExpandableListPosition`, `Filter`, `FilterQueryProvider`, `Filterable`, `ListAdapter`, `Scroller`, `SectionIndexer`, `TextSwitcher`, `ThemedSpinnerAdapter`, `ViewSwitcher` | the same files in `core/java/android/widget/` | the whole files |
 | `widget/OverScroller.java` | `core/java/android/widget/OverScroller.java` at `android-13.0.0_r84` | the whole file |
 | `../androidx/annotation/NonNull.java` | `platform/frameworks/support`'s `annotations/src/main/java/androidx/annotation/NonNull.java` at `android-9.0.0_r1` | the whole file |
+| `../com/android/internal/annotations/GuardedBy.java` | `core/java/com/android/internal/annotations/GuardedBy.java` | the whole file |
 | `../com/android/internal/graphics/ColorUtils.java` | `core/java/com/android/internal/graphics/ColorUtils.java` at `android-13.0.0_r84` | the whole file |
 | `../com/android/internal/graphics/cam/` `CamUtils`, `HctSolver` | the same files in `core/java/com/android/internal/graphics/cam/` at `android-13.0.0_r84` | the whole files |
 | `../com/android/internal/util/` `FastXmlSerializer`, `GrowingArrayUtils` | the same files in `core/java/com/android/internal/util/` | the whole files |
@@ -247,6 +251,10 @@ name another project.
 | `../com/android/server/am/DumpHeapProvider.java` | `services/core/java/com/android/server/am/DumpHeapProvider.java` | the whole file |
 | `../javax/microedition/khronos/egl/EGLSurface.java` | `opengl/java/javax/microedition/khronos/egl/EGLSurface.java` | the whole file |
 | `../javax/microedition/khronos/opengles/` `GL10`, `GL10Ext`, `GL11`, `GL11Ext`, `GL11ExtensionPack` | the same files in `opengl/java/javax/microedition/khronos/opengles/` | the whole files |
+| `../../api-impl-jni/` `android_util_Log.c`, `android_os_SystemClock.c`, `os/android_os_Process.c` (under `src/`) | `core/jni/android_util_Log.cpp`; `core/jni/android_os_SystemClock.cpp` and `system/core`'s `libutils/SystemClock.cpp`; `core/jni/android_util_Process.cpp` | in C: Log's two natives; the clocks, Darwin's own on iOS; `getElapsedCpuTime` and, on Linux, `getThreadPriority` |
+| `../../api-impl-jni/database/` `android_database_SQLiteCommon.c`, `.h`, `android_database_SQLiteGlobal.c` (under `src/`) | the same files in `core/jni/`, `.cpp` | in C: the exceptions of SQLite's errors, their text read as UTF-8; `nativeReleaseMemory` without the process-wide configuration |
+| `../../api-impl-jni/content/` `android_content_res_StringBlock.c`, `android_content_res_XmlBlock.c` (under `src/`) | `core/jni/android_util_StringBlock.cpp`, `android_util_XmlBlock.cpp` | in C, every native; strings with their length from the UTF-16 text, a bad document's tree freed |
+| `../../libandroid/` `configuration.c`, `sensor.c`, `trace.c` (under `src/`) | the same files in `native/android/`, `.cpp`; for the sensors also `frameworks/native`'s `libs/sensor/` `Sensor.cpp`, `SensorManager.cpp`, `SensorEventQueue.cpp` | in C: the functions `libandroid.map.txt` exports, and `AConfiguration_getScreenRound`, `_setScreenRound`; sensors over the shared sensor service, no direct channels; tracing is off |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 

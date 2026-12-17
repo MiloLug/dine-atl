@@ -1,4 +1,16 @@
 {
+  "dev.dine.framework.device.NdkSensorTest#testABurst": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk"
+  },
+  "dev.dine.framework.device.NdkSensorTest#testAStepSensorIsNotListed": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk"
+  },
+  "dev.dine.framework.device.NdkSensorTest#testEvents": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk"
+  },
   "dev.dine.framework.graphics.BlendModeTest#testStrokedText": {
     "expect": "fail",
     "reason": "headless draws no text into a Canvas(Bitmap) (ATL-46)"
@@ -10,6 +22,22 @@
   "dev.dine.framework.intents.PatternMatcherTest#testConstructor": {
     "expect": "fail",
     "reason": "a Parcel read past its end throws; AOSP's answers 0 (ATL-209)"
+  },
+  "dev.dine.framework.platform.NdkConfigurationTest#testAfterANightChange": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk"
+  },
+  "dev.dine.framework.platform.NdkConfigurationTest#testAfterARotation": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk"
+  },
+  "dev.dine.framework.platform.NdkConfigurationTest#testAsStarted": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk"
+  },
+  "dev.dine.framework.platform.NdkConfigurationTest#testLocale": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk"
   },
   "dev.dine.framework.text.TextViewTest#testSpanTakesPx": {
     "expect": "fail",

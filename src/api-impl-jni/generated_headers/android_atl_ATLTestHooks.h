@@ -39,6 +39,22 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_unlockPixels
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    ndkConfiguration
+ * Signature: (Landroid/content/res/AssetManager;)Ljava/lang/String;
+ */
+JNIEXPORT jstring JNICALL Java_android_atl_ATLTestHooks_ndkConfiguration
+  (JNIEnv *, jclass, jobject);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    ndkSensorEvents
+ * Signature: (IIII)[Ljava/lang/String;
+ */
+JNIEXPORT jobjectArray JNICALL Java_android_atl_ATLTestHooks_ndkSensorEvents
+  (JNIEnv *, jclass, jint, jint, jint, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    nativeNewViewCanvas
  * Signature: ()J
  */

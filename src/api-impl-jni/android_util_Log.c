@@ -1,12 +1,4 @@
-#include <dlfcn.h>
-#include <stdio.h>
-
-#include "defines.h"
-#include "util.h"
-
-#include "generated_headers/android_util_Log.h"
-
-/* copied from AOSP:
+/* //device/libs/android_runtime/android_util_Log.cpp
 **
 ** Copyright 2006, The Android Open Source Project
 **
@@ -14,64 +6,66 @@
 ** you may not use this file except in compliance with the License.
 ** You may obtain a copy of the License at
 **
-**	 http://www.apache.org/licenses/LICENSE-2.0
+**     http://www.apache.org/licenses/LICENSE-2.0
 **
 ** Unless required by applicable law or agreed to in writing, software
 ** distributed under the License is distributed on an "AS IS" BASIS,
 ** WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 ** See the License for the specific language governing permissions and
 ** limitations under the License.
+**
+** From core/jni/android_util_Log.cpp at android-security-10.0.0_r75, ported to C for dine-atl.
 */
 
-JNIEXPORT jint JNICALL Java_android_util_Log_println_1native(JNIEnv *env, jobject this, jint bufID, jint priority, jstring tagObj, jstring msgObj)
-{
-	const char *tag = NULL;
-	const char *msg = NULL;
+#include <jni.h>
 
-	if (msgObj == NULL) {
-		//jniThrowNullPointerException(env, "println needs a message");
-		fprintf(stderr, "Log.println_native: println needs a message\n");
+#include "jni_calls.h"
+#include "src/api-impl-jni/generated_headers/android_util_Log.h"
+#include "src/api-impl-jni/util.h"
+
+JNIEXPORT jboolean JNICALL Java_android_util_Log_native_1is_1loggable(JNIEnv *env, jclass clazz, jint priority,
+                                                                      jstring tag)
+{
+	if (!tag)
+		return JNI_FALSE;
+
+	const char *chars = (*env)->GetStringUTFChars(env, tag, NULL);
+	if (!chars)
+		return JNI_FALSE;
+
+	jboolean result = __android_log_is_loggable(priority, chars, ANDROID_LOG_INFO) != 0;
+
+	(*env)->ReleaseStringUTFChars(env, tag, chars);
+	return result;
+}
+
+JNIEXPORT jint JNICALL Java_android_util_Log_println_1native(JNIEnv *env, jclass clazz, jint bufID, jint priority,
+                                                             jstring tagObj, jstring msgObj)
+{
+	if (!msgObj) {
+		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_NullPointerException), "println needs a message");
 		return -1;
 	}
 
 	if (bufID < 0 || bufID >= LOG_ID_MAX) {
-		//jniThrowNullPointerException(env, "bad bufID");
-		fprintf(stderr, "Log.println_native: bad bufID\n");
+		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_NullPointerException), "bad bufID");
 		return -1;
 	}
 
-	if (tagObj != NULL)
+	const char *tag = NULL;
+	if (tagObj) {
 		tag = (*env)->GetStringUTFChars(env, tagObj, NULL);
-	msg = (*env)->GetStringUTFChars(env, msgObj, NULL);
-
-	int res = __android_log_buf_write(bufID, priority, tag, msg);
-
-	if (tag != NULL)
-		(*env)->ReleaseStringUTFChars(env, tagObj, tag);
-	(*env)->ReleaseStringUTFChars(env, msgObj, msg);
-
-	return res;
-}
-
-static int fallback_is_loggable(int prio, const char *tag, int default_prio)
-{
-	return default_prio <= prio;
-}
-
-JNIEXPORT jboolean JNICALL Java_android_util_Log_native_1is_1loggable(JNIEnv *env, jclass this, jint priority, jstring tag_jstr)
-{
-	static int (*_android_log_is_loggable)(int prio, const char *tag, int default_prio);
-	if (!_android_log_is_loggable) {
-		_android_log_is_loggable = dlsym(RTLD_DEFAULT, "__android_log_is_loggable");
-		if (!_android_log_is_loggable)
-			_android_log_is_loggable = fallback_is_loggable;
+		if (!tag)
+			return -1;
 	}
 
-	const char *tag = NULL;
-	if (tag_jstr)
-		tag = (*env)->GetStringUTFChars(env, tag_jstr, NULL);
-	jboolean res = _android_log_is_loggable(priority, tag, ANDROID_LOG_DEFAULT);
-	if (tag_jstr)
-		(*env)->ReleaseStringUTFChars(env, tag_jstr, tag);
+	int res = -1;
+	const char *msg = (*env)->GetStringUTFChars(env, msgObj, NULL);
+	if (msg) {
+		res = __android_log_buf_write(bufID, priority, tag, msg);
+		(*env)->ReleaseStringUTFChars(env, msgObj, msg);
+	}
+	if (tag)
+		(*env)->ReleaseStringUTFChars(env, tagObj, tag);
 	return res;
 }

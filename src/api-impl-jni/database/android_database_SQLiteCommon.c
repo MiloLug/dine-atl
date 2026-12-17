@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2007 The Android Open Source Project
+ * Copyright (C) 2011 The Android Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -12,20 +12,123 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/jni/android_database_SQLiteCommon.cpp at android-security-10.0.0_r75,
+ * ported to C for dine-atl.
  */
-/*
-** Modified to support SQLite extensions by the SQLite developers:
-** sqlite-dev@sqlite.org.
-*/
-/*
-** Rewritten from C++ to C for Android Translation Layer:
-*/
 
+#define _GNU_SOURCE 1 // asprintf
+
+#include <jni.h>
+#include <sqlite3.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "android_database_SQLiteCommon.h"
 #include "jni_calls.h"
+#include "src/api-impl-jni/database/android_database_SQLiteCommon.h"
+#include "src/api-impl-jni/util.h"
+
+// Plain numbers: the installed sqlite3.h may be older than a name.
+static const struct {
+	int code;
+	const char *name;
+} error_codes[] = {
+	// Primary Result Code List
+	{ 4, "SQLITE_ABORT" },
+	{ 23, "SQLITE_AUTH" },
+	{ 5, "SQLITE_BUSY" },
+	{ 14, "SQLITE_CANTOPEN" },
+	{ 19, "SQLITE_CONSTRAINT" },
+	{ 11, "SQLITE_CORRUPT" },
+	{ 101, "SQLITE_DONE" },
+	{ 16, "SQLITE_EMPTY" },
+	{ 1, "SQLITE_ERROR" },
+	{ 24, "SQLITE_FORMAT" },
+	{ 13, "SQLITE_FULL" },
+	{ 2, "SQLITE_INTERNAL" },
+	{ 9, "SQLITE_INTERRUPT" },
+	{ 10, "SQLITE_IOERR" },
+	{ 6, "SQLITE_LOCKED" },
+	{ 20, "SQLITE_MISMATCH" },
+	{ 21, "SQLITE_MISUSE" },
+	{ 22, "SQLITE_NOLFS" },
+	{ 7, "SQLITE_NOMEM" },
+	{ 26, "SQLITE_NOTADB" },
+	{ 12, "SQLITE_NOTFOUND" },
+	{ 27, "SQLITE_NOTICE" },
+	{ 0, "SQLITE_OK" },
+	{ 3, "SQLITE_PERM" },
+	{ 15, "SQLITE_PROTOCOL" },
+	{ 25, "SQLITE_RANGE" },
+	{ 8, "SQLITE_READONLY" },
+	{ 100, "SQLITE_ROW" },
+	{ 17, "SQLITE_SCHEMA" },
+	{ 18, "SQLITE_TOOBIG" },
+	{ 28, "SQLITE_WARNING" },
+	// Extended Result Code List
+	{ 516, "SQLITE_ABORT_ROLLBACK" },
+	{ 261, "SQLITE_BUSY_RECOVERY" },
+	{ 517, "SQLITE_BUSY_SNAPSHOT" },
+	{ 1038, "SQLITE_CANTOPEN_CONVPATH" },
+	{ 782, "SQLITE_CANTOPEN_FULLPATH" },
+	{ 526, "SQLITE_CANTOPEN_ISDIR" },
+	{ 270, "SQLITE_CANTOPEN_NOTEMPDIR" },
+	{ 275, "SQLITE_CONSTRAINT_CHECK" },
+	{ 531, "SQLITE_CONSTRAINT_COMMITHOOK" },
+	{ 787, "SQLITE_CONSTRAINT_FOREIGNKEY" },
+	{ 1043, "SQLITE_CONSTRAINT_FUNCTION" },
+	{ 1299, "SQLITE_CONSTRAINT_NOTNULL" },
+	{ 1555, "SQLITE_CONSTRAINT_PRIMARYKEY" },
+	{ 2579, "SQLITE_CONSTRAINT_ROWID" },
+	{ 1811, "SQLITE_CONSTRAINT_TRIGGER" },
+	{ 2067, "SQLITE_CONSTRAINT_UNIQUE" },
+	{ 2323, "SQLITE_CONSTRAINT_VTAB" },
+	{ 267, "SQLITE_CORRUPT_VTAB" },
+	{ 3338, "SQLITE_IOERR_ACCESS" },
+	{ 2826, "SQLITE_IOERR_BLOCKED" },
+	{ 3594, "SQLITE_IOERR_CHECKRESERVEDLOCK" },
+	{ 4106, "SQLITE_IOERR_CLOSE" },
+	{ 6666, "SQLITE_IOERR_CONVPATH" },
+	{ 2570, "SQLITE_IOERR_DELETE" },
+	{ 5898, "SQLITE_IOERR_DELETE_NOENT" },
+	{ 4362, "SQLITE_IOERR_DIR_CLOSE" },
+	{ 1290, "SQLITE_IOERR_DIR_FSYNC" },
+	{ 1802, "SQLITE_IOERR_FSTAT" },
+	{ 1034, "SQLITE_IOERR_FSYNC" },
+	{ 6410, "SQLITE_IOERR_GETTEMPPATH" },
+	{ 3850, "SQLITE_IOERR_LOCK" },
+	{ 6154, "SQLITE_IOERR_MMAP" },
+	{ 3082, "SQLITE_IOERR_NOMEM" },
+	{ 2314, "SQLITE_IOERR_RDLOCK" },
+	{ 266, "SQLITE_IOERR_READ" },
+	{ 5642, "SQLITE_IOERR_SEEK" },
+	{ 5130, "SQLITE_IOERR_SHMLOCK" },
+	{ 5386, "SQLITE_IOERR_SHMMAP" },
+	{ 4618, "SQLITE_IOERR_SHMOPEN" },
+	{ 4874, "SQLITE_IOERR_SHMSIZE" },
+	{ 522, "SQLITE_IOERR_SHORT_READ" },
+	{ 1546, "SQLITE_IOERR_TRUNCATE" },
+	{ 2058, "SQLITE_IOERR_UNLOCK" },
+	{ 778, "SQLITE_IOERR_WRITE" },
+	{ 262, "SQLITE_LOCKED_SHAREDCACHE" },
+	{ 539, "SQLITE_NOTICE_RECOVER_ROLLBACK" },
+	{ 283, "SQLITE_NOTICE_RECOVER_WAL" },
+	{ 256, "SQLITE_OK_LOAD_PERMANENTLY" },
+	{ 520, "SQLITE_READONLY_CANTLOCK" },
+	{ 1032, "SQLITE_READONLY_DBMOVED" },
+	{ 264, "SQLITE_READONLY_RECOVERY" },
+	{ 776, "SQLITE_READONLY_ROLLBACK" },
+	{ 284, "SQLITE_WARNING_AUTOINDEX" },
+};
+
+static const char *error_code_name(int errcode)
+{
+	for (size_t i = 0; i < sizeof error_codes / sizeof *error_codes; i++) {
+		if (error_codes[i].code == errcode)
+			return error_codes[i].name;
+	}
+	return NULL;
+}
 
 /* throw a SQLiteException with a message appropriate for the error in handle */
 void throw_sqlite3_exception_handle(JNIEnv *env, sqlite3 *handle)
@@ -66,80 +169,93 @@ void throw_sqlite3_exception_errcode(JNIEnv *env, int errcode, const char *messa
 	throw_sqlite3_exception_errcode_message(env, errcode, "unknown error", message);
 }
 
-/* throw a SQLiteException for a given error code, sqlite3message, and
+/* throw a SQLiteException for a given error code, sqlite3_message, and
    user message
  */
 void throw_sqlite3_exception_errcode_message(JNIEnv *env, int errcode,
-                                             const char *sqlite3Message, const char *message)
+                                             const char *sqlite3_message, const char *message)
 {
-	enum jc_class_id exception_class;
+	if ((*env)->ExceptionCheck(env))
+		return;
+
+	jobject (*new_exception)(JNIEnv *env, jstring message);
 	switch (errcode & 0xff) { /* mask off extended error code */
 		case SQLITE_IOERR:
-			exception_class = JC_CLASS_SQLiteDiskIOException;
+			new_exception = jc_SQLiteDiskIOException_new;
 			break;
 		case SQLITE_CORRUPT:
 		case SQLITE_NOTADB: // treat "unsupported file format" error as corruption also
-			exception_class = JC_CLASS_SQLiteDatabaseCorruptException;
+			new_exception = jc_SQLiteDatabaseCorruptException_new;
 			break;
 		case SQLITE_CONSTRAINT:
-			exception_class = JC_CLASS_SQLiteConstraintException;
+			new_exception = jc_SQLiteConstraintException_new;
 			break;
 		case SQLITE_ABORT:
-			exception_class = JC_CLASS_SQLiteAbortException;
+			new_exception = jc_SQLiteAbortException_new;
 			break;
 		case SQLITE_DONE:
-			exception_class = JC_CLASS_SQLiteDoneException;
-			sqlite3Message = NULL; // SQLite error message is irrelevant in this case
+			new_exception = jc_SQLiteDoneException_new;
+			sqlite3_message = NULL; // SQLite error message is irrelevant in this case
 			break;
 		case SQLITE_FULL:
-			exception_class = JC_CLASS_SQLiteFullException;
+			new_exception = jc_SQLiteFullException_new;
 			break;
 		case SQLITE_MISUSE:
-			exception_class = JC_CLASS_SQLiteMisuseException;
+			new_exception = jc_SQLiteMisuseException_new;
 			break;
 		case SQLITE_PERM:
-			exception_class = JC_CLASS_SQLiteAccessPermException;
+			new_exception = jc_SQLiteAccessPermException_new;
 			break;
 		case SQLITE_BUSY:
-			exception_class = JC_CLASS_SQLiteDatabaseLockedException;
+			new_exception = jc_SQLiteDatabaseLockedException_new;
 			break;
 		case SQLITE_LOCKED:
-			exception_class = JC_CLASS_SQLiteTableLockedException;
+			new_exception = jc_SQLiteTableLockedException_new;
 			break;
 		case SQLITE_READONLY:
-			exception_class = JC_CLASS_SQLiteReadOnlyDatabaseException;
+			new_exception = jc_SQLiteReadOnlyDatabaseException_new;
 			break;
 		case SQLITE_CANTOPEN:
-			exception_class = JC_CLASS_SQLiteCantOpenDatabaseException;
+			new_exception = jc_SQLiteCantOpenDatabaseException_new;
 			break;
 		case SQLITE_TOOBIG:
-			exception_class = JC_CLASS_SQLiteBlobTooBigException;
+			new_exception = jc_SQLiteBlobTooBigException_new;
 			break;
 		case SQLITE_RANGE:
-			exception_class = JC_CLASS_SQLiteBindOrColumnIndexOutOfRangeException;
+			new_exception = jc_SQLiteBindOrColumnIndexOutOfRangeException_new;
 			break;
 		case SQLITE_NOMEM:
-			exception_class = JC_CLASS_SQLiteOutOfMemoryException;
+			new_exception = jc_SQLiteOutOfMemoryException_new;
 			break;
 		case SQLITE_MISMATCH:
-			exception_class = JC_CLASS_SQLiteDatatypeMismatchException;
+			new_exception = jc_SQLiteDatatypeMismatchException_new;
 			break;
 		case SQLITE_INTERRUPT:
-			exception_class = JC_CLASS_OperationCanceledException;
+			new_exception = jc_OperationCanceledException_new;
 			break;
 		default:
-			exception_class = JC_CLASS_SQLiteException;
+			new_exception = jc_SQLiteException_new;
 			break;
 	}
 
-	printf("throwing for SQLite error %d\n", errcode);
-	if (sqlite3Message) {
-		char *zFullmsg = sqlite3_mprintf(
-		    "%s (code %d)%s%s", sqlite3Message, errcode,
-		    (message ? ": " : ""), (message ? message : ""));
-		(*env)->ThrowNew(env, jc_class(env, exception_class), zFullmsg);
-		sqlite3_free(zFullmsg);
-	} else {
-		(*env)->ThrowNew(env, jc_class(env, exception_class), message);
+	char *full_message = NULL;
+	if (sqlite3_message) {
+		const char *name = error_code_name(errcode); // of the extended error code
+		if (asprintf(&full_message, "%s (code %d%s%s)%s%s", sqlite3_message, errcode, name ? " " : "",
+		             name ? name : "", message ? ": " : "", message ? message : "") < 0)
+			full_message = NULL; // no memory: SQLite's own message has to do
+		message = full_message ? full_message : sqlite3_message;
 	}
+
+	jstring string = message ? utf8_to_jstring(env, message) : NULL;
+	free(full_message);
+	if ((*env)->ExceptionCheck(env))
+		return;
+
+	jthrowable exception = new_exception(env, string);
+	if (exception) {
+		(*env)->Throw(env, exception);
+		(*env)->DeleteLocalRef(env, exception);
+	}
+	(*env)->DeleteLocalRef(env, string);
 }

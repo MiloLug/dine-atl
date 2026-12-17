@@ -17,6 +17,7 @@
 package android.os;
 
 import android.util.Log;
+import dalvik.system.VMRuntime;
 import java.io.BufferedWriter;
 import java.io.DataInputStream;
 import java.io.IOException;
@@ -831,7 +832,12 @@ public class Process {
 		public boolean usingWrapper;
 	}
 
-	public static final native boolean is64Bit();
+	/**
+	 * Returns true if the current process is a 64-bit runtime.
+	 */
+	public static final boolean is64Bit() {
+		return VMRuntime.getRuntime().is64Bit();
+	}
 
 	public static long getStartUptimeMillis() {
 		return 1000;

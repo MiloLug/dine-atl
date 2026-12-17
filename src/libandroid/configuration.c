@@ -1,425 +1,306 @@
-#include <stdint.h>
-
-typedef void AConfiguration;
-typedef void AAssetManager;
-
-/**
- * Create a new AConfiguration, initialized with no values set.
+/*
+ * Copyright (C) 2010 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * From native/android/configuration.cpp at android-security-10.0.0_r75, ported to C for dine-atl.
  */
-AConfiguration *AConfiguration_new()
+
+#include <stdlib.h>
+
+#include <android/configuration.h>
+#include <androidfw/androidfw_c_api.h>
+
+struct AConfiguration {
+	struct ResTable_config config;
+};
+
+// ResTable_config's, from ResourceTypes.h
+enum {
+	MASK_KEYSHIDDEN = 0x0003,
+	MASK_NAVHIDDEN = 0x000c,
+	SHIFT_NAVHIDDEN = 2,
+	MASK_SCREENSIZE = 0x0f,
+	MASK_SCREENLONG = 0x30,
+	SHIFT_SCREENLONG = 4,
+	MASK_LAYOUTDIR = 0xC0,
+	SHIFT_LAYOUTDIR = 6,
+	MASK_UI_MODE_TYPE = 0x0f,
+	MASK_UI_MODE_NIGHT = 0x30,
+	SHIFT_UI_MODE_NIGHT = 4,
+	MASK_SCREENROUND = 0x03,
+};
+
+AConfiguration *AConfiguration_new(void)
 {
-	return 0;
+	AConfiguration *config = calloc(1, sizeof(*config));
+	if (!config)
+		abort();
+	return config;
 }
 
-/**
- * Free an AConfiguration that was previously created with
- * AConfiguration_new().
- */
 void AConfiguration_delete(AConfiguration *config)
 {
-	return;
+	free(config);
 }
 
-/**
- * Create and return a new AConfiguration based on the current configuration in
- * use in the given {@link AAssetManager}.
- */
 void AConfiguration_fromAssetManager(AConfiguration *out, AAssetManager *am)
 {
-	return;
+	struct AssetManager *manager = (struct AssetManager *)am;
+	AssetManager_lock(manager);
+	AssetManager_getConfiguration(manager, &out->config);
+	AssetManager_unlock(manager);
 }
 
-/**
- * Copy the contents of 'src' to 'dest'.
- */
 void AConfiguration_copy(AConfiguration *dest, AConfiguration *src)
 {
-	return;
+	*dest = *src;
 }
 
-/**
- * Return the current MCC set in the configuration.  0 if not set.
- */
 int32_t AConfiguration_getMcc(AConfiguration *config)
 {
-	return -1;
+	return config->config.mcc;
 }
 
-/**
- * Set the current MCC in the configuration.  0 to clear.
- */
-void AConfiguration_setMcc(AConfiguration *config, int32_t mcc)
-{
-	return;
-}
-
-/**
- * Return the current MNC set in the configuration.  0 if not set.
- */
 int32_t AConfiguration_getMnc(AConfiguration *config)
 {
-	return -1;
+	return config->config.mnc;
 }
 
-/**
- * Set the current MNC in the configuration.  0 to clear.
- */
-void AConfiguration_setMnc(AConfiguration *config, int32_t mnc)
-{
-	return;
-}
-
-/**
- * Return the current language code set in the configuration.  The output will
- * be filled with an array of two characters.  They are not 0-terminated.  If
- * a language is not set, they will be 0.
- */
 void AConfiguration_getLanguage(AConfiguration *config, char *outLanguage)
 {
-	/* Assume not set. */
-	outLanguage[0] = 0;
-	outLanguage[1] = 0;
+	outLanguage[0] = config->config.language[0];
+	outLanguage[1] = config->config.language[1];
 }
 
-/**
- * Set the current language code in the configuration, from the first two
- * characters in the string.
- */
-void AConfiguration_setLanguage(AConfiguration *config, const char *language)
-{
-	return;
-}
-
-/**
- * Return the current country code set in the configuration.  The output will
- * be filled with an array of two characters.  They are not 0-terminated.  If
- * a country is not set, they will be 0.
- */
 void AConfiguration_getCountry(AConfiguration *config, char *outCountry)
 {
-	/* Assume not set. */
-	outCountry[0] = 0;
-	outCountry[1] = 0;
+	outCountry[0] = config->config.country[0];
+	outCountry[1] = config->config.country[1];
 }
 
-/**
- * Set the current country code in the configuration, from the first two
- * characters in the string.
- */
-void AConfiguration_setCountry(AConfiguration *config, const char *country)
-{
-	return;
-}
-
-/**
- * Return the current ACONFIGURATION_ORIENTATION_* set in the configuration.
- */
 int32_t AConfiguration_getOrientation(AConfiguration *config)
 {
-	return -1;
+	return config->config.orientation;
 }
 
-/**
- * Set the current orientation in the configuration.
- */
-void AConfiguration_setOrientation(AConfiguration *config, int32_t orientation)
-{
-	return;
-}
-
-/**
- * Return the current ACONFIGURATION_TOUCHSCREEN_* set in the configuration.
- */
 int32_t AConfiguration_getTouchscreen(AConfiguration *config)
 {
-	return -1;
+	return config->config.touchscreen;
 }
 
-/**
- * Set the current touchscreen in the configuration.
- */
-void AConfiguration_setTouchscreen(AConfiguration *config, int32_t touchscreen)
-{
-	return;
-}
-
-/**
- * Return the current ACONFIGURATION_DENSITY_* set in the configuration.
- */
 int32_t AConfiguration_getDensity(AConfiguration *config)
 {
-	return -1;
+	return config->config.density;
 }
 
-/**
- * Set the current density in the configuration.
- */
-void AConfiguration_setDensity(AConfiguration *config, int32_t density)
-{
-	return;
-}
-
-/**
- * Return the current ACONFIGURATION_KEYBOARD_* set in the configuration.
- */
 int32_t AConfiguration_getKeyboard(AConfiguration *config)
 {
-	return -1;
+	return config->config.keyboard;
 }
 
-/**
- * Set the current keyboard in the configuration.
- */
-void AConfiguration_setKeyboard(AConfiguration *config, int32_t keyboard)
-{
-	return;
-}
-
-/**
- * Return the current ACONFIGURATION_NAVIGATION_* set in the configuration.
- */
 int32_t AConfiguration_getNavigation(AConfiguration *config)
 {
-	return -1;
+	return config->config.navigation;
 }
 
-/**
- * Set the current navigation in the configuration.
- */
-void AConfiguration_setNavigation(AConfiguration *config, int32_t navigation)
-{
-	return;
-}
-
-/**
- * Return the current ACONFIGURATION_KEYSHIDDEN_* set in the configuration.
- */
 int32_t AConfiguration_getKeysHidden(AConfiguration *config)
 {
-	return -1;
+	return config->config.inputFlags & MASK_KEYSHIDDEN;
 }
 
-/**
- * Set the current keys hidden in the configuration.
- */
-void AConfiguration_setKeysHidden(AConfiguration *config, int32_t keysHidden)
-{
-	return;
-}
-
-/**
- * Return the current ACONFIGURATION_NAVHIDDEN_* set in the configuration.
- */
 int32_t AConfiguration_getNavHidden(AConfiguration *config)
 {
-	return -1;
+	return (config->config.inputFlags & MASK_NAVHIDDEN) >> SHIFT_NAVHIDDEN;
 }
 
-/**
- * Set the current nav hidden in the configuration.
- */
-void AConfiguration_setNavHidden(AConfiguration *config, int32_t navHidden)
-{
-	return;
-}
-
-/**
- * Return the current SDK (API) version set in the configuration.
- */
 int32_t AConfiguration_getSdkVersion(AConfiguration *config)
 {
-	return -1;
+	return config->config.sdkVersion;
 }
 
-/**
- * Set the current SDK version in the configuration.
- */
-void AConfiguration_setSdkVersion(AConfiguration *config, int32_t sdkVersion)
-{
-	return;
-}
-
-/**
- * Return the current ACONFIGURATION_SCREENSIZE_* set in the configuration.
- */
 int32_t AConfiguration_getScreenSize(AConfiguration *config)
 {
-	return -1;
+	return config->config.screenLayout & MASK_SCREENSIZE;
 }
 
-/**
- * Set the current screen size in the configuration.
- */
-void AConfiguration_setScreenSize(AConfiguration *config, int32_t screenSize)
-{
-	return;
-}
-
-/**
- * Return the current ACONFIGURATION_SCREENLONG_* set in the configuration.
- */
 int32_t AConfiguration_getScreenLong(AConfiguration *config)
 {
-	return -1;
+	return (config->config.screenLayout & MASK_SCREENLONG) >> SHIFT_SCREENLONG;
 }
 
-/**
- * Set the current screen long in the configuration.
- */
-void AConfiguration_setScreenLong(AConfiguration *config, int32_t screenLong)
-{
-	return;
-}
-
-/**
- * Return the current ACONFIGURATION_SCREENROUND_* set in the configuration.
- */
 int32_t AConfiguration_getScreenRound(AConfiguration *config)
 {
-	return -1;
+	return config->config.screenLayout2 & MASK_SCREENROUND;
 }
 
-/**
- * Set the current screen round in the configuration.
- */
-void AConfiguration_setScreenRound(AConfiguration *config, int32_t screenRound)
-{
-	return;
-}
-
-/**
- * Return the current ACONFIGURATION_UI_MODE_TYPE_* set in the configuration.
- */
 int32_t AConfiguration_getUiModeType(AConfiguration *config)
 {
-	return -1;
+	return config->config.uiMode & MASK_UI_MODE_TYPE;
 }
 
-/**
- * Set the current UI mode type in the configuration.
- */
-void AConfiguration_setUiModeType(AConfiguration *config, int32_t uiModeType)
-{
-	return;
-}
-
-/**
- * Return the current ACONFIGURATION_UI_MODE_NIGHT_* set in the configuration.
- */
 int32_t AConfiguration_getUiModeNight(AConfiguration *config)
 {
-	return -1;
+	return (config->config.uiMode & MASK_UI_MODE_NIGHT) >> SHIFT_UI_MODE_NIGHT;
 }
 
-/**
- * Set the current UI mode night in the configuration.
- */
-void AConfiguration_setUiModeNight(AConfiguration *config, int32_t uiModeNight)
-{
-	return;
-}
-
-#if __ANDROID_API__ >= 13
-/**
- * Return the current configuration screen width in dp units, or
- * ACONFIGURATION_SCREEN_WIDTH_DP_ANY if not set.
- */
 int32_t AConfiguration_getScreenWidthDp(AConfiguration *config)
 {
-	return -1;
+	return config->config.screenWidthDp;
 }
 
-/**
- * Set the configuration's current screen width in dp units.
- */
-void AConfiguration_setScreenWidthDp(AConfiguration *config, int32_t value)
-{
-	return;
-}
-
-/**
- * Return the current configuration screen height in dp units, or
- * ACONFIGURATION_SCREEN_HEIGHT_DP_ANY if not set.
- */
 int32_t AConfiguration_getScreenHeightDp(AConfiguration *config)
 {
-	return -1;
+	return config->config.screenHeightDp;
 }
 
-/**
- * Set the configuration's current screen width in dp units.
- */
-void AConfiguration_setScreenHeightDp(AConfiguration *config, int32_t value)
-{
-	return;
-}
-
-/**
- * Return the configuration's smallest screen width in dp units, or
- * ACONFIGURATION_SMALLEST_SCREEN_WIDTH_DP_ANY if not set.
- */
 int32_t AConfiguration_getSmallestScreenWidthDp(AConfiguration *config)
 {
-	return -1;
+	return config->config.smallestScreenWidthDp;
 }
 
-/**
- * Set the configuration's smallest screen width in dp units.
- */
-void AConfiguration_setSmallestScreenWidthDp(AConfiguration *config, int32_t value)
-{
-	return;
-}
-#endif /* __ANDROID_API__ >= 13 */
-
-#if __ANDROID_API__ >= 17
-/**
- * Return the configuration's layout direction, or
- * ACONFIGURATION_LAYOUTDIR_ANY if not set.
- */
 int32_t AConfiguration_getLayoutDirection(AConfiguration *config)
 {
-	return -1;
+	return (config->config.screenLayout & MASK_LAYOUTDIR) >> SHIFT_LAYOUTDIR;
 }
 
-/**
- * Set the configuration's layout direction.
- */
+void AConfiguration_setMcc(AConfiguration *config, int32_t mcc)
+{
+	config->config.mcc = mcc;
+}
+
+void AConfiguration_setMnc(AConfiguration *config, int32_t mnc)
+{
+	config->config.mnc = mnc;
+}
+
+void AConfiguration_setLanguage(AConfiguration *config, const char *language)
+{
+	config->config.language[0] = language[0];
+	config->config.language[1] = language[1];
+}
+
+void AConfiguration_setCountry(AConfiguration *config, const char *country)
+{
+	config->config.country[0] = country[0];
+	config->config.country[1] = country[1];
+}
+
+void AConfiguration_setOrientation(AConfiguration *config, int32_t orientation)
+{
+	config->config.orientation = orientation;
+}
+
+void AConfiguration_setTouchscreen(AConfiguration *config, int32_t touchscreen)
+{
+	config->config.touchscreen = touchscreen;
+}
+
+void AConfiguration_setDensity(AConfiguration *config, int32_t density)
+{
+	config->config.density = density;
+}
+
+void AConfiguration_setKeyboard(AConfiguration *config, int32_t keyboard)
+{
+	config->config.keyboard = keyboard;
+}
+
+void AConfiguration_setNavigation(AConfiguration *config, int32_t navigation)
+{
+	config->config.navigation = navigation;
+}
+
+void AConfiguration_setKeysHidden(AConfiguration *config, int32_t keysHidden)
+{
+	config->config.inputFlags = (config->config.inputFlags & ~MASK_KEYSHIDDEN)
+		| (keysHidden & MASK_KEYSHIDDEN);
+}
+
+void AConfiguration_setNavHidden(AConfiguration *config, int32_t navHidden)
+{
+	config->config.inputFlags = (config->config.inputFlags & ~MASK_NAVHIDDEN)
+		| (((uint32_t)navHidden << SHIFT_NAVHIDDEN) & MASK_NAVHIDDEN);
+}
+
+void AConfiguration_setSdkVersion(AConfiguration *config, int32_t sdkVersion)
+{
+	config->config.sdkVersion = sdkVersion;
+}
+
+void AConfiguration_setScreenSize(AConfiguration *config, int32_t screenSize)
+{
+	config->config.screenLayout = (config->config.screenLayout & ~MASK_SCREENSIZE)
+		| (screenSize & MASK_SCREENSIZE);
+}
+
+void AConfiguration_setScreenLong(AConfiguration *config, int32_t screenLong)
+{
+	config->config.screenLayout = (config->config.screenLayout & ~MASK_SCREENLONG)
+		| (((uint32_t)screenLong << SHIFT_SCREENLONG) & MASK_SCREENLONG);
+}
+
+void AConfiguration_setScreenRound(AConfiguration *config, int32_t screenRound)
+{
+	config->config.screenLayout2 = (config->config.screenLayout2 & ~MASK_SCREENROUND)
+		| (screenRound & MASK_SCREENROUND);
+}
+
+void AConfiguration_setUiModeType(AConfiguration *config, int32_t uiModeType)
+{
+	config->config.uiMode = (config->config.uiMode & ~MASK_UI_MODE_TYPE)
+		| (uiModeType & MASK_UI_MODE_TYPE);
+}
+
+void AConfiguration_setUiModeNight(AConfiguration *config, int32_t uiModeNight)
+{
+	config->config.uiMode = (config->config.uiMode & ~MASK_UI_MODE_NIGHT)
+		| (((uint32_t)uiModeNight << SHIFT_UI_MODE_NIGHT) & MASK_UI_MODE_NIGHT);
+}
+
+void AConfiguration_setScreenWidthDp(AConfiguration *config, int32_t value)
+{
+	config->config.screenWidthDp = value;
+}
+
+void AConfiguration_setScreenHeightDp(AConfiguration *config, int32_t value)
+{
+	config->config.screenHeightDp = value;
+}
+
+void AConfiguration_setSmallestScreenWidthDp(AConfiguration *config, int32_t value)
+{
+	config->config.smallestScreenWidthDp = value;
+}
+
 void AConfiguration_setLayoutDirection(AConfiguration *config, int32_t value)
 {
-	return;
+	config->config.screenLayout = (config->config.screenLayout & ~MASK_LAYOUTDIR)
+		| (((uint32_t)value << SHIFT_LAYOUTDIR) & MASK_LAYOUTDIR);
 }
-#endif /* __ANDROID_API__ >= 17 */
 
-/**
- * Perform a diff between two configurations.  Returns a bit mask of
- * ACONFIGURATION_* constants, each bit set meaning that configuration element
- * is different between them.
- */
 int32_t AConfiguration_diff(AConfiguration *config1, AConfiguration *config2)
 {
-	return -1;
+	return ResTable_config_diff(&config1->config, &config2->config);
 }
 
-/**
- * Determine whether 'base' is a valid configuration for use within the
- * environment 'requested'.  Returns 0 if there are any values in 'base'
- * that conflict with 'requested'.  Returns 1 if it does not conflict.
- */
 int32_t AConfiguration_match(AConfiguration *base, AConfiguration *requested)
 {
-	return -1;
+	return ResTable_config_match(&base->config, &requested->config);
 }
 
-/**
- * Determine whether the configuration in 'test' is better than the existing
- * configuration in 'base'.  If 'requested' is non-NULL, this decision is based
- * on the overall configuration given there.  If it is NULL, this decision is
- * simply based on which configuration is more specific.  Returns non-0 if
- * 'test' is better than 'base'.
- *
- * This assumes you have already filtered the configurations with
- * AConfiguration_match().
- */
-int32_t AConfiguration_isBetterThan(AConfiguration *base, AConfiguration *test,
-                                    AConfiguration *requested);
+int32_t AConfiguration_isBetterThan(AConfiguration *base, AConfiguration *test, AConfiguration *requested)
+{
+	// without a request, AOSP's answers whether base is more specific than test
+	return ResTable_config_isBetterThan(&base->config, &test->config, requested ? &requested->config : NULL);
+}

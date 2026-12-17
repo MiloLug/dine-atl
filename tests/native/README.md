@@ -34,6 +34,15 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   signal until a take; event order across sensors and flushes; a burst kept whole; a full queue
   dropping its oldest over all its sensors; a disabled sensor's waiting events; a failed post; app
   end and free); source `tests/device/sensors_test.c`.
+- `libandroid-trace`: every `ATrace_*` function callable, tracing off; source
+  `tests/libandroid/trace_test.c`.
+- `libandroid-configuration`: `AConfiguration_*` over libandroidfw (each field set and read alone,
+  language and country as two letters without a NUL, diff, match, isBetterThan, the configuration of an
+  `AssetManager`); source `tests/libandroid/configuration_test.c`.
+- `libandroid-sensor`: the NDK's sensor functions over the shared sensor service and a fake backend
+  (which sensors are listed, names and types, refused arguments, the queue's descriptor in an
+  `ALooper` and readable exactly while events wait, rates, an event's fields, disabling, one-shot
+  sensors, an app's end, events from another thread); source `tests/libandroid/sensor_test.c`.
 - `device-location`: the shared location service on a fake backend of two providers, as AOSP's
   LocationManagerService (each provider at the smallest interval of every app's requests, a
   replacement keeping it running; passive and fused requests; the first fix, minimum time with its

@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2010 The Android Open Source Project, from frameworks/native
- * services/sensorservice/SensorService.cpp and SensorEventConnection.cpp at
- * android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md.
+ * services/sensorservice/SensorService.cpp, SensorEventConnection.cpp and libs/sensor/Sensor.cpp
+ * at android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md.
  */
 #include <pthread.h>
 #include <stdlib.h>
@@ -439,6 +439,68 @@ void sensor_service_app_end(struct atl_app *app)
 	for (int i = 0; i < n_owners; i++)
 		owners[i].release(owners[i].owner);
 	free(owners);
+}
+
+/* Copyright (C) 2010 The Android Open Source Project: Sensor's constructor's reporting mode per
+ * type; no wake-up flags, as a HAL that sets none. */
+int sensor_service_reporting_mode(const struct device_sensor *sensor)
+{
+	switch (sensor->type) {
+		case 5:  // TYPE_LIGHT
+		case 8:  // TYPE_PROXIMITY
+		case 7:  // TYPE_TEMPERATURE
+		case 12: // TYPE_RELATIVE_HUMIDITY
+		case 13: // TYPE_AMBIENT_TEMPERATURE
+		case 19: // TYPE_STEP_COUNTER
+		case 21: // TYPE_HEART_RATE
+		case 34: // TYPE_LOW_LATENCY_OFFBODY_DETECT
+			return SENSOR_ON_CHANGE;
+		case 17: // TYPE_SIGNIFICANT_MOTION
+		case 23: // TYPE_WAKE_GESTURE
+		case 24: // TYPE_GLANCE_GESTURE
+		case 25: // TYPE_PICK_UP_GESTURE
+		case 29: // TYPE_STATIONARY_DETECT
+		case 30: // TYPE_MOTION_DETECT
+			return SENSOR_ONE_SHOT;
+		case 18: // TYPE_STEP_DETECTOR
+		case 22: // TYPE_TILT_DETECTOR
+		case 26: // TYPE_WRIST_TILT_GESTURE
+		case 31: // TYPE_HEART_BEAT
+		case 32: // TYPE_DYNAMIC_SENSOR_META
+			return SENSOR_SPECIAL;
+		case 1:  // TYPE_ACCELEROMETER
+		case 2:  // TYPE_MAGNETIC_FIELD
+		case 3:  // TYPE_ORIENTATION
+		case 4:  // TYPE_GYROSCOPE
+		case 6:  // TYPE_PRESSURE
+		case 9:  // TYPE_GRAVITY
+		case 10: // TYPE_LINEAR_ACCELERATION
+		case 11: // TYPE_ROTATION_VECTOR
+		case 14: // TYPE_MAGNETIC_FIELD_UNCALIBRATED
+		case 15: // TYPE_GAME_ROTATION_VECTOR
+		case 16: // TYPE_GYROSCOPE_UNCALIBRATED
+		case 20: // TYPE_GEOMAGNETIC_ROTATION_VECTOR
+		case 28: // TYPE_POSE_6DOF
+		case 35: // TYPE_ACCELEROMETER_UNCALIBRATED
+			return SENSOR_CONTINUOUS;
+		default: // an OEM sensor of an older HAL: by its minimum delay
+			if (sensor->min_delay_us > 0)
+				return SENSOR_CONTINUOUS;
+			return sensor->min_delay_us == 0 ? SENSOR_ON_CHANGE : SENSOR_ONE_SHOT;
+	}
+}
+
+/* Copyright (C) 2010 The Android Open Source Project: Sensor's constructor's required permission
+ * of the step sensors; TYPE_HEART_RATE's BODY_SENSORS is left out */
+const char *sensor_service_permission(const struct device_sensor *sensor)
+{
+	switch (sensor->type) {
+		case 18: // TYPE_STEP_DETECTOR
+		case 19: // TYPE_STEP_COUNTER
+			return "android.permission.ACTIVITY_RECOGNITION";
+		default:
+			return "";
+	}
 }
 
 #ifdef ATL_TEST_HOOKS

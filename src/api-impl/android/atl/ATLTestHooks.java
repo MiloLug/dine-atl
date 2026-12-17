@@ -16,6 +16,15 @@ public final class ATLTestHooks {
 	/* pixels written into the locked buffer, then AndroidBitmap_unlockPixels. */
 	public static native void unlockPixels(Bitmap bitmap, byte[] pixels);
 
+	/* What AConfiguration_fromAssetManager gives an app's native code, each getter's answer as
+	 * "name=value"; in builds with libandroid (gtk) only. */
+	public static native String ndkConfiguration(android.content.res.AssetManager assets);
+	/* The first count events native code gets of the sensor at that index (addSensor), as
+	 * "timestamp type status v0 v1 v2": a queue on an ALooper of the calling thread, at periodUs,
+	 * until they came or none did for timeoutMs; null when ASensorManager doesn't list the sensor. In builds
+	 * with libandroid (gtk) only. */
+	public static native String[] ndkSensorEvents(int index, int periodUs, int count, int timeoutMs);
+
 	/* A canvas that records as a view's does, for drawViewCanvas. */
 	public static ATLCanvas newViewCanvas(int width, int height) {
 		return new ATLCanvas(nativeNewViewCanvas(), width, height);

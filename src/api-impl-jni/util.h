@@ -59,6 +59,7 @@ typedef enum android_LogPriority {
 
 /* TODO: do we really need the bufID, or can we use our function below which has a stderr fallback */
 int __android_log_buf_write(int bufID, int prio, const char *tag, const char *text);
+int __android_log_is_loggable(int prio, const char *tag, int default_prio);
 
 /* defined in util.c */
 int android_log_printf(android_LogPriority prio, const char *tag, const char *fmt, ...);

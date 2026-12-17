@@ -12,25 +12,18 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/jni/android_database_SQLiteGlobal.cpp at android-security-10.0.0_r75,
+ * ported to C for dine-atl.
  */
-/*
-** Modified to support SQLite extensions by the SQLite developers:
-** sqlite-dev@sqlite.org.
-*/
-/*
-** Rewritten from C++ to C for Android Translation Layer:
-*/
 
 #include <jni.h>
-
 #include <sqlite3.h>
 
-#include "../generated_headers/android_database_sqlite_SQLiteGlobal.h"
+#include "src/api-impl-jni/generated_headers/android_database_sqlite_SQLiteGlobal.h"
 
-// Limit heap to 8MB for now.  This is 4 times the maximum cursor window
-// size, as has been used by the original code in SQLiteDatabase for
-// a long time.
-static const int SOFT_HEAP_LIMIT = 8 * 1024 * 1024;
+// The soft heap limit of AOSP, which isn't set here: the process shares SQLite with code that ran before.
+#define SOFT_HEAP_LIMIT (8 * 1024 * 1024)
 
 JNIEXPORT jint JNICALL Java_android_database_sqlite_SQLiteGlobal_nativeReleaseMemory(JNIEnv *env, jclass clazz)
 {

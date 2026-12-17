@@ -606,7 +606,7 @@ JNIEXPORT void JNICALL Java_android_content_res_AssetManager_setConfiguration(
 {
 	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
 	AM_SCOPEDLOCK(asset_manager)
-	const struct ResTable_config config = {
+	struct ResTable_config config = {
 		.mcc = mcc,
 		.mnc = mnc,
 		.orientation = orientation,
@@ -624,6 +624,11 @@ JNIEXPORT void JNICALL Java_android_content_res_AssetManager_setConfiguration(
 		.uiMode = uiMode,
 		.sdkVersion = majorVersion
 	};
+	if (locale) {
+		const char *tag = _CSTRING(locale);
+		ResTable_config_setBcp47Locale(&config, tag);
+		(*env)->ReleaseStringUTFChars(env, locale, tag);
+	}
 	AssetManager_setConfiguration(asset_manager, &config);
 }
 

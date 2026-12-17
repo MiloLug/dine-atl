@@ -1,7 +1,3 @@
-/*
- * Portions Copyright (C) 2010 The Android Open Source Project, from frameworks/native
- * libs/sensor/Sensor.cpp at android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md.
- */
 #include <stdlib.h>
 
 #include "src/api-impl-jni/defines.h"
@@ -17,74 +13,6 @@
 #define TAKE android_hardware_SystemSensorManager_BaseEventQueue_TAKE
 _Static_assert(android_hardware_SystemSensorManager_BaseEventQueue_VALUES == SENSOR_SERVICE_VALUES, "BaseEventQueue.VALUES is the service's");
 
-// sensors_base.h's flags: the reporting modes in Sensor.mFlags
-#define CONTINUOUS 0
-#define ON_CHANGE  2
-#define ONE_SHOT   4
-#define SPECIAL    6
-
-/* Copyright (C) 2010 The Android Open Source Project: Sensor's constructor's reporting mode per
- * type; no wake-up flags, as a HAL that sets none. */
-static int flags_of(const struct device_sensor *sensor)
-{
-	switch (sensor->type) {
-		case 5:  // TYPE_LIGHT
-		case 8:  // TYPE_PROXIMITY
-		case 7:  // TYPE_TEMPERATURE
-		case 12: // TYPE_RELATIVE_HUMIDITY
-		case 13: // TYPE_AMBIENT_TEMPERATURE
-		case 19: // TYPE_STEP_COUNTER
-		case 21: // TYPE_HEART_RATE
-		case 34: // TYPE_LOW_LATENCY_OFFBODY_DETECT
-			return ON_CHANGE;
-		case 17: // TYPE_SIGNIFICANT_MOTION
-		case 23: // TYPE_WAKE_GESTURE
-		case 24: // TYPE_GLANCE_GESTURE
-		case 25: // TYPE_PICK_UP_GESTURE
-		case 29: // TYPE_STATIONARY_DETECT
-		case 30: // TYPE_MOTION_DETECT
-			return ONE_SHOT;
-		case 18: // TYPE_STEP_DETECTOR
-		case 22: // TYPE_TILT_DETECTOR
-		case 26: // TYPE_WRIST_TILT_GESTURE
-		case 31: // TYPE_HEART_BEAT
-		case 32: // TYPE_DYNAMIC_SENSOR_META
-			return SPECIAL;
-		case 1:  // TYPE_ACCELEROMETER
-		case 2:  // TYPE_MAGNETIC_FIELD
-		case 3:  // TYPE_ORIENTATION
-		case 4:  // TYPE_GYROSCOPE
-		case 6:  // TYPE_PRESSURE
-		case 9:  // TYPE_GRAVITY
-		case 10: // TYPE_LINEAR_ACCELERATION
-		case 11: // TYPE_ROTATION_VECTOR
-		case 14: // TYPE_MAGNETIC_FIELD_UNCALIBRATED
-		case 15: // TYPE_GAME_ROTATION_VECTOR
-		case 16: // TYPE_GYROSCOPE_UNCALIBRATED
-		case 20: // TYPE_GEOMAGNETIC_ROTATION_VECTOR
-		case 28: // TYPE_POSE_6DOF
-		case 35: // TYPE_ACCELEROMETER_UNCALIBRATED
-			return CONTINUOUS;
-		default: // an OEM sensor of an older HAL: by its minimum delay
-			if (sensor->min_delay_us > 0)
-				return CONTINUOUS;
-			return sensor->min_delay_us == 0 ? ON_CHANGE : ONE_SHOT;
-	}
-}
-
-/* Copyright (C) 2010 The Android Open Source Project: Sensor's constructor's required permission
- * of the step sensors; TYPE_HEART_RATE's BODY_SENSORS is left out */
-static const char *permission_of(const struct device_sensor *sensor)
-{
-	switch (sensor->type) {
-		case 18: // TYPE_STEP_DETECTOR
-		case 19: // TYPE_STEP_COUNTER
-			return "android.permission.ACTIVITY_RECOGNITION";
-		default:
-			return "";
-	}
-}
-
 JNIEXPORT jboolean JNICALL Java_android_hardware_SystemSensorManager_nativeGetSensorAtIndex(JNIEnv *env, jclass class, jobject java_sensor, jint index)
 {
 	const struct device_sensor *sensors;
@@ -94,7 +22,7 @@ JNIEXPORT jboolean JNICALL Java_android_hardware_SystemSensorManager_nativeGetSe
 	jstring name = _JSTRING(sensor->name ?: "");
 	jstring vendor = _JSTRING(sensor->vendor ?: "");
 	jstring none = _JSTRING("");
-	jstring permission = _JSTRING(permission_of(sensor));
+	jstring permission = _JSTRING(sensor_service_permission(sensor));
 	jc_set_Sensor_mName(env, java_sensor, name);
 	jc_set_Sensor_mVendor(env, java_sensor, vendor);
 	jc_set_Sensor_mVersion(env, java_sensor, sensor->version);
@@ -104,7 +32,7 @@ JNIEXPORT jboolean JNICALL Java_android_hardware_SystemSensorManager_nativeGetSe
 	jc_set_Sensor_mPower(env, java_sensor, sensor->power_ma);
 	jc_set_Sensor_mMinDelay(env, java_sensor, sensor->min_delay_us);
 	jc_set_Sensor_mMaxDelay(env, java_sensor, sensor->max_delay_us);
-	jc_set_Sensor_mFlags(env, java_sensor, flags_of(sensor));
+	jc_set_Sensor_mFlags(env, java_sensor, sensor_service_reporting_mode(sensor) << 1); // sensors_base.h's REPORTING_MODE_SHIFT
 	jc_set_Sensor_mRequiredPermission(env, java_sensor, permission);
 	if (!jc_Sensor_setType(env, java_sensor, sensor->type))
 		jc_set_Sensor_mStringType(env, java_sensor, none);

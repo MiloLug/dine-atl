@@ -20,17 +20,33 @@ JNIEXPORT jlong JNICALL Java_android_content_res_XmlBlock_nativeCreate
 /*
  * Class:     android_content_res_XmlBlock
  * Method:    nativeGetStringBlock
- * Signature: (J)I
+ * Signature: (J)J
  */
-JNIEXPORT jint JNICALL Java_android_content_res_XmlBlock_nativeGetStringBlock
+JNIEXPORT jlong JNICALL Java_android_content_res_XmlBlock_nativeGetStringBlock
   (JNIEnv *, jclass, jlong);
 
 /*
  * Class:     android_content_res_XmlBlock
  * Method:    nativeCreateParseState
- * Signature: (J)J
+ * Signature: (JI)J
  */
 JNIEXPORT jlong JNICALL Java_android_content_res_XmlBlock_nativeCreateParseState
+  (JNIEnv *, jclass, jlong, jint);
+
+/*
+ * Class:     android_content_res_XmlBlock
+ * Method:    nativeDestroyParseState
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_content_res_XmlBlock_nativeDestroyParseState
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_content_res_XmlBlock
+ * Method:    nativeDestroy
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_content_res_XmlBlock_nativeDestroy
   (JNIEnv *, jclass, jlong);
 
 /*
@@ -52,9 +68,9 @@ JNIEXPORT jint JNICALL Java_android_content_res_XmlBlock_nativeGetNamespace
 /*
  * Class:     android_content_res_XmlBlock
  * Method:    nativeGetName
- * Signature: (J)Ljava/lang/String;
+ * Signature: (J)I
  */
-JNIEXPORT jstring JNICALL Java_android_content_res_XmlBlock_nativeGetName
+JNIEXPORT jint JNICALL Java_android_content_res_XmlBlock_nativeGetName
   (JNIEnv *, jclass, jlong);
 
 /*
@@ -124,9 +140,9 @@ JNIEXPORT jint JNICALL Java_android_content_res_XmlBlock_nativeGetAttributeData
 /*
  * Class:     android_content_res_XmlBlock
  * Method:    nativeGetAttributeStringValue
- * Signature: (JI)Ljava/lang/String;
+ * Signature: (JI)I
  */
-JNIEXPORT jstring JNICALL Java_android_content_res_XmlBlock_nativeGetAttributeStringValue
+JNIEXPORT jint JNICALL Java_android_content_res_XmlBlock_nativeGetAttributeStringValue
   (JNIEnv *, jclass, jlong, jint);
 
 /*
@@ -140,9 +156,9 @@ JNIEXPORT jint JNICALL Java_android_content_res_XmlBlock_nativeGetIdAttribute
 /*
  * Class:     android_content_res_XmlBlock
  * Method:    nativeGetClassAttribute
- * Signature: (J)Ljava/lang/String;
+ * Signature: (J)I
  */
-JNIEXPORT jstring JNICALL Java_android_content_res_XmlBlock_nativeGetClassAttribute
+JNIEXPORT jint JNICALL Java_android_content_res_XmlBlock_nativeGetClassAttribute
   (JNIEnv *, jclass, jlong);
 
 /*
@@ -163,26 +179,10 @@ JNIEXPORT jint JNICALL Java_android_content_res_XmlBlock_nativeGetAttributeIndex
 
 /*
  * Class:     android_content_res_XmlBlock
- * Method:    nativeDestroyParseState
- * Signature: (J)V
+ * Method:    nativeGetSourceResId
+ * Signature: (J)I
  */
-JNIEXPORT void JNICALL Java_android_content_res_XmlBlock_nativeDestroyParseState
-  (JNIEnv *, jclass, jlong);
-
-/*
- * Class:     android_content_res_XmlBlock
- * Method:    nativeGetPooledString
- * Signature: (JI)Ljava/lang/String;
- */
-JNIEXPORT jstring JNICALL Java_android_content_res_XmlBlock_nativeGetPooledString
-  (JNIEnv *, jclass, jlong, jint);
-
-/*
- * Class:     android_content_res_XmlBlock
- * Method:    nativeDestroy
- * Signature: (J)V
- */
-JNIEXPORT void JNICALL Java_android_content_res_XmlBlock_nativeDestroy
+JNIEXPORT jint JNICALL Java_android_content_res_XmlBlock_nativeGetSourceResId
   (JNIEnv *, jclass, jlong);
 
 #ifdef __cplusplus

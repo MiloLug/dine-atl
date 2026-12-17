@@ -1,63 +1,91 @@
-#include <math.h>
+/*
+ * Copyright (C) 2008 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * From core/jni/android_os_SystemClock.cpp and system/core's libutils/SystemClock.cpp
+ * at android-security-10.0.0_r75, ported to C for dine-atl.
+ */
+
+#include <jni.h>
+#include <sys/time.h>
 #include <time.h>
 
-#include "generated_headers/android_os_SystemClock.h"
+#include "src/api-impl-jni/generated_headers/android_os_SystemClock.h"
 #include "src/shared/input.h"
 #include "src/shared/upcall.h"
 
-// elapsedRealtime counts deep sleep, uptimeMillis doesn't; Darwin's CLOCK_MONOTONIC counts sleep
 #ifdef __APPLE__
-#define CLOCK_ELAPSED CLOCK_MONOTONIC
-#define CLOCK_UPTIME  CLOCK_UPTIME_RAW
+#define UPTIME_CLOCK CLOCK_UPTIME_RAW
+#define ELAPSED_CLOCK CLOCK_MONOTONIC
 #else
-#define CLOCK_ELAPSED CLOCK_BOOTTIME
-#define CLOCK_UPTIME  CLOCK_MONOTONIC
+#define UPTIME_CLOCK CLOCK_MONOTONIC
+#define ELAPSED_CLOCK CLOCK_BOOTTIME
 #endif
 
-int64_t atl_elapsed_ns(void)
+static int64_t clock_ns(clockid_t clock)
 {
-	struct timespec t;
-	clock_gettime(CLOCK_ELAPSED, &t);
-	return t.tv_sec * 1000000000LL + t.tv_nsec;
-}
-
-JNIEXPORT jlong JNICALL Java_android_os_SystemClock_elapsedRealtime(JNIEnv *env, jclass this)
-{
-	return (atl_elapsed_ns() + 500000) / 1000000;
+	struct timespec ts;
+	if (clock_gettime(clock, &ts))
+		return 0;
+	return ts.tv_sec * 1000000000LL + ts.tv_nsec;
 }
 
 int64_t atl_uptime_ms(void)
 {
-	struct timespec now;
-	clock_gettime(CLOCK_UPTIME, &now);
-	return now.tv_sec * 1000 + lround(now.tv_nsec / 1e6);
+	return clock_ns(UPTIME_CLOCK) / 1000000;
 }
 
-JNIEXPORT jlong JNICALL Java_android_os_SystemClock_uptimeMillis(JNIEnv *env, jclass this)
+int64_t atl_elapsed_ns(void)
+{
+	return clock_ns(ELAPSED_CLOCK);
+}
+
+JNIEXPORT jboolean JNICALL Java_android_os_SystemClock_setCurrentTimeMillis(JNIEnv *env, jclass clazz, jlong millis)
+{
+	return JNI_FALSE;
+}
+
+JNIEXPORT jlong JNICALL Java_android_os_SystemClock_uptimeMillis(JNIEnv *env, jclass clazz)
 {
 	return atl_uptime_ms();
 }
 
-JNIEXPORT jlong JNICALL Java_android_os_SystemClock_elapsedRealtimeNanos(JNIEnv *env, jclass this)
+/* Also called from C, with a null class. */
+JNIEXPORT jlong JNICALL Java_android_os_SystemClock_elapsedRealtime(JNIEnv *env, jclass clazz)
+{
+	return atl_elapsed_ns() / 1000000;
+}
+
+JNIEXPORT jlong JNICALL Java_android_os_SystemClock_elapsedRealtimeNanos(JNIEnv *env, jclass clazz)
 {
 	return atl_elapsed_ns();
 }
 
-JNIEXPORT jlong JNICALL Java_android_os_SystemClock_currentThreadTimeMillis(JNIEnv *env, jclass this)
+JNIEXPORT jlong JNICALL Java_android_os_SystemClock_currentThreadTimeMillis(JNIEnv *env, jclass clazz)
 {
-	struct timespec now;
-	clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now);
-	return now.tv_sec * 1000 + lround(now.tv_nsec / 1e6);
+	return clock_ns(CLOCK_THREAD_CPUTIME_ID) / 1000000;
 }
 
-JNIEXPORT jboolean JNICALL Java_android_os_SystemClock_setCurrentTimeMillis(JNIEnv *env, jclass this, jlong millis)
+JNIEXPORT jlong JNICALL Java_android_os_SystemClock_currentThreadTimeMicro(JNIEnv *env, jclass clazz)
 {
-#ifdef __IPHONE_OS_VERSION_MIN_REQUIRED
-	return JNI_FALSE; // iOS apps can't set the clock
-#else
-	struct timespec ts;
-	ts.tv_sec = millis / 1000;
-	ts.tv_nsec = (millis % 1000) * 1000000;
-	return clock_settime(CLOCK_REALTIME, &ts) == 0;
-#endif
+	return clock_ns(CLOCK_THREAD_CPUTIME_ID) / 1000;
+}
+
+JNIEXPORT jlong JNICALL Java_android_os_SystemClock_currentTimeMicro(JNIEnv *env, jclass clazz)
+{
+	struct timeval tv;
+
+	gettimeofday(&tv, NULL);
+	return tv.tv_sec * 1000000LL + tv.tv_usec;
 }

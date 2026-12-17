@@ -134,6 +134,7 @@ atl_shared = static_library('atl_shared', jni_calls_srcs + [
 	'src/api-impl-jni/android_content_res_AssetManager.c',
 	'src/api-impl-jni/android_os_SystemClock.c',
 	'src/api-impl-jni/android_util_Log.c',
+	'src/api-impl-jni/content/android_content_res_StringBlock.c',
 	'src/api-impl-jni/content/android_content_res_XmlBlock.c',
 	'src/api-impl-jni/database/android_database_SQLiteCommon.c',
 	'src/api-impl-jni/database/android_database_SQLiteConnection.c',
@@ -272,6 +273,7 @@ if desktop
                                             ],
                                             c_args: [
                                             	'-D_LARGEFILE64_SOURCE',
+                                            	'-D__INTRODUCED_IN(api)=',  # the NDK headers' macro, unknown to glibc
                                             ],
                                             link_args : [
                                             	'-Wl,-z,lazy',  # outdated Nvidia driver version 340 lacks EGL symbols
@@ -435,6 +437,17 @@ if not apple
   test('device-vibrator', executable('device-vibrator-test', ['tests/device/vibrator_test.c', 'src/shared/vibrator_service.c'],
                                      c_args: ['-UATL_TEST_HOOKS', '-DDEVICE_VIBRATOR_ON_MAX_MS=1000'],
                                      dependencies: dependency('threads')))
+  ndk_args = ['-D_LARGEFILE64_SOURCE', '-D__INTRODUCED_IN(api)=']
+  test('libandroid-trace', executable('libandroid-trace-test', ['tests/libandroid/trace_test.c', 'src/libandroid/trace.c'],
+                                      c_args: ndk_args, dependencies: art_incdir_dep))
+  test('libandroid-configuration', executable('libandroid-configuration-test', ['tests/libandroid/configuration_test.c',
+                                                                                'src/libandroid/configuration.c'],
+                                              c_args: ndk_args,
+                                              dependencies: [art_incdir_dep, cc.find_library('androidfw', dirs: libart_dep.get_variable(pkgconfig: 'libdir') / 'art')]))
+  test('libandroid-sensor', executable('libandroid-sensor-test', ['tests/libandroid/sensor_test.c', 'src/libandroid/sensor.c',
+                                                                  'src/shared/sensor_service.c'],
+                                       c_args: ndk_args + '-UATL_TEST_HOOKS',
+                                       dependencies: [jni_dep, art_incdir_dep, dependency('threads')]))
   if device_backend == 'desktop-linux'
     test('device-desktop-access', executable('device-desktop-access-test', ['tests/device/desktop_access_test.c',
                                                                           'src/backends/device/desktop-linux/access.c']))

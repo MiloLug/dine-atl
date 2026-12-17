@@ -1194,6 +1194,21 @@ public class TypedArray implements AutoCloseable {
 		return true;
 	}
 
+	/**
+	 * Sets the parser the values come from. Its block keeps every string once read, but frees the native pool at
+	 * the parser's end, which this array may outlive: hence the read of the XML's own strings here.
+	 */
+	/*package*/ void setXml(XmlResourceParser parser) {
+		mXml = parser;
+		if (parser == null)
+			return;
+		for (int i = 1; i <= mIndices[0]; i++) {
+			int index = mIndices[i] * AssetManager.STYLE_NUM_ENTRIES;
+			if (mData[index + AssetManager.STYLE_TYPE] == TypedValue.TYPE_STRING && mData[index + AssetManager.STYLE_ASSET_COOKIE] < 0)
+				loadStringValueAt(index);
+		}
+	}
+
 	private CharSequence loadStringValueAt(int index) {
 		final int[] data = mData;
 		final int cookie = data[index + AssetManager.STYLE_ASSET_COOKIE];

@@ -14,6 +14,10 @@
 #include "src/shared/sensor_service.h"
 #include "src/shared/upcall.h"
 #ifdef ATL_LIBANDROID
+#include <android/asset_manager_jni.h>
+#include <android/configuration.h>
+#include <android/sensor.h>
+
 #include "src/libandroid/bitmap.h"
 #endif
 
@@ -65,6 +69,63 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_unlockPixels(JNIEnv *env, j
 	(*env)->ReleaseByteArrayElements(env, pixels, bytes, JNI_ABORT);
 #endif
 }
+
+#ifdef ATL_LIBANDROID
+JNIEXPORT jstring JNICALL Java_android_atl_ATLTestHooks_ndkConfiguration(JNIEnv *env, jclass class, jobject assets)
+{
+	AConfiguration *config = AConfiguration_new();
+	AConfiguration_fromAssetManager(config, AAssetManager_fromJava(env, assets));
+	char language[2], country[2], text[512];
+	AConfiguration_getLanguage(config, language);
+	AConfiguration_getCountry(config, country);
+	snprintf(text, sizeof(text), "mcc=%d mnc=%d language=%.2s country=%.2s orientation=%d touchscreen=%d density=%d keyboard=%d"
+	                             " navigation=%d keysHidden=%d sdkVersion=%d screenSize=%d screenLong=%d layoutDirection=%d"
+	                             " uiModeType=%d uiModeNight=%d screenWidthDp=%d screenHeightDp=%d smallestScreenWidthDp=%d",
+	         AConfiguration_getMcc(config), AConfiguration_getMnc(config), language, country, AConfiguration_getOrientation(config),
+	         AConfiguration_getTouchscreen(config), AConfiguration_getDensity(config), AConfiguration_getKeyboard(config),
+	         AConfiguration_getNavigation(config), AConfiguration_getKeysHidden(config), AConfiguration_getSdkVersion(config),
+	         AConfiguration_getScreenSize(config), AConfiguration_getScreenLong(config), AConfiguration_getLayoutDirection(config),
+	         AConfiguration_getUiModeType(config), AConfiguration_getUiModeNight(config), AConfiguration_getScreenWidthDp(config),
+	         AConfiguration_getScreenHeightDp(config), AConfiguration_getSmallestScreenWidthDp(config));
+	AConfiguration_delete(config);
+	return _JSTRING(text);
+}
+
+JNIEXPORT jobjectArray JNICALL Java_android_atl_ATLTestHooks_ndkSensorEvents(JNIEnv *env, jclass class, jint index, jint period_us, jint count, jint timeout_ms)
+{
+	ASensorManager *manager = ASensorManager_getInstanceForPackage(NULL);
+	ASensorList sensors;
+	ASensorRef sensor = NULL;
+	int n_sensors = ASensorManager_getSensorList(manager, &sensors);
+	for (int i = 0; i < n_sensors; i++) {
+		if (ASensor_getHandle(sensors[i]) == index)
+			sensor = sensors[i];
+	}
+	if (!sensor)
+		return NULL;
+
+	const int ident = 1;
+	ASensorEventQueue *queue = ASensorManager_createEventQueue(manager, ALooper_prepare(ALOOPER_PREPARE_ALLOW_NON_CALLBACKS), ident, NULL, NULL);
+	ASensorEventQueue_registerSensor(queue, sensor, period_us, 0);
+	jobjectArray lines = (*env)->NewObjectArray(env, count, jc_class(env, JC_CLASS_String), NULL);
+	for (int n = 0; n < count && ALooper_pollOnce(timeout_ms, NULL, NULL, NULL) == ident;) {
+		ASensorEvent events[8];
+		int wanted = count - n < 8 ? count - n : 8;
+		int got = ASensorEventQueue_getEvents(queue, events, wanted);
+		for (int i = 0; i < got; i++) {
+			char text[128];
+			snprintf(text, sizeof(text), "%lld %d %d %g %g %g", (long long)events[i].timestamp, events[i].type,
+			         events[i].acceleration.status, events[i].data[0], events[i].data[1], events[i].data[2]);
+			jstring line = _JSTRING(text);
+			(*env)->SetObjectArrayElement(env, lines, n++, line);
+			(*env)->DeleteLocalRef(env, line);
+		}
+	}
+	ASensorEventQueue_disableSensor(queue, sensor);
+	ASensorManager_destroyEventQueue(manager, queue);
+	return lines;
+}
+#endif
 
 JNIEXPORT jlong JNICALL Java_android_atl_ATLTestHooks_nativeNewViewCanvas(JNIEnv *env, jclass class)
 {

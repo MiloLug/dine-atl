@@ -16,6 +16,7 @@
 
 package android.content.res;
 
+import android.annotation.AnyRes;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.content.Context;
@@ -84,6 +85,12 @@ public class Resources {
 	private static final boolean DEBUG_ATTRIBUTES_CACHE = false;
 	private static final boolean TRACE_FOR_PRELOAD = false;
 	private static final boolean TRACE_FOR_MISS_PRELOAD = false;
+
+	/**
+	 * The {@code null} resource ID. This denotes an invalid resource ID that is returned by the
+	 * system when a resource is not found or the value is set to {@code @null} in XML.
+	 */
+	public static final @AnyRes int ID_NULL = 0;
 
 	private static final int ID_OTHER = 0x01000004;
 
@@ -1388,7 +1395,7 @@ public class Resources {
 			                       defStyleAttr, defStyleRes,
 			                       attrs, attrs.length, array.mDataAddress, array.mIndicesAddress);
 			array.mRsrcs = attrs;
-			array.mXml = parser;
+			array.setXml(parser);
 			array.mTheme = this;
 
 			if (debug && set != null) {
@@ -1637,7 +1644,7 @@ public class Resources {
 		XmlBlock.Parser parser = (XmlBlock.Parser)set;
 		getAssets().retrieveAttributes(parser.mParseState, attrs, attrs.length, array.mDataAddress, array.mIndicesAddress);
 
-		array.mXml = parser;
+		array.setXml(parser);
 
 		return array;
 	}
@@ -1703,13 +1710,6 @@ public class Resources {
 			}
 			mMetrics.scaledDensity = mMetrics.density * mConfiguration.fontScale;
 
-			String locale = null;
-			if (mConfiguration.locale != null) {
-				locale = mConfiguration.locale.getLanguage();
-				if (mConfiguration.locale.getCountry() != null) {
-					locale += "-" + mConfiguration.locale.getCountry();
-				}
-			}
 			int width, height;
 			if (mMetrics.widthPixels >= mMetrics.heightPixels) {
 				width = mMetrics.widthPixels;
@@ -1725,7 +1725,7 @@ public class Resources {
 				keyboardHidden = Configuration.KEYBOARDHIDDEN_SOFT;
 			}
 			mAssets.setConfiguration(mConfiguration.mcc, mConfiguration.mnc,
-			                         locale, mConfiguration.orientation,
+			                         adjustLanguageTag(mConfiguration.locale.toLanguageTag()), mConfiguration.orientation,
 			                         mConfiguration.touchscreen,
 			                         mConfiguration.densityDpi, mConfiguration.keyboard,
 			                         keyboardHidden, mConfiguration.navigation, width, height,
@@ -1750,6 +1750,33 @@ public class Resources {
 				mPluralRule = PluralRules.forLocale(config.locale);
 			}
 		}
+	}
+
+	/**
+	 * {@code Locale.toLanguageTag} will transform the obsolete (and deprecated)
+	 * language codes "in", "ji" and "iw" to "id", "yi" and "he" respectively.
+	 *
+	 * All released versions of android prior to "L" used the deprecated language
+	 * tags, so we will need to support them for backwards compatibility.
+	 *
+	 * Note that this conversion needs to take place *after* the call to
+	 * {@code toLanguageTag} because that will convert all the deprecated codes to
+	 * the new ones, even if they're set manually.
+	 */
+	private static String adjustLanguageTag(String languageTag) {
+		final int separator = languageTag.indexOf('-');
+		final String language;
+		final String remainder;
+
+		if (separator == -1) {
+			language = languageTag;
+			remainder = "";
+		} else {
+			language = languageTag.substring(0, separator);
+			remainder = languageTag.substring(separator);
+		}
+
+		return Locale.adjustLanguageCode(language) + remainder;
 	}
 
 	/**

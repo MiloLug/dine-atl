@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root xmlns:android="http://schemas.android.com/apk/res/android" xmlns:own="http://dine.dev/own">
+	<item id="first" class="a.b.Item" style="@style/Sample" android:label="literal" own:name="own value" name="plain value"/>
+	<item style="no reference" name="smile 😀 end" android:maxLines="3"/>
+
+	<own:other>some text</own:other>
+</root>

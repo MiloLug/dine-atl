@@ -395,27 +395,48 @@ java.util.Set
   toArray()
 # thrown from C
 android.database.sqlite.SQLiteAbortException
+  new(String)
 android.database.sqlite.SQLiteAccessPermException
+  new(String)
 android.database.sqlite.SQLiteBindOrColumnIndexOutOfRangeException
+  new(String)
 android.database.sqlite.SQLiteBlobTooBigException
+  new(String)
 android.database.sqlite.SQLiteCantOpenDatabaseException
+  new(String)
 android.database.sqlite.SQLiteConstraintException
+  new(String)
 android.database.sqlite.SQLiteDatabaseCorruptException
+  new(String)
 android.database.sqlite.SQLiteDatabaseLockedException
+  new(String)
 android.database.sqlite.SQLiteDatatypeMismatchException
+  new(String)
 android.database.sqlite.SQLiteDiskIOException
+  new(String)
 android.database.sqlite.SQLiteDoneException
+  new(String)
 android.database.sqlite.SQLiteException
+  new(String)
 android.database.sqlite.SQLiteFullException
+  new(String)
 android.database.sqlite.SQLiteMisuseException
+  new(String)
 android.database.sqlite.SQLiteOutOfMemoryException
+  new(String)
 android.database.sqlite.SQLiteReadOnlyDatabaseException
+  new(String)
 android.database.sqlite.SQLiteTableLockedException
+  new(String)
 android.os.OperationCanceledException
+  new(String)
 java.io.FileNotFoundException
 java.io.IOException
 java.lang.Exception
+java.lang.IllegalArgumentException
 java.lang.IndexOutOfBoundsException
 java.lang.NullPointerException
+java.lang.RuntimeException
+java.lang.SecurityException
 java.security.KeyStoreException
 org.xmlpull.v1.XmlPullParserException

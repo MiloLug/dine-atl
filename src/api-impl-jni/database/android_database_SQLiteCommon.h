@@ -12,22 +12,20 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/jni/android_database_SQLiteCommon.h at android-security-10.0.0_r75,
+ * ported to C for dine-atl.
  */
-/*
-** Modified to support SQLite extensions by the SQLite developers:
-** sqlite-dev@sqlite.org.
-*/
 
 #ifndef _ANDROID_DATABASE_SQLITE_COMMON_H
 #define _ANDROID_DATABASE_SQLITE_COMMON_H
 
 #include <jni.h>
-
 #include <sqlite3.h>
 
 // Special log tags defined in SQLiteDebug.java.
-#define SQLITE_LOG_TAG     "SQLiteLog"
-#define SQLITE_TRACE_TAG   "SQLiteStatements"
+#define SQLITE_LOG_TAG "SQLiteLog"
+#define SQLITE_TRACE_TAG "SQLiteStatements"
 #define SQLITE_PROFILE_TAG "SQLiteTime"
 
 /* throw a SQLiteException with a message appropriate for the error in handle */
@@ -45,6 +43,6 @@ void throw_sqlite3_exception_handle_message(JNIEnv *env, sqlite3 *handle, const 
 void throw_sqlite3_exception_errcode(JNIEnv *env, int errcode, const char *message);
 
 void throw_sqlite3_exception_errcode_message(JNIEnv *env, int errcode,
-                                             const char *sqlite3Message, const char *message);
+                                             const char *sqlite3_message, const char *message);
 
 #endif // _ANDROID_DATABASE_SQLITE_COMMON_H
