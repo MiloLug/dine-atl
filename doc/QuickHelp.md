@@ -111,8 +111,6 @@ simple automatic step is. Make sure to run this before making any changes to the
 sections do not get reformatted by `clang-format`. __NOTE__: it is strongly suggested that you move operators
 at the ends of lines to the next line, otherwise clang-format will collapse the whole line.
 
-If you added any classes, make sure to add them in `src/api-impl/meson.build` (sorted alphabetically).
-
 ##### intriguing case: widgets
 
 There are two basic types of widgets (Views): containers (Layouts) and the rest.

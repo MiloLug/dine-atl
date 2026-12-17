@@ -122,7 +122,7 @@ Code by others keeps the license its header or folder states:
   ports are listed in `doc/AOSP.md`;
 - TagSoup (`src/api-impl/org/ccil/cowan/tagsoup/`): the Apache License 2.0;
 - the Wayland protocol XML in `protocol/`: the notice in each file;
-- `src/api-impl-jni/views/gdkarrayimpl.c` (from GTK) and the UnifiedPush D-Bus XML in
-  `src/backends/system/desktop-linux/`: the GNU LGPL, as their headers state.
+- the UnifiedPush D-Bus XML in `src/backends/system/desktop-linux/`: the GNU LGPL, as its header
+  states.
 
 A build that includes GPL code is under the GPL as a whole.

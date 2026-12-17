@@ -1,10 +1,10 @@
 # AOSP code in this fork
 
-Code ported from AOSP's `platform/frameworks/base` and `platform/frameworks/native` stays under
-AOSP's Apache License 2.0 (`LICENSE-APACHE-2.0.txt`), next to ATL's GPLv3 (`LICENSE.txt`). This
-file lists what this fork ports and where it came from, for the notices a distribution must carry;
-`NOTICE-AOSP.txt` is the attribution notice of frameworks/base's NOTICE file that the license's
-section 4(d) asks a distribution to carry.
+Code ported from AOSP, mostly its `platform/frameworks/base`, stays under AOSP's Apache License 2.0
+(`LICENSE-APACHE-2.0.txt`), next to ATL's GPLv3 (`LICENSE.txt`). This file lists what this fork
+ports and where it came from, for the notices a distribution must carry; `NOTICE-AOSP.txt` is the
+attribution notice of frameworks/base's NOTICE file that the license's section 4(d) asks a
+distribution to carry.
 
 - A whole-file copy keeps AOSP's header, which also names the AOSP file and tag and says whether
   it is modified.
@@ -198,31 +198,55 @@ name another project.
 | `security/keystore/StrongBoxUnavailableException.java`, `SecureKeyImportUnavailableException.java` | `keystore/java/android/security/keystore/` | the whole files without an `android.security.KeyStoreException` cause |
 | `security/keystore/UserAuthArgs.java`, `ArrayUtils.java`, `Utils.java`, `KeyExpiredException.java`, `KeyNotYetValidException.java`, `KeyPermanentlyInvalidatedException.java`, `UserNotAuthenticatedException.java`, `UserPresenceUnavailableException.java` | `keystore/java/android/security/keystore/` | the whole files |
 | `annotation/StringDef.java`, `annotation/TestApi.java` | `core/java/android/annotation/` | the whole files |
-| `animation/` `AnimatorListenerAdapter`, `TypeEvaluator` | the same files in `core/java/android/animation/` | the whole files |
-| `annotation/` `FloatRange`, `IntRange`, `NonNull`, `Nullable`, `SystemApi`, `TargetApi`, `Widget` | the same files in `core/java/android/annotation/` | the whole files |
-| `content/` `AsyncQueryHandler`, `ContentUris`, `Loader`, `MutableContextWrapper`, `ServiceConnection` | the same files in `core/java/android/content/` | the whole files |
-| `database/` `AbstractWindowedCursor`, `ContentObservable`, `Observable`, `StaleDataException` | the same files in `core/java/android/database/` | the whole files |
+| `animation/` `AnimatorListenerAdapter`, `ArgbEvaluator`, `Keyframe`, `TimeAnimator`, `TypeEvaluator` | the same files in `core/java/android/animation/` | the whole files |
+| `annotation/` `ColorInt`, `DrawableRes`, `FloatRange`, `IntRange`, `NonNull`, `Nullable`, `SdkConstant`, `StringRes`, `SystemApi`, `TargetApi`, `Widget` | the same files in `core/java/android/annotation/` | the whole files |
+| `compat/annotation/UnsupportedAppUsage.java` | `tools/platform-compat`'s `java/android/compat/annotation/UnsupportedAppUsage.java` at `android-13.0.0_r84` | the whole file |
+| `content/` `AsyncQueryHandler`, `ContentUris`, `Loader`, `MutableContextWrapper`, `ServiceConnection`, `UriMatcher` | the same files in `core/java/android/content/` | the whole files |
+| `content/pm/Signature.java` | `core/java/android/content/pm/Signature.java` | the whole file |
+| `content/pm/PackageUserState.java` | `core/java/android/content/pm/PackageUserState.java` at `android-4.4.4_r2` | the whole file |
+| `database/` `AbstractWindowedCursor`, `ContentObservable`, `MergeCursor`, `Observable`, `StaleDataException` | the same files in `core/java/android/database/` | the whole files |
 | `database/sqlite/DatabaseObjectNotClosedException.java` | `core/java/android/database/sqlite/DatabaseObjectNotClosedException.java` | the whole file |
-| `graphics/Xfermode.java` | `graphics/java/android/graphics/Xfermode.java` | the whole file |
+| `graphics/` `Insets`, `Xfermode` | the same files in `graphics/java/android/graphics/` | the whole files |
+| `graphics/` `Outline`, `Point`, `PointF` | the same files in `graphics/java/android/graphics/` at `android-13.0.0_r84` | the whole files |
+| `graphics/ColorMatrix.java` | `graphics/java/android/graphics/ColorMatrix.java` at `android-4.4.4_r2` | the whole file |
 | `graphics/drawable/` `Animatable`, `Animatable2` | the same files in `graphics/java/android/graphics/drawable/` | the whole files |
-| `graphics/drawable/shapes/` `OvalShape`, `PathShape` | the same files in `graphics/java/android/graphics/drawable/shapes/` | the whole files |
+| `graphics/drawable/shapes/` `OvalShape`, `PathShape`, `RectShape`, `Shape` | the same files in `graphics/java/android/graphics/drawable/shapes/` | the whole files |
+| `graphics/drawable/shapes/RoundRectShape.java` | `graphics/java/android/graphics/drawable/shapes/RoundRectShape.java` at `android-11.0.0_r48` | the whole file |
+| `graphics/fonts/FontVariationAxis.java` | `graphics/java/android/graphics/fonts/FontVariationAxis.java` | the whole file |
+| `hardware/GeomagneticField.java` | `core/java/android/hardware/GeomagneticField.java` at `android-13.0.0_r84` | the whole file |
 | `hardware/camera2/CameraAccessException.java` | `core/java/android/hardware/camera2/CameraAccessException.java` | the whole file |
+| `location/GpsSatellite.java` | `location/java/android/location/GpsSatellite.java` | the whole file |
+| `media/MediaFormat.java` | `media/java/android/media/MediaFormat.java` | the whole file |
 | `net/` `UriCodec`, `UrlQuerySanitizer` | the same files in `core/java/android/net/` | the whole files |
-| `os/` `BadParcelableException`, `DeadObjectException`, `IInterface`, `ParcelFormatException` | the same files in `core/java/android/os/` | the whole files |
-| `provider/` `BaseColumns`, `Column` | the same files in `core/java/android/provider/` | the whole files |
+| `opengl/` `GLES20`, `GLU` | the same files in `opengl/java/android/opengl/` | the whole files |
+| `opengl/Matrix.java` | `opengl/java/android/opengl/Matrix.java` at `android-15.0.0_r36` | the whole file |
+| `os/` `BadParcelableException`, `ConditionVariable`, `CountDownTimer`, `DeadObjectException`, `IInterface`, `ParcelFormatException` | the same files in `core/java/android/os/` | the whole files |
+| `os/` `MemoryFile`, `SystemClock` | the same files in `core/java/android/os/` at `android-4.4.4_r2` | the whole files |
+| `provider/` `BaseColumns`, `Column`, `UserDictionary` | the same files in `core/java/android/provider/` | the whole files |
 | `speech/tts/UtteranceProgressListener.java` | `core/java/android/speech/tts/UtteranceProgressListener.java` | the whole file |
-| `text/` `Annotation`, `AutoText`, `GetChars`, `Spannable`, `Spanned` | the same files in `core/java/android/text/` | the whole files |
+| `text/` `Annotation`, `AutoText`, `GetChars`, `Selection`, `Spannable`, `Spanned`, `TextDirectionHeuristic`, `TextDirectionHeuristics` | the same files in `core/java/android/text/` | the whole files |
+| `text/` `SpannableString`, `SpannableStringInternal`, `SpannedString` | the same files in `core/java/android/text/` at `android-4.4.4_r2` | the whole files |
 | `text/method/` `MovementMethod`, `TransformationMethod` | the same files in `core/java/android/text/method/` | the whole files |
 | `text/style/` `DynamicDrawableSpan`, `ParagraphStyle`, `UpdateAppearance`, `UpdateLayout` | the same files in `core/java/android/text/style/` | the whole files |
-| `util/` `AndroidException`, `AndroidRuntimeException`, `Base64OutputStream`, `DebugUtils`, `LongSparseArray`, `LruCache`, `Pair`, `Pools`, `SparseArray`, `SparseBooleanArray`, `SparseIntArray`, `SparseLongArray`, `StateSet`, `UtilConfig`, `XmlPullAttributes` | the same files in `core/java/android/util/` | the whole files |
-| `view/` `SoundEffectConstants`, `ViewManager` | the same files in `core/java/android/view/` | the whole files |
+| `util/` `AndroidException`, `AndroidRuntimeException`, `Base64`, `Base64InputStream`, `Base64OutputStream`, `DebugUtils`, `FloatMath`, `JsonWriter`, `LongSparseArray`, `LruCache`, `Pair`, `Pools`, `SparseArray`, `SparseBooleanArray`, `SparseIntArray`, `SparseLongArray`, `StateSet`, `StringBuilderPrinter`, `UtilConfig`, `XmlPullAttributes` | the same files in `core/java/android/util/` | the whole files |
+| `util/` `ArraySet`, `MathUtils` | the same files in `core/java/android/util/` at `android-13.0.0_r84` | the whole files |
+| `util/Patterns.java` | `core/java/android/util/Patterns.java` at `android-14.0.0_r29` | the whole file |
+| `util/` `ArrayMap`, `MapCollections`, `Xml` | the same files in `core/java/android/util/` at `android-4.4.4_r2` | the whole files |
+| `view/` `ContextMenu`, `InflateException`, `SoundEffectConstants`, `ViewManager` | the same files in `core/java/android/view/` | the whole files |
+| `view/Gravity.java` | `core/java/android/view/Gravity.java` at `android-4.4.4_r2` | the whole file |
 | `view/animation/` `Interpolator`, `Transformation` | the same files in `core/java/android/view/animation/` | the whole files |
-| `view/inputmethod/InputMethodSession.java` | `core/java/android/view/inputmethod/InputMethodSession.java` | the whole file |
+| `view/inputmethod/` `ExtractedTextRequest`, `InputBinding`, `InputMethodSession` | the same files in `core/java/android/view/inputmethod/` | the whole files |
 | `webkit/` `ServiceWorkerClient`, `ValueCallback`, `WebResourceRequest`, `WebResourceResponse` | the same files in `core/java/android/webkit/` | the whole files |
-| `widget/` `Filter`, `FilterQueryProvider`, `Filterable`, `ListAdapter`, `SectionIndexer`, `TextSwitcher`, `ThemedSpinnerAdapter` | the same files in `core/java/android/widget/` | the whole files |
-| `../com/android/internal/util/GrowingArrayUtils.java` | `core/java/com/android/internal/util/GrowingArrayUtils.java` | the whole file |
+| `widget/` `ExpandableListConnector`, `ExpandableListPosition`, `Filter`, `FilterQueryProvider`, `Filterable`, `ListAdapter`, `Scroller`, `SectionIndexer`, `TextSwitcher`, `ThemedSpinnerAdapter`, `ViewSwitcher` | the same files in `core/java/android/widget/` | the whole files |
+| `widget/OverScroller.java` | `core/java/android/widget/OverScroller.java` at `android-13.0.0_r84` | the whole file |
+| `../androidx/annotation/NonNull.java` | `platform/frameworks/support`'s `annotations/src/main/java/androidx/annotation/NonNull.java` at `android-9.0.0_r1` | the whole file |
+| `../com/android/internal/graphics/ColorUtils.java` | `core/java/com/android/internal/graphics/ColorUtils.java` at `android-13.0.0_r84` | the whole file |
+| `../com/android/internal/graphics/cam/` `CamUtils`, `HctSolver` | the same files in `core/java/com/android/internal/graphics/cam/` at `android-13.0.0_r84` | the whole files |
+| `../com/android/internal/util/` `FastXmlSerializer`, `GrowingArrayUtils` | the same files in `core/java/com/android/internal/util/` | the whole files |
+| `../com/android/internal/util/XmlUtils.java` | `core/java/com/android/internal/util/XmlUtils.java` at `android-4.4.4_r2` | the whole file |
+| `../com/android/server/am/DumpHeapProvider.java` | `services/core/java/com/android/server/am/DumpHeapProvider.java` | the whole file |
 | `../javax/microedition/khronos/egl/EGLSurface.java` | `opengl/java/javax/microedition/khronos/egl/EGLSurface.java` | the whole file |
-| `../javax/microedition/khronos/opengles/GL10Ext.java` | `opengl/java/javax/microedition/khronos/opengles/GL10Ext.java` | the whole file |
+| `../javax/microedition/khronos/opengles/` `GL10`, `GL10Ext`, `GL11`, `GL11Ext`, `GL11ExtensionPack` | the same files in `opengl/java/javax/microedition/khronos/opengles/` | the whole files |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 

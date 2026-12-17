@@ -12,6 +12,8 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From graphics/java/android/graphics/drawable/shapes/RectShape.java at android-security-10.0.0_r75, unmodified.
  */
 
 package android.graphics.drawable.shapes;
@@ -20,6 +22,7 @@ import android.graphics.Canvas;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.RectF;
+
 import java.util.Objects;
 
 /**
@@ -30,58 +33,58 @@ import java.util.Objects;
  * the RectShape to a {@link android.graphics.drawable.ShapeDrawable}.
  */
 public class RectShape extends Shape {
-	private RectF mRect = new RectF();
+    private RectF mRect = new RectF();
 
-	public RectShape() {}
+    public RectShape() {}
+    
+    @Override
+    public void draw(Canvas canvas, Paint paint) {
+        canvas.drawRect(mRect, paint);
+    }
 
-	@Override
-	public void draw(Canvas canvas, Paint paint) {
-		canvas.drawRect(mRect, paint);
-	}
+    @Override
+    public void getOutline(Outline outline) {
+        final RectF rect = rect();
+        outline.setRect((int) Math.ceil(rect.left), (int) Math.ceil(rect.top),
+                (int) Math.floor(rect.right), (int) Math.floor(rect.bottom));
+    }
 
-	@Override
-	public void getOutline(Outline outline) {
-		final RectF rect = rect();
-		outline.setRect((int)Math.ceil(rect.left), (int)Math.ceil(rect.top),
-		                (int)Math.floor(rect.right), (int)Math.floor(rect.bottom));
-	}
+    @Override
+    protected void onResize(float width, float height) {
+        mRect.set(0, 0, width, height);
+    }
 
-	@Override
-	protected void onResize(float width, float height) {
-		mRect.set(0, 0, width, height);
-	}
+    /**
+     * Returns the RectF that defines this rectangle's bounds.
+     */
+    protected final RectF rect() {
+        return mRect;
+    }
 
-	/**
-	 * Returns the RectF that defines this rectangle's bounds.
-	 */
-	protected final RectF rect() {
-		return mRect;
-	}
+    @Override
+    public RectShape clone() throws CloneNotSupportedException {
+        final RectShape shape = (RectShape) super.clone();
+        shape.mRect = new RectF(mRect);
+        return shape;
+    }
 
-	@Override
-	public RectShape clone() throws CloneNotSupportedException {
-		final RectShape shape = (RectShape)super.clone();
-		shape.mRect = new RectF(mRect);
-		return shape;
-	}
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
+        if (!super.equals(o)) {
+            return false;
+        }
+        RectShape rectShape = (RectShape) o;
+        return Objects.equals(mRect, rectShape.mRect);
+    }
 
-	@Override
-	public boolean equals(Object o) {
-		if (this == o) {
-			return true;
-		}
-		if (o == null || getClass() != o.getClass()) {
-			return false;
-		}
-		if (!super.equals(o)) {
-			return false;
-		}
-		RectShape rectShape = (RectShape)o;
-		return Objects.equals(mRect, rectShape.mRect);
-	}
-
-	@Override
-	public int hashCode() {
-		return Objects.hash(super.hashCode(), mRect);
-	}
+    @Override
+    public int hashCode() {
+        return Objects.hash(super.hashCode(), mRect);
+    }
 }

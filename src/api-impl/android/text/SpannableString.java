@@ -12,9 +12,12 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/text/SpannableString.java at android-4.4.4_r2, unmodified.
  */
 
 package android.text;
+
 
 /**
  * This is the class for text whose content is immutable but to which
@@ -22,33 +25,34 @@ package android.text;
  * For mutable text, see {@link SpannableStringBuilder}.
  */
 public class SpannableString
-    extends SpannableStringInternal
-    implements CharSequence, GetChars, Spannable {
-	public SpannableString(CharSequence source) {
-		super(source, 0, source.length());
-	}
+extends SpannableStringInternal
+implements CharSequence, GetChars, Spannable
+{
+    public SpannableString(CharSequence source) {
+        super(source, 0, source.length());
+    }
 
-	private SpannableString(CharSequence source, int start, int end) {
-		super(source, start, end);
-	}
+    private SpannableString(CharSequence source, int start, int end) {
+        super(source, start, end);
+    }
 
-	public static SpannableString valueOf(CharSequence source) {
-		if (source instanceof SpannableString) {
-			return (SpannableString)source;
-		} else {
-			return new SpannableString(source);
-		}
-	}
+    public static SpannableString valueOf(CharSequence source) {
+        if (source instanceof SpannableString) {
+            return (SpannableString) source;
+        } else {
+            return new SpannableString(source);
+        }
+    }
 
-	public void setSpan(Object what, int start, int end, int flags) {
-		super.setSpan(what, start, end, flags);
-	}
+    public void setSpan(Object what, int start, int end, int flags) {
+        super.setSpan(what, start, end, flags);
+    }
 
-	public void removeSpan(Object what) {
-		super.removeSpan(what);
-	}
+    public void removeSpan(Object what) {
+        super.removeSpan(what);
+    }
 
-	public final CharSequence subSequence(int start, int end) {
-		return new SpannableString(this, start, end);
-	}
+    public final CharSequence subSequence(int start, int end) {
+        return new SpannableString(this, start, end);
+    }
 }

@@ -12,29 +12,27 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/annotation/SdkConstant.java at android-security-10.0.0_r75, unmodified.
  */
 
 package android.annotation;
 
+import java.lang.annotation.Target;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
-import java.lang.annotation.Target;
 
 /**
  * Indicates a constant field value should be exported to be used in the SDK tools.
  * @hide
  */
-@Target({ElementType.FIELD})
+@Target({ ElementType.FIELD })
 @Retention(RetentionPolicy.SOURCE)
 public @interface SdkConstant {
-	public static enum SdkConstantType {
-		ACTIVITY_INTENT_ACTION,
-		BROADCAST_INTENT_ACTION,
-		SERVICE_ACTION,
-		INTENT_CATEGORY,
-		FEATURE;
-	}
+    public static enum SdkConstantType {
+        ACTIVITY_INTENT_ACTION, BROADCAST_INTENT_ACTION, SERVICE_ACTION, INTENT_CATEGORY, FEATURE;
+    }
 
-	SdkConstantType value();
+    SdkConstantType value();
 }

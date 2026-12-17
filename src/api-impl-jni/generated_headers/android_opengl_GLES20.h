@@ -613,6 +613,14 @@ extern "C" {
 #define android_opengl_GLES20_GL_INVALID_FRAMEBUFFER_OPERATION 1286L
 /*
  * Class:     android_opengl_GLES20
+ * Method:    _nativeClassInit
+ * Signature: ()V
+ */
+JNIEXPORT void JNICALL Java_android_opengl_GLES20__1nativeClassInit
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_opengl_GLES20
  * Method:    glActiveTexture
  * Signature: (I)V
  */

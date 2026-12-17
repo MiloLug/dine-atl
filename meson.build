@@ -1,4 +1,4 @@
-project('android_translation_layer', 'c', default_options: ['b_lundef=false'])
+project('android_translation_layer', 'c', meson_version: '>=1.8', default_options: ['b_lundef=false'])
 
 fs = import('fs')
 
@@ -101,6 +101,8 @@ jni_headers_dep = declare_dependency()
 if not meson.is_cross_build()
   bootclasspath_dir = libart_dep.get_variable(pkgconfig: 'libdir') / 'java'
   bootclasspath = bootclasspath_dir / 'core-all_classes.jar' + ':' + bootclasspath_dir / 'core-junit_classes.jar' + ':' + bootclasspath_dir / 'junit-runner_classes.jar'
+  java_jar = [find_program('build-aux/java_jar.py'), '--javac', find_program('javac').full_path(), '--boot-class-path', bootclasspath]
+  jni_headers = dir_base / 'src/api-impl-jni/generated_headers'
   subdir('src/api-impl')
   jni_headers_dep = declare_dependency(sources: hax_jar)
 endif
@@ -173,6 +175,7 @@ atl_shared = static_library('atl_shared', jni_calls_srcs + [
 	'src/shared/android_media_AudioTrack.c',
 	'src/shared/android_media_SoundPool.c',
 	'src/shared/android_net_ConnectivityManager.c',
+	'src/shared/android_opengl_GLES20.c',
 	'src/shared/android_os_SystemVibrator.c',
 	'src/shared/android_text_Layout.c',
 	'src/shared/android_view_View.c',
@@ -274,8 +277,6 @@ if desktop
                                             	'-Wl,-z,lazy',  # outdated Nvidia driver version 340 lacks EGL symbols
                                             ])
 
-  wayland_protos_dep = dependency('wayland-protocols', version: '>=1.12')
-
   # wayland protocols for osk
   subdir('protocol')
 
@@ -308,7 +309,6 @@ if desktop
     'src/api-impl-jni/widgets/android_widget_SeekBar.c',
     'src/api-impl-jni/widgets/android_widget_TimePicker.c',
     mpris,
-    wl_proto_headers,
     wl_proto_sources,
     extra_jni_srcs,
     marshal_files,
@@ -318,7 +318,6 @@ if desktop
   	dependency('gtk4', version: '>=4.22'), dependency('gl'), dependency('egl'), dependency('wayland-client'),
   	dependency('gio-unix-2.0'), dependency('libavcodec', version: '>=59'), dependency('libdrm'),
   	dependency('libswscale'), dependency('webkitgtk-6.0'),
-  	wayland_protos_dep,
   ]
   legacy_link_with = [libandroid_so]
 endif

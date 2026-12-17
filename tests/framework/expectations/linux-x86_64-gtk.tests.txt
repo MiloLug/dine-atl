@@ -333,6 +333,7 @@ dev.dine.framework.graphics.DrawableStateTest#testAnimationCopyKeepsItsFrames
 dev.dine.framework.graphics.DrawableStateTest#testLayerWithAStatelessChildMutates
 dev.dine.framework.graphics.DrawableStateTest#testSelectorChildrenAreOwn
 dev.dine.framework.graphics.DrawableStateTest#testSelectorLoadsSelectApart
+dev.dine.framework.graphics.GLES20Test#testClassInitializes
 dev.dine.framework.graphics.InkBoundsTest#testBoundsAreInk
 dev.dine.framework.graphics.MatrixTest#testCopyKeepsValues
 dev.dine.framework.graphics.MatrixTest#testMapPointsPerspective
