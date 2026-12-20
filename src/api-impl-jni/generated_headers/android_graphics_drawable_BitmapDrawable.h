@@ -7,6 +7,18 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_graphics_drawable_BitmapDrawable_DEFAULT_PAINT_FLAGS
+#define android_graphics_drawable_BitmapDrawable_DEFAULT_PAINT_FLAGS 6L
+#undef android_graphics_drawable_BitmapDrawable_TILE_MODE_UNDEFINED
+#define android_graphics_drawable_BitmapDrawable_TILE_MODE_UNDEFINED -2L
+#undef android_graphics_drawable_BitmapDrawable_TILE_MODE_DISABLED
+#define android_graphics_drawable_BitmapDrawable_TILE_MODE_DISABLED -1L
+#undef android_graphics_drawable_BitmapDrawable_TILE_MODE_CLAMP
+#define android_graphics_drawable_BitmapDrawable_TILE_MODE_CLAMP 0L
+#undef android_graphics_drawable_BitmapDrawable_TILE_MODE_REPEAT
+#define android_graphics_drawable_BitmapDrawable_TILE_MODE_REPEAT 1L
+#undef android_graphics_drawable_BitmapDrawable_TILE_MODE_MIRROR
+#define android_graphics_drawable_BitmapDrawable_TILE_MODE_MIRROR 2L
 /*
  * Class:     android_graphics_drawable_BitmapDrawable
  * Method:    native_paintable

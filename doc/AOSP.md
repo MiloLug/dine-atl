@@ -248,6 +248,22 @@ name another project.
 | `webkit/` `ServiceWorkerClient`, `ValueCallback`, `WebResourceRequest`, `WebResourceResponse` | the same files in `core/java/android/webkit/` | the whole files |
 | `widget/` `ExpandableListConnector`, `ExpandableListPosition`, `Filter`, `FilterQueryProvider`, `Filterable`, `ListAdapter`, `Scroller`, `SectionIndexer`, `TextSwitcher`, `ThemedSpinnerAdapter`, `ViewSwitcher` | the same files in `core/java/android/widget/` | the whole files |
 | `widget/OverScroller.java` | `core/java/android/widget/OverScroller.java` at `android-13.0.0_r84` | the whole file |
+| `graphics/drawable/BitmapDrawable.java` | `graphics/java/android/graphics/drawable/BitmapDrawable.java` | `BitmapState`, the constructors (decoding through `BitmapFactory`), `draw` (at the origin under a translation), tile modes and their shader, gravity, mirroring, the tint, `mutate`, `inflate`'s attributes, `getOpacity`; no density scaling, mipmaps, theme attributes or optical insets |
+| `graphics/drawable/Icon.java` | `graphics/java/android/graphics/drawable/Icon.java` | the `TYPE_*` constants, the factories for resources, bitmaps, data and file paths with their getters, `loadDrawable`, `toString`; no parceling, streams or content URIs |
+| `location/Geocoder.java` | `location/java/android/location/Geocoder.java` | the constructors' and lookups' argument checks |
+| `os/Debug.java` | `core/java/android/os/Debug.java` | `MemoryInfo`'s fields, totals and `getMemoryStat(s)`, the method tracing calls and `fixTracePath` (a relative path under the shared storage directory), `InstructionCount` |
+| `os/Environment.java` | `core/java/android/os/Environment.java` | the `DIRECTORY_*` and `MEDIA_*` constants, `getDirectory` |
+| `os/PowerManager.java` | `core/java/android/os/PowerManager.java` | the wake lock levels and flags, `validateWakeLockParameters`, `WakeLock`'s reference counting |
+| `text/format/DateUtils.java` | `core/java/android/text/format/DateUtils.java` | the whole file; `Calendar` in place of `Time` in `isToday` and `getRelativeTimeSpanString(Context, long, boolean)` |
+| `text/method/` `ReplacementTransformationMethod`, `SingleLineTransformationMethod` | the same files in `core/java/android/text/method/` | the whole files |
+| `transition/` `AutoTransition`, `TransitionListenerAdapter`, `TransitionValues` | the same files in `core/java/android/transition/` | the whole files |
+| `transition/Transition.java` | `core/java/android/transition/Transition.java` | the `(Context, AttributeSet)` constructor, `parseMatchOrder`, `setMatchOrder` with `isValidMatch` and `alreadyContains`, `toString(String)`; no engine |
+| `transition/TransitionSet.java` | `core/java/android/transition/TransitionSet.java` | the `(Context, AttributeSet)` constructor, `setOrdering`, the settings passed to the children |
+| `transition/` `ChangeBounds`, `Fade`, `Visibility` | the same files in `core/java/android/transition/` | the `(Context, AttributeSet)` constructors, `Visibility.setMode` |
+| `util/SizeF.java` | `core/java/android/util/SizeF.java` | the whole file; `Preconditions.checkNotNull` and `checkArgumentFinite` written into it |
+| `view/animation/Animation.java` | `core/java/android/view/animation/Animation.java` | the whole file; concrete, no `CloseGuard`; `setStartTime` runs it to its end on the app's main loop |
+| `view/animation/RotateAnimation.java` | `core/java/android/view/animation/RotateAnimation.java` | the whole file |
+| `widget/CheckedTextView.java` | `core/java/android/widget/CheckedTextView.java` | `onCreateDrawableState`, `applyCheckMarkTint` |
 | `../androidx/annotation/NonNull.java` | `platform/frameworks/support`'s `annotations/src/main/java/androidx/annotation/NonNull.java` at `android-9.0.0_r1` | the whole file |
 | `../com/android/internal/annotations/GuardedBy.java` | `core/java/com/android/internal/annotations/GuardedBy.java` | the whole file |
 | `../com/android/internal/graphics/ColorUtils.java` | `core/java/com/android/internal/graphics/ColorUtils.java` at `android-13.0.0_r84` | the whole file |

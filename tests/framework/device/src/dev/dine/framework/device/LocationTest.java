@@ -267,6 +267,19 @@ public class LocationTest extends android.test.InstrumentationTestCase {
 		assertLacks(all, LocationManager.FUSED_PROVIDER);
 	}
 
+	public void testAllProvidersAreTheProvidersInAnyState() {
+		assertEquals(new HashSet<>(manager.getAllProviders()), new HashSet<>(manager.getProviders(false)));
+	}
+
+	// one degree along the equator and one along a meridian, on WGS84 (Vincenty's figures)
+	public void testDistanceIsOnTheEllipsoid() {
+		float[] results = new float[1];
+		Location.distanceBetween(0, 0, 0, 1, results);
+		assertEquals(111319.49f, results[0], 0.5f);
+		Location.distanceBetween(0, 0, 1, 0, results);
+		assertEquals(110574.39f, results[0], 0.5f);
+	}
+
 	public void testProvidersByLevel() {
 		assertHas(manager.getProviders(false), PASSIVE, GPS, NETWORK, SAT);
 		assertHas(manager.getProviders(true), PASSIVE, GPS, NETWORK, SAT);
