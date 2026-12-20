@@ -1,726 +1,35 @@
-/*
- * Copyright (C) 2006 The Android Open Source Project
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
-
+/* Portions Copyright (C) 2006 The Android Open Source Project, from core/java/android/content/res/AssetManager.java
+ * at android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md. */
 package android.content.res;
 
 import android.atl.ATLLoadedApp;
-import android.content.Context;
-import android.os.Build;
-import android.os.Environment;
+import android.atl.ATLLoadedAppManager;
 import android.os.ParcelFileDescriptor;
-import android.util.AttributeSet;
 import android.util.Log;
-import android.util.Slog;
 import android.util.TypedValue;
-import java.io.*;
-import java.net.URL;
-import java.net.URLClassLoader;
-import java.net.URLDecoder;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Enumeration;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.jar.JarEntry;
-import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /**
- * Provides access to an application's raw asset files; see {@link Resources}
- * for the way most applications will want to retrieve their resource data.
- * This class presents a lower-level API that allows you to open and read raw
- * files that have been bundled with the application as a simple stream of
- * bytes.
+ * Files and resources of a list of sources: class-path entries (APKs and jars), then a directory,
+ * then each addAssetPath. Cookie n names source n - 1; -1 means none.
  */
-public final class AssetManager {
-	/* modes used when opening an asset */
+public final class AssetManager implements AutoCloseable {
+	private static final String TAG = "AssetManager";
 
-	/**
-	 * Mode for {@link #open(String, int)}: no specific information about how
-	 * data will be accessed.
-	 */
 	public static final int ACCESS_UNKNOWN = 0;
-	/**
-	 * Mode for {@link #open(String, int)}: Read chunks, and seek forward and
-	 * backward.
-	 */
 	public static final int ACCESS_RANDOM = 1;
-	/**
-	 * Mode for {@link #open(String, int)}: Read sequentially, with an
-	 * occasional forward seek.
-	 */
 	public static final int ACCESS_STREAMING = 2;
-	/**
-	 * Mode for {@link #open(String, int)}: Attempt to load contents into
-	 * memory, for fast small reads.
-	 */
 	public static final int ACCESS_BUFFER = 3;
 
-	private static final String TAG = "AssetManager";
-	private static final boolean localLOGV = false || false;
-
-	private static final boolean DEBUG_REFS = false;
-
-	private static final Object sSync = new Object();
-	/*package*/ static AssetManager sSystem = null;
-
-	private final TypedValue mValue = new TypedValue();
-	private final long[] mOffsets = new long[2];
-
-	// For communication with native code.
-	private long mObject;
-	private int mNObject; // used by the NDK
-
-	private StringBlock mStringBlocks[] = null;
-
-	private int mNumRefs = 1;
-	private boolean mOpen = true;
-	private HashMap<Integer, RuntimeException> mRefStacks;
-
-	private ArrayList<String> asset_paths = new ArrayList<String>();
-
-	/**
-	 * Create a new AssetManager containing only the basic system assets.
-	 * Applications will not generally use this method, instead retrieving the
-	 * appropriate asset manager with {@link Resources#getAssets}.    Not for
-	 * use by applications.
-	 * {@hide}
-	 */
-	public AssetManager() {
-		this(System.getProperty("java.class.path"), null);
-	}
-
-	/** @hide for reading an APK's manifest */
-	public static AssetManager forParsing() {
-		return new AssetManager(System.getProperty("java.class.path"), null);
-	}
-
-	/**
-	 * The class path's APKs and jars, then an app's data dir (null: none), which holds the files
-	 * extracted from its APKs.
-	 * {@hide}
-	 */
-	public AssetManager(String class_path, String app_data_dir) {
-		synchronized (this) {
-			if (DEBUG_REFS) {
-				mNumRefs = 0;
-				incRefsLocked(this.hashCode());
-			}
-			init(android.os.Build.VERSION.RESOURCES_SDK_INT);
-			if (localLOGV)
-				Log.v(TAG, "New asset manager: " + this);
-			//            ensureSystemAssets()
-
-			// libandroidfw resolves file-based assets in reverse order.
-			String[] paths = class_path.split(":");
-			for (int i = paths.length - 1; i >= 0; i--)
-				asset_paths.add(paths[i]);
-			if (app_data_dir != null)
-				asset_paths.add(new java.io.File(app_data_dir).getAbsolutePath() + "/");
-			/*String*/ Object[] asset_paths_arr = asset_paths.toArray();
-			native_setApkAssets(asset_paths_arr, asset_paths_arr.length);
-		}
-	}
-
-	private static void ensureSystemAssets() {
-		synchronized (sSync) {
-			if (sSystem == null) {
-				AssetManager system = new AssetManager(true);
-				system.makeStringBlocks(false);
-				sSystem = system;
-			}
-		}
-	}
-
-	private AssetManager(boolean isSystem) {
-		if (DEBUG_REFS) {
-			synchronized (this) {
-				mNumRefs = 0;
-				incRefsLocked(this.hashCode());
-			}
-		}
-		init(android.os.Build.VERSION.RESOURCES_SDK_INT);
-		if (localLOGV)
-			Log.v(TAG, "New asset manager: " + this);
-	}
-
-	/**
-	 * Return a global shared asset manager that provides access to only
-	 * system assets (no application assets).
-	 * {@hide}
-	 */
-	public static AssetManager getSystem() {
-		ensureSystemAssets();
-		return sSystem;
-	}
-
-	/**
-	 * Close this asset manager.
-	 */
-	public void close() {
-		synchronized (this) {
-			// System.out.println("Release: num=" + mNumRefs
-			//                    + ", released=" + mReleased);
-			if (mOpen) {
-				mOpen = false;
-				decRefsLocked(this.hashCode());
-			}
-		}
-	}
-
-	/**
-	 * Retrieve the string value associated with a particular resource
-	 * identifier for the current configuration / skin.
-	 */
-	/*package*/ final CharSequence getResourceText(int id) {
-		if (id == 0)
-			return "";
-		TypedValue value = new TypedValue();
-		loadResourceValue(id, (short)0, value, true);
-		return value.coerceToString();
-	}
-
-	/**
-	 * Retrieve the string value associated with a particular resource
-	 * identifier for the current configuration / skin.
-	 */
-	/*package*/ final CharSequence getResourceBagText(int ident, int bagEntryId) {
-		TypedValue value = new TypedValue();
-		int block = loadResourceBagValue(ident, bagEntryId, value, true);
-		if (block >= 0) {
-			return value.coerceToString();
-		}
-		return null;
-	}
-
-	/**
-	 * Retrieve the string array associated with a particular resource
-	 * identifier.
-	 * @param id Resource id of the string array
-	 */
-	/*package*/ final String[] getResourceStringArray(final int id) {
-		return getArrayStringResource(id);
-	}
-
-	/*package*/ final boolean getResourceValue(int ident,
-	                                           int density,
-	                                           TypedValue outValue,
-	                                           boolean resolveRefs) {
-		int block = loadResourceValue(ident, (short)density, outValue, resolveRefs);
-		return block >= 0;
-	}
-
-	/**
-	 * Retrieve the text array associated with a particular resource
-	 * identifier.
-	 * @param id Resource id of the string array
-	 */
-	/*package*/ final CharSequence[] getResourceTextArray(final int id) {
-		int n = getArraySize(id);
-		int[] valueArray = new int[n * STYLE_NUM_ENTRIES];
-		retrieveArray(id, valueArray);
-		CharSequence[] values = new String[n];
-		TypedValue value = new TypedValue();
-		for (int i = 0; i < n; i++) {
-			value.data = valueArray[i * STYLE_NUM_ENTRIES + STYLE_DATA];
-			value.type = valueArray[i * STYLE_NUM_ENTRIES + STYLE_TYPE];
-			value.assetCookie = valueArray[i * STYLE_NUM_ENTRIES + STYLE_ASSET_COOKIE];
-			if (value.type == TypedValue.TYPE_STRING) {
-				values[i] = getPooledString(value.assetCookie, value.data);
-			} else {
-				values[i] = value.coerceToString();
-			}
-		}
-		return values;
-	}
-
-	/*package*/ final boolean getThemeValue(long style, int ident,
-	                                        TypedValue outValue, boolean resolveRefs) {
-		int block = loadThemeAttributeValue(style, ident, outValue, resolveRefs);
-		return block >= 0;
-	}
-
-	/*package*/ final void ensureStringBlocks() {
-		if (mStringBlocks == null) {
-			synchronized (this) {
-				if (mStringBlocks == null) {
-					makeStringBlocks(true);
-				}
-			}
-		}
-	}
-
-	/*package*/ final void makeStringBlocks(boolean copyFromSystem) {
-		final int sysNum = copyFromSystem ? sSystem.mStringBlocks.length : 0;
-		final int num = getStringBlockCount();
-		mStringBlocks = new StringBlock[num];
-		if (localLOGV)
-			Log.v(TAG, "Making string blocks for " + this + ": " + num);
-		for (int i = 0; i < num; i++) {
-			if (i < sysNum) {
-				mStringBlocks[i] = sSystem.mStringBlocks[i];
-			} else {
-				mStringBlocks[i] = new StringBlock(getNativeStringBlock(i), true);
-			}
-		}
-	}
-
-	/*package*/ native final CharSequence getPooledString(int block, int id);
-
-	/**
-	 * Open an asset using ACCESS_STREAMING mode.  This provides access to
-	 * files that have been bundled with an application as assets -- that is,
-	 * files placed in to the "assets" directory.
-	 *
-	 * @param fileName The name of the asset to open.  This name can be
-	 *                 hierarchical.
-	 *
-	 * @see #open(String, int)
-	 * @see #list
-	 */
-	public final InputStream open(String fileName) throws IOException {
-		return open(fileName, ACCESS_STREAMING);
-	}
-
-	/**
-	 * Open an asset using an explicit access mode, returning an InputStream to
-	 * read its contents.  This provides access to files that have been bundled
-	 * with an application as assets -- that is, files placed in to the
-	 * "assets" directory.
-	 *
-	 * @param fileName The name of the asset to open.  This name can be
-	 *                 hierarchical.
-	 * @param accessMode Desired access mode for retrieving the data.
-	 *
-	 * @see #ACCESS_UNKNOWN
-	 * @see #ACCESS_STREAMING
-	 * @see #ACCESS_RANDOM
-	 * @see #ACCESS_BUFFER
-	 * @see #open(String)
-	 * @see #list
-	 */
-	public final InputStream open(String fileName, int accessMode) throws IOException {
-		long asset = openAsset("assets/" + fileName, accessMode);
-		if (asset == 0)
-			throw new FileNotFoundException("file: " + fileName);
-		return new AssetInputStream(asset);
-	}
-
-	public final AssetFileDescriptor openFd(String fileName) throws IOException {
-		return openFd_internal("assets/" + fileName, 0);
-	}
-
-	/**
-	 * Return a String array of all the assets at the given path.
-	 *
-	 * @param path A relative path within the assets, i.e., "docs/home.html".
-	 *
-	 * @return String[] Array of strings, one for each asset.  These file
-	 *         names are relative to 'path'.  You can open the file by
-	 *         concatenating 'path' and a name in the returned string (via
-	 *         File) and passing that to open().
-	 *
-	 * @see #open
-	 */
-	public native final String[] list(String path)
-	    throws IOException;
-
-	/**
-	 * {@hide}
-	 * Open a non-asset file as an asset using ACCESS_STREAMING mode.  This
-	 * provides direct access to all of the files included in an application
-	 * package (not only its assets).  Applications should not normally use
-	 * this.
-	 *
-	 * @see #open(String)
-	 */
-	public final InputStream openNonAsset(String fileName) throws IOException {
-		return openNonAsset(0, fileName, ACCESS_STREAMING);
-	}
-
-	/**
-	 * {@hide}
-	 * Open a non-asset file as an asset using a specific access mode.  This
-	 * provides direct access to all of the files included in an application
-	 * package (not only its assets).  Applications should not normally use
-	 * this.
-	 *
-	 * @see #open(String, int)
-	 */
-	public final InputStream openNonAsset(String fileName, int accessMode)
-	    throws IOException {
-		return openNonAsset(0, fileName, accessMode);
-	}
-
-	/**
-	 * {@hide}
-	 * Open a non-asset in a specified package.  Not for use by applications.
-	 *
-	 * @param cookie Identifier of the package to be opened.
-	 * @param fileName Name of the asset to retrieve.
-	 */
-	public final InputStream openNonAsset(int cookie, String fileName)
-	    throws IOException {
-		return openNonAsset(cookie, fileName, ACCESS_STREAMING);
-	}
-
-	/**
-	 * {@hide}
-	 * Open a non-asset in a specified package.  Not for use by applications.
-	 *
-	 * @param cookie Identifier of the package to be opened.
-	 * @param fileName Name of the asset to retrieve.
-	 * @param accessMode Desired access mode for retrieving the data.
-	 */
-	public final InputStream openNonAsset(int cookie, String fileName, int accessMode) throws IOException {
-		long asset = openAsset(fileName, accessMode);
-		if (asset == 0)
-			throw new FileNotFoundException("file: " + fileName);
-		return new AssetInputStream(asset);
-	}
-
-	public final AssetFileDescriptor openNonAssetFd(String fileName)
-	    throws IOException {
-		return openNonAssetFd(0, fileName);
-	}
-
-	public final AssetFileDescriptor openNonAssetFd(int cookie,
-	                                                String fileName) throws IOException {
-		return openFd_internal(fileName, 0);
-	}
-
-	private final AssetFileDescriptor openFd_internal(String fileName, int accessMode)
-	    throws IOException {
-		int asset;
-		synchronized (this) {
-			if (!mOpen) {
-				throw new RuntimeException("Assetmanager has been closed");
-			}
-			long[] offset = new long[1];
-			long[] length = new long[1];
-			asset = openAssetFd(fileName, accessMode, offset, length);
-			if (asset < 0)
-				throw new FileNotFoundException("file: " + fileName + ", error: " + asset);
-
-			FileDescriptor fd = new FileDescriptor();
-			fd.setInt$(asset);
-			ParcelFileDescriptor pfd = new ParcelFileDescriptor(fd);
-			if (pfd != null) {
-				AssetFileDescriptor afd = new AssetFileDescriptor(pfd, offset[0], length[0]);
-				afd.fileName = fileName;
-				return afd;
-			}
-		}
-		throw new FileNotFoundException("file: " + fileName);
-	}
-
-	/**
-	 * Retrieve a parser for a compiled XML file.
-	 *
-	 * @param fileName The name of the file to retrieve.
-	 */
-	public final XmlResourceParser openXmlResourceParser(String fileName)
-	    throws /*IO*/ Exception {
-		return openXmlResourceParser(0, fileName);
-	}
-
-	/**
-	 * Retrieve a parser for a compiled XML file.
-	 *
-	 * @param cookie Identifier of the package to be opened.
-	 * @param fileName The name of the file to retrieve.
-	 */
-	public final XmlResourceParser openXmlResourceParser(int cookie,
-	                                                     String fileName) throws IOException {
-		XmlBlock block = openXmlBlockAsset(cookie, fileName);
-		XmlResourceParser rp = block.newParser();
-		block.close();
-		return rp;
-	}
-
-	/**
-	 * {@hide}
-	 * Retrieve a non-asset as a compiled XML file.  Not for use by
-	 * applications.
-	 *
-	 * @param fileName The name of the file to retrieve.
-	 */
-	/*package*/ final XmlBlock openXmlBlockAsset(String fileName)
-	    throws IOException {
-		return openXmlBlockAsset(0, fileName);
-	}
-
-	/**
-	 * {@hide}
-	 * Retrieve a non-asset as a compiled XML file.  Not for use by
-	 * applications.
-	 *
-	 * @param cookie Identifier of the package to be opened.
-	 * @param fileName Name of the asset to retrieve.
-	 */
-	/*package*/ final XmlBlock openXmlBlockAsset(int cookie, String fileName) throws IOException {
-		long xmlBlock;
-		synchronized (this) {
-			if (!mOpen) {
-				throw new RuntimeException("Assetmanager has been closed");
-			}
-			xmlBlock = openXmlAssetNative(cookie, fileName);
-			if (xmlBlock != 0) {
-				XmlBlock res = new XmlBlock(this, xmlBlock);
-				incRefsLocked(res.hashCode());
-				return res;
-			}
-		}
-		throw new FileNotFoundException("Asset XML file: " + fileName + ", errno : " + xmlBlock);
-	}
-
-	/*package*/ void xmlBlockGone(int id) {
-		synchronized (this) {
-			decRefsLocked(id);
-		}
-	}
-
-	/*package*/ final long createTheme() {
-		synchronized (this) {
-			if (!mOpen) {
-				throw new RuntimeException("Assetmanager has been closed");
-			}
-			long res = newTheme();
-			incRefsLocked(new Long(res).hashCode());
-			return res;
-		}
-	}
-
-	/*package*/ final void releaseTheme(long theme) {
-		synchronized (this) {
-			// deleteTheme(theme);
-			decRefsLocked(new Long(theme).hashCode());
-		}
-	}
-
-	protected void finalize() throws Throwable {
-		try {
-			if (DEBUG_REFS && mNumRefs != 0) {
-				Log.w(TAG, "AssetManager " + this + " finalized with non-zero refs: " + mNumRefs);
-				if (mRefStacks != null) {
-					for (RuntimeException e : mRefStacks.values()) {
-						Log.w(TAG, "Reference from here", e);
-					}
-				}
-			}
-			destroy();
-		} finally {
-			super.finalize();
-		}
-	}
-
-	public final class AssetInputStream extends InputStream {
-		private AssetInputStream(long asset) {
-			mAsset = asset;
-			mLength = getAssetLength(asset);
-		}
-		public final int read() throws IOException {
-			return readAssetChar(mAsset);
-		}
-		public final boolean markSupported() {
-			return true;
-		}
-		public final int available() throws IOException {
-			long len = getAssetRemainingLength(mAsset);
-			return len > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int)len;
-		}
-		public final void close() throws IOException {
-			synchronized (AssetManager.this) {
-				if (mAsset != 0) {
-					destroyAsset(mAsset);
-					mAsset = 0;
-					decRefsLocked(hashCode());
-				}
-			}
-		}
-		public final void mark(int readlimit) {
-			mMarkPos = seekAsset(mAsset, 0, 0);
-		}
-		public final void reset() throws IOException {
-			seekAsset(mAsset, mMarkPos, -1);
-		}
-		public final int read(byte[] b) throws IOException {
-			return readAsset_internal(mAsset, b, 0, b.length);
-		}
-		public final int read(byte[] b, int off, int len) throws IOException {
-			return readAsset_internal(mAsset, b, off, len);
-		}
-		public final long skip(long n) throws IOException {
-			long pos = seekAsset(mAsset, 0, 0);
-			if ((pos + n) > mLength) {
-				n = mLength - pos;
-			}
-			if (n > 0) {
-				seekAsset(mAsset, n, 0);
-			}
-			return n;
-		}
-
-		protected void finalize() throws Throwable {
-			close();
-		}
-
-		private long mAsset;
-		private long mLength;
-		private long mMarkPos;
-	}
-
-	private int readAsset_internal(long asset, byte[] b, long offset, long length) throws IOException {
-		int ret = readAsset(asset, b, offset, length);
-		if (ret < 0)
-			throw new IOException();
-		if (ret == 0)
-			ret = -1;
-		return ret;
-	}
-
-	/**
-	 * Add an additional set of assets to the asset manager.  This can be
-	 * either a directory or ZIP file.  Not for use by applications.  Returns
-	 * the cookie of the added asset, or 0 on failure.
-	 * {@hide}
-	 */
-	/* this is not particularly efficient, avoid if possible */
-	public final void addAssetPath(String path) {
-		if (path == null)
-			return;
-		asset_paths.add(path);
-		/*String*/ Object[] asset_paths_arr = asset_paths.toArray();
-		native_setApkAssets(asset_paths_arr, asset_paths_arr.length);
-	}
-
-	private native final int addAssetPathNative(String path);
-
-	public static void extractFromAPK(String apk_resource_path, String path, String target) throws IOException {
-		String[] apk_paths = apk_resource_path.split(":");
-		if (path.endsWith("/")) { // directory
-			for (String apk_path : apk_paths) {
-				try (JarFile apk = new JarFile(apk_path)) {
-					Enumeration<JarEntry> entries = apk.entries();
-					while (entries.hasMoreElements()) {
-						JarEntry entry = entries.nextElement();
-						if (entry.getName().startsWith(path)) {
-							extractFromAPK(apk_path, entry.getName(), entry.getName().replace(path, target));
-						}
-					}
-				}
-			}
-		} else { // single file
-			Path file = Paths.get(android.os.Environment.getExternalStorageDirectory().getPath(), target);
-			for (String apk_path : apk_paths) {
-				File apk_file = new File(apk_path);
-				if (!Files.exists(file) || Files.getLastModifiedTime(file).toMillis() < Files.getLastModifiedTime(apk_file.toPath()).toMillis()) {
-					try (JarFile apk = new JarFile(apk_file)) {
-						ZipEntry entry = apk.getEntry(path);
-						if (entry == null)
-							continue;
-						try (InputStream inputStream = apk.getInputStream(entry)) {
-							if (inputStream != null) {
-								Files.createDirectories(file.getParent());
-								Files.copy(inputStream, file, StandardCopyOption.REPLACE_EXISTING);
-								return;
-							}
-						}
-					}
-				}
-			}
-			/* TODO: we currently abuse extractFromApk in a few places for extracting stuff that may be in framework-res.apk, remove this once it has been fixed or migrated to using AssetManager.openAsset or AssetManager.openNonAsset */
-			if (!Files.exists(file)) {
-				try (InputStream inputStream = ClassLoader.getSystemClassLoader().getResourceAsStream(path)) {
-					if (inputStream != null) {
-						Files.createDirectories(file.getParent());
-						Files.copy(inputStream, file, StandardCopyOption.REPLACE_EXISTING);
-					}
-				}
-			}
-		}
-	}
-
-	/**
-	 * Determine whether the state in this asset manager is up-to-date with
-	 * the files on the filesystem.  If false is returned, you need to
-	 * instantiate a new AssetManager class to see the new data.
-	 * {@hide}
-	 */
-	public native final boolean isUpToDate();
-
-	/**
-	 * Change the locale being used by this asset manager.  Not for use by
-	 * applications.
-	 * {@hide}
-	 */
-	public native final void setLocale(String locale);
-
-	/**
-	 * Get the locales that this asset manager contains data for.
-	 */
-	public native final String[] getLocales();
-
-	/**
-	 * Change the configuation used when retrieving resources.  Not for use by
-	 * applications.
-	 * {@hide}
-	 */
-	public native final void setConfiguration(int mcc, int mnc, String locale,
-	                                          int orientation, int touchscreen, int density, int keyboard,
-	                                          int keyboardHidden, int navigation, int screenWidth, int screenHeight,
-	                                          int smallestScreenWidthDp, int screenWidthDp, int screenHeightDp,
-	                                          int screenLayout, int uiMode, int majorVersion);
-
-	/**
-	 * Retrieve the resource identifier for the given resource name.
-	 */
-	/*package*/ native final int getResourceIdentifier(String name, String type, String defPackage);
-
-	public native final String getResourceName(int resid);
-	/*package*/ native final String getResourcePackageName(int resid);
-	/*package*/ native final String getResourceTypeName(int resid);
-	/*package*/ native final String getResourceEntryName(int resid);
-
-	private native final long openAsset(String fileName, int accessMode);
-	private native final int openAssetFd(String fileName, int accessMode, long[] offset, long[] length);
-
-	private native final void destroyAsset(long asset);
-	private native final int readAssetChar(long asset);
-	private native final int readAsset(long asset, byte[] b, long offset, long length);
-	private native final long seekAsset(long asset, long offset, int whence);
-	private native final long getAssetLength(long asset);
-	private native final long getAssetRemainingLength(long asset);
-
-	/**
-	 * Returns true if the resource was found, filling in mRetStringBlock and
-	 *  mRetData.
-	 */
-	private native final int loadResourceValue(int ident, short density, TypedValue outValue,
-	                                           boolean resolve);
-
-	/**
-	 * Returns true if the resource was found, filling in mRetStringBlock and
-	 *  mRetData.
-	 */
-	private native final int loadResourceBagValue(int ident, int bagEntryId, TypedValue outValue,
-	                                              boolean resolve);
 	/*package*/ static final int STYLE_NUM_ENTRIES = 7;
 	/*package*/ static final int STYLE_TYPE = 0;
 	/*package*/ static final int STYLE_DATA = 1;
@@ -730,100 +39,655 @@ public final class AssetManager {
 	/*package*/ static final int STYLE_DENSITY = 5;
 	/*package*/ static final int STYLE_SOURCE_RESOURCE_ID = 6;
 
-	/*package*/ native final void applyStyle(long theme, long parser,
-	                                         int defStyleAttr, int defStyleRes,
-	                                         int[] inAttrs, int length,
-	                                         long outValuesAddress, long outIndicesAddress);
+	private static final Object sync = new Object();
+	private static AssetManager system;
 
-	/*package*/ native final boolean resolveAttrs(long theme, int defStyleAttr,
-	                                              int defStyleRes, int[] inValues,
-	                                              int[] inAttrs, int[] outValues,
-	                                              int[] outIndices);
-	/*package*/ native final boolean retrieveAttributes(long xmlParser,
-	                                                    int[] inAttrs, int length,
-	                                                    long outValuesAddress, long outIndicesAddress);
+	private static final class Source {
+		final String path;
+		final long apk;   // androidfw's ApkAssets, shared by every manager
+		final long alone; // a manager of this source only, for opens from it
+		StringBlock strings;
 
-	/*package*/ native final int getArraySize(int resource);
-	/*package*/ native final int retrieveArray(int resource, int[] outValues);
-	private native final int getStringBlockCount();
-	private native final int getNativeStringBlock(int block);
-
-	/**
-	 * {@hide}
-	 */
-	public native final String getCookieName(int cookie);
-
-	/**
-	 * {@hide}
-	 */
-	public native static final int getGlobalAssetCount();
-
-	/**
-	 * {@hide}
-	 */
-	public native static final String getAssetAllocations();
-
-	/**
-	 * {@hide}
-	 */
-	public native static final int getGlobalAssetManagerCount();
-
-	private native final long newTheme();
-	private native final void deleteTheme(long theme);
-	/*package*/ native final void applyThemeStyle(long theme, int styleRes, boolean force);
-	/*package*/ native final void copyTheme(long dest, long source);
-	/*package*/ native final int loadThemeAttributeValue(long theme, int ident,
-	                                                     TypedValue outValue,
-	                                                     boolean resolve);
-	/*package*/ native static final void dumpTheme(long theme, int priority, String tag, String prefix);
-
-	private native final long openXmlAssetNative(int cookie, String fileName);
-
-	private native final String[] getArrayStringResource(int arrayRes);
-	private native final int[] getArrayStringInfo(int arrayRes);
-	/*package*/ final int[] getArrayIntResource(int arrayRes) {
-		int n = getArraySize(arrayRes);
-		int[] valueArray = new int[n * STYLE_NUM_ENTRIES];
-		retrieveArray(arrayRes, valueArray);
-		int[] values = new int[n];
-		TypedValue value = new TypedValue();
-		for (int i = 0; i < n; i++) {
-			value.data = valueArray[i * STYLE_NUM_ENTRIES + STYLE_DATA];
-			value.type = valueArray[i * STYLE_NUM_ENTRIES + STYLE_TYPE];
-			value.assetCookie = valueArray[i * STYLE_NUM_ENTRIES + STYLE_ASSET_COOKIE];
-			values[i] = value.data;
+		Source(String path, long apk) {
+			this.path = path;
+			this.apk = apk;
+			this.alone = nativeSourceManager(apk);
 		}
-		return values;
 	}
 
-	private native final void init(int sdk_version);
-	private /*native*/ final void destroy() {
-		Slog.w(TAG, "AssetManager.destroy(): STUB");
+	// androidfw's AssetManager, which libandroid and WebView also read; never freed
+	private long mObject;
+	private volatile Source[] sources;
+	// sources[0, first_added) are the class path and the directory; the directory, when there is one, is last of them
+	private final int first_added;
+	private final boolean has_dir;
+	private final TypedValue value = new TypedValue();
+
+	public AssetManager() {
+		this(System.getProperty("java.class.path"), null);
 	}
 
-	private final void incRefsLocked(int id) {
-		if (DEBUG_REFS) {
-			if (mRefStacks == null) {
-				mRefStacks = new HashMap<Integer, RuntimeException>();
-				RuntimeException ex = new RuntimeException();
-				ex.fillInStackTrace();
-				mRefStacks.put(this.hashCode(), ex);
+	/** classPath: colon-separated APKs and jars, highest priority first; dir: a directory source or null. */
+	public AssetManager(String classPath, String dir) {
+		ArrayList<Source> list = new ArrayList<>();
+		for (String path : classPath.split(File.pathSeparator)) {
+			long apk = path.isEmpty() ? 0 : nativeLoadSource(path, false, false);
+			if (apk != 0)
+				list.add(new Source(path, apk));
+		}
+		long dir_apk = dir != null ? nativeLoadSource(dir, true, false) : 0;
+		if (dir_apk != 0)
+			list.add(new Source(dir, dir_apk));
+		has_dir = dir_apk != 0;
+		first_added = list.size();
+		sources = list.toArray(new Source[0]);
+		mObject = nativeCreate();
+		nativeSetApkAssets(mObject, apks(sources));
+	}
+
+	public static AssetManager forParsing() {
+		return new AssetManager();
+	}
+
+	public static AssetManager getSystem() {
+		synchronized (sync) {
+			if (system == null)
+				system = new AssetManager();
+			return system;
+		}
+	}
+
+	private static long[] apks(Source[] sources) {
+		long[] apks = new long[sources.length];
+		for (int i = 0; i < sources.length; i++)
+			apks[i] = sources[i].apk;
+		return apks;
+	}
+
+	/** @return the path's cookie, or 0 when it doesn't load */
+	public int addAssetPath(String path) {
+		if (path == null)
+			return 0;
+		synchronized (this) {
+			Source[] old = sources;
+			for (int i = 0; i < old.length; i++)
+				if (old[i].path.equals(path))
+					return i + 1;
+			long apk = nativeLoadSource(path, false, false);
+			if (apk == 0)
+				return 0;
+			Source[] grown = new Source[old.length + 1];
+			System.arraycopy(old, 0, grown, 0, old.length);
+			grown[old.length] = new Source(path, apk);
+			nativeSetApkAssets(mObject, apks(grown));
+			sources = grown;
+			return grown.length;
+		}
+	}
+
+	/** Nothing to release: androidfw can't free a manager, so each lives as long as the process. */
+	@Override
+	public void close() {}
+
+	@Override
+	protected void finalize() throws Throwable {
+		close();
+	}
+
+	/*package*/ void xmlBlockGone(int id) {}
+
+	public boolean isUpToDate() {
+		return true;
+	}
+
+	public String getCookieName(int cookie) {
+		Source[] sources = this.sources;
+		if (cookie <= 0 || cookie > sources.length)
+			throw new IndexOutOfBoundsException("Empty cookie name");
+		return sources[cookie - 1].path;
+	}
+
+	public void setLocale(String locale) {
+		nativeSetLocale(mObject, locale);
+	}
+
+	public void setConfiguration(int mcc, int mnc, String locale, int orientation, int touchscreen,
+	                             int density, int keyboard, int keyboardHidden, int navigation,
+	                             int screenWidth, int screenHeight, int smallestScreenWidthDp,
+	                             int screenWidthDp, int screenHeightDp, int screenLayout, int uiMode,
+	                             int majorVersion) {
+		nativeSetConfiguration(mObject, mcc, mnc, locale, orientation, touchscreen, density, keyboard,
+		                       keyboardHidden, navigation, screenWidth, screenHeight, smallestScreenWidthDp,
+		                       screenWidthDp, screenHeightDp, screenLayout, uiMode, majorVersion);
+	}
+
+	public String[] getLocales() {
+		return nativeGetLocales(mObject, false);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public String[] list(String path) throws IOException {
+		if (path == null)
+			throw new NullPointerException("path");
+		String[] names = nativeList(mObject, path);
+		if (names == null)
+			throw new FileNotFoundException(path);
+		return names;
+	}
+
+	private int[] openOrder(int cookie, int count) {
+		int own = cookie > 0 && cookie <= count ? cookie - 1 : -1;
+		int[] order = new int[count];
+		int n = 0;
+		if (own >= 0)
+			order[n++] = own;
+		for (int i = count - 1; i >= first_added; i--)
+			if (i != own)
+				order[n++] = i;
+		if (has_dir && first_added - 1 != own)
+			order[n++] = first_added - 1;
+		for (int i = 0; i < first_added - (has_dir ? 1 : 0); i++)
+			if (i != own)
+				order[n++] = i;
+		return order;
+	}
+
+	private static void checkAccessMode(int mode) {
+		if (mode < ACCESS_UNKNOWN || mode > ACCESS_BUFFER)
+			throw new IllegalArgumentException("Bad access mode");
+	}
+
+	private long openAsset(int cookie, String name, int mode) {
+		checkAccessMode(mode);
+		Source[] sources = this.sources;
+		for (int i : openOrder(cookie, sources.length)) {
+			long asset = nativeOpen(sources[i].alone, name, mode);
+			if (asset != 0)
+				return asset;
+		}
+		return 0;
+	}
+
+	public InputStream open(String fileName) throws IOException {
+		return open(fileName, ACCESS_STREAMING);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public InputStream open(String fileName, int accessMode) throws IOException {
+		long asset = openAsset(0, "assets/" + fileName, accessMode);
+		if (asset == 0)
+			throw new FileNotFoundException("Asset file: " + fileName);
+		return new AssetInputStream(asset);
+	}
+
+	public AssetFileDescriptor openFd(String fileName) throws IOException {
+		AssetFileDescriptor fd = openAssetFd(0, "assets/" + fileName);
+		if (fd == null)
+			throw new FileNotFoundException("Asset file: " + fileName);
+		return fd;
+	}
+
+	public InputStream openNonAsset(String fileName) throws IOException {
+		return openNonAsset(0, fileName, ACCESS_STREAMING);
+	}
+
+	public InputStream openNonAsset(String fileName, int accessMode) throws IOException {
+		return openNonAsset(0, fileName, accessMode);
+	}
+
+	public InputStream openNonAsset(int cookie, String fileName) throws IOException {
+		return openNonAsset(cookie, fileName, ACCESS_STREAMING);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public InputStream openNonAsset(int cookie, String fileName, int accessMode) throws IOException {
+		long asset = openAsset(cookie, fileName, accessMode);
+		if (asset == 0)
+			throw new FileNotFoundException("Asset absolute file: " + fileName);
+		return new AssetInputStream(asset);
+	}
+
+	public AssetFileDescriptor openNonAssetFd(String fileName) throws IOException {
+		return openNonAssetFd(0, fileName);
+	}
+
+	public AssetFileDescriptor openNonAssetFd(int cookie, String fileName) throws IOException {
+		AssetFileDescriptor fd = openAssetFd(cookie, fileName);
+		if (fd == null)
+			throw new FileNotFoundException("Asset absolute file: " + fileName);
+		return fd;
+	}
+
+	// null: no source has the name
+	private AssetFileDescriptor openAssetFd(int cookie, String name) throws IOException {
+		Source[] sources = this.sources;
+		long[] offsets = new long[2];
+		for (int i : openOrder(cookie, sources.length)) {
+			int fd = nativeOpenFd(sources[i].alone, name, offsets);
+			if (fd == -2)
+				throw new FileNotFoundException("This file can not be opened as a file descriptor; it is probably compressed");
+			if (fd >= 0)
+				return new AssetFileDescriptor(ParcelFileDescriptor.adoptFd(fd), offsets[0], offsets[1]);
+		}
+		return null;
+	}
+
+	public XmlResourceParser openXmlResourceParser(String fileName) throws IOException {
+		return openXmlResourceParser(0, fileName);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public XmlResourceParser openXmlResourceParser(int cookie, String fileName) throws IOException {
+		try (XmlBlock block = openXmlBlockAsset(cookie, fileName)) {
+			XmlResourceParser parser = block.newParser();
+			if (parser == null)
+				throw new AssertionError("block.newParser() returned a null parser");
+			return parser;
+		}
+	}
+
+	/** The tree's references resolve through the source that held the file, whatever cookie asked. */
+	/*package*/ XmlBlock openXmlBlockAsset(int cookie, String fileName) throws IOException {
+		Source[] sources = this.sources;
+		for (int i : openOrder(cookie, sources.length)) {
+			long tree = nativeOpenXml(mObject, i, sources[i].alone, fileName);
+			if (tree == -1)
+				throw new FileNotFoundException("Corrupt XML binary file");
+			if (tree != 0)
+				return new XmlBlock(this, tree);
+		}
+		throw new FileNotFoundException("Asset XML file: " + fileName);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	/*package*/ CharSequence getPooledString(int cookie, int index) {
+		Source[] sources = this.sources;
+		if (cookie <= 0 || cookie > sources.length)
+			return null;
+		Source source = sources[cookie - 1];
+		synchronized (source) {
+			if (source.strings == null) {
+				long pool = nativeGetStringPool(mObject, cookie - 1);
+				if (pool == 0)
+					return null;
+				source.strings = new StringBlock(pool, true);
 			}
 		}
-		mNumRefs++;
+		return source.strings.get(index);
 	}
 
-	private final void decRefsLocked(int id) {
-		if (DEBUG_REFS && mRefStacks != null) {
-			mRefStacks.remove(id);
-		}
-		mNumRefs--;
-		// System.out.println("Dec streams: mNumRefs=" + mNumRefs
-		//                    + " mReleased=" + mReleased);
-		if (mNumRefs == 0) {
-			destroy();
+	private void setString(int cookie, TypedValue outValue) {
+		outValue.string = outValue.type == TypedValue.TYPE_STRING ? getPooledString(cookie, outValue.data) : null;
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	/*package*/ boolean getResourceValue(int resId, int densityDpi, TypedValue outValue, boolean resolveRefs) {
+		int cookie = nativeGetResourceValue(mObject, resId, (short)densityDpi, outValue, resolveRefs);
+		if (cookie <= 0)
+			return false;
+		setString(cookie, outValue);
+		return true;
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	/*package*/ CharSequence getResourceText(int resId) {
+		synchronized (this) {
+			if (getResourceValue(resId, 0, value, true))
+				return value.coerceToString();
+			return null;
 		}
 	}
 
-	private native final void native_setApkAssets(/*String*/ Object[] paths, int num_assets);
+	/* Copyright (C) 2006 The Android Open Source Project */
+	/*package*/ CharSequence getResourceBagText(int resId, int bagEntryId) {
+		synchronized (this) {
+			int cookie = nativeGetResourceBagValue(mObject, resId, bagEntryId, value);
+			if (cookie <= 0)
+				return null;
+			if (value.type == TypedValue.TYPE_STRING)
+				return getPooledString(cookie, value.data);
+			value.string = null;
+			return value.coerceToString();
+		}
+	}
+
+	/*package*/ String[] getResourceStringArray(int resId) {
+		return nativeGetResourceStringArray(mObject, resId);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	/*package*/ CharSequence[] getResourceTextArray(int resId) {
+		int[] info = nativeGetResourceStringArrayInfo(mObject, resId);
+		if (info == null)
+			return null;
+		CharSequence[] texts = new CharSequence[info.length / 2];
+		for (int i = 0; i < texts.length; i++) {
+			int cookie = info[i * 2];
+			int index = info[i * 2 + 1];
+			texts[i] = index >= 0 && cookie > 0 ? getPooledString(cookie, index) : null;
+		}
+		return texts;
+	}
+
+	/*package*/ int[] getArrayIntResource(int resId) {
+		return nativeGetResourceIntArray(mObject, resId);
+	}
+
+	/*package*/ int getArraySize(int resId) {
+		return nativeGetResourceArraySize(mObject, resId);
+	}
+
+	/** Fills outData with STYLE_NUM_ENTRIES ints per entry; returns the entry count or -1. */
+	/*package*/ int retrieveArray(int resId, int[] outData) {
+		return nativeGetResourceArray(mObject, resId, outData);
+	}
+
+	public int getResourceIdentifier(String name, String defType, String defPackage) {
+		return nativeGetResourceIdentifier(mObject, name, defType, defPackage);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project; ToFormattedResourceString's
+	 * "package:type/entry" */
+	public String getResourceName(int resId) {
+		String[] parts = nativeGetResourceNameParts(mObject, resId);
+		if (parts == null)
+			return null;
+		StringBuilder name = new StringBuilder();
+		if (parts[0] != null)
+			name.append(parts[0]);
+		if (parts[1] != null) {
+			if (name.length() > 0)
+				name.append(':');
+			name.append(parts[1]);
+		}
+		if (parts[2] != null) {
+			if (name.length() > 0)
+				name.append('/');
+			name.append(parts[2]);
+		}
+		return name.toString();
+	}
+
+	/*package*/ String getResourcePackageName(int resId) {
+		String[] parts = nativeGetResourceNameParts(mObject, resId);
+		return parts != null ? parts[0] : null;
+	}
+
+	/*package*/ String getResourceTypeName(int resId) {
+		String[] parts = nativeGetResourceNameParts(mObject, resId);
+		return parts != null ? parts[1] : null;
+	}
+
+	/*package*/ String getResourceEntryName(int resId) {
+		String[] parts = nativeGetResourceNameParts(mObject, resId);
+		return parts != null ? parts[2] : null;
+	}
+
+	/** parser: XmlBlock.Parser's parse state or 0; out addresses: native memory of STYLE_NUM_ENTRIES ints per attr and of the indices. */
+	/*package*/ void applyStyle(long theme, long parser, int defStyleAttr, int defStyleRes, int[] attrs,
+	                            int attrsLength, long outValuesAddress, long outIndicesAddress) {
+		nativeApplyStyle(mObject, theme, defStyleAttr, defStyleRes, parser, attrs, attrsLength,
+		                 outValuesAddress, outIndicesAddress);
+	}
+
+	/*package*/ boolean resolveAttrs(long theme, int defStyleAttr, int defStyleRes, int[] inValues,
+	                                 int[] attrs, int[] outValues, int[] outIndices) {
+		return nativeResolveAttrs(mObject, theme, defStyleAttr, defStyleRes, inValues, attrs, outValues, outIndices);
+	}
+
+	/*package*/ boolean retrieveAttributes(long parser, int[] attrs, int attrsLength, long outValuesAddress,
+	                                       long outIndicesAddress) {
+		return nativeRetrieveAttributes(mObject, parser, attrs, attrsLength, outValuesAddress, outIndicesAddress);
+	}
+
+	/*package*/ long createTheme() {
+		return nativeThemeCreate(mObject);
+	}
+
+	/*package*/ void releaseTheme(long theme) {
+		nativeThemeDestroy(mObject, theme);
+	}
+
+	/*package*/ void applyThemeStyle(long theme, int resId, boolean force) {
+		nativeThemeApplyStyle(mObject, theme, resId, force);
+	}
+
+	/*package*/ void copyTheme(long dstTheme, long srcTheme) {
+		nativeThemeCopy(mObject, dstTheme, srcTheme);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	/*package*/ boolean getThemeValue(long theme, int resId, TypedValue outValue, boolean resolveRefs) {
+		int cookie = nativeThemeGetAttributeValue(mObject, theme, resId, outValue, resolveRefs);
+		if (cookie <= 0)
+			return false;
+		setString(cookie, outValue);
+		return true;
+	}
+
+	/** androidfw's C API has no theme dump. */
+	/*package*/ static void dumpTheme(long theme, int priority, String tag, String prefix) {
+		Log.println(priority, tag, prefix + "theme dump is not available (ATL-300)");
+	}
+
+	public static int getGlobalAssetCount() {
+		return nativeGetGlobalAssetCount();
+	}
+
+	public static String getAssetAllocations() {
+		return null;
+	}
+
+	public static int getGlobalAssetManagerCount() {
+		return nativeGetGlobalAssetManagerCount();
+	}
+
+	/** C's extract_from_apk (src/api-impl-jni/util.h), into the data dir of the app these APKs are. A
+	 * path ending in '/' takes every entry under it from each APK; any other path is one file. */
+	public static void extractFromAPK(String apks, String path, String target) throws IOException {
+		File data_dir = new File(appOf(apks).dataDir()).getCanonicalFile();
+		boolean whole_dir = path.endsWith("/");
+		for (String apk_path : apks.split(File.pathSeparator)) {
+			File apk = new File(apk_path);
+			if (!apk.isFile())
+				continue;
+			try (ZipFile zip = new ZipFile(apk)) {
+				if (!whole_dir) {
+					ZipEntry entry = zip.getEntry(path);
+					if (entry == null)
+						continue;
+					File out = inside(data_dir, target);
+					if (!out.exists() || out.lastModified() < apk.lastModified())
+						write(zip.getInputStream(entry), out);
+					return;
+				}
+				for (Enumeration<? extends ZipEntry> entries = zip.entries(); entries.hasMoreElements();) {
+					ZipEntry entry = entries.nextElement();
+					if (entry.isDirectory() || !entry.getName().startsWith(path))
+						continue;
+					File out = inside(data_dir, target + entry.getName().substring(path.length()));
+					if (!out.exists() || out.lastModified() < apk.lastModified())
+						write(zip.getInputStream(entry), out);
+				}
+			}
+		}
+		if (whole_dir)
+			return;
+		InputStream resource = ClassLoader.getSystemClassLoader().getResourceAsStream(path);
+		if (resource != null)
+			write(resource, inside(data_dir, target));
+	}
+
+	// gtk's main.c extracts an app's libraries while its thread belongs to no app yet
+	private static ATLLoadedApp appOf(String apks) {
+		ATLLoadedApp app = ATLLoadedApp.ofCurrentThread();
+		if (app != null)
+			return app;
+		for (ATLLoadedApp loaded : ATLLoadedAppManager.loaded())
+			if (loaded.classPath().equals(apks))
+				return loaded;
+		throw new IllegalStateException("no loaded app has the APKs " + apks);
+	}
+
+	private static File inside(File dir, String name) throws IOException {
+		File file = new File(dir, name).getCanonicalFile();
+		if (!file.getPath().startsWith(dir.getPath() + File.separator))
+			throw new IOException("entry outside the data dir: " + name);
+		return file;
+	}
+
+	// through a temporary file, so a reader never sees half of it
+	private static void write(InputStream in, File out) throws IOException {
+		File dir = out.getParentFile();
+		dir.mkdirs();
+		File tmp = File.createTempFile("extract", ".tmp", dir);
+		try (InputStream source = in; OutputStream sink = new FileOutputStream(tmp)) {
+			byte[] buffer = new byte[65536];
+			for (int n; (n = source.read(buffer)) > 0;)
+				sink.write(buffer, 0, n);
+		} catch (IOException e) {
+			tmp.delete();
+			throw e;
+		}
+		if (!tmp.renameTo(out)) {
+			tmp.delete();
+			throw new IOException("can't write " + out);
+		}
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public final class AssetInputStream extends InputStream {
+		private long mAssetNativePtr;
+		private final long mLength;
+		private long mMarkPos;
+
+		private AssetInputStream(long assetNativePtr) {
+			mAssetNativePtr = assetNativePtr;
+			mLength = nativeAssetGetLength(assetNativePtr);
+		}
+
+		@Override
+		public final int read() throws IOException {
+			ensureOpen();
+			return nativeAssetReadChar(mAssetNativePtr);
+		}
+
+		@Override
+		public final int read(byte[] b) throws IOException {
+			ensureOpen();
+			if (b == null)
+				throw new NullPointerException("b");
+			return nativeAssetRead(mAssetNativePtr, b, 0, b.length);
+		}
+
+		@Override
+		public final int read(byte[] b, int off, int len) throws IOException {
+			ensureOpen();
+			if (b == null)
+				throw new NullPointerException("b");
+			return nativeAssetRead(mAssetNativePtr, b, off, len);
+		}
+
+		@Override
+		public final long skip(long n) throws IOException {
+			ensureOpen();
+			long pos = nativeAssetSeek(mAssetNativePtr, 0, 0);
+			if ((pos + n) > mLength)
+				n = mLength - pos;
+			if (n > 0)
+				nativeAssetSeek(mAssetNativePtr, n, 0);
+			return n;
+		}
+
+		@Override
+		public final int available() throws IOException {
+			ensureOpen();
+			long len = nativeAssetGetRemainingLength(mAssetNativePtr);
+			return len > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int)len;
+		}
+
+		@Override
+		public final boolean markSupported() {
+			return true;
+		}
+
+		@Override
+		public final void mark(int readlimit) {
+			ensureOpen();
+			mMarkPos = nativeAssetSeek(mAssetNativePtr, 0, 0);
+		}
+
+		@Override
+		public final void reset() throws IOException {
+			ensureOpen();
+			nativeAssetSeek(mAssetNativePtr, mMarkPos, -1);
+		}
+
+		@Override
+		public final void close() throws IOException {
+			if (mAssetNativePtr != 0) {
+				nativeAssetDestroy(mAssetNativePtr);
+				mAssetNativePtr = 0;
+			}
+		}
+
+		@Override
+		protected void finalize() throws Throwable {
+			close();
+		}
+
+		private void ensureOpen() {
+			if (mAssetNativePtr == 0)
+				throw new IllegalStateException("AssetInputStream is closed");
+		}
+	}
+
+	private static native long nativeLoadSource(String path, boolean dir, boolean system);
+	private static native long nativeSourceManager(long apk);
+	private static native long nativeCreate();
+	private static native void nativeSetApkAssets(long ptr, long[] apks);
+	private static native void nativeSetConfiguration(long ptr, int mcc, int mnc, String locale, int orientation,
+	                                                  int touchscreen, int density, int keyboard, int keyboardHidden,
+	                                                  int navigation, int screenWidth, int screenHeight,
+	                                                  int smallestScreenWidthDp, int screenWidthDp, int screenHeightDp,
+	                                                  int screenLayout, int uiMode, int majorVersion);
+	private static native void nativeSetLocale(long ptr, String locale);
+	private static native String[] nativeList(long ptr, String path);
+	// 0: the manager has no such file
+	private static native long nativeOpen(long manager, String name, int mode);
+	// -1: no such file, -2: compressed
+	private static native int nativeOpenFd(long manager, String name, long[] outOffsets);
+	// cookie: native, of ptr's source that manager reads; 0: no such file, -1: not compiled XML
+	private static native long nativeOpenXml(long ptr, int cookie, long manager, String name);
+	private static native void nativeAssetDestroy(long asset);
+	private static native int nativeAssetReadChar(long asset);
+	private static native int nativeAssetRead(long asset, byte[] buffer, int offset, int len);
+	// whence: 0 from the position, -1 from the start, 1 from the end
+	private static native long nativeAssetSeek(long asset, long offset, int whence);
+	private static native long nativeAssetGetLength(long asset);
+	private static native long nativeAssetGetRemainingLength(long asset);
+	private static native int nativeGetResourceValue(long ptr, int resid, short density, TypedValue outValue, boolean resolveRefs);
+	private static native int nativeGetResourceBagValue(long ptr, int resid, int bagEntryId, TypedValue outValue);
+	private static native long nativeGetStringPool(long ptr, int cookie);
+	private static native String[] nativeGetResourceStringArray(long ptr, int resid);
+	private static native int[] nativeGetResourceStringArrayInfo(long ptr, int resid);
+	private static native int[] nativeGetResourceIntArray(long ptr, int resid);
+	private static native int nativeGetResourceArraySize(long ptr, int resid);
+	private static native int nativeGetResourceArray(long ptr, int resid, int[] outData);
+	private static native int nativeGetResourceIdentifier(long ptr, String name, String defType, String defPackage);
+	private static native String[] nativeGetResourceNameParts(long ptr, int resid);
+	private static native String[] nativeGetLocales(long ptr, boolean excludeSystem);
+	private static native void nativeApplyStyle(long ptr, long theme, int defStyleAttr, int defStyleRes, long parser,
+	                                            int[] attrs, int attrsLength, long outValuesAddress, long outIndicesAddress);
+	private static native boolean nativeResolveAttrs(long ptr, long theme, int defStyleAttr, int defStyleRes,
+	                                                 int[] inValues, int[] attrs, int[] outValues, int[] outIndices);
+	private static native boolean nativeRetrieveAttributes(long ptr, long parser, int[] attrs, int attrsLength,
+	                                                       long outValuesAddress, long outIndicesAddress);
+	private static native long nativeThemeCreate(long ptr);
+	private static native void nativeThemeDestroy(long ptr, long theme);
+	private static native void nativeThemeApplyStyle(long ptr, long theme, int resid, boolean force);
+	private static native void nativeThemeCopy(long ptr, long dstTheme, long srcTheme);
+	private static native int nativeThemeGetAttributeValue(long ptr, long theme, int resid, TypedValue outValue, boolean resolveRefs);
+	private static native int nativeGetGlobalAssetCount();
+	private static native int nativeGetGlobalAssetManagerCount();
 }

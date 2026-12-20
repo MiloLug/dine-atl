@@ -17,7 +17,7 @@ struct gfx_bitmap {
 	int width, height;
 	enum gfx_bitmap_config config;
 	uint32_t *words;
-	atomic_uint generation; // bumped by every change
+	atomic_uint generation; // a new id from bitmap.c's sequence at creation and every change; only rises
 	pthread_mutex_t image_lock; // held only to swap or take image
 	void *image;                // the backend's display copy of the words at image_generation; NULL: none
 	unsigned image_generation;

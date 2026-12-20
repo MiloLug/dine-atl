@@ -10,6 +10,7 @@ device-portal
 device-sensors
 device-vibrator
 libandroid-configuration
+libandroid-looper
 libandroid-sensor
 libandroid-trace
 loop

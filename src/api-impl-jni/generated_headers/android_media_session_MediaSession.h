@@ -7,6 +7,10 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_media_session_MediaSession_FLAG_HANDLES_MEDIA_BUTTONS
+#define android_media_session_MediaSession_FLAG_HANDLES_MEDIA_BUTTONS 1L
+#undef android_media_session_MediaSession_FLAG_HANDLES_TRANSPORT_CONTROLS
+#define android_media_session_MediaSession_FLAG_HANDLES_TRANSPORT_CONTROLS 2L
 /*
  * Class:     android_media_session_MediaSession
  * Method:    nativeSetState

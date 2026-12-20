@@ -15,10 +15,6 @@ extern "C" {
 #define android_content_res_AssetManager_ACCESS_STREAMING 2L
 #undef android_content_res_AssetManager_ACCESS_BUFFER
 #define android_content_res_AssetManager_ACCESS_BUFFER 3L
-#undef android_content_res_AssetManager_localLOGV
-#define android_content_res_AssetManager_localLOGV 0L
-#undef android_content_res_AssetManager_DEBUG_REFS
-#define android_content_res_AssetManager_DEBUG_REFS 0L
 #undef android_content_res_AssetManager_STYLE_NUM_ENTRIES
 #define android_content_res_AssetManager_STYLE_NUM_ENTRIES 7L
 #undef android_content_res_AssetManager_STYLE_TYPE
@@ -37,355 +33,299 @@ extern "C" {
 #define android_content_res_AssetManager_STYLE_SOURCE_RESOURCE_ID 6L
 /*
  * Class:     android_content_res_AssetManager
- * Method:    getPooledString
- * Signature: (II)Ljava/lang/CharSequence;
+ * Method:    nativeLoadSource
+ * Signature: (Ljava/lang/String;ZZ)J
  */
-JNIEXPORT jobject JNICALL Java_android_content_res_AssetManager_getPooledString
-  (JNIEnv *, jobject, jint, jint);
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeLoadSource
+  (JNIEnv *, jclass, jstring, jboolean, jboolean);
 
 /*
  * Class:     android_content_res_AssetManager
- * Method:    list
- * Signature: (Ljava/lang/String;)[Ljava/lang/String;
- */
-JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_list
-  (JNIEnv *, jobject, jstring);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    addAssetPathNative
- * Signature: (Ljava/lang/String;)I
- */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_addAssetPathNative
-  (JNIEnv *, jobject, jstring);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    isUpToDate
- * Signature: ()Z
- */
-JNIEXPORT jboolean JNICALL Java_android_content_res_AssetManager_isUpToDate
-  (JNIEnv *, jobject);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    setLocale
- * Signature: (Ljava/lang/String;)V
- */
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_setLocale
-  (JNIEnv *, jobject, jstring);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    getLocales
- * Signature: ()[Ljava/lang/String;
- */
-JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_getLocales
-  (JNIEnv *, jobject);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    setConfiguration
- * Signature: (IILjava/lang/String;IIIIIIIIIIIIII)V
- */
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_setConfiguration
-  (JNIEnv *, jobject, jint, jint, jstring, jint, jint, jint, jint, jint, jint, jint, jint, jint, jint, jint, jint, jint, jint);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    getResourceIdentifier
- * Signature: (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I
- */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_getResourceIdentifier
-  (JNIEnv *, jobject, jstring, jstring, jstring);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    getResourceName
- * Signature: (I)Ljava/lang/String;
- */
-JNIEXPORT jstring JNICALL Java_android_content_res_AssetManager_getResourceName
-  (JNIEnv *, jobject, jint);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    getResourcePackageName
- * Signature: (I)Ljava/lang/String;
- */
-JNIEXPORT jstring JNICALL Java_android_content_res_AssetManager_getResourcePackageName
-  (JNIEnv *, jobject, jint);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    getResourceTypeName
- * Signature: (I)Ljava/lang/String;
- */
-JNIEXPORT jstring JNICALL Java_android_content_res_AssetManager_getResourceTypeName
-  (JNIEnv *, jobject, jint);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    getResourceEntryName
- * Signature: (I)Ljava/lang/String;
- */
-JNIEXPORT jstring JNICALL Java_android_content_res_AssetManager_getResourceEntryName
-  (JNIEnv *, jobject, jint);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    openAsset
- * Signature: (Ljava/lang/String;I)J
- */
-JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_openAsset
-  (JNIEnv *, jobject, jstring, jint);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    openAssetFd
- * Signature: (Ljava/lang/String;I[J[J)I
- */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_openAssetFd
-  (JNIEnv *, jobject, jstring, jint, jlongArray, jlongArray);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    destroyAsset
- * Signature: (J)V
- */
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_destroyAsset
-  (JNIEnv *, jobject, jlong);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    readAssetChar
- * Signature: (J)I
- */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_readAssetChar
-  (JNIEnv *, jobject, jlong);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    readAsset
- * Signature: (J[BJJ)I
- */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_readAsset
-  (JNIEnv *, jobject, jlong, jbyteArray, jlong, jlong);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    seekAsset
- * Signature: (JJI)J
- */
-JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_seekAsset
-  (JNIEnv *, jobject, jlong, jlong, jint);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    getAssetLength
+ * Method:    nativeSourceManager
  * Signature: (J)J
  */
-JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_getAssetLength
-  (JNIEnv *, jobject, jlong);
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeSourceManager
+  (JNIEnv *, jclass, jlong);
 
 /*
  * Class:     android_content_res_AssetManager
- * Method:    getAssetRemainingLength
- * Signature: (J)J
- */
-JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_getAssetRemainingLength
-  (JNIEnv *, jobject, jlong);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    loadResourceValue
- * Signature: (ISLandroid/util/TypedValue;Z)I
- */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_loadResourceValue
-  (JNIEnv *, jobject, jint, jshort, jobject, jboolean);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    loadResourceBagValue
- * Signature: (IILandroid/util/TypedValue;Z)I
- */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_loadResourceBagValue
-  (JNIEnv *, jobject, jint, jint, jobject, jboolean);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    applyStyle
- * Signature: (JJII[IIJJ)V
- */
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_applyStyle
-  (JNIEnv *, jobject, jlong, jlong, jint, jint, jintArray, jint, jlong, jlong);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    resolveAttrs
- * Signature: (JII[I[I[I[I)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_content_res_AssetManager_resolveAttrs
-  (JNIEnv *, jobject, jlong, jint, jint, jintArray, jintArray, jintArray, jintArray);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    retrieveAttributes
- * Signature: (J[IIJJ)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_content_res_AssetManager_retrieveAttributes
-  (JNIEnv *, jobject, jlong, jintArray, jint, jlong, jlong);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    getArraySize
- * Signature: (I)I
- */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_getArraySize
-  (JNIEnv *, jobject, jint);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    retrieveArray
- * Signature: (I[I)I
- */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_retrieveArray
-  (JNIEnv *, jobject, jint, jintArray);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    getStringBlockCount
- * Signature: ()I
- */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_getStringBlockCount
-  (JNIEnv *, jobject);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    getNativeStringBlock
- * Signature: (I)I
- */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_getNativeStringBlock
-  (JNIEnv *, jobject, jint);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    getCookieName
- * Signature: (I)Ljava/lang/String;
- */
-JNIEXPORT jstring JNICALL Java_android_content_res_AssetManager_getCookieName
-  (JNIEnv *, jobject, jint);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    getGlobalAssetCount
- * Signature: ()I
- */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_getGlobalAssetCount
-  (JNIEnv *, jclass);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    getAssetAllocations
- * Signature: ()Ljava/lang/String;
- */
-JNIEXPORT jstring JNICALL Java_android_content_res_AssetManager_getAssetAllocations
-  (JNIEnv *, jclass);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    getGlobalAssetManagerCount
- * Signature: ()I
- */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_getGlobalAssetManagerCount
-  (JNIEnv *, jclass);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    newTheme
+ * Method:    nativeCreate
  * Signature: ()J
  */
-JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_newTheme
-  (JNIEnv *, jobject);
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeCreate
+  (JNIEnv *, jclass);
 
 /*
  * Class:     android_content_res_AssetManager
- * Method:    deleteTheme
+ * Method:    nativeSetApkAssets
+ * Signature: (J[J)V
+ */
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeSetApkAssets
+  (JNIEnv *, jclass, jlong, jlongArray);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeSetConfiguration
+ * Signature: (JIILjava/lang/String;IIIIIIIIIIIIII)V
+ */
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeSetConfiguration
+  (JNIEnv *, jclass, jlong, jint, jint, jstring, jint, jint, jint, jint, jint, jint, jint, jint, jint, jint, jint, jint, jint, jint);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeSetLocale
+ * Signature: (JLjava/lang/String;)V
+ */
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeSetLocale
+  (JNIEnv *, jclass, jlong, jstring);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeList
+ * Signature: (JLjava/lang/String;)[Ljava/lang/String;
+ */
+JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeList
+  (JNIEnv *, jclass, jlong, jstring);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeOpen
+ * Signature: (JLjava/lang/String;I)J
+ */
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeOpen
+  (JNIEnv *, jclass, jlong, jstring, jint);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeOpenFd
+ * Signature: (JLjava/lang/String;[J)I
+ */
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeOpenFd
+  (JNIEnv *, jclass, jlong, jstring, jlongArray);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeOpenXml
+ * Signature: (JIJLjava/lang/String;)J
+ */
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeOpenXml
+  (JNIEnv *, jclass, jlong, jint, jlong, jstring);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeAssetDestroy
  * Signature: (J)V
  */
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_deleteTheme
-  (JNIEnv *, jobject, jlong);
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeAssetDestroy
+  (JNIEnv *, jclass, jlong);
 
 /*
  * Class:     android_content_res_AssetManager
- * Method:    applyThemeStyle
- * Signature: (JIZ)V
+ * Method:    nativeAssetReadChar
+ * Signature: (J)I
  */
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_applyThemeStyle
-  (JNIEnv *, jobject, jlong, jint, jboolean);
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeAssetReadChar
+  (JNIEnv *, jclass, jlong);
 
 /*
  * Class:     android_content_res_AssetManager
- * Method:    copyTheme
+ * Method:    nativeAssetRead
+ * Signature: (J[BII)I
+ */
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeAssetRead
+  (JNIEnv *, jclass, jlong, jbyteArray, jint, jint);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeAssetSeek
+ * Signature: (JJI)J
+ */
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeAssetSeek
+  (JNIEnv *, jclass, jlong, jlong, jint);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeAssetGetLength
+ * Signature: (J)J
+ */
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeAssetGetLength
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeAssetGetRemainingLength
+ * Signature: (J)J
+ */
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeAssetGetRemainingLength
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeGetResourceValue
+ * Signature: (JISLandroid/util/TypedValue;Z)I
+ */
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceValue
+  (JNIEnv *, jclass, jlong, jint, jshort, jobject, jboolean);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeGetResourceBagValue
+ * Signature: (JIILandroid/util/TypedValue;)I
+ */
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceBagValue
+  (JNIEnv *, jclass, jlong, jint, jint, jobject);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeGetStringPool
+ * Signature: (JI)J
+ */
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeGetStringPool
+  (JNIEnv *, jclass, jlong, jint);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeGetResourceStringArray
+ * Signature: (JI)[Ljava/lang/String;
+ */
+JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetResourceStringArray
+  (JNIEnv *, jclass, jlong, jint);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeGetResourceStringArrayInfo
+ * Signature: (JI)[I
+ */
+JNIEXPORT jintArray JNICALL Java_android_content_res_AssetManager_nativeGetResourceStringArrayInfo
+  (JNIEnv *, jclass, jlong, jint);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeGetResourceIntArray
+ * Signature: (JI)[I
+ */
+JNIEXPORT jintArray JNICALL Java_android_content_res_AssetManager_nativeGetResourceIntArray
+  (JNIEnv *, jclass, jlong, jint);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeGetResourceArraySize
+ * Signature: (JI)I
+ */
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceArraySize
+  (JNIEnv *, jclass, jlong, jint);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeGetResourceArray
+ * Signature: (JI[I)I
+ */
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceArray
+  (JNIEnv *, jclass, jlong, jint, jintArray);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeGetResourceIdentifier
+ * Signature: (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)I
+ */
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceIdentifier
+  (JNIEnv *, jclass, jlong, jstring, jstring, jstring);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeGetResourceNameParts
+ * Signature: (JI)[Ljava/lang/String;
+ */
+JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetResourceNameParts
+  (JNIEnv *, jclass, jlong, jint);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeGetLocales
+ * Signature: (JZ)[Ljava/lang/String;
+ */
+JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetLocales
+  (JNIEnv *, jclass, jlong, jboolean);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeApplyStyle
+ * Signature: (JJIIJ[IIJJ)V
+ */
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeApplyStyle
+  (JNIEnv *, jclass, jlong, jlong, jint, jint, jlong, jintArray, jint, jlong, jlong);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeResolveAttrs
+ * Signature: (JJII[I[I[I[I)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_content_res_AssetManager_nativeResolveAttrs
+  (JNIEnv *, jclass, jlong, jlong, jint, jint, jintArray, jintArray, jintArray, jintArray);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeRetrieveAttributes
+ * Signature: (JJ[IIJJ)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_content_res_AssetManager_nativeRetrieveAttributes
+  (JNIEnv *, jclass, jlong, jlong, jintArray, jint, jlong, jlong);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeThemeCreate
+ * Signature: (J)J
+ */
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeThemeCreate
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_content_res_AssetManager
+ * Method:    nativeThemeDestroy
  * Signature: (JJ)V
  */
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_copyTheme
-  (JNIEnv *, jobject, jlong, jlong);
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeThemeDestroy
+  (JNIEnv *, jclass, jlong, jlong);
 
 /*
  * Class:     android_content_res_AssetManager
- * Method:    loadThemeAttributeValue
- * Signature: (JILandroid/util/TypedValue;Z)I
+ * Method:    nativeThemeApplyStyle
+ * Signature: (JJIZ)V
  */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_loadThemeAttributeValue
-  (JNIEnv *, jobject, jlong, jint, jobject, jboolean);
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeThemeApplyStyle
+  (JNIEnv *, jclass, jlong, jlong, jint, jboolean);
 
 /*
  * Class:     android_content_res_AssetManager
- * Method:    dumpTheme
- * Signature: (JILjava/lang/String;Ljava/lang/String;)V
+ * Method:    nativeThemeCopy
+ * Signature: (JJJ)V
  */
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_dumpTheme
-  (JNIEnv *, jclass, jlong, jint, jstring, jstring);
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeThemeCopy
+  (JNIEnv *, jclass, jlong, jlong, jlong);
 
 /*
  * Class:     android_content_res_AssetManager
- * Method:    openXmlAssetNative
- * Signature: (ILjava/lang/String;)J
+ * Method:    nativeThemeGetAttributeValue
+ * Signature: (JJILandroid/util/TypedValue;Z)I
  */
-JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_openXmlAssetNative
-  (JNIEnv *, jobject, jint, jstring);
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeThemeGetAttributeValue
+  (JNIEnv *, jclass, jlong, jlong, jint, jobject, jboolean);
 
 /*
  * Class:     android_content_res_AssetManager
- * Method:    getArrayStringResource
- * Signature: (I)[Ljava/lang/String;
+ * Method:    nativeGetGlobalAssetCount
+ * Signature: ()I
  */
-JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_getArrayStringResource
-  (JNIEnv *, jobject, jint);
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetGlobalAssetCount
+  (JNIEnv *, jclass);
 
 /*
  * Class:     android_content_res_AssetManager
- * Method:    getArrayStringInfo
- * Signature: (I)[I
+ * Method:    nativeGetGlobalAssetManagerCount
+ * Signature: ()I
  */
-JNIEXPORT jintArray JNICALL Java_android_content_res_AssetManager_getArrayStringInfo
-  (JNIEnv *, jobject, jint);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    init
- * Signature: (I)V
- */
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_init
-  (JNIEnv *, jobject, jint);
-
-/*
- * Class:     android_content_res_AssetManager
- * Method:    native_setApkAssets
- * Signature: ([Ljava/lang/Object;I)V
- */
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_native_1setApkAssets
-  (JNIEnv *, jobject, jobjectArray, jint);
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetGlobalAssetManagerCount
+  (JNIEnv *, jclass);
 
 #ifdef __cplusplus
 }

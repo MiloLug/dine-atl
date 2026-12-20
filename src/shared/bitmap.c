@@ -56,6 +56,14 @@ static bool config_rounds(enum gfx_bitmap_config config)
 	return config == GFX_BITMAP_RGB_565 || config == GFX_BITMAP_ARGB_4444 || config == GFX_BITMAP_ALPHA_8;
 }
 
+/* Bitmap.getGenerationId: ids from one process-wide sequence, so two bitmaps never share one. */
+static atomic_uint next_generation;
+
+static unsigned take_generation(void)
+{
+	return atomic_fetch_add(&next_generation, 1) + 1;
+}
+
 static struct gfx_bitmap *bitmap_new(int width, int height, enum gfx_bitmap_config config, uint32_t *words)
 {
 	struct gfx_bitmap *bitmap = calloc(1, sizeof(*bitmap));
@@ -64,6 +72,7 @@ static struct gfx_bitmap *bitmap_new(int width, int height, enum gfx_bitmap_conf
 	bitmap->height = height;
 	bitmap->config = config;
 	bitmap->words = words;
+	atomic_init(&bitmap->generation, take_generation());
 	pthread_mutex_init(&bitmap->image_lock, NULL);
 	return bitmap;
 }
@@ -125,9 +134,13 @@ void gfx_bitmap_unref(struct gfx_bitmap *bitmap)
 	free(bitmap);
 }
 
+// raise only: a racing change may have stored a later id, and the image caches need it to rise
 void bitmap_changed(struct gfx_bitmap *bitmap)
 {
-	atomic_fetch_add(&bitmap->generation, 1);
+	unsigned id = take_generation();
+	unsigned old = atomic_load(&bitmap->generation);
+	while ((int)(id - old) > 0 && !atomic_compare_exchange_weak(&bitmap->generation, &old, id))
+		;
 }
 
 void bitmap_round(struct gfx_bitmap *bitmap, int x0, int y0, int x1, int y1)

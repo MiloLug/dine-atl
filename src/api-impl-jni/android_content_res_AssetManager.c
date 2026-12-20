@@ -1,698 +1,738 @@
-#define _GNU_SOURCE // asprintf
+/* Portions Copyright (C) 2006 The Android Open Source Project, from core/jni/android_util_AssetManager.cpp
+ * at android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md. */
 
-#include <errno.h>
-#include <fcntl.h>
-#include <stddef.h>
+#include <androidfw/androidfw_c_api.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <unistd.h>
 
-#include <androidfw/androidfw_c_api.h>
-
-#include "defines.h"
-#include "util.h"
 #include "jni_calls.h"
+#include "src/api-impl-jni/defines.h"
+#include "src/api-impl-jni/generated_headers/android_content_res_AssetManager.h"
 
-#include "src/shared/upcall.h"
-#include "generated_headers/android_content_res_AssetManager.h"
+/* AssetManager.java orders the sources and walks them; each open here reads one manager. Every
+ * access to a manager goes under its AssetManager_lock, a plain mutex: nothing locks one twice. */
 
-#include <dirent.h>
-#include <stdio.h>
+#define STYLE_NUM_ENTRIES android_content_res_AssetManager_STYLE_NUM_ENTRIES
 
-#define JAVA_ENUM_CLASS android_content_res_AssetManager
-enum {
-	JAVA_ENUM(STYLE_TYPE),
-	JAVA_ENUM(STYLE_DATA),
-	JAVA_ENUM(STYLE_ASSET_COOKIE),
-	JAVA_ENUM(STYLE_RESOURCE_ID),
-	JAVA_ENUM(STYLE_CHANGING_CONFIGURATIONS),
-	JAVA_ENUM(STYLE_DENSITY),
-	JAVA_ENUM(STYLE_NUM_ENTRIES),
+#ifdef __APPLE__
+#define MTIME(st) ((st)->st_mtimespec)
+#else
+#define MTIME(st) ((st)->st_mtim)
+#endif
+
+static atomic_int asset_count;
+static atomic_int manager_count;
+
+static jint java_cookie(ApkAssetsCookie cookie)
+{
+	return cookie >= 0 ? cookie + 1 : -1;
+}
+
+/* One ApkAssets per file version for the whole process: androidfw can't free them and they hold
+ * no app state. Each also gets a manager of its own, for the opens of a cookie. */
+struct source {
+	char *path;
+	bool dir, system;
+	struct stat st;
+	const struct ApkAssets *apk;
+	struct AssetManager *alone;
 };
-#undef JAVA_ENUM_CLASS
 
-#define JAVA_COOKIE(cookie)   (cookie != -1 ? (jint)(cookie + 1) : -1)
-#define NATIVE_COOKIE(cookie) (cookie != -1 ? (ApkAssetsCookie)(cookie - 1) : -1)
+static pthread_mutex_t sources_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct source *sources;
+static size_t sources_len;
 
-void _AssetManager_unlock(struct AssetManager **asset_manager)
+static bool same_version(const struct stat *a, const struct stat *b)
 {
-	AssetManager_unlock(*asset_manager);
+	return a->st_dev == b->st_dev && a->st_ino == b->st_ino && a->st_size == b->st_size &&
+	       MTIME(a).tv_sec == MTIME(b).tv_sec && MTIME(a).tv_nsec == MTIME(b).tv_nsec;
 }
 
-#define AM_SCOPEDLOCK(asset_manager)      \
-	AssetManager_lock(asset_manager); \
-	__attribute__((__cleanup__(_AssetManager_unlock))) struct AssetManager *_RESERVED_am = asset_manager;
-
-JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_openAsset(JNIEnv *env, jobject this, jstring _file_name, jint mode)
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeLoadSource(JNIEnv *env, jclass class, jstring java_path, jboolean dir, jboolean system)
 {
-	const char *file_name = _CSTRING(_file_name);
-
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	struct Asset *asset = AssetManager_openNonAsset(asset_manager, file_name, mode);
-	android_log_printf(ANDROID_LOG_VERBOSE, "[" __FILE__ "]", "AssetManager_openAsset(%p, %s, %d) returns %p\n", asset_manager, file_name, mode, asset);
-
-	return _INTPTR(asset);
+	const char *path = (*env)->GetStringUTFChars(env, java_path, NULL);
+	const struct ApkAssets *apk = NULL;
+	struct stat st;
+	if (stat(path, &st) == 0) {
+		pthread_mutex_lock(&sources_lock);
+		for (size_t i = 0; i < sources_len && !apk; i++) {
+			struct source *source = &sources[i];
+			if (source->dir == dir && source->system == system && same_version(&source->st, &st) && !strcmp(source->path, path))
+				apk = source->apk;
+		}
+		if (!apk && (apk = dir ? ApkAssets_loadDir(path) : ApkAssets_load(path, system))) {
+			sources = realloc(sources, (sources_len + 1) * sizeof(*sources));
+			sources[sources_len++] = (struct source){.path = strdup(path), .dir = dir, .system = system, .st = st, .apk = apk};
+		}
+		pthread_mutex_unlock(&sources_lock);
+	}
+	(*env)->ReleaseStringUTFChars(env, java_path, path);
+	return _INTPTR(apk);
 }
 
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_openAssetFd(JNIEnv *env, jobject this, jstring _file_name, jint mode, jlongArray _offset, jlongArray _size)
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeSourceManager(JNIEnv *env, jclass class, jlong apk_ptr)
 {
-	int fd;
-	off_t offset;
-	off_t size;
+	const struct ApkAssets *apk = _PTR(apk_ptr);
+	struct AssetManager *alone = NULL;
+	pthread_mutex_lock(&sources_lock);
+	for (size_t i = 0; i < sources_len && !alone; i++) {
+		if (sources[i].apk != apk)
+			continue;
+		if (!sources[i].alone) {
+			sources[i].alone = AssetManager_new();
+			AssetManager_setApkAssets(sources[i].alone, &apk, 1, true, false);
+		}
+		alone = sources[i].alone;
+	}
+	pthread_mutex_unlock(&sources_lock);
+	return _INTPTR(alone);
+}
 
-	const char *file_name = _CSTRING(_file_name);
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeCreate(JNIEnv *env, jclass class)
+{
+	atomic_fetch_add(&manager_count, 1);
+	return _INTPTR(AssetManager_new());
+}
 
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	struct Asset *asset = AssetManager_openNonAsset(asset_manager, file_name, mode);
-	android_log_printf(ANDROID_LOG_VERBOSE, "[" __FILE__ "]", "AssetManager_openAssetFd(%p, %s, %d, ...)\n", asset_manager, file_name, mode);
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeSetApkAssets(JNIEnv *env, jclass class, jlong ptr, jlongArray java_apks)
+{
+	struct AssetManager *am = _PTR(ptr);
+	jsize len = (*env)->GetArrayLength(env, java_apks);
+	jlong *ptrs = (*env)->GetLongArrayElements(env, java_apks, NULL);
+	const struct ApkAssets **apks = malloc((len ? len : 1) * sizeof(*apks));
+	for (jsize i = 0; i < len; i++)
+		apks[i] = _PTR(ptrs[i]);
+	(*env)->ReleaseLongArrayElements(env, java_apks, ptrs, JNI_ABORT);
+	AssetManager_lock(am);
+	AssetManager_setApkAssets(am, apks, len, true, true);
+	AssetManager_unlock(am);
+	free(apks);
+}
 
-	fd = Asset_openFileDescriptor(asset, &offset, &size);
+/* Copyright (C) 2006 The Android Open Source Project */
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeSetConfiguration(JNIEnv *env, jclass class, jlong ptr, jint mcc, jint mnc, jstring locale, jint orientation, jint touchscreen, jint density, jint keyboard, jint keyboard_hidden, jint navigation, jint screen_width, jint screen_height, jint smallest_screen_width_dp, jint screen_width_dp, jint screen_height_dp, jint screen_layout, jint ui_mode, jint major_version)
+{
+	struct AssetManager *am = _PTR(ptr);
+	struct ResTable_config configuration;
+	memset(&configuration, 0, sizeof(configuration));
+	configuration.mcc = mcc;
+	configuration.mnc = mnc;
+	configuration.orientation = orientation;
+	configuration.touchscreen = touchscreen;
+	configuration.density = density;
+	configuration.keyboard = keyboard;
+	configuration.inputFlags = keyboard_hidden;
+	configuration.navigation = navigation;
+	configuration.screenWidth = screen_width;
+	configuration.screenHeight = screen_height;
+	configuration.smallestScreenWidthDp = smallest_screen_width_dp;
+	configuration.screenWidthDp = screen_width_dp;
+	configuration.screenHeightDp = screen_height_dp;
+	configuration.screenLayout = screen_layout;
+	configuration.uiMode = ui_mode;
+	configuration.sdkVersion = major_version;
 
-	(*env)->SetLongArrayRegion(env, _offset, 0, 1, (jlong[]){offset});
-	(*env)->SetLongArrayRegion(env, _size, 0, 1, (jlong[]){size});
+	if (locale) {
+		const char *locale_utf8 = (*env)->GetStringUTFChars(env, locale, NULL);
+		ResTable_config_setBcp47Locale(&configuration, locale_utf8);
+		(*env)->ReleaseStringUTFChars(env, locale, locale_utf8);
+	}
 
+	// Java's screenLayout carries the round qualifier, which C++ keeps in screenLayout2.
+	configuration.screenLayout2 = (screen_layout & 0x300) >> 8;
+
+	AssetManager_lock(am);
+	AssetManager_setConfiguration(am, &configuration);
+	AssetManager_unlock(am);
+}
+
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeSetLocale(JNIEnv *env, jclass class, jlong ptr, jstring locale)
+{
+	struct AssetManager *am = _PTR(ptr);
+	const char *locale_utf8 = (*env)->GetStringUTFChars(env, locale, NULL);
+	struct ResTable_config configuration;
+	AssetManager_lock(am);
+	AssetManager_getConfiguration(am, &configuration);
+	ResTable_config_setBcp47Locale(&configuration, locale_utf8);
+	AssetManager_setConfiguration(am, &configuration);
+	AssetManager_unlock(am);
+	(*env)->ReleaseStringUTFChars(env, locale, locale_utf8);
+}
+
+static jobjectArray string_array(JNIEnv *env, size_t len)
+{
+	return (*env)->NewObjectArray(env, len, jc_class(env, JC_CLASS_String), NULL);
+}
+
+// null: no such directory
+JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeList(JNIEnv *env, jclass class, jlong ptr, jstring path)
+{
+	struct AssetManager *am = _PTR(ptr);
+	const char *path_utf8 = (*env)->GetStringUTFChars(env, path, NULL);
+	AssetManager_lock(am);
+	struct AssetDir *dir = AssetManager_openDir(am, path_utf8);
+	AssetManager_unlock(am);
+	(*env)->ReleaseStringUTFChars(env, path, path_utf8);
+	if (!dir)
+		return NULL;
+	size_t count = AssetDir_getFileCount(dir);
+	jobjectArray array = string_array(env, count);
+	for (size_t i = 0; array && i < count; i++) {
+		jstring name = (*env)->NewStringUTF(env, AssetDir_getFileName(dir, i));
+		if ((*env)->ExceptionCheck(env)) {
+			array = NULL;
+			break;
+		}
+		(*env)->SetObjectArrayElement(env, array, i, name);
+		(*env)->DeleteLocalRef(env, name);
+	}
+	AssetDir_delete(dir);
+	return array;
+}
+
+static struct Asset *open_asset(JNIEnv *env, struct AssetManager *am, jstring name, jint mode)
+{
+	const char *name_utf8 = (*env)->GetStringUTFChars(env, name, NULL);
+	AssetManager_lock(am);
+	struct Asset *asset = AssetManager_openNonAsset(am, name_utf8, mode);
+	AssetManager_unlock(am);
+	(*env)->ReleaseStringUTFChars(env, name, name_utf8);
+	if (asset)
+		atomic_fetch_add(&asset_count, 1);
+	return asset;
+}
+
+// 0: the manager has no such file
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeOpen(JNIEnv *env, jclass class, jlong manager, jstring name, jint mode)
+{
+	return _INTPTR(open_asset(env, _PTR(manager), name, mode));
+}
+
+/* Copyright (C) 2006 The Android Open Source Project; -1: no such file, -2: it can't be opened as
+ * a descriptor (compressed) */
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeOpenFd(JNIEnv *env, jclass class, jlong manager, jstring name, jlongArray out_offsets)
+{
+	struct Asset *asset = open_asset(env, _PTR(manager), name, ACCESS_RANDOM);
+	if (!asset)
+		return -1;
+	off64_t start, length;
+	int fd = Asset_openFileDescriptor(asset, &start, &length);
+	Asset_delete(asset);
+	atomic_fetch_sub(&asset_count, 1);
+	if (fd < 0)
+		return -2;
+	jlong offsets[2] = {start, length};
+	(*env)->SetLongArrayRegion(env, out_offsets, 0, 2, offsets);
 	return fd;
 }
 
-JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_getAssetLength(JNIEnv *env, jobject this, jlong _asset)
+/* Copyright (C) 2006 The Android Open Source Project; the tree takes ptr's dynamic reference table
+ * of cookie, the source the bytes came from. 0: no such file, -1: not compiled XML */
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeOpenXml(JNIEnv *env, jclass class, jlong ptr, jint cookie, jlong manager, jstring name)
 {
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-
-	struct Asset *asset = _PTR(_asset);
-	return Asset_getLength(asset);
-}
-
-JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_getAssetRemainingLength(JNIEnv *env, jobject this, jlong _asset)
-{
-	struct Asset *asset = _PTR(_asset);
-	return Asset_getRemainingLength(asset);
-}
-
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_readAsset(JNIEnv *env, jobject this, jlong _asset, jbyteArray b, jlong offset, jlong length)
-{
-	int ret;
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-
-	struct Asset *asset = _PTR(_asset);
-	jbyte *array = _GET_BYTE_ARRAY_ELEMENTS(b);
-	ret = Asset_read(asset, &array[offset], length);
-	_RELEASE_BYTE_ARRAY_ELEMENTS(b, array);
-
-	return ret;
-}
-
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_readAssetChar(JNIEnv *env, jobject this, jlong _asset)
-{
-	int ret;
-	uint8_t byte;
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-
-	struct Asset *asset = _PTR(_asset);
-	ret = Asset_read(asset, &byte, 1);
-	return (ret == 1) ? byte : -1;
-}
-
-JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_seekAsset(JNIEnv *env, jobject this, jlong _asset, jlong offset, jint whence)
-{
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-
-	struct Asset *asset = _PTR(_asset);
-	return Asset_seek(asset, offset, whence);
-}
-
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_destroyAsset(JNIEnv *env, jobject this, jlong _asset)
-{
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-
-	struct Asset *asset = _PTR(_asset);
+	struct Asset *asset = open_asset(env, _PTR(manager), name, ACCESS_BUFFER);
+	if (!asset)
+		return 0;
+	struct AssetManager *am = _PTR(ptr);
+	AssetManager_lock(am);
+	struct ResXMLTree *tree = ResXMLTree_new2(AssetManager_getDynamicRefTableForCookie(am, cookie));
+	AssetManager_unlock(am);
+	ResXMLTree_setTo(tree, Asset_getBuffer(asset, true), Asset_getLength(asset), true);
 	Asset_delete(asset);
-}
-
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_init(JNIEnv *env, jobject this, jint sdk_version)
-{
-	struct AssetManager *asset_manager = AssetManager_new();
-	const struct ResTable_config config = {
-		.density = atl_screen_get()->density_dpi,
-		.sdkVersion = sdk_version,
-	};
-	AssetManager_setConfiguration(asset_manager, &config);
-	jc_set_AssetManager_mObject(env, this, _INTPTR(asset_manager));
-}
-
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_native_1setApkAssets(JNIEnv *env, jobject this, jobjectArray paths, int num_assets)
-{
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	const struct ApkAssets *apk_assets[num_assets];
-	int actual_count = 0;
-	for (int i = 0; i < num_assets; i++) {
-		jstring path_jstr = (jstring)((*env)->GetObjectArrayElement(env, paths, i));
-		if (path_jstr == NULL)
-			continue;
-		const char *path = (*env)->GetStringUTFChars(env, path_jstr, NULL);
-		const struct ApkAssets *a;
-		if (path[strlen(path) - 1] == '/')
-			a = ApkAssets_loadDir(strdup(path));
-		else
-			a = ApkAssets_load(strdup(path), false);
-		if (a == NULL)
-			android_log_printf(ANDROID_LOG_WARN, "[" __FILE__ "]", "failed to load ApkAssets from %s\n", path);
-		(*env)->ReleaseStringUTFChars(env, path_jstr, path);
-		if (a != NULL)
-			apk_assets[actual_count++] = a;
+	atomic_fetch_sub(&asset_count, 1);
+	if (ResXMLTree_getError(tree)) {
+		ResXMLTree_delete(tree);
+		return -1;
 	}
-	if (actual_count > 0)
-		AssetManager_setApkAssets(asset_manager, apk_assets, actual_count, true, true);
+	return _INTPTR(tree);
 }
 
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_loadResourceValue(JNIEnv *env, jobject this, jint ident, jshort density, jobject outValue, jboolean resolve)
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeAssetDestroy(JNIEnv *env, jclass class, jlong asset)
 {
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	uint32_t resId = ident;
+	Asset_delete(_PTR(asset));
+	atomic_fetch_sub(&asset_count, 1);
+}
+
+/* Copyright (C) 2006 The Android Open Source Project */
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeAssetReadChar(JNIEnv *env, jclass class, jlong asset)
+{
+	uint8_t b;
+	return Asset_read(_PTR(asset), &b, sizeof(b)) == sizeof(b) ? b : -1;
+}
+
+/* Copyright (C) 2006 The Android Open Source Project */
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeAssetRead(JNIEnv *env, jclass class, jlong asset, jbyteArray java_buffer, jint offset, jint len)
+{
+	if (len == 0)
+		return 0;
+
+	jsize buffer_len = (*env)->GetArrayLength(env, java_buffer);
+	if (offset < 0 || offset >= buffer_len || len < 0 || len > buffer_len || offset > buffer_len - len) {
+		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_IndexOutOfBoundsException), "");
+		return -1;
+	}
+
+	jbyte *buffer = (*env)->GetByteArrayElements(env, java_buffer, NULL);
+	int res = Asset_read(_PTR(asset), buffer + offset, len);
+	(*env)->ReleaseByteArrayElements(env, java_buffer, buffer, res > 0 ? 0 : JNI_ABORT);
+	if (res < 0) {
+		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_IOException), "");
+		return -1;
+	}
+	return res > 0 ? res : -1;
+}
+
+/* Copyright (C) 2006 The Android Open Source Project */
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeAssetSeek(JNIEnv *env, jclass class, jlong asset, jlong offset, jint whence)
+{
+	return Asset_seek(_PTR(asset), offset, whence > 0 ? SEEK_END : (whence < 0 ? SEEK_SET : SEEK_CUR));
+}
+
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeAssetGetLength(JNIEnv *env, jclass class, jlong asset)
+{
+	return Asset_getLength(_PTR(asset));
+}
+
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeAssetGetRemainingLength(JNIEnv *env, jclass class, jlong asset)
+{
+	return Asset_getRemainingLength(_PTR(asset));
+}
+
+/* Copyright (C) 2006 The Android Open Source Project; TypedValue.string is AssetManager.java's */
+static jint copy_value(JNIEnv *env, ApkAssetsCookie cookie, const struct Res_value *value, uint32_t ref, jobject out_typed_value)
+{
+	jc_set_TypedValue_type(env, out_typed_value, value->dataType);
+	jc_set_TypedValue_assetCookie(env, out_typed_value, java_cookie(cookie));
+	jc_set_TypedValue_data(env, out_typed_value, value->data);
+	jc_set_TypedValue_resourceId(env, out_typed_value, ref);
+	return java_cookie(cookie);
+}
+
+/* Copyright (C) 2006 The Android Open Source Project */
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceValue(JNIEnv *env, jclass class, jlong ptr, jint resid, jshort density, jobject typed_value, jboolean resolve_references)
+{
+	struct AssetManager *am = _PTR(ptr);
 	struct Res_value value;
-	uint32_t outSpecFlags;
-	struct ResTable_config outConfig;
-	uint32_t ref;
-	ApkAssetsCookie cookie = AssetManager_getResource(asset_manager, resId, false, density,
-	                                                  &value, &outConfig, &outSpecFlags);
-	if (resolve) {
-		cookie = AssetManager_resolveReference(asset_manager, cookie,
-		                                       &value, &outConfig,
-		                                       &outSpecFlags, &ref);
-	}
-	if (cookie >= 0) {
-		jc_set_TypedValue_type(env, outValue, value.dataType);
-		jc_set_TypedValue_data(env, outValue, value.data);
-		jc_set_TypedValue_resourceId(env, outValue, resId);
-		jc_set_TypedValue_assetCookie(env, outValue, JAVA_COOKIE(cookie));
-		if (value.dataType == TYPE_STRING) {
-			const struct ResStringPool *string_pool = AssetManager_getStringPoolForCookie(asset_manager, cookie);
-			size_t len;
-			const char16_t *string = ResStringPool_stringAt(string_pool, value.data, &len);
-			jc_set_TypedValue_string(env, outValue, (*env)->NewString(env, string, len));
-		} else {
-			jc_set_TypedValue_string(env, outValue, NULL);
-		}
-	}
-	return JAVA_COOKIE(cookie);
+	struct ResTable_config selected_config;
+	uint32_t flags;
+	AssetManager_lock(am);
+	ApkAssetsCookie cookie = AssetManager_getResource(am, resid, false, density, &value, &selected_config, &flags);
+	uint32_t ref = resid;
+	if (cookie >= 0 && resolve_references)
+		cookie = AssetManager_resolveReference(am, cookie, &value, &selected_config, &flags, &ref);
+	AssetManager_unlock(am);
+	if (cookie < 0)
+		return -1;
+	return copy_value(env, cookie, &value, ref, typed_value);
 }
 
-JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_getArrayStringResource(JNIEnv *env, jobject this, jint ident)
+/* Copyright (C) 2006 The Android Open Source Project */
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceBagValue(JNIEnv *env, jclass class, jlong ptr, jint resid, jint bag_entry_id, jobject typed_value)
 {
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	const struct ResolvedBag *bag = AssetManager_getBag(asset_manager, ident);
-	jobjectArray array = (*env)->NewObjectArray(env, bag->entry_count, jc_class(env, JC_CLASS_String), NULL);
-	for (int i = 0; i < bag->entry_count; i++) {
-		const struct ResolvedBag_Entry entry = bag->entries[i];
-		struct Res_value value = entry.value;
-		struct ResTable_config outConfig;
-		uint32_t outSpecFlags;
-		uint32_t ref;
-		ApkAssetsCookie cookie = AssetManager_resolveReference(asset_manager, entry.cookie,
-		                                                       &value, &outConfig,
-		                                                       &outSpecFlags, &ref);
-		if (value.dataType == TYPE_STRING) {
-			const struct ResStringPool *string_pool = AssetManager_getStringPoolForCookie(asset_manager, cookie);
-			if (string_pool == NULL)
-				continue;
-			size_t len;
-			const char16_t *string = ResStringPool_stringAt(string_pool, value.data, &len);
-			(*env)->SetObjectArrayElement(env, array, i, (*env)->NewString(env, string, len));
+	struct AssetManager *am = _PTR(ptr);
+	AssetManager_lock(am);
+	const struct ResolvedBag *bag = AssetManager_getBag(am, resid);
+	if (!bag) {
+		AssetManager_unlock(am);
+		return -1;
+	}
+
+	uint32_t type_spec_flags = bag->type_spec_flags;
+	ApkAssetsCookie cookie = -1;
+	const struct Res_value *bag_value = NULL;
+	for (uint32_t i = 0; i < bag->entry_count; i++) {
+		if (bag->entries[i].key == (uint32_t)bag_entry_id) {
+			cookie = bag->entries[i].cookie;
+			bag_value = &bag->entries[i].value;
+			// no break: the last entry with the key wins, as in AOSP
 		}
 	}
 
+	if (cookie < 0) {
+		AssetManager_unlock(am);
+		return -1;
+	}
+
+	struct Res_value value = *bag_value;
+	uint32_t ref = resid;
+	struct ResTable_config selected_config;
+	cookie = AssetManager_resolveReference(am, cookie, &value, &selected_config, &type_spec_flags, &ref);
+	AssetManager_unlock(am);
+	if (cookie < 0)
+		return -1;
+	return copy_value(env, cookie, &value, ref, typed_value);
+}
+
+// the pool of cookie's strings, which lives as long as the process: ApkAssets are never freed
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeGetStringPool(JNIEnv *env, jclass class, jlong ptr, jint cookie)
+{
+	struct AssetManager *am = _PTR(ptr);
+	AssetManager_lock(am);
+	const struct ResStringPool *pool = AssetManager_getStringPoolForCookie(am, cookie);
+	AssetManager_unlock(am);
+	return _INTPTR(pool);
+}
+
+static jstring pool_string(JNIEnv *env, const struct ResStringPool *pool, uint32_t index)
+{
+	size_t len;
+	const char *utf8 = ResStringPool_string8At(pool, index, &len);
+	if (utf8)
+		return (*env)->NewStringUTF(env, utf8);
+	const char16_t *utf16 = ResStringPool_stringAt(pool, index, &len);
+	return utf16 ? (*env)->NewString(env, (const jchar *)utf16, len) : NULL;
+}
+
+/* Copyright (C) 2006 The Android Open Source Project */
+JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetResourceStringArray(JNIEnv *env, jclass class, jlong ptr, jint resid)
+{
+	struct AssetManager *am = _PTR(ptr);
+	jobjectArray array = NULL;
+	AssetManager_lock(am);
+	const struct ResolvedBag *bag = AssetManager_getBag(am, resid);
+	if (bag)
+		array = string_array(env, bag->entry_count);
+	for (uint32_t i = 0; array && i < bag->entry_count; i++) {
+		struct Res_value value = bag->entries[i].value;
+		struct ResTable_config selected_config;
+		uint32_t flags, ref;
+		ApkAssetsCookie cookie = AssetManager_resolveReference(am, bag->entries[i].cookie, &value, &selected_config, &flags, &ref);
+		if (cookie < 0) {
+			array = NULL;
+			break;
+		}
+		if (value.dataType == TYPE_STRING) {
+			jstring string = pool_string(env, AssetManager_getStringPoolForCookie(am, cookie), value.data);
+			if ((*env)->ExceptionCheck(env)) {
+				array = NULL;
+				break;
+			}
+			(*env)->SetObjectArrayElement(env, array, i, string);
+			(*env)->DeleteLocalRef(env, string);
+		}
+	}
+	AssetManager_unlock(am);
 	return array;
 }
 
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_getResourceIdentifier(JNIEnv *env, jobject this, jstring name_jstr, jstring type_jstr, jstring package_jstr)
+/* Copyright (C) 2006 The Android Open Source Project; per entry its Java cookie and its string's
+ * index in that cookie's pool, -1 for a value of another type */
+JNIEXPORT jintArray JNICALL Java_android_content_res_AssetManager_nativeGetResourceStringArrayInfo(JNIEnv *env, jclass class, jlong ptr, jint resid)
 {
-	const char *name = "";
-	const char *type = "";
-	const char *package = "";
-	uint32_t ret;
-
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	if (name_jstr)
-		name = (*env)->GetStringUTFChars(env, name_jstr, NULL);
-	if (type_jstr)
-		type = (*env)->GetStringUTFChars(env, type_jstr, NULL);
-	if (package_jstr)
-		package = (*env)->GetStringUTFChars(env, package_jstr, NULL);
-
-	ret = AssetManager_getResourceId(asset_manager, name, type, package);
-	if (name_jstr)
-		(*env)->ReleaseStringUTFChars(env, name_jstr, name);
-	if (type_jstr)
-		(*env)->ReleaseStringUTFChars(env, type_jstr, type);
-	if (package_jstr)
-		(*env)->ReleaseStringUTFChars(env, package_jstr, package);
-	return ret;
+	struct AssetManager *am = _PTR(ptr);
+	AssetManager_lock(am);
+	const struct ResolvedBag *bag = AssetManager_getBag(am, resid);
+	if (!bag) {
+		AssetManager_unlock(am);
+		return NULL;
+	}
+	jint *info = malloc((bag->entry_count ? bag->entry_count : 1) * 2 * sizeof(*info));
+	uint32_t count = bag->entry_count;
+	bool ok = true;
+	for (uint32_t i = 0; ok && i < count; i++) {
+		struct Res_value value = bag->entries[i].value;
+		struct ResTable_config selected_config;
+		uint32_t flags, ref;
+		ApkAssetsCookie cookie = AssetManager_resolveReference(am, bag->entries[i].cookie, &value, &selected_config, &flags, &ref);
+		ok = cookie >= 0;
+		info[i * 2] = java_cookie(cookie);
+		info[i * 2 + 1] = value.dataType == TYPE_STRING ? (jint)value.data : -1;
+	}
+	AssetManager_unlock(am);
+	jintArray array = ok ? (*env)->NewIntArray(env, count * 2) : NULL;
+	if (array)
+		(*env)->SetIntArrayRegion(env, array, 0, count * 2, info);
+	free(info);
+	return array;
 }
 
-JNIEXPORT jobject JNICALL Java_android_content_res_AssetManager_getPooledString(JNIEnv *env, jobject this, jint cookie, jint index)
+/* Copyright (C) 2006 The Android Open Source Project */
+JNIEXPORT jintArray JNICALL Java_android_content_res_AssetManager_nativeGetResourceIntArray(JNIEnv *env, jclass class, jlong ptr, jint resid)
 {
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	const struct ResStringPool *string_pool = AssetManager_getStringPoolForCookie(asset_manager, NATIVE_COOKIE(cookie));
-	size_t len;
-	const char16_t *string = ResStringPool_stringAt(string_pool, index, &len);
-	return (*env)->NewString(env, string, len);
+	struct AssetManager *am = _PTR(ptr);
+	AssetManager_lock(am);
+	const struct ResolvedBag *bag = AssetManager_getBag(am, resid);
+	if (!bag) {
+		AssetManager_unlock(am);
+		return NULL;
+	}
+	uint32_t count = bag->entry_count;
+	jint *ints = calloc(count ? count : 1, sizeof(*ints));
+	bool ok = true;
+	for (uint32_t i = 0; ok && i < count; i++) {
+		struct Res_value value = bag->entries[i].value;
+		struct ResTable_config selected_config;
+		uint32_t flags, ref;
+		ok = AssetManager_resolveReference(am, bag->entries[i].cookie, &value, &selected_config, &flags, &ref) >= 0;
+		if (value.dataType >= TYPE_FIRST_INT && value.dataType <= TYPE_LAST_INT)
+			ints[i] = value.data;
+	}
+	AssetManager_unlock(am);
+	jintArray array = ok ? (*env)->NewIntArray(env, count) : NULL;
+	if (array)
+		(*env)->SetIntArrayRegion(env, array, 0, count, ints);
+	free(ints);
+	return array;
 }
 
-JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_newTheme(JNIEnv *env, jobject this)
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceArraySize(JNIEnv *env, jclass class, jlong ptr, jint resid)
 {
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	struct Theme *theme = AssetManager_newTheme(asset_manager);
+	struct AssetManager *am = _PTR(ptr);
+	AssetManager_lock(am);
+	const struct ResolvedBag *bag = AssetManager_getBag(am, resid);
+	jint size = bag ? (jint)bag->entry_count : -1;
+	AssetManager_unlock(am);
+	return size;
+}
+
+/* Copyright (C) 2006 The Android Open Source Project */
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceArray(JNIEnv *env, jclass class, jlong ptr, jint resid, jintArray out_data)
+{
+	struct AssetManager *am = _PTR(ptr);
+	jsize out_data_length = (*env)->GetArrayLength(env, out_data);
+	AssetManager_lock(am);
+	const struct ResolvedBag *bag = AssetManager_getBag(am, resid);
+	if (!bag) {
+		AssetManager_unlock(am);
+		return -1;
+	}
+	if ((jsize)bag->entry_count > out_data_length * STYLE_NUM_ENTRIES) {
+		AssetManager_unlock(am);
+		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_IllegalArgumentException), "Input array is not large enough");
+		return -1;
+	}
+
+	uint32_t count = bag->entry_count;
+	jint *buffer = calloc(count ? count * STYLE_NUM_ENTRIES : 1, sizeof(*buffer));
+	jint *cursor = buffer;
+	bool ok = true;
+	for (uint32_t i = 0; ok && i < count; i++) {
+		struct Res_value value = bag->entries[i].value;
+		struct ResTable_config selected_config;
+		selected_config.density = 0;
+		uint32_t flags = bag->type_spec_flags;
+		uint32_t ref = 0;
+		ApkAssetsCookie cookie = AssetManager_resolveReference(am, bag->entries[i].cookie, &value, &selected_config, &flags, &ref);
+		ok = cookie >= 0;
+
+		// Deal with the special @null value -- it turns back to TYPE_NULL.
+		if (value.dataType == TYPE_REFERENCE && value.data == 0) {
+			value.dataType = TYPE_NULL;
+			value.data = DATA_NULL_UNDEFINED;
+		}
+
+		cursor[android_content_res_AssetManager_STYLE_TYPE] = value.dataType;
+		cursor[android_content_res_AssetManager_STYLE_DATA] = value.data;
+		cursor[android_content_res_AssetManager_STYLE_ASSET_COOKIE] = java_cookie(cookie);
+		cursor[android_content_res_AssetManager_STYLE_RESOURCE_ID] = ref;
+		cursor[android_content_res_AssetManager_STYLE_CHANGING_CONFIGURATIONS] = flags;
+		cursor[android_content_res_AssetManager_STYLE_DENSITY] = selected_config.density;
+		cursor += STYLE_NUM_ENTRIES;
+	}
+	AssetManager_unlock(am);
+	if (ok)
+		(*env)->SetIntArrayRegion(env, out_data, 0, count * STYLE_NUM_ENTRIES, buffer);
+	free(buffer);
+	return ok ? (jint)count : -1;
+}
+
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceIdentifier(JNIEnv *env, jclass class, jlong ptr, jstring name, jstring def_type, jstring def_package)
+{
+	struct AssetManager *am = _PTR(ptr);
+	const char *name_utf8 = (*env)->GetStringUTFChars(env, name, NULL);
+	const char *type_utf8 = def_type ? (*env)->GetStringUTFChars(env, def_type, NULL) : NULL;
+	const char *package_utf8 = def_package ? (*env)->GetStringUTFChars(env, def_package, NULL) : NULL;
+	AssetManager_lock(am);
+	uint32_t id = AssetManager_getResourceId(am, name_utf8, type_utf8 ? type_utf8 : "", package_utf8 ? package_utf8 : "");
+	AssetManager_unlock(am);
+	(*env)->ReleaseStringUTFChars(env, name, name_utf8);
+	if (type_utf8)
+		(*env)->ReleaseStringUTFChars(env, def_type, type_utf8);
+	if (package_utf8)
+		(*env)->ReleaseStringUTFChars(env, def_package, package_utf8);
+	return id;
+}
+
+static jstring name_part(JNIEnv *env, const char *utf8, const char16_t *utf16, size_t len)
+{
+	if (utf16)
+		return (*env)->NewString(env, (const jchar *)utf16, len);
+	if (!utf8)
+		return NULL;
+	char *copy = strndup(utf8, len);
+	jstring string = (*env)->NewStringUTF(env, copy);
+	free(copy);
+	return string;
+}
+
+// {package, type, entry}, each null when the name lacks it; null when resid has no name
+JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetResourceNameParts(JNIEnv *env, jclass class, jlong ptr, jint resid)
+{
+	struct AssetManager *am = _PTR(ptr);
+	struct resource_name name;
+	AssetManager_lock(am);
+	bool found = AssetManager_getResourceName(am, resid, &name);
+	AssetManager_unlock(am);
+	if (!found)
+		return NULL;
+	jobjectArray parts = string_array(env, 3);
+	jstring strings[3] = {
+		name_part(env, name.package, NULL, name.package_len),
+		name_part(env, name.type, name.type16, name.type_len),
+		name_part(env, name.entry, name.entry16, name.entry_len),
+	};
+	for (int i = 0; i < 3; i++) {
+		if (parts && strings[i])
+			(*env)->SetObjectArrayElement(env, parts, i, strings[i]);
+		if (strings[i])
+			(*env)->DeleteLocalRef(env, strings[i]);
+	}
+	return parts;
+}
+
+JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetLocales(JNIEnv *env, jclass class, jlong ptr, jboolean exclude_system)
+{
+	struct AssetManager *am = _PTR(ptr);
+	AssetManager_lock(am);
+	char **locales = AssetManager_getLocales(am, exclude_system, true);
+	AssetManager_unlock(am);
+	size_t count = 0;
+	while (locales[count])
+		count++;
+	jobjectArray array = string_array(env, count);
+	for (size_t i = 0; i < count; i++) {
+		if (array) {
+			jstring locale = (*env)->NewStringUTF(env, locales[i]);
+			(*env)->SetObjectArrayElement(env, array, i, locale);
+			(*env)->DeleteLocalRef(env, locale);
+		}
+		free(locales[i]);
+	}
+	// the array itself is C++'s new[]: C can't free it (ATL-308)
+	return array;
+}
+
+/* Copyright (C) 2006 The Android Open Source Project */
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeApplyStyle(JNIEnv *env, jclass class, jlong ptr, jlong theme, jint def_style_attr, jint def_style_resid, jlong xml_parser, jintArray java_attrs, jint attrs_len, jlong out_values, jlong out_indices)
+{
+	struct AssetManager *am = _PTR(ptr);
+	jint *attrs = (*env)->GetIntArrayElements(env, java_attrs, NULL);
+	AssetManager_lock(am);
+	ApplyStyle(_PTR(theme), _PTR(xml_parser), def_style_attr, def_style_resid, (const uint32_t *)attrs, attrs_len, _PTR(out_values), _PTR(out_indices));
+	AssetManager_unlock(am);
+	(*env)->ReleaseIntArrayElements(env, java_attrs, attrs, JNI_ABORT);
+}
+
+/* Copyright (C) 2006 The Android Open Source Project */
+JNIEXPORT jboolean JNICALL Java_android_content_res_AssetManager_nativeResolveAttrs(JNIEnv *env, jclass class, jlong ptr, jlong theme, jint def_style_attr, jint def_style_resid, jintArray java_values, jintArray java_attrs, jintArray out_java_values, jintArray out_java_indices)
+{
+	struct AssetManager *am = _PTR(ptr);
+	jsize attrs_len = (*env)->GetArrayLength(env, java_attrs);
+	jsize out_values_len = (*env)->GetArrayLength(env, out_java_values);
+	if (out_values_len < attrs_len * STYLE_NUM_ENTRIES) {
+		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_IndexOutOfBoundsException), "outValues too small");
+		return JNI_FALSE;
+	}
+
+	jint *attrs = (*env)->GetIntArrayElements(env, java_attrs, NULL);
+	jint *values = NULL;
+	jsize values_len = 0;
+	if (java_values) {
+		values_len = (*env)->GetArrayLength(env, java_values);
+		values = (*env)->GetIntArrayElements(env, java_values, NULL);
+	}
+	jint *out_values = (*env)->GetIntArrayElements(env, out_java_values, NULL);
+	jint *out_indices = NULL;
+	if (out_java_indices && (*env)->GetArrayLength(env, out_java_indices) > attrs_len)
+		out_indices = (*env)->GetIntArrayElements(env, out_java_indices, NULL);
+
+	AssetManager_lock(am);
+	bool result = ResolveAttrs(_PTR(theme), def_style_attr, def_style_resid, (uint32_t *)values, values_len, (uint32_t *)attrs, attrs_len, (uint32_t *)out_values, (uint32_t *)out_indices);
+	AssetManager_unlock(am);
+
+	if (out_indices)
+		(*env)->ReleaseIntArrayElements(env, out_java_indices, out_indices, 0);
+	(*env)->ReleaseIntArrayElements(env, out_java_values, out_values, 0);
+	if (values)
+		(*env)->ReleaseIntArrayElements(env, java_values, values, JNI_ABORT);
+	(*env)->ReleaseIntArrayElements(env, java_attrs, attrs, JNI_ABORT);
+	return result;
+}
+
+/* Copyright (C) 2006 The Android Open Source Project; into native memory at the two addresses */
+JNIEXPORT jboolean JNICALL Java_android_content_res_AssetManager_nativeRetrieveAttributes(JNIEnv *env, jclass class, jlong ptr, jlong xml_parser, jintArray java_attrs, jint attrs_len, jlong out_values, jlong out_indices)
+{
+	struct AssetManager *am = _PTR(ptr);
+	jint *attrs = (*env)->GetIntArrayElements(env, java_attrs, NULL);
+	AssetManager_lock(am);
+	bool result = RetrieveAttributes(am, _PTR(xml_parser), (uint32_t *)attrs, attrs_len, _PTR(out_values), _PTR(out_indices));
+	AssetManager_unlock(am);
+	(*env)->ReleaseIntArrayElements(env, java_attrs, attrs, JNI_ABORT);
+	return result;
+}
+
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeThemeCreate(JNIEnv *env, jclass class, jlong ptr)
+{
+	struct AssetManager *am = _PTR(ptr);
+	AssetManager_lock(am);
+	struct Theme *theme = AssetManager_newTheme(am);
+	AssetManager_unlock(am);
 	return _INTPTR(theme);
 }
 
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_deleteTheme(JNIEnv *env, jobject this, jlong theme_ptr)
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeThemeDestroy(JNIEnv *env, jclass class, jlong ptr, jlong theme)
 {
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-
-	Theme_delete(_PTR(theme_ptr));
+	struct AssetManager *am = _PTR(ptr);
+	AssetManager_lock(am);
+	Theme_delete(_PTR(theme));
+	AssetManager_unlock(am);
 }
 
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_applyThemeStyle(JNIEnv *env, jobject this, jlong theme_ptr, jint styleRes, jboolean force)
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeThemeApplyStyle(JNIEnv *env, jclass class, jlong ptr, jlong theme, jint resid, jboolean force)
 {
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-
-	Theme_applyStyle(_PTR(theme_ptr), styleRes, force);
+	struct AssetManager *am = _PTR(ptr);
+	AssetManager_lock(am);
+	Theme_applyStyle(_PTR(theme), resid, force);
+	AssetManager_unlock(am);
 }
 
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_loadThemeAttributeValue(JNIEnv *env, jobject this, jlong theme_ptr, jint ident, jobject outValue, jboolean resolve)
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeThemeCopy(JNIEnv *env, jclass class, jlong ptr, jlong dst_theme, jlong src_theme)
 {
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	struct Theme *theme = _PTR(theme_ptr);
+	struct AssetManager *am = _PTR(ptr);
+	AssetManager_lock(am);
+	Theme_setTo(_PTR(dst_theme), _PTR(src_theme));
+	AssetManager_unlock(am);
+}
+
+/* Copyright (C) 2006 The Android Open Source Project */
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeThemeGetAttributeValue(JNIEnv *env, jclass class, jlong ptr, jlong theme, jint resid, jobject typed_value, jboolean resolve_references)
+{
+	struct AssetManager *am = _PTR(ptr);
 	struct Res_value value;
-	uint32_t outSpecFlags;
-	struct ResTable_config outConfig;
-	uint32_t ref;
-	int cookie = Theme_getAttribute(theme, ident, &value, &outSpecFlags);
-	if (resolve) {
-		cookie = AssetManager_resolveReference(asset_manager, cookie,
-		                                       &value, &outConfig,
-		                                       &outSpecFlags, &ref);
+	uint32_t flags;
+	uint32_t ref = 0;
+	AssetManager_lock(am);
+	ApkAssetsCookie cookie = Theme_getAttribute(_PTR(theme), resid, &value, &flags);
+	if (cookie >= 0 && resolve_references) {
+		struct ResTable_config selected_config;
+		cookie = AssetManager_resolveReference(am, cookie, &value, &selected_config, &flags, &ref);
 	}
-	if (cookie >= 0) {
-		jc_set_TypedValue_type(env, outValue, value.dataType);
-		jc_set_TypedValue_data(env, outValue, value.data);
-		jc_set_TypedValue_resourceId(env, outValue, ref);
-		jc_set_TypedValue_assetCookie(env, outValue, JAVA_COOKIE(cookie));
-		if (value.dataType == TYPE_STRING) {
-			const struct ResStringPool *string_pool = AssetManager_getStringPoolForCookie(asset_manager, cookie);
-			size_t len;
-			const char16_t *string = ResStringPool_stringAt(string_pool, value.data, &len);
-			jc_set_TypedValue_string(env, outValue, (*env)->NewString(env, string, len));
-		} else {
-			jc_set_TypedValue_string(env, outValue, NULL);
-		}
-	}
-	return JAVA_COOKIE(cookie);
-}
-
-/* function ported from AOSP - Copyright 2006, The Android Open Source Project */
-JNIEXPORT jboolean JNICALL Java_android_content_res_AssetManager_resolveAttrs(JNIEnv *env, jobject this,
-                                                                              jlong theme_ptr, jint def_style_attr,
-                                                                              jint def_style_res, jintArray java_values,
-                                                                              jintArray java_attrs, jintArray out_java_values,
-                                                                              jintArray out_java_indices)
-{
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-
-	struct Theme *theme = _PTR(theme_ptr);
-	const jsize attrs_len = (*env)->GetArrayLength(env, java_attrs);
-	const jsize out_values_len = (*env)->GetArrayLength(env, out_java_values);
-	if (out_values_len < (attrs_len * STYLE_NUM_ENTRIES)) {
-		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_IndexOutOfBoundsException), "outValues too small");
-		return false;
-	}
-
-	jint *attrs = (jint *)(*env)->GetPrimitiveArrayCritical(env, java_attrs, NULL);
-	if (attrs == NULL) {
-		return true;
-	}
-
-	jint *values = NULL;
-	jsize values_len = 0;
-	if (java_values != NULL) {
-		values_len = (*env)->GetArrayLength(env, java_values);
-		values = (jint *)(*env)->GetPrimitiveArrayCritical(env, java_values, NULL);
-		if (values == NULL) {
-			(*env)->ReleasePrimitiveArrayCritical(env, java_attrs, attrs, JNI_ABORT);
-			return false;
-		}
-	}
-
-	jint *out_values = (jint *)(*env)->GetPrimitiveArrayCritical(env, out_java_values, NULL);
-	if (!out_values) {
-		(*env)->ReleasePrimitiveArrayCritical(env, java_attrs, attrs, JNI_ABORT);
-		if (values) {
-			(*env)->ReleasePrimitiveArrayCritical(env, java_values, values, JNI_ABORT);
-		}
-		return false;
-	}
-
-	jint *out_indices = NULL;
-	if (out_java_indices) {
-		jsize out_indices_len = (*env)->GetArrayLength(env, out_java_indices);
-		if (out_indices_len > attrs_len) {
-			out_indices = (jint *)(*env)->GetPrimitiveArrayCritical(env, out_java_indices, NULL);
-			if (!out_indices) {
-				(*env)->ReleasePrimitiveArrayCritical(env, java_attrs, attrs, JNI_ABORT);
-				if (values)
-					(*env)->ReleasePrimitiveArrayCritical(env, java_values, values, JNI_ABORT);
-				(*env)->ReleasePrimitiveArrayCritical(env, out_java_values, out_values, JNI_ABORT);
-				return false;
-			}
-		}
-	}
-
-	bool ret = ResolveAttrs(theme, def_style_attr, def_style_res,
-	                        (uint32_t *)values, values_len,
-	                        (uint32_t *)attrs, attrs_len,
-	                        (uint32_t *)out_values, (uint32_t *)out_indices);
-	if (out_indices)
-		(*env)->ReleasePrimitiveArrayCritical(env, out_java_indices, out_indices, 0);
-
-	(*env)->ReleasePrimitiveArrayCritical(env, out_java_values, out_values, 0);
-
-	if (values)
-		(*env)->ReleasePrimitiveArrayCritical(env, java_values, values, JNI_ABORT);
-
-	(*env)->ReleasePrimitiveArrayCritical(env, java_attrs, attrs, JNI_ABORT);
-	return ret;
-}
-
-JNIEXPORT jboolean JNICALL Java_android_content_res_AssetManager_retrieveAttributes(JNIEnv *env, jobject this,
-                                                                                    jlong parser_ptr,
-                                                                                    jintArray java_attrs, jint attrs_len,
-                                                                                    jlong out_values, jlong out_indices)
-{
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	struct ResXMLParser *parser = (struct ResXMLParser *)_PTR(parser_ptr);
-
-	jint *attrs = (*env)->GetIntArrayElements(env, java_attrs, 0);
-
-	jboolean ret = RetrieveAttributes(asset_manager, parser, (uint32_t *)attrs, attrs_len, (uint32_t *)_PTR(out_values), (uint32_t *)_PTR(out_indices));
-
-	(*env)->ReleaseIntArrayElements(env, java_attrs, attrs, JNI_ABORT);
-
-	return ret;
-}
-
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_applyStyle(JNIEnv *env, jobject this,
-                                                                        jlong theme_ptr, jlong parser_ptr,
-                                                                        jint def_style_attr, jint def_style_res,
-                                                                        jintArray java_attrs, jint attrs_len,
-                                                                        jlong out_values, jlong out_indices)
-{
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-
-	struct Theme *theme = _PTR(theme_ptr);
-	struct ResXMLParser *parser = (struct ResXMLParser *)_PTR(parser_ptr);
-
-	jint *attrs = (*env)->GetIntArrayElements(env, java_attrs, 0);
-
-	ApplyStyle(theme, parser, def_style_attr, def_style_res, (uint32_t *)attrs, attrs_len, (uint32_t *)_PTR(out_values), (uint32_t *)_PTR(out_indices));
-
-	(*env)->ReleaseIntArrayElements(env, java_attrs, attrs, JNI_ABORT);
-}
-
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_getArraySize(JNIEnv *env, jobject this, jint ident)
-{
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	const struct ResolvedBag *bag = AssetManager_getBag(asset_manager, ident);
-	return bag->entry_count;
-}
-
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_retrieveArray(JNIEnv *env, jobject this, jint ident, jintArray outArray)
-{
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-
-	jint *array = (*env)->GetIntArrayElements(env, outArray, NULL);
-	const struct ResolvedBag *bag = AssetManager_getBag(asset_manager, ident);
-	for (int i = 0; i < bag->entry_count; i++) {
-		const struct ResolvedBag_Entry entry = bag->entries[i];
-		struct Res_value value = entry.value;
-		struct ResTable_config outConfig;
-		uint32_t outSpecFlags;
-		uint32_t ref;
-		ApkAssetsCookie cookie = AssetManager_resolveReference(asset_manager, entry.cookie,
-		                                                       &value, &outConfig,
-		                                                       &outSpecFlags, &ref);
-
-		array[i * STYLE_NUM_ENTRIES + STYLE_TYPE] = value.dataType;
-		array[i * STYLE_NUM_ENTRIES + STYLE_DATA] = value.data;
-		array[i * STYLE_NUM_ENTRIES + STYLE_ASSET_COOKIE] = JAVA_COOKIE(cookie);
-		array[i * STYLE_NUM_ENTRIES + STYLE_RESOURCE_ID] = ref;
-	}
-	(*env)->ReleaseIntArrayElements(env, outArray, array, 0);
-	return bag->entry_count;
-}
-
-/* names from the UTF-16 string pool go through JNI for the conversion */
-static char *name_part_utf8(JNIEnv *env, const char *utf8, const char16_t *utf16, size_t len)
-{
-	if (utf8)
-		return strndup(utf8, len);
-	if (!utf16)
-		return strdup("");
-	jstring str = (*env)->NewString(env, (const jchar *)utf16, len);
-	const char *chars = (*env)->GetStringUTFChars(env, str, NULL);
-	char *ret = strdup(chars);
-	(*env)->ReleaseStringUTFChars(env, str, chars);
-	(*env)->DeleteLocalRef(env, str);
-	return ret;
-}
-
-JNIEXPORT jstring JNICALL Java_android_content_res_AssetManager_getResourceName(JNIEnv *env, jobject this, jint ident)
-{
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	struct resource_name res_name;
-	bool ret = AssetManager_getResourceName(asset_manager, ident, &res_name);
-	if (!ret)
-		return NULL;
-
-	char *type = name_part_utf8(env, res_name.type, res_name.type16, res_name.type_len);
-	char *entry = name_part_utf8(env, res_name.entry, res_name.entry16, res_name.entry_len);
-	char *result;
-	if (asprintf(&result, "%.*s:%s/%s", res_name.package ? (int)res_name.package_len : 0, res_name.package ?: "", type, entry) < 0)
-		result = NULL;
-	free(type);
-	free(entry);
-	jstring result_jstr = _JSTRING(result);
-	free(result);
-	return result_jstr;
-}
-
-JNIEXPORT jstring JNICALL Java_android_content_res_AssetManager_getResourcePackageName(JNIEnv *env, jobject this, jint ident)
-{
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	struct resource_name res_name;
-	bool ret = AssetManager_getResourceName(asset_manager, ident, &res_name);
-	return (ret && res_name.package) ? (*env)->NewStringUTF(env, res_name.package) : NULL;
-}
-
-JNIEXPORT jstring JNICALL Java_android_content_res_AssetManager_getResourceTypeName(JNIEnv *env, jobject this, jint ident)
-{
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	struct resource_name res_name;
-	bool ret = AssetManager_getResourceName(asset_manager, ident, &res_name);
-	if (!ret)
-		return NULL;
-
-	if (res_name.type)
-		return (*env)->NewStringUTF(env, res_name.type);
-	else if (res_name.type16)
-		return (*env)->NewString(env, res_name.type16, res_name.type_len);
-	else
-		return NULL;
-}
-
-JNIEXPORT jstring JNICALL Java_android_content_res_AssetManager_getResourceEntryName(JNIEnv *env, jobject this, jint ident)
-{
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	struct resource_name res_name;
-	bool ret = AssetManager_getResourceName(asset_manager, ident, &res_name);
-	if (!ret)
-		return NULL;
-
-	if (res_name.entry)
-		return (*env)->NewStringUTF(env, res_name.entry);
-	else if (res_name.entry16)
-		return (*env)->NewString(env, res_name.entry16, res_name.entry_len);
-	else
-		return NULL;
-}
-
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_loadResourceBagValue(JNIEnv *env, jobject this, jint ident, jint bagEntryId, jobject outValue, jboolean resolve)
-{
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	ApkAssetsCookie cookie = -1;
-
-	const struct ResolvedBag *bag = AssetManager_getBag(asset_manager, ident);
-	if (!bag)
+	AssetManager_unlock(am);
+	if (cookie < 0)
 		return -1;
-	for (int i = 0; i < bag->entry_count; i++) {
-		const struct ResolvedBag_Entry entry = bag->entries[i];
-		if (entry.key == bagEntryId) {
-			struct Res_value value = entry.value;
-			struct ResTable_config outConfig;
-			uint32_t outSpecFlags;
-			uint32_t ref;
-			cookie = AssetManager_resolveReference(asset_manager, entry.cookie,
-			                                       &value, &outConfig,
-			                                       &outSpecFlags, &ref);
-
-			jc_set_TypedValue_type(env, outValue, value.dataType);
-			jc_set_TypedValue_data(env, outValue, value.data);
-			jc_set_TypedValue_resourceId(env, outValue, ref);
-			jc_set_TypedValue_assetCookie(env, outValue, JAVA_COOKIE(cookie));
-			if (value.dataType == TYPE_STRING) {
-				const struct ResStringPool *string_pool = AssetManager_getStringPoolForCookie(asset_manager, cookie);
-				size_t len;
-				const char16_t *string = ResStringPool_stringAt(string_pool, value.data, &len);
-				jc_set_TypedValue_string(env, outValue, (*env)->NewString(env, string, len));
-			} else {
-				jc_set_TypedValue_string(env, outValue, NULL);
-			}
-			break;
-		}
-	}
-
-	return JAVA_COOKIE(cookie);
+	return copy_value(env, cookie, &value, ref, typed_value);
 }
 
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_copyTheme(JNIEnv *env, jobject this, jlong dest, jlong src)
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetGlobalAssetCount(JNIEnv *env, jclass class)
 {
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-
-	Theme_setTo(_PTR(dest), _PTR(src));
+	return atomic_load(&asset_count);
 }
 
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_setConfiguration(
-    JNIEnv *env, jobject this, jint mcc, jint mnc, jstring locale,
-    jint orientation, jint touchscreen, jint density, jint keyboard,
-    jint keyboardHidden, jint navigation, jint screenWidth, jint screenHeight,
-    jint smallestScreenWidthDp, jint screenWidthDp, jint screenHeightDp,
-    jint screenLayout, jint uiMode, jint majorVersion)
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetGlobalAssetManagerCount(JNIEnv *env, jclass class)
 {
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	struct ResTable_config config = {
-		.mcc = mcc,
-		.mnc = mnc,
-		.orientation = orientation,
-		.touchscreen = touchscreen,
-		.density = density,
-		.keyboard = keyboard,
-		.navigation = navigation,
-		.inputFlags = keyboardHidden & /*MASK_KEYSHIDDEN*/ 0x03,
-		.screenWidth = screenWidth,
-		.screenHeight = screenHeight,
-		.smallestScreenWidthDp = smallestScreenWidthDp,
-		.screenWidthDp = screenWidthDp,
-		.screenHeightDp = screenHeightDp,
-		.screenLayout = screenLayout,
-		.uiMode = uiMode,
-		.sdkVersion = majorVersion
-	};
-	if (locale) {
-		const char *tag = _CSTRING(locale);
-		ResTable_config_setBcp47Locale(&config, tag);
-		(*env)->ReleaseStringUTFChars(env, locale, tag);
-	}
-	AssetManager_setConfiguration(asset_manager, &config);
-}
-
-JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_list(JNIEnv *env, jobject this, jstring path_jstr)
-{
-	const char *path = "";
-
-	path = (*env)->GetStringUTFChars(env, path_jstr, NULL);
-	if (!path_jstr)
-		return NULL;
-
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-
-	struct AssetDir *asset_dir = AssetManager_openDir(asset_manager, path);
-	(*env)->ReleaseStringUTFChars(env, path_jstr, path);
-	if (!asset_dir) {
-		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_FileNotFoundException), path);
-		return NULL;
-	}
-
-	const size_t file_count = AssetDir_getFileCount(asset_dir);
-
-	jobjectArray array = (*env)->NewObjectArray(env, file_count, jc_class(env, JC_CLASS_String), NULL);
-	if (!array)
-		return NULL;
-
-	for (size_t i = 0; i < file_count; i++) {
-		const char *asset = AssetDir_getFileName(asset_dir, i);
-		jstring asset_jstr = (*env)->NewStringUTF(env, asset);
-		(*env)->SetObjectArrayElement(env, array, i, (*env)->NewStringUTF(env, asset));
-		(*env)->DeleteLocalRef(env, asset_jstr);
-	}
-
-	return array;
-}
-
-JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_openXmlAssetNative(JNIEnv *env, jobject this, jint cookie, jstring _file_name)
-{
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	const char *file_name = (*env)->GetStringUTFChars(env, _file_name, NULL);
-	struct Asset *asset = AssetManager_openNonAsset(asset_manager, file_name, ACCESS_BUFFER);
-	(*env)->ReleaseStringUTFChars(env, _file_name, file_name);
-
-	struct ResXMLTree *res_xml = ResXMLTree_new();
-	ResXMLTree_setTo(res_xml, Asset_getBuffer(asset, true), Asset_getLength(asset), true);
-	Asset_delete(asset);
-	return _INTPTR(res_xml);
-}
-
-JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_getLocales(JNIEnv *env, jobject this)
-{
-	struct AssetManager *asset_manager = _PTR(jc_get_AssetManager_mObject(env, this));
-	AM_SCOPEDLOCK(asset_manager)
-	char **locales = AssetManager_getLocales(asset_manager, false, true);
-	int i = 0;
-	while (locales[i] != NULL)
-		i++;
-	jobjectArray array = (*env)->NewObjectArray(env, i, jc_class(env, JC_CLASS_String), NULL);
-	for (i = 0; locales[i] != NULL; i++) {
-		(*env)->SetObjectArrayElement(env, array, i, (*env)->NewStringUTF(env, locales[i]));
-		free(locales[i]);
-	}
-	free(locales);
-	return array;
+	return atomic_load(&manager_count);
 }

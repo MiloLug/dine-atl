@@ -250,7 +250,6 @@ android.util.TypedValue
   field data
   field resourceId
   field assetCookie
-  field string
 # android.view
 android.view.ATLInput
   touch
@@ -430,7 +429,6 @@ android.database.sqlite.SQLiteTableLockedException
   new(String)
 android.os.OperationCanceledException
   new(String)
-java.io.FileNotFoundException
 java.io.IOException
 java.lang.Exception
 java.lang.IllegalArgumentException

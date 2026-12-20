@@ -23,6 +23,14 @@
     "expect": "fail",
     "reason": "a Parcel read past its end throws; AOSP's answers 0 (ATL-209)"
   },
+  "dev.dine.framework.media.MediaCodecTest#testADequeuedInputBufferIsCleared": {
+    "expect": "fail",
+    "reason": "MediaCodec's natives are built only with ui=gtk (ATL-302)"
+  },
+  "dev.dine.framework.media.MediaCodecTest#testOpusBuffersHoldSixteenKiB": {
+    "expect": "fail",
+    "reason": "MediaCodec's natives are built only with ui=gtk (ATL-302)"
+  },
   "dev.dine.framework.platform.NdkConfigurationTest#testAfterANightChange": {
     "expect": "fail",
     "reason": "libandroid is built only with ui=gtk"

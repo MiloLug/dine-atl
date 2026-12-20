@@ -36,6 +36,10 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   end and free); source `tests/device/sensors_test.c`.
 - `libandroid-trace`: every `ATrace_*` function callable, tracing off; source
   `tests/libandroid/trace_test.c`.
+- `libandroid-looper` (gtk): the NDK looper on the glib main loop (an fd added to the main
+  thread's `ALooper` firing its callback with `ALOOPER_EVENT_INPUT`, a callback returning 0 removed,
+  `ALooper_removeFd`, a NULL callback refused with -1 and the process going on, a worker idling
+  exactly while it polls); source `tests/libandroid/looper_test.c`.
 - `libandroid-configuration`: `AConfiguration_*` over libandroidfw (each field set and read alone,
   language and country as two letters without a NUL, diff, match, isBetterThan, the configuration of an
   `AssetManager`); source `tests/libandroid/configuration_test.c`.

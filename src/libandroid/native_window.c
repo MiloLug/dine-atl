@@ -1,618 +1,607 @@
-/*
- * parts of this file originally from AOSP:
- *
- * Copyright (C) 2010 The Android Open Source Project
- *
- * Licensed under the Apache License, Version 2.0 (the "License")
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
-
-#include <stdint.h>
-#include <stdlib.h>
-
-#include <EGL/egl.h>
-
-#include <wayland-client.h>
-#include <wayland-egl.h>
-
-#include <X11/Xlib.h>
-#include <X11/Xutil.h>
-#include <X11/extensions/shape.h>
-
-#include <vulkan/vulkan.h>
-#include <vulkan/vulkan_android.h>
-#include <vulkan/vulkan_wayland.h>
-#include <vulkan/vulkan_xlib.h>
-
+#include <dlfcn.h>
+#include <jni.h> // before openxr_platform.h, which uses jobject
 #include <gdk/wayland/gdkwayland.h>
 #include <gdk/x11/gdkx.h>
 #include <gtk/gtk.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wayland-client.h>
+#include <wayland-egl.h>
 
-// FIXME: move this together with the other stuff that doesn't belong in this file
-#include <openxr/openxr.h>
+#define VK_USE_PLATFORM_ANDROID_KHR
+#define VK_USE_PLATFORM_WAYLAND_KHR
+#define VK_USE_PLATFORM_XLIB_KHR
+#include <vulkan/vulkan.h>
+
+#define XR_USE_PLATFORM_ANDROID
 #define XR_USE_PLATFORM_EGL
+#define XR_USE_GRAPHICS_API_OPENGL_ES
+#include <EGL/egl.h>
+#include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
-#ifndef XR_REFERENCE_SPACE_TYPE_LOCAL_FLOOR_EXT
-	#define XR_REFERENCE_SPACE_TYPE_LOCAL_FLOOR_EXT 1000426000
-#endif
 
-#include <assert.h>
-#include <dlfcn.h>
-
-#include <jni.h>
-
-// FIXME: put the header in a common place
 #include "../api-impl-jni/defines.h"
+#include "../api-impl-jni/widgets/android_view_SurfaceView.h"
 #include "jni_calls.h"
-
 #include "native_window.h"
 
-/**
- * Transforms that can be applied to buffers as they are displayed to a window.
- *
- * Supported transforms are any combination of horizontal mirror, vertical
- * mirror, and clockwise 90 degree rotation, in that order. Rotations of 180
- * and 270 degrees are made up of those basic transforms.
- */
-enum ANativeWindowTransform {
-	ANATIVEWINDOW_TRANSFORM_IDENTITY = 0x00,
-	ANATIVEWINDOW_TRANSFORM_MIRROR_HORIZONTAL = 0x01,
-	ANATIVEWINDOW_TRANSFORM_MIRROR_VERTICAL = 0x02,
-	ANATIVEWINDOW_TRANSFORM_ROTATE_90 = 0x04,
+/* ANativeWindow over a SurfaceView's SurfaceViewWidget; GTK and Wayland calls happen on GTK's
+ * main thread only. */
 
-	ANATIVEWINDOW_TRANSFORM_ROTATE_180 = ANATIVEWINDOW_TRANSFORM_MIRROR_HORIZONTAL | ANATIVEWINDOW_TRANSFORM_MIRROR_VERTICAL,
-	ANATIVEWINDOW_TRANSFORM_ROTATE_270 = ANATIVEWINDOW_TRANSFORM_ROTATE_180 | ANATIVEWINDOW_TRANSFORM_ROTATE_90,
-};
+extern GThread *main_thread_id; // backends/loop/glib/loop.c
 
-/**
- * Opaque type that provides access to a native window.
- *
- * A pointer can be obtained using {@link ANativeWindow_fromSurface()}.
- */
 typedef struct ANativeWindow ANativeWindow;
-
-/**
- * Struct that represents a windows buffer.
- *
- * A pointer can be obtained using {@link ANativeWindow_lock()}.
- */
+typedef struct ARect {
+	int32_t left, top, right, bottom;
+} ARect;
 typedef struct ANativeWindow_Buffer {
-	// The number of pixels that are show horizontally.
-	int32_t width;
-
-	// The number of pixels that are shown vertically.
-	int32_t height;
-
-	// The number of *pixels* that a line in the buffer takes in
-	// memory. This may be >= width.
-	int32_t stride;
-
-	// The format of the buffer. One of AHARDWAREBUFFER_FORMAT_*
-	int32_t format;
-
-	// The actual bits.
+	int32_t width, height, stride, format;
 	void *bits;
-
-	// Do not touch.
 	uint32_t reserved[6];
 } ANativeWindow_Buffer;
+struct ANativeActivity;
 
-/**
- * Acquire a reference on the given {@link ANativeWindow} object. This prevents the object
- * from being deleted until the reference is removed.
- */
-void ANativeWindow_acquire(struct ANativeWindow *native_window)
-{
-	native_window->refcount++;
-}
+// what egl.c doesn't read: the size now, which the resize signal keeps
+struct window {
+	struct ANativeWindow window;
+	int current_width; // g_atomic_int
+	int current_height;
+	struct wl_subsurface *subsurface;
+	struct wl_egl_window *wl_egl_window;
+};
 
-void ANativeWindow_release(struct ANativeWindow *native_window)
+static void main_thread_call(GSourceFunc fn, void *data)
 {
-	native_window->refcount--;
-	if (native_window->refcount == 0) {
-		g_clear_signal_handler(&native_window->resize_handler, native_window->surface_view_widget);
-		if (native_window->wayland_display) {
-			wl_egl_window_destroy((struct wl_egl_window *)native_window->egl_window);
-			wl_surface_destroy(native_window->wayland_surface);
-		} else if (native_window->x11_display) {
-			XDestroyWindow(native_window->x11_display, native_window->egl_window);
-		}
-		free(native_window);
+	if (g_thread_self() == main_thread_id) {
+		fn(data);
+		return;
 	}
+	g_main_context_invoke(NULL, fn, data);
 }
 
-int32_t ANativeWindow_getWidth(struct ANativeWindow *native_window)
+/* the widget's offset from its toplevel's surface origin */
+static void surface_position(GtkWidget *widget, int *x, int *y)
 {
-	return gtk_widget_get_width(native_window->surface_view_widget);
+	GtkNative *native = gtk_widget_get_native(widget);
+	graphene_point_t point;
+	if (!gtk_widget_compute_point(widget, GTK_WIDGET(native), &GRAPHENE_POINT_INIT(0, 0), &point))
+		point = GRAPHENE_POINT_INIT(0, 0);
+	double offset_x, offset_y;
+	gtk_native_get_surface_transform(native, &offset_x, &offset_y);
+	*x = point.x + offset_x;
+	*y = point.y + offset_y;
 }
 
-int32_t ANativeWindow_getHeight(struct ANativeWindow *native_window)
+static void registry_global(void *data, struct wl_registry *registry, uint32_t name, const char *interface, uint32_t version)
 {
-	return gtk_widget_get_height(native_window->surface_view_widget);
+	if (!strcmp(interface, wl_subcompositor_interface.name))
+		*(struct wl_subcompositor **)data = wl_registry_bind(registry, name, &wl_subcompositor_interface, 1);
 }
 
-/**
- * Return the current pixel format (AHARDWAREBUFFER_FORMAT_*) of the window surface.
- *
- * \return a negative value on error.
- */
-int32_t ANativeWindow_getFormat(ANativeWindow *window)
+static void registry_global_remove(void *data, struct wl_registry *registry, uint32_t name) {}
+
+static const struct wl_registry_listener registry_listener = {registry_global, registry_global_remove};
+
+// GDK doesn't share its wl_subcompositor; bound once on a queue of our own, so GDK's sees nothing
+static struct wl_subcompositor *subcompositor(struct wl_display *display)
 {
-	return -1;
+	static struct wl_subcompositor *subcompositor;
+	if (subcompositor)
+		return subcompositor;
+	struct wl_event_queue *queue = wl_display_create_queue(display);
+	struct wl_display *wrapper = wl_proxy_create_wrapper(display);
+	wl_proxy_set_queue((struct wl_proxy *)wrapper, queue);
+	struct wl_registry *registry = wl_display_get_registry(wrapper);
+	wl_registry_add_listener(registry, &registry_listener, &subcompositor);
+	wl_display_roundtrip_queue(display, queue);
+	wl_registry_destroy(registry);
+	wl_proxy_wrapper_destroy(wrapper);
+	wl_event_queue_destroy(queue);
+	return subcompositor;
 }
 
-/**
- * Change the format and size of the window buffers.
- *
- * The width and height control the number of pixels in the buffers, not the
- * dimensions of the window on screen. If these are different than the
- * window's physical size, then its buffer will be scaled to match that size
- * when compositing it to the screen. The width and height must be either both zero
- * or both non-zero.
- *
- * For all of these parameters, if 0 is supplied then the window's base
- * value will come back in force.
- *
- * \param width width of the buffers in pixels.
- * \param height height of the buffers in pixels.
- * \param format one of AHARDWAREBUFFER_FORMAT_* constants.
- * \return 0 for success, or a negative value on error.
- */
-int32_t ANativeWindow_setBuffersGeometry(ANativeWindow *window,
-                                         int32_t width, int32_t height, int32_t format)
+/* ATL_DIRECT_EGL: a native surface of the window's own at the SurfaceView's place, below the
+ * toplevel and taking no input, so touches reach the SurfaceView */
+static void create_direct_surface(struct window *window, GtkWidget *widget)
 {
-	return -1;
-}
+	GdkDisplay *display = gtk_widget_get_display(widget);
+	GdkSurface *parent = gtk_native_get_surface(gtk_widget_get_native(widget));
+	int x, y;
+	surface_position(widget, &x, &y);
+	int width = window->window.width, height = window->window.height;
 
-/**
- * Lock the window's next drawing surface for writing.
- * inOutDirtyBounds is used as an in/out parameter, upon entering the
- * function, it contains the dirty region, that is, the region the caller
- * intends to redraw. When the function returns, inOutDirtyBounds is updated
- * with the actual area the caller needs to redraw -- this region is often
- * extended by {@link ANativeWindow_lock}.
- *
- * \return 0 for success, or a negative value on error.
- */
-
-typedef void ARect;
-
-int32_t ANativeWindow_lock(ANativeWindow *window, ANativeWindow_Buffer *outBuffer,
-                           ARect *inOutDirtyBounds)
-{
-	return -1;
-}
-
-/**
- * Unlock the window's drawing surface after previously locking it,
- * posting the new buffer to the display.
- *
- * \return 0 for success, or a negative value on error.
- */
-int32_t ANativeWindow_unlockAndPost(ANativeWindow *window)
-{
-	return -1;
-}
-
-int32_t ANativeWindow_setFrameRate(ANativeWindow *window, float frameRate, int8_t compatibility)
-{
-	return 0; // success
-}
-
-/**
- * Set a transform that will be applied to future buffers posted to the window.
- *
- * \param transform combination of {@link ANativeWindowTransform} flags
- * \return 0 for success, or -EINVAL if \p transform is invalid
- */
-int32_t ANativeWindow_setBuffersTransform(ANativeWindow *window, int32_t transform)
-{
-	return -1;
-}
-
-void wl_registry_global_handler(void *data, struct wl_registry *registry, uint32_t name, const char *interface, uint32_t version)
-{
-	struct wl_subcompositor **subcompositor = data;
-	printf("interface: '%s', version: %u, name: %u\n", interface, version, name);
-	if (!strcmp(interface, "wl_subcompositor")) {
-		*subcompositor = wl_registry_bind(registry, name, &wl_subcompositor_interface, 1);
-	}
-}
-
-void wl_registry_global_handler_compositor(void *data, struct wl_registry *registry, uint32_t name, const char *interface, uint32_t version)
-{
-	struct wl_subcompositor **compositor = data;
-	if (!strcmp(interface, "wl_compositor")) {
-		*compositor = wl_registry_bind(registry, name, &wl_compositor_interface, 1);
-	}
-}
-
-void wl_registry_global_remove_handler(void *data, struct wl_registry *registry, uint32_t name)
-{
-	printf("removed: %u\n", name);
-}
-
-static void on_resize(GtkWidget *self, gint width, gint height, ANativeWindow *native_window)
-{
-	if (native_window->wayland_display) {
-		wl_egl_window_resize((struct wl_egl_window *)native_window->egl_window, width, height, 0, 0);
-	} else if (native_window->x11_display) {
-		XResizeWindow(native_window->x11_display, (Window)native_window->egl_window, width, height);
-	}
-}
-
-extern GThread *main_thread_id;
-ANativeWindow *ANativeWindow_fromSurface(JNIEnv *env, jobject surface)
-{
-	int width;
-	int height;
-
-	int ret;
-
-	graphene_point_t pos;
-	double off_x;
-	double off_y;
-
-	static struct wl_subcompositor *wl_subcompositor = NULL;
-	static struct wl_registry_listener wl_registry_listener = {
-		.global = wl_registry_global_handler,
-		.global_remove = wl_registry_global_remove_handler
-	};
-
-	GtkWidget *surface_view_widget = gtk_widget_get_first_child(_PTR(jc_get_Surface_widget(env, surface)));
-	GtkWidget *window = GTK_WIDGET(gtk_widget_get_native(surface_view_widget));
-	while ((width = gtk_widget_get_width(surface_view_widget)) == 0) {
-		// FIXME: UGLY: this loop waits until the SurfaceView widget gets mapped
-		if (g_thread_self() == main_thread_id)
-			g_main_context_iteration(g_main_context_default(), false);
-	}
-	height = gtk_widget_get_height(surface_view_widget);
-
-	// get position of the SurfaceView widget wrt the toplevel window
-	ret = gtk_widget_compute_point(surface_view_widget, window, &GRAPHENE_POINT_INIT(0, 0), &pos);
-	assert(ret);
-	// compensate for offset between the widget coordinates and the surface coordinates
-	gtk_native_get_surface_transform(GTK_NATIVE(window), &off_x, &off_y);
-	pos.x += off_x;
-	pos.y += off_y;
-
-	printf("XXXXX: SurfaceView widget: %p (%s), width: %d, height: %d\n", surface_view_widget, gtk_widget_get_name(surface_view_widget), width, height);
-	printf("XXXXX: SurfaceView widget: x: %lf, y: %lf\n", pos.x, pos.y);
-	printf("XXXXX: native offset: x: %lf, y: %lf\n", off_x, off_y);
-
-	struct ANativeWindow *native_window = calloc(1, sizeof(struct ANativeWindow));
-	native_window->refcount = 1; // probably, 0 doesn't work
-	native_window->surface_view_widget = surface_view_widget;
-	native_window->width = width;
-	native_window->height = height;
-
-	GdkDisplay *display = gtk_root_get_display(GTK_ROOT(window));
-
-	if (!getenv("ATL_DIRECT_EGL")) {
-		// nothing to do
-	} else if (GDK_IS_WAYLAND_DISPLAY(display)) {
+	if (GDK_IS_WAYLAND_DISPLAY(display)) {
 		struct wl_display *wl_display = gdk_wayland_display_get_wl_display(display);
-		struct wl_compositor *wl_compositor = gdk_wayland_display_get_wl_compositor(display);
-
-		if (!wl_subcompositor) { // FIXME this assumes the wl_display doesn't change
-			struct wl_registry *wl_registry = wl_display_get_registry(wl_display);
-			wl_registry_add_listener(wl_registry, &wl_registry_listener, &wl_subcompositor);
-			wl_display_roundtrip(wl_display);
-			printf("XXX: wl_subcompositor: %p\n", wl_subcompositor);
-		}
-
-		struct wl_surface *toplevel_surface = gdk_wayland_surface_get_wl_surface(gtk_native_get_surface(GTK_NATIVE(window)));
-
-		struct wl_surface *wayland_surface = wl_compositor_create_surface(wl_compositor);
-
-		struct wl_subsurface *subsurface = wl_subcompositor_get_subsurface(wl_subcompositor, wayland_surface, toplevel_surface);
-		wl_subsurface_set_desync(subsurface);
-		wl_subsurface_set_position(subsurface, pos.x, pos.y);
-
-#if (GTK_MAJOR_VERSION >= 4 && GTK_MINOR_VERSION >= 22)
-		/* in Gtk 4.22+ we are able to do hole punching */
-		wl_subsurface_place_below(subsurface, toplevel_surface);
-#endif
-
-		struct wl_region *empty_region = wl_compositor_create_region(wl_compositor);
-		wl_surface_set_input_region(wayland_surface, empty_region);
-		wl_region_destroy(empty_region);
-
-		struct wl_egl_window *egl_window = wl_egl_window_create(wayland_surface, width, height);
-		native_window->egl_window = (EGLNativeWindowType)egl_window;
-		native_window->wayland_display = wl_display;
-		native_window->wayland_surface = wayland_surface;
-		printf("EGL::: wayland_surface: %p\n", wayland_surface);
+		struct wl_compositor *compositor = gdk_wayland_display_get_wl_compositor(display);
+		struct wl_surface *parent_surface = gdk_wayland_surface_get_wl_surface(parent);
+		struct wl_surface *surface = wl_compositor_create_surface(compositor);
+		struct wl_region *region = wl_compositor_create_region(compositor);
+		wl_surface_set_input_region(surface, region);
+		wl_region_destroy(region);
+		window->subsurface = wl_subcompositor_get_subsurface(subcompositor(wl_display), surface, parent_surface);
+		wl_subsurface_set_position(window->subsurface, x, y);
+		wl_subsurface_place_below(window->subsurface, parent_surface);
+		wl_subsurface_set_desync(window->subsurface);
+		wl_surface_commit(surface);
+		window->wl_egl_window = wl_egl_window_create(surface, width, height);
+		window->window.wayland_display = wl_display;
+		window->window.wayland_surface = surface;
+		window->window.egl_window = (EGLNativeWindowType)window->wl_egl_window;
 	} else if (GDK_IS_X11_DISPLAY(display)) {
-		/* X11 support is deprecated, which means that if we decide to switch to Gtk 5 we will lose the ability to run ATL on X11.
-		 * for now, silence the warnings */
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-
-		int major;
-		int minor;
-
-		/* Check if we support EGL */
-		if (gdk_x11_display_get_egl_version(display, &major, &minor)) {
-			printf("XXX: EGL version: %d.%d\n", major, minor);
-		} else {
-			fprintf(stderr, "ANativeWindow_fromSurface: crashing here;\n"
-			                "The GTK X11 context was made using GLX, which isn't and won't be supported\n"
-			                "Please use GDK_DEBUG='gl-egl' to use EGL\n");
-			exit(1);
-		}
-
-		/* Get the X11 display server */
+		G_GNUC_BEGIN_IGNORE_DEPRECATIONS // GTK deprecated its X11 backend; it still runs it
 		Display *x11_display = gdk_x11_display_get_xdisplay(display);
-		native_window->x11_display = x11_display;
-
-		/* Get the top level window's X11 window ID */
-		Window toplevel_window = gdk_x11_surface_get_xid(gtk_native_get_surface(GTK_NATIVE(window)));
-
-		/*
-		 * Make a new X11 window inheriting from the GTK top level window.
-		 * The reason why it's first bound to the default root window and
-		 * then reparented to the GTK window is because on NVIDIA drivers
-		 * the GTK window selects a visual mode that's not compatible with
-		 * NVIDIA's implementation of EGL for some reason.
-		 */
-		Window x11_window = XCreateSimpleWindow(x11_display, DefaultRootWindow(x11_display), 0, 0, width, height, 0, 0, 0xffffffff);
-		XReparentWindow(x11_display, x11_window, toplevel_window, pos.x, pos.y);
-
-		XMapWindow(x11_display, x11_window);
-
-		/* Make the X11 window able to be clicked through */
-		Region region = XCreateRegion();
-		XRectangle rectangle;
-		rectangle.x = 0;
-		rectangle.y = 0;
-		rectangle.width = 0;
-		rectangle.height = 0;
-		XUnionRectWithRegion(&rectangle, region, region);
-		XShapeCombineRegion(x11_display, x11_window, ShapeInput, 0, 0, region, ShapeSet);
-		XDestroyRegion(region);
-
-		native_window->egl_window = (EGLNativeWindowType)x11_window;
-
-#pragma GCC diagnostic pop
+		Window parent_window = gdk_x11_surface_get_xid(parent);
+		G_GNUC_END_IGNORE_DEPRECATIONS
+		// no input events selected: X sends them on to the toplevel
+		Window child = XCreateSimpleWindow(x11_display, parent_window, x, y, width, height, 0, 0, 0);
+		XMapWindow(x11_display, child);
+		XFlush(x11_display);
+		window->window.x11_display = x11_display;
+		window->window.egl_window = (EGLNativeWindowType)child;
 	}
-
-	if (getenv("ATL_DIRECT_EGL") && native_window->resize_handler == 0)
-		native_window->resize_handler = g_signal_connect(surface_view_widget, "resize", G_CALLBACK(on_resize), native_window);
-
-	return native_window;
 }
 
-ANativeWindow *ANativeWindow_fromSurfaceTexture(JNIEnv *env, jobject surfaceTexture)
+static void destroy_direct_surface(struct window *window)
+{
+	if (window->wl_egl_window)
+		wl_egl_window_destroy(window->wl_egl_window);
+	if (window->subsurface)
+		wl_subsurface_destroy(window->subsurface);
+	if (window->window.wayland_surface)
+		wl_surface_destroy(window->window.wayland_surface);
+	if (window->window.x11_display && window->window.egl_window) {
+		XDestroyWindow(window->window.x11_display, (Window)window->window.egl_window);
+		XFlush(window->window.x11_display);
+	}
+}
+
+static void on_resize(GtkWidget *widget, int width, int height, struct window *window)
+{
+	g_atomic_int_set(&window->current_width, width);
+	g_atomic_int_set(&window->current_height, height);
+	int x, y;
+	surface_position(widget, &x, &y);
+	if (window->wl_egl_window) {
+		wl_egl_window_resize(window->wl_egl_window, width, height, 0, 0);
+		wl_subsurface_set_position(window->subsurface, x, y);
+	} else if (window->window.x11_display && window->window.egl_window) {
+		XMoveResizeWindow(window->window.x11_display, (Window)window->window.egl_window, x, y, width, height);
+		XFlush(window->window.x11_display);
+	}
+}
+
+struct from_surface {
+	struct window *window;
+	GtkWidget *widget;
+	gulong wait_handler;
+	GMutex mutex;
+	GCond cond;
+	bool done;
+};
+
+static void finish(struct from_surface *request, int width, int height)
+{
+	GtkWidget *widget = request->widget;
+	if (request->wait_handler) {
+		g_signal_handler_disconnect(widget, request->wait_handler);
+		request->wait_handler = 0;
+	}
+	struct window *window = request->window;
+	window->window.width = window->current_width = width;
+	window->window.height = window->current_height = height;
+	if (getenv("ATL_DIRECT_EGL"))
+		create_direct_surface(window, widget);
+	window->window.resize_handler = g_signal_connect(widget, "resize", G_CALLBACK(on_resize), window);
+
+	g_mutex_lock(&request->mutex);
+	request->done = true;
+	g_cond_signal(&request->cond);
+	g_mutex_unlock(&request->mutex);
+}
+
+static void on_first_resize(GtkWidget *widget, int width, int height, struct from_surface *request)
+{
+	if (width > 0 && height > 0)
+		finish(request, width, height);
+}
+
+// on the main thread: fills the window once the widget has a size, else waits for its first resize
+static void finish_if_sized(struct from_surface *request)
+{
+	int width = gtk_widget_get_width(request->widget), height = gtk_widget_get_height(request->widget);
+	if (width > 0 && height > 0)
+		finish(request, width, height);
+	else
+		request->wait_handler = g_signal_connect(request->widget, "resize", G_CALLBACK(on_first_resize), request);
+}
+
+static gboolean finish_if_sized_source(gpointer data)
+{
+	finish_if_sized(data);
+	return G_SOURCE_REMOVE;
+}
+
+/* Returns once the widget has a size. On the main thread it runs the main context meanwhile,
+ * re-entrantly: GTK sizes the widget there. */
+struct ANativeWindow *ANativeWindow_fromSurface(JNIEnv *env, jobject surface)
+{
+	GtkWidget *wrapper = _PTR(jc_get_Surface_widget(env, surface));
+	if (!wrapper)
+		return NULL;
+	struct window *window = calloc(1, sizeof(*window));
+	window->window.refcount = 1;
+	window->window.surface_view_widget = g_object_ref(gtk_widget_get_first_child(wrapper));
+
+	struct from_surface request = {.window = window, .widget = window->window.surface_view_widget};
+	g_mutex_init(&request.mutex);
+	g_cond_init(&request.cond);
+	if (g_thread_self() == main_thread_id) {
+		finish_if_sized(&request);
+		while (!request.done)
+			g_main_context_iteration(NULL, TRUE);
+	} else {
+		g_main_context_invoke(NULL, finish_if_sized_source, &request);
+		g_mutex_lock(&request.mutex);
+		while (!request.done)
+			g_cond_wait(&request.cond, &request.mutex);
+		g_mutex_unlock(&request.mutex);
+	}
+	g_cond_clear(&request.cond);
+	g_mutex_clear(&request.mutex);
+	return &window->window;
+}
+
+ANativeWindow *ANativeWindow_fromSurfaceTexture(JNIEnv *env, jobject surface_texture)
 {
 	return NULL;
 }
 
-// FIXME 1.5: this most likely belongs elsewhere
-
-VkResult bionic_vkCreateAndroidSurfaceKHR(VkInstance instance, const VkAndroidSurfaceCreateInfoKHR *pCreateInfo, const VkAllocationCallbacks *pAllocator, VkSurfaceKHR *pSurface)
+void ANativeWindow_acquire(struct ANativeWindow *native_window)
 {
-	GdkDisplay *display = gtk_widget_get_display(pCreateInfo->window->surface_view_widget);
+	g_atomic_int_inc(&native_window->refcount);
+}
 
-	if (GDK_IS_WAYLAND_DISPLAY(display)) {
-		VkWaylandSurfaceCreateInfoKHR wayland_create_info = {
+static gboolean free_window(gpointer data)
+{
+	struct window *window = data;
+	g_signal_handler_disconnect(window->window.surface_view_widget, window->window.resize_handler);
+	destroy_direct_surface(window);
+	g_object_unref(window->window.surface_view_widget);
+	free(window);
+	return G_SOURCE_REMOVE;
+}
+
+void ANativeWindow_release(struct ANativeWindow *native_window)
+{
+	if (g_atomic_int_dec_and_test(&native_window->refcount))
+		main_thread_call(free_window, native_window);
+}
+
+int32_t ANativeWindow_getWidth(ANativeWindow *native_window)
+{
+	return g_atomic_int_get(&((struct window *)native_window)->current_width);
+}
+
+int32_t ANativeWindow_getHeight(ANativeWindow *native_window)
+{
+	return g_atomic_int_get(&((struct window *)native_window)->current_height);
+}
+
+// ATL-305: no CPU buffers, format, geometry or transform yet
+int32_t ANativeWindow_getFormat(ANativeWindow *native_window)
+{
+	return -1;
+}
+
+int32_t ANativeWindow_setBuffersGeometry(ANativeWindow *native_window, int32_t width, int32_t height, int32_t format)
+{
+	return -1;
+}
+
+int32_t ANativeWindow_lock(ANativeWindow *native_window, ANativeWindow_Buffer *out_buffer, ARect *in_out_dirty_bounds)
+{
+	return -1;
+}
+
+int32_t ANativeWindow_unlockAndPost(ANativeWindow *native_window)
+{
+	return -1;
+}
+
+int32_t ANativeWindow_setBuffersTransform(ANativeWindow *native_window, int32_t transform)
+{
+	return -1;
+}
+
+int32_t ANativeWindow_setFrameRate(ANativeWindow *native_window, float frame_rate, int8_t compatibility)
+{
+	return 0;
+}
+
+void ANativeActivity_setWindowFormat(struct ANativeActivity *activity, int32_t format) {}
+
+/* Vulkan: the app asks for Android surfaces; these give it the desktop's. */
+
+static GMutex vk_surfaces_lock;
+static GHashTable *vk_surfaces; // VkSurfaceKHR -> struct window *, holding a reference
+
+static struct window *vk_surface_window(VkSurfaceKHR surface)
+{
+	g_mutex_lock(&vk_surfaces_lock);
+	struct window *window = vk_surfaces ? g_hash_table_lookup(vk_surfaces, (gpointer)(uintptr_t)surface) : NULL;
+	g_mutex_unlock(&vk_surfaces_lock);
+	return window;
+}
+
+VkResult bionic_vkCreateInstance(VkInstanceCreateInfo *create_info, const VkAllocationCallbacks *allocator, VkInstance *instance)
+{
+	GdkDisplay *display = gdk_display_get_default();
+	const char *platform = GDK_IS_WAYLAND_DISPLAY(display) ? VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME
+	                     : GDK_IS_X11_DISPLAY(display)     ? VK_KHR_XLIB_SURFACE_EXTENSION_NAME
+	                                                       : NULL;
+	const char **extensions = malloc((create_info->enabledExtensionCount + 2) * sizeof(*extensions));
+	uint32_t count = 0;
+	bool has_surface = false;
+	for (uint32_t i = 0; i < create_info->enabledExtensionCount; i++) {
+		const char *name = create_info->ppEnabledExtensionNames[i];
+		if (!strcmp(name, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME) || (platform && !strcmp(name, platform)))
+			continue;
+		has_surface |= !strcmp(name, VK_KHR_SURFACE_EXTENSION_NAME);
+		extensions[count++] = name;
+	}
+	if (!has_surface)
+		extensions[count++] = VK_KHR_SURFACE_EXTENSION_NAME;
+	if (platform)
+		extensions[count++] = platform;
+
+	VkInstanceCreateInfo info = *create_info;
+	info.enabledExtensionCount = count;
+	info.ppEnabledExtensionNames = extensions;
+	VkResult result = vkCreateInstance(&info, allocator, instance);
+	free(extensions);
+	return result;
+}
+
+/* Without ATL_DIRECT_EGL the window has no native surface to give Vulkan (ATL-306). */
+VkResult bionic_vkCreateAndroidSurfaceKHR(VkInstance instance, const VkAndroidSurfaceCreateInfoKHR *create_info,
+                                          const VkAllocationCallbacks *allocator, VkSurfaceKHR *surface)
+{
+	struct window *window = (struct window *)create_info->window;
+	VkResult result = VK_ERROR_INITIALIZATION_FAILED;
+	if (window->window.wayland_surface) {
+		PFN_vkCreateWaylandSurfaceKHR create = (PFN_vkCreateWaylandSurfaceKHR)vkGetInstanceProcAddr(instance, "vkCreateWaylandSurfaceKHR");
+		VkWaylandSurfaceCreateInfoKHR info = {
 			.sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR,
-			.display = pCreateInfo->window->wayland_display,
-			.surface = pCreateInfo->window->wayland_surface,
+			.display = window->window.wayland_display,
+			.surface = window->window.wayland_surface,
 		};
-
-		return vkCreateWaylandSurfaceKHR(instance, &wayland_create_info, pAllocator, pSurface);
-	} else if (GDK_IS_X11_DISPLAY(display)) {
-		VkXlibSurfaceCreateInfoKHR x11_create_info = {
+		if (create)
+			result = create(instance, &info, allocator, surface);
+	} else if (window->window.x11_display && window->window.egl_window) {
+		PFN_vkCreateXlibSurfaceKHR create = (PFN_vkCreateXlibSurfaceKHR)vkGetInstanceProcAddr(instance, "vkCreateXlibSurfaceKHR");
+		VkXlibSurfaceCreateInfoKHR info = {
 			.sType = VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR,
-			.dpy = pCreateInfo->window->x11_display,
-			.window = pCreateInfo->window->egl_window,
+			.dpy = window->window.x11_display,
+			.window = (Window)window->window.egl_window,
 		};
-
-		return vkCreateXlibSurfaceKHR(instance, &x11_create_info, pAllocator, pSurface);
-	} else {
-		fprintf(stderr, "bionic_vkCreateAndroidSurfaceKHR: the GDK backend is neither Wayland nor X11, no SurfaceView for you");
-		return VK_ERROR_UNKNOWN;
+		if (create)
+			result = create(instance, &info, allocator, surface);
 	}
+	if (result != VK_SUCCESS)
+		return result;
+	ANativeWindow_acquire(&window->window);
+	g_mutex_lock(&vk_surfaces_lock);
+	if (!vk_surfaces)
+		vk_surfaces = g_hash_table_new(NULL, NULL);
+	g_hash_table_insert(vk_surfaces, (gpointer)(uintptr_t)*surface, window);
+	g_mutex_unlock(&vk_surfaces_lock);
+	return VK_SUCCESS;
 }
 
-VkResult bionic_vkCreateInstance(VkInstanceCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator, VkInstance *pInstance)
+void bionic_vkDestroySurfaceKHR(VkInstance instance, VkSurfaceKHR surface, const VkAllocationCallbacks *allocator)
 {
-	int original_extension_count = pCreateInfo->enabledExtensionCount;
-	int new_extension_count = original_extension_count + 2;
-	const char **enabled_exts = malloc(new_extension_count * sizeof(char *));
-	memcpy(enabled_exts, pCreateInfo->ppEnabledExtensionNames, original_extension_count * sizeof(char *));
-	enabled_exts[original_extension_count] = "VK_KHR_wayland_surface";
-	enabled_exts[original_extension_count + 1] = "VK_KHR_xlib_surface";
-
-	pCreateInfo->enabledExtensionCount = new_extension_count;
-	pCreateInfo->ppEnabledExtensionNames = enabled_exts;
-	return vkCreateInstance(pCreateInfo, pAllocator, pInstance);
+	g_mutex_lock(&vk_surfaces_lock);
+	struct window *window = vk_surfaces ? g_hash_table_lookup(vk_surfaces, (gpointer)(uintptr_t)surface) : NULL;
+	if (window)
+		g_hash_table_remove(vk_surfaces, (gpointer)(uintptr_t)surface);
+	g_mutex_unlock(&vk_surfaces_lock);
+	vkDestroySurfaceKHR(instance, surface, allocator);
+	if (window)
+		ANativeWindow_release(&window->window);
 }
 
-PFN_vkVoidFunction bionic_vkGetInstanceProcAddr(VkInstance instance, const char *pName)
+/* As Android reports it: the window's size, and every rotation, which the swapchain then drops */
+VkResult bionic_vkGetPhysicalDeviceSurfaceCapabilitiesKHR(VkPhysicalDevice device, VkSurfaceKHR surface,
+                                                          VkSurfaceCapabilitiesKHR *capabilities)
 {
-	if (__unlikely__(!strcmp(pName, "vkCreateInstance")))
-		return (PFN_vkVoidFunction)bionic_vkCreateInstance;
-
-	return vkGetInstanceProcAddr(instance, pName);
-}
-
-// FIXME 2: this BLATANTLY belongs elsewhere
-
-typedef XrResult (*xr_func)(...);
-
-/* avoid hard dependency on libopenxr_loader for the three functions that we only ever call when running a VR app */
-/* NOTE: our use of __builtin_va_arg_pack means this only works as long as we don't need to call a function
- * that takes an integer type shorter than int or a floating point type shorter than double */
-static void *openxr_loader_handle = NULL;
-static inline __attribute__((__always_inline__)) XrResult xr_lazy_call(char *func_name, ...)
-{
-	if (!openxr_loader_handle) {
-		openxr_loader_handle = dlopen("libopenxr_loader.so.1", RTLD_LAZY);
+	VkResult result = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device, surface, capabilities);
+	if (result != VK_SUCCESS)
+		return result;
+	struct window *window = vk_surface_window(surface);
+	if (window) {
+		capabilities->currentExtent.width = ANativeWindow_getWidth(&window->window);
+		capabilities->currentExtent.height = ANativeWindow_getHeight(&window->window);
 	}
-
-	xr_func func = dlsym(openxr_loader_handle, func_name);
-	return func(__builtin_va_arg_pack());
+	capabilities->supportedTransforms |= VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR | VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR |
+	                                     VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR | VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR;
+	capabilities->currentTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+	return VK_SUCCESS;
 }
 
-static XrResult bionic_xrInitializeLoaderKHR(void *loaderInitInfo)
+VkResult bionic_vkCreateSwapchainKHR(VkDevice device, const VkSwapchainCreateInfoKHR *create_info,
+                                     const VkAllocationCallbacks *allocator, VkSwapchainKHR *swapchain)
 {
-	fprintf(stderr, "STUB: xrInitializeLoaderKHR noop called\n");
+	PFN_vkCreateSwapchainKHR create = (PFN_vkCreateSwapchainKHR)vkGetDeviceProcAddr(device, "vkCreateSwapchainKHR");
+	if (!create)
+		return VK_ERROR_EXTENSION_NOT_PRESENT;
+	VkSwapchainCreateInfoKHR info = *create_info;
+	info.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+	return create(device, &info, allocator, swapchain);
+}
+
+PFN_vkVoidFunction bionic_vkGetDeviceProcAddr(VkDevice device, const char *name)
+{
+	if (!strcmp(name, "vkCreateSwapchainKHR"))
+		return (PFN_vkVoidFunction)bionic_vkCreateSwapchainKHR;
+	if (!strcmp(name, "vkGetDeviceProcAddr"))
+		return (PFN_vkVoidFunction)bionic_vkGetDeviceProcAddr;
+	return vkGetDeviceProcAddr(device, name);
+}
+
+PFN_vkVoidFunction bionic_vkGetInstanceProcAddr(VkInstance instance, const char *name)
+{
+	static const struct {
+		const char *name;
+		PFN_vkVoidFunction fn;
+	} overrides[] = {
+		{"vkCreateInstance", (PFN_vkVoidFunction)bionic_vkCreateInstance},
+		{"vkCreateAndroidSurfaceKHR", (PFN_vkVoidFunction)bionic_vkCreateAndroidSurfaceKHR},
+		{"vkDestroySurfaceKHR", (PFN_vkVoidFunction)bionic_vkDestroySurfaceKHR},
+		{"vkGetPhysicalDeviceSurfaceCapabilitiesKHR", (PFN_vkVoidFunction)bionic_vkGetPhysicalDeviceSurfaceCapabilitiesKHR},
+		{"vkCreateSwapchainKHR", (PFN_vkVoidFunction)bionic_vkCreateSwapchainKHR},
+		{"vkGetDeviceProcAddr", (PFN_vkVoidFunction)bionic_vkGetDeviceProcAddr},
+		{"vkGetInstanceProcAddr", (PFN_vkVoidFunction)bionic_vkGetInstanceProcAddr},
+	};
+	for (size_t i = 0; i < G_N_ELEMENTS(overrides); i++)
+		if (!strcmp(name, overrides[i].name))
+			return overrides[i].fn;
+	return vkGetInstanceProcAddr(instance, name);
+}
+
+/* OpenXR: Android's instance and OpenGL ES binding, given to a desktop runtime through the system
+ * loader, which is opened only when an app calls in. */
+
+static PFN_xrGetInstanceProcAddr loader_get_instance_proc_addr(void)
+{
+	static PFN_xrGetInstanceProcAddr get_instance_proc_addr;
+	if (!get_instance_proc_addr) {
+		void *loader = dlopen("libopenxr_loader.so.1", RTLD_NOW | RTLD_GLOBAL);
+		if (loader)
+			get_instance_proc_addr = (PFN_xrGetInstanceProcAddr)dlsym(loader, "xrGetInstanceProcAddr");
+	}
+	return get_instance_proc_addr;
+}
+
+// the session's, for functions the runtime gives per instance
+static XrInstance session_instance;
+
+static PFN_xrVoidFunction runtime_function(XrInstance instance, const char *name)
+{
+	PFN_xrGetInstanceProcAddr get = loader_get_instance_proc_addr();
+	PFN_xrVoidFunction function = NULL;
+	if (get)
+		get(instance, name, &function);
+	return function;
+}
+
+XrResult bionic_xrCreateInstance(XrInstanceCreateInfo *create_info, XrInstance *instance)
+{
+	PFN_xrCreateInstance create = (PFN_xrCreateInstance)runtime_function(XR_NULL_HANDLE, "xrCreateInstance");
+	if (!create)
+		return XR_ERROR_RUNTIME_UNAVAILABLE;
+	static const char *added[] = {XR_MNDX_EGL_ENABLE_EXTENSION_NAME, XR_EXT_LOCAL_FLOOR_EXTENSION_NAME};
+	const char **extensions = malloc((create_info->enabledExtensionCount + G_N_ELEMENTS(added)) * sizeof(*extensions));
+	uint32_t count = 0;
+	for (uint32_t i = 0; i < create_info->enabledExtensionCount; i++) {
+		const char *name = create_info->enabledExtensionNames[i];
+		bool skip = !strcmp(name, XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME);
+		for (size_t j = 0; j < G_N_ELEMENTS(added); j++)
+			skip |= !strcmp(name, added[j]);
+		if (!skip)
+			extensions[count++] = name;
+	}
+	for (size_t j = 0; j < G_N_ELEMENTS(added); j++)
+		extensions[count++] = added[j];
+
+	XrInstanceCreateInfo info = *create_info;
+	const XrBaseInStructure *next = info.next;
+	if (next && next->type == XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR)
+		info.next = next->next;
+	info.enabledExtensionCount = count;
+	info.enabledExtensionNames = extensions;
+	XrResult result = create(&info, instance);
+	free(extensions);
+	return result;
+}
+
+XrResult bionic_xrCreateSession(XrInstance instance, XrSessionCreateInfo *create_info, XrSession *session)
+{
+	PFN_xrCreateSession create = (PFN_xrCreateSession)runtime_function(instance, "xrCreateSession");
+	if (!create)
+		return XR_ERROR_FUNCTION_UNSUPPORTED;
+	session_instance = instance;
+	XrSessionCreateInfo info = *create_info;
+	const XrGraphicsBindingOpenGLESAndroidKHR *gles = info.next;
+	XrGraphicsBindingEGLMNDX egl;
+	if (gles && gles->type == XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR) {
+		egl = (XrGraphicsBindingEGLMNDX){
+			.type = XR_TYPE_GRAPHICS_BINDING_EGL_MNDX,
+			.next = gles->next,
+			.getProcAddress = (PFN_xrEglGetProcAddressMNDX)eglGetProcAddress,
+			.display = gles->display,
+			.config = gles->config,
+			.context = gles->context,
+		};
+		info.next = &egl;
+	}
+	return create(instance, &info, session);
+}
+
+// a type the runtime lacks (a vendor one, say) is made as LOCAL_FLOOR_EXT
+XrResult bionic_xrCreateReferenceSpace(XrSession session, const XrReferenceSpaceCreateInfo *create_info, XrSpace *space)
+{
+	PFN_xrCreateReferenceSpace create = (PFN_xrCreateReferenceSpace)runtime_function(session_instance, "xrCreateReferenceSpace");
+	if (!create)
+		return XR_ERROR_FUNCTION_UNSUPPORTED;
+	XrResult result = create(session, create_info, space);
+	if (result != XR_ERROR_REFERENCE_SPACE_UNSUPPORTED)
+		return result;
+	XrReferenceSpaceCreateInfo info = *create_info;
+	info.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL_FLOOR_EXT;
+	return create(session, &info, space);
+}
+
+XrResult bionic_xrGetInstanceProperties(XrInstance instance, XrInstanceProperties *properties)
+{
+	PFN_xrGetInstanceProperties get = (PFN_xrGetInstanceProperties)runtime_function(instance, "xrGetInstanceProperties");
+	if (!get)
+		return XR_ERROR_FUNCTION_UNSUPPORTED;
+	XrResult result = get(instance, properties);
+	if (XR_SUCCEEDED(result)) {
+		size_t len = strlen(properties->runtimeName);
+		g_strlcpy(properties->runtimeName + len, " (through ATL)", XR_MAX_RUNTIME_NAME_SIZE - len);
+	}
+	return result;
+}
+
+static XrResult initialize_loader(const void *loader_init_info)
+{
 	return XR_SUCCESS;
 }
 
-struct XrGraphicsBindingOpenGLESAndroidKHR {
-	XrStructureType type;
-	const void *next;
-	EGLDisplay display;
-	EGLConfig config;
-	EGLContext context;
-};
-
-XrResult bionic_xrCreateSession(XrInstance instance, XrSessionCreateInfo *createInfo, XrSession *session)
+XrResult bionic_xrGetInstanceProcAddr(XrInstance instance, const char *name, PFN_xrVoidFunction *function)
 {
-	struct XrGraphicsBindingOpenGLESAndroidKHR *android_bind = (struct XrGraphicsBindingOpenGLESAndroidKHR *)createInfo->next;
-	XrGraphicsBindingEGLMNDX egl_bind = {XR_TYPE_GRAPHICS_BINDING_EGL_MNDX};
-
-	if (android_bind->type == XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR) {
-		egl_bind.getProcAddress = eglGetProcAddress;
-		egl_bind.display = android_bind->display;
-		egl_bind.config = android_bind->config;
-		egl_bind.context = android_bind->context;
-		createInfo->next = &egl_bind;
-	} else {
-		fprintf(stderr, "xrCreateSession: The graphics binding type = %d\n", android_bind->type);
-	}
-
-	return xr_lazy_call("xrCreateSession", instance, createInfo, session);
-}
-
-/*
- * Intercept XrInstanceProperties and notify the user of our meta-layer.
- */
-XrResult bionic_xrGetInstanceProperties(XrInstance instance, XrInstanceProperties *instanceProperties)
-{
-	XrResult ret = xr_lazy_call("xrGetInstanceProperties", instance, instanceProperties);
-
-	strncat(instanceProperties->runtimeName, " (With ATL meta-layer)",
-	        XR_MAX_RUNTIME_NAME_SIZE - 1 - strlen(instanceProperties->runtimeName));
-
-	return ret;
-}
-
-XrResult bionic_xrCreateInstance(XrInstanceCreateInfo *createInfo, XrInstance *instance)
-{
-	/* so that we can use simpler (and faster) code, we replace extensions which we
-	 * want to remove with this extension rather than delete them and copy the following
-	 * extensions over
-	 */
-	const char *harmless_extension = "XR_KHR_opengl_es_enable";
-
-	const char *extra_exts[] = {
-		"XR_MNDX_egl_enable",
-		"XR_EXT_local_floor",
+	static const struct {
+		const char *name;
+		PFN_xrVoidFunction fn;
+	} overrides[] = {
+		{"xrCreateInstance", (PFN_xrVoidFunction)bionic_xrCreateInstance},
+		{"xrCreateSession", (PFN_xrVoidFunction)bionic_xrCreateSession},
+		{"xrCreateReferenceSpace", (PFN_xrVoidFunction)bionic_xrCreateReferenceSpace},
+		{"xrGetInstanceProperties", (PFN_xrVoidFunction)bionic_xrGetInstanceProperties},
+		{"xrInitializeLoaderKHR", (PFN_xrVoidFunction)initialize_loader},
 	};
-
-	const char *const *old_names = createInfo->enabledExtensionNames;
-	const char **new_names;
-	int new_count = createInfo->enabledExtensionCount + ARRAY_SIZE(extra_exts);
-
-	//FIXME: Leak?
-	new_names = malloc(sizeof(*new_names) * new_count);
-	memcpy(new_names, old_names, createInfo->enabledExtensionCount * sizeof(*old_names));
-
-	for (int i = 0; i < createInfo->enabledExtensionCount; i++) {
-		if (!strcmp(new_names[i], "XR_KHR_android_create_instance"))
-			new_names[i] = harmless_extension;
+	for (size_t i = 0; i < G_N_ELEMENTS(overrides); i++) {
+		if (!strcmp(name, overrides[i].name)) {
+			*function = overrides[i].fn;
+			return XR_SUCCESS;
+		}
 	}
-
-	for (int i = 0; i < ARRAY_SIZE(extra_exts); i++)
-		new_names[createInfo->enabledExtensionCount + i] = extra_exts[i];
-
-	createInfo->enabledExtensionCount = new_count;
-	createInfo->enabledExtensionNames = new_names;
-
-	fprintf(stderr, "## xrCreateInstance: Enabled extensions:\n");
-	for (int i = 0; i < createInfo->enabledExtensionCount; ++i)
-		fprintf(stderr, "## ---- %s\n", createInfo->enabledExtensionNames[i]);
-
-	return xr_lazy_call("xrCreateInstance", createInfo, instance);
-}
-
-XrResult bionic_xrCreateReferenceSpace(XrSession session, const XrReferenceSpaceCreateInfo *createInfo, XrSpace *space)
-{
-	fprintf(stderr, "xrCreateReferenceSpace(s=0x%w64x, info={rs_type=%d})\n", (uint64_t)session, createInfo->referenceSpaceType);
-
-	//FIXME: this is sad for oculus refspace extension it assumes we have...
-	if (createInfo->referenceSpaceType > 100)
-		*(int *)(&createInfo->referenceSpaceType) = XR_REFERENCE_SPACE_TYPE_LOCAL_FLOOR_EXT;
-
-	return xr_lazy_call("xrCreateReferenceSpace", session, createInfo, space);
-}
-
-/*
- * NOTE: Here we implement a NIH OpenXR API layer.
- *
- * We should make sure all our overrides are available via
- * "xrGetInstanceProcAddr" so the table below should contain
- * all our special functions.
- *
- * Maybe we should implement a proper OpenXR layer lib and inject
- * it in xrCreateInstance or extend our XR runtime in a way where
- * we won't need to help it.
- */
-
-/*
- * HACK: The name prop here is deliberately an in-struct
- * string so we can do bsearch with plain strcmp.
- * So it must always be first.
- */
-struct xr_proc_override {
-	char name[64];
-	PFN_xrVoidFunction *func;
-};
-
-#define XR_PROC_BIONIC(name) {#name, (void (**)(void))bionic_##name}
-
-/* Please keep the alphabetical order */
-static const struct xr_proc_override xr_proc_override_tbl[] = {
-	XR_PROC_BIONIC(xrCreateInstance),
-	XR_PROC_BIONIC(xrCreateReferenceSpace),
-	XR_PROC_BIONIC(xrCreateSession),
-	XR_PROC_BIONIC(xrGetInstanceProperties),
-	XR_PROC_BIONIC(xrInitializeLoaderKHR),
-};
-
-XrResult bionic_xrGetInstanceProcAddr(XrInstance instance, const char *name, PFN_xrVoidFunction *func)
-{
-	printf("xrGetInstanceProcAddr(%s)\n", name);
-
-	struct xr_proc_override *match = bsearch(name, xr_proc_override_tbl,
-	                                         ARRAY_SIZE(xr_proc_override_tbl),
-	                                         sizeof(xr_proc_override_tbl[0]),
-	                                         (int (*)(const void *, const void *))strcmp);
-
-	if (match) {
-		*func = (PFN_xrVoidFunction)match->func;
-		return XR_SUCCESS;
+	PFN_xrGetInstanceProcAddr get = loader_get_instance_proc_addr();
+	if (!get) {
+		*function = NULL;
+		return XR_ERROR_RUNTIME_UNAVAILABLE;
 	}
-
-	return xr_lazy_call("xrGetInstanceProcAddr", instance, name, func);
-}
-
-typedef void *ANativeActivity;
-
-void ANativeActivity_setWindowFormat(ANativeActivity *activity, int32_t format)
-{
-	printf("STUB: %s called\n", __func__);
+	return get(instance, name, function);
 }

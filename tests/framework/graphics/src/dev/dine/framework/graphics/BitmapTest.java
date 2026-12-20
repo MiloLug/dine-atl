@@ -7,6 +7,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Picture;
 import android.graphics.drawable.BitmapDrawable;
+import android.util.DisplayMetrics;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
@@ -305,5 +306,53 @@ public class BitmapTest extends android.test.InstrumentationTestCase {
 		Bitmap copy = argb.copy(Bitmap.Config.RGB_565, true);
 		assertFalse(copy.hasAlpha());
 		assertTrue(copy.sameAs(rgb));
+	}
+
+	public void testGenerationIdsDifferBetweenBitmaps() {
+		Bitmap a = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
+		Bitmap b = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
+		assertTrue(a.getGenerationId() != b.getGenerationId());
+		assertTrue(a.copy(Bitmap.Config.ARGB_8888, true).getGenerationId() != a.getGenerationId());
+	}
+
+	public void testSetPixelChangesTheGenerationId() {
+		Bitmap bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
+		int before = bitmap.getGenerationId();
+		bitmap.setPixel(1, 1, 0xff00ff00);
+		int after = bitmap.getGenerationId();
+		assertTrue(after != before);
+		bitmap.eraseColor(0xff0000ff);
+		assertTrue(bitmap.getGenerationId() != after);
+	}
+
+	// the canvas draws in native code, which bumps the id too
+	public void testCanvasDrawChangesTheGenerationId() {
+		Bitmap bitmap = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888);
+		int before = bitmap.getGenerationId();
+		drawRedSquare(bitmap);
+		assertTrue(bitmap.getGenerationId() != before);
+	}
+
+	public void testReadingKeepsTheGenerationId() {
+		Bitmap bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
+		drawRedSquare(bitmap);
+		int id = bitmap.getGenerationId();
+		bitmap.getPixel(1, 1);
+		bitmap.getPixels(new int[16], 0, 4, 0, 0, 4, 4);
+		bitmap.copy(Bitmap.Config.ARGB_8888, false);
+		bitmap.copyPixelsToBuffer(ByteBuffer.allocate(bitmap.getByteCount()));
+		assertEquals(id, bitmap.getGenerationId());
+		bitmap.recycle();
+		assertEquals(id, bitmap.getGenerationId());
+	}
+
+	public void testDensity() {
+		Bitmap bitmap = Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888);
+		assertTrue(bitmap.getDensity() != Bitmap.DENSITY_NONE);
+		assertEquals(DisplayMetrics.DENSITY_DEVICE, bitmap.getDensity());
+		bitmap.setDensity(320);
+		assertEquals(320, bitmap.getDensity());
+		assertEquals(32, bitmap.getScaledWidth(160));
+		assertEquals(16, bitmap.getScaledHeight(160));
 	}
 }

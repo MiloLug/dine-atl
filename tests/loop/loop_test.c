@@ -19,6 +19,9 @@
 ALooper *ALooper_prepare(int opts) { return NULL; }
 void ALooper_wake(ALooper *looper) {}
 bool ALooper_isPolling(ALooper *looper) { return false; }
+int ALooper_getFd(ALooper *looper) { return -1; }
+void ALooper_acquire(ALooper *looper) {}
+void ALooper_release(ALooper *looper) {}
 int ALooper_pollOnce(int timeout_ms, int *fd, int *events, void **data) { return 0; }
 #endif
 

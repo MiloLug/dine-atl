@@ -805,6 +805,12 @@ if not apple
       'args': ['-DLOOP_GLIB'],
       'deps': [glib],
     }}
+    native_tests += {'libandroid-looper': {
+      'test': 'tests/libandroid/looper_test.c',
+      'with': ['src/libandroid/looper.c', 'src/backends/loop/glib/loop.c'],
+      'args': ndk_args,
+      'deps': [art_headers, glib, threads],
+    }}
   elif loop == 'poll'
     native_tests += {'loop': {
       'test': 'tests/loop/loop_test.c',

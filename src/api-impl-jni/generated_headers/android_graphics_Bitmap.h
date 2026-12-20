@@ -7,6 +7,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_graphics_Bitmap_DENSITY_NONE
+#define android_graphics_Bitmap_DENSITY_NONE 0L
 /*
  * Class:     android_graphics_Bitmap
  * Method:    native_new
@@ -69,6 +71,14 @@ JNIEXPORT void JNICALL Java_android_graphics_Bitmap_native_1erase
  * Signature: (J)V
  */
 JNIEXPORT void JNICALL Java_android_graphics_Bitmap_native_1recycle
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_graphics_Bitmap
+ * Method:    native_get_generation_id
+ * Signature: (J)I
+ */
+JNIEXPORT jint JNICALL Java_android_graphics_Bitmap_native_1get_1generation_1id
   (JNIEnv *, jclass, jlong);
 
 /*
