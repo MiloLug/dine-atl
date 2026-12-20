@@ -71,6 +71,16 @@ public class ConfigTest extends android.test.InstrumentationTestCase {
 		assertEquals(0xff112233, activity.getResources().getColor(R.color.tint));
 	}
 
+	// an override's configuration keeps its night through the app's changes
+	public void testAnOverridesNightStays() {
+		Configuration override = new Configuration();
+		override.uiMode = Configuration.UI_MODE_NIGHT_YES;
+		android.content.res.Resources dark = activity.createConfigurationContext(override).getResources();
+		night(Configuration.UI_MODE_NIGHT_YES);
+		night(Configuration.UI_MODE_NIGHT_NO);
+		assertEquals(Configuration.UI_MODE_NIGHT_YES, dark.getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK);
+	}
+
 	// a view that counts the configuration its window gives it
 	private static class Counter extends View {
 		volatile int calls;

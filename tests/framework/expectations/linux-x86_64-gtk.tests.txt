@@ -17,6 +17,15 @@ dev.dine.framework.basics.AttachTest#testSubtreeFollowsTheWindow
 dev.dine.framework.basics.CleanupTest#testCleanerRunsInTheApp
 dev.dine.framework.basics.CleanupTest#testFinalizerOfAnObjectMadeOutsideTheApp
 dev.dine.framework.basics.CleanupTest#testFinalizerRunsInTheApp
+dev.dine.framework.basics.ContextTest#testANullOverrideThrows
+dev.dine.framework.basics.ContextTest#testAnUnpackagedStartFindsTheServiceByAction
+dev.dine.framework.basics.ContextTest#testAtlsLibrariesComeFirst
+dev.dine.framework.basics.ContextTest#testAudioManagerByClass
+dev.dine.framework.basics.ContextTest#testClearTopTakesTheInstance
+dev.dine.framework.basics.ContextTest#testGcmStartsGoToTheHost
+dev.dine.framework.basics.ContextTest#testOnBindOncePerIntent
+dev.dine.framework.basics.ContextTest#testTheGcmReplyHearsTheRegistration
+dev.dine.framework.basics.ContextTest#testTheLongRegistrationsHear
 dev.dine.framework.basics.DisplayTest#testGetOrientationIsTheRotation
 dev.dine.framework.basics.DrawClipTest#testCanvasHasTheViewsSize
 dev.dine.framework.basics.DrawClipTest#testEachDrawStartsAtTheViewsSize
@@ -851,6 +860,7 @@ dev.dine.framework.windows.AlertContentTest#testShownAgainKeepsItsView
 dev.dine.framework.windows.AlertContentTest#testSingleChoiceList
 dev.dine.framework.windows.AlertContentTest#testTitleViewIsFound
 dev.dine.framework.windows.AlertContentTest#testViewIsLaidOutInTheAlert
+dev.dine.framework.windows.ConfigTest#testAnOverridesNightStays
 dev.dine.framework.windows.ConfigTest#testCachePruned
 dev.dine.framework.windows.ConfigTest#testDialogOfAnActivityThatDoesNotHandleUiMode
 dev.dine.framework.windows.ConfigTest#testDialogOfAnActivityThatHandlesUiMode

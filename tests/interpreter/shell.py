@@ -179,6 +179,6 @@ SCENARIOS = [
     ]),
     Scenario("service-gtk", SERVICE_GTK, targets=("gtk",), steps=[
         ends(0),
-        logged("^shell: service start null$", "^shell: service bind true connected true$"),
+        logged("^shell: service start null$", "^shell: service bind true connected true$", "^shell: service reply 7 42 token$"),
     ]),
 ]

@@ -1,258 +1,183 @@
+/* Portions Copyright (C) 2006 The Android Open Source Project, from core/java/android/app/ContextImpl.java at
+ * android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md. */
 package android.atl;
 
-import android.annotation.NonNull;
 import android.app.Activity;
 import android.app.Application;
 import android.app.ContextImpl;
 import android.app.Service;
 import android.app.job.JobInfo;
 import android.app.job.JobService;
-import android.content.*;
+import android.content.BroadcastReceiver;
+import android.content.ClipboardManager;
+import android.content.ComponentName;
+import android.content.ContentProvider;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.ServiceConnection;
+import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageParser;
 import android.content.res.AssetManager;
 import android.content.res.Configuration;
 import android.content.res.Resources;
+import android.content.res.XmlResourceParser;
+import android.hardware.SensorManager;
+import android.hardware.SystemSensorManager;
+import android.location.LocationManager;
+import android.net.ConnectivityManager;
 import android.os.Build;
 import android.os.Handler;
+import android.os.IBinder;
 import android.os.Looper;
+import android.os.Message;
+import android.os.SystemVibrator;
 import android.util.DisplayMetrics;
 import android.util.Log;
-import android.util.Slog;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
-import dalvik.system.BaseDexClassLoader;
+import android.widget.PopupMenu;
+import android.widget.Toast;
 import java.io.File;
-import java.io.IOException;
 import java.lang.ref.CleanupDomain;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import org.xmlpull.v1.XmlPullParserException;
 
 /**
- * Hold ATL Specific application data to load apps
+ * One Android package loaded into the VM: its code, resources and Application, and the state
+ * other classes keep per app (never in statics: one VM runs several apps).
  */
 public final class ATLLoadedApp {
-	private final static String TAG = "ATLLoadedApp";
-	private static ATLLoadedApp system_application;
+	private static final String TAG = "ATLLoadedApp";
+
 	public final Resources default_resources;
 	public final ClassLoader class_loader;
 	public final PackageParser.Package pkg;
 	public final int effective_sdk_compat;
-	private final Object init_lock;
-	private final HashMap<String, Service> running_services;
-	private Application application;
-	private Resources.Theme default_theme;
-	/** The app's threads; a host's C half (atl_app_bind) gives it the app. */
+	/** The app's threads; C tags it with the app's struct atl_app (ofCurrentThread). */
 	public final ThreadGroup group;
-	private final CleanupDomain cleanup_domain;
-	long native_app; // struct atl_app, 0 while no host runs this app; set once per VM
-	// ATLPermissions', on the main thread: requests waiting for the host by id, a legacy app's review
+	/** 0 until a host runs the app; ATLInstaller sets it under the record's lock. */
+	long native_app;
 	final HashMap<Integer, ATLPermissions.Request> permission_requests = new HashMap<>();
 	ATLPermissions.Request permission_review;
-	/** @hide Looper's; written under Looper.class */
 	public volatile Looper main_looper;
-	/** Whether a host started the app (its Application, providers, onCreate); else it is only loaded. */
-	public boolean started;
-	/** An instrumentation runs the app: it ends with that, not with its last activity. */
+	public volatile boolean started;
 	public boolean instrumented;
-	/** The app's configuration: a copy of the display's that display changes update. */
+	/** C updates it in place on display changes. */
 	public final Configuration config;
-	private PackageManager package_manager;
-
-	// the app's share of what the framework keeps; the classes that own them use them
+	/** Read without a lock by ConnectivityManager. */
 	public final Map<IntentFilter, BroadcastReceiver> receivers = new ConcurrentHashMap<>();
+	/** By absolute file path; Context locks it. */
 	public final Map<String, SharedPreferences> shared_prefs = new HashMap<>();
-	public final HashMap<String, ATLProvider> providers = new HashMap<>(); // by authority
-	public final ATLPickedFiles picked_files = new ATLPickedFiles(this); // among providers from the app's start
-	public final Map<Integer, JobInfo> pending_jobs = new ConcurrentHashMap<>(); // scheduled and cancelled on any thread, run on main
+	public final HashMap<String, ATLProvider> providers = new HashMap<>();
+	public final ATLPickedFiles picked_files = new ATLPickedFiles(this);
+	public final Map<Integer, JobInfo> pending_jobs = new ConcurrentHashMap<>();
 	public final IdentityHashMap<Class<? extends JobService>, JobService> job_services = new IdentityHashMap<>();
-	public final HashMap<String, Constructor<? extends View>> view_constructors = new HashMap<>(); // by class name
+	public final HashMap<String, Constructor<? extends View>> view_constructors = new HashMap<>();
 	public final InputMethodManager input_method = new InputMethodManager();
-	// its managers of the device slot, made at their first use
-	private final Object device_lock = new Object();
-	private android.hardware.SystemSensorManager sensor_manager; // under device_lock
-	private android.os.SystemVibrator vibrator; // under device_lock
-	private android.net.ConnectivityManager connectivity_manager; // under device_lock
-	private android.content.ClipboardManager clipboard_manager; // under device_lock
-	private android.location.LocationManager location_manager; // under device_lock
-	/** The activity with window focus, null while none has: whether the app is in focus, as AOSP's
-	 * WindowManager.isUidFocused answers; set before onWindowFocusChanged. */
 	public volatile Activity focused_activity;
 	public int mpris_notification_id = -1;
-	// ATLInput's: Android starts touch devices in touch mode (config_defaultInTouchMode)
 	public boolean touch_mode = true;
 	public final Set<Integer> keys_falling_back = new HashSet<>();
 	public boolean keyboard_took_back;
-	/** @hide Toast's, made at the first show */
-	public android.widget.Toast.Queue toasts;
-	/** @hide the PopupMenu up, which takes Back: its native menu is no window of the registry */
-	public android.widget.PopupMenu open_menu;
-	// every Resources made for the app, for a configuration change (AOSP's ResourcesManager's)
-	private final java.util.ArrayList<java.lang.ref.WeakReference<Resources>> made_resources = new java.util.ArrayList<>();
+	public Toast.Queue toasts;
+	public PopupMenu open_menu;
+	/** A GCM register request's reply Messenger with its what and request id. */
+	public volatile Message gcm_reply;
 
-	ATLLoadedApp(Resources resources, ClassLoader classLoader,
-	             PackageParser.Package pkg, Configuration config) {
-		this.default_resources = resources;
-		this.config = config;
-		made_resources.add(new java.lang.ref.WeakReference<>(resources));
+	// every Resources made for the app, in a fixed order: they share one asset manager (applyNight)
+	private final ArrayList<Tracked> live_resources = new ArrayList<>();
+	private final Object lock = new Object();
+	private volatile SystemSensorManager sensor_manager;
+	private volatile LocationManager location_manager;
+	private volatile SystemVibrator vibrator;
+	private volatile ConnectivityManager connectivity_manager;
+	private volatile ClipboardManager clipboard_manager;
+	private volatile PackageManager package_manager;
+	private volatile Resources.Theme default_theme;
+	private final Object application_lock = new Object();
+	private volatile Application application;
+	// the Application while its attachBaseContext runs, for a call back into getApplication
+	private Application attaching;
+	private final HashMap<String, RunningService> running_services = new HashMap<>();
+
+	ATLLoadedApp(Resources defaultResources, ClassLoader classLoader, PackageParser.Package pkg, Configuration config) {
+		this.default_resources = defaultResources;
 		this.class_loader = classLoader;
 		this.pkg = pkg;
+		this.config = config;
 		this.effective_sdk_compat = Math.min(pkg.applicationInfo.targetSdkVersion, Build.VERSION.SDK_INT);
-		this.init_lock = new Object();
-		this.running_services = new HashMap<>();
 		ThreadGroup root = Thread.currentThread().getThreadGroup();
 		while (root.getParent() != null)
 			root = root.getParent();
 		this.group = new ThreadGroup(root, pkg.packageName);
-		this.cleanup_domain = new CleanupDomain(group);
+		live_resources.add(new Tracked(defaultResources, true));
 	}
 
-	/** The app's SensorManager, the same for each of its contexts. */
-	public android.hardware.SensorManager sensorManager() {
-		synchronized (device_lock) {
-			if (sensor_manager == null)
-				sensor_manager = new android.hardware.SystemSensorManager(this);
-			return sensor_manager;
-		}
+	// the app's APKs before java.class.path, so its resources win over framework-res.apk's
+	private static String assetPath(String classPath) {
+		return classPath + File.pathSeparator + System.getProperty("java.class.path");
 	}
 
-	/** The app's LocationManager, the same for each of its contexts. */
-	public android.location.LocationManager locationManager() {
-		synchronized (device_lock) {
-			if (location_manager == null)
-				location_manager = new android.location.LocationManager(this);
-			return location_manager;
-		}
-	}
-
-	/** The app's permissions may have changed in this process: its managers check them again. */
-	public void permissionsChanged() {
-		android.location.LocationManager locations;
-		android.hardware.SystemSensorManager sensors;
-		synchronized (device_lock) {
-			locations = location_manager;
-			sensors = sensor_manager;
-		}
-		if (locations != null)
-			locations.permissionsChanged();
-		if (sensors != null)
-			sensors.permissionsChanged();
-	}
-
-	/** The app's Vibrator, the same for each of its contexts. */
-	public android.os.SystemVibrator vibrator() {
-		synchronized (device_lock) {
-			if (vibrator == null)
-				vibrator = new android.os.SystemVibrator(this);
-			return vibrator;
-		}
-	}
-
-	/** The app's ConnectivityManager, the same for each of its contexts. */
-	public android.net.ConnectivityManager connectivityManager() {
-		synchronized (device_lock) {
-			if (connectivity_manager == null)
-				connectivity_manager = new android.net.ConnectivityManager(this);
-			return connectivity_manager;
-		}
-	}
-
-	/** The app's ClipboardManager, the same for each of its contexts. */
-	public android.content.ClipboardManager clipboardManager() {
-		synchronized (device_lock) {
-			if (clipboard_manager == null)
-				clipboard_manager = new android.content.ClipboardManager(this);
-			return clipboard_manager;
-		}
-	}
-
-	/** PackageManager.checkPermission's answer for the app's package. */
-	public int checkPermission(String permission) {
-		return getPackageManager().checkPermission(permission, pkg.packageName);
-	}
-
-	/**
-	 * Throws the SecurityException an AOSP system service throws for a permission the calling
-	 * app lacks (ContextImpl.enforceCallingOrSelfPermission's), message first when not null.
-	 */
-	public void enforcePermission(String permission, String message) {
-		if (checkPermission(permission) != PackageManager.PERMISSION_GRANTED)
-			throw new SecurityException((message != null ? (message + ": ") : "") + "Neither user " + pkg.applicationInfo.uid + " nor current process has " + permission + ".");
-	}
-
-	/** The calling thread's app; null on a thread of no app. */
 	public static native ATLLoadedApp ofCurrentThread();
 
-	private static native void nativeEnd(long app);
-
-	/** Ends the app (its instrumentation finished): its main loop stops; the other apps run on. */
-	public void end() {
-		nativeEnd(native_app);
-		ATLShell.appEnded(this);
-	}
-
-	/** The calling thread's app, for the APIs that have no answer without one. */
 	public static ATLLoadedApp ofCurrentThreadOrThrow() {
 		ATLLoadedApp app = ofCurrentThread();
 		if (app == null)
-			throw new IllegalStateException("no app runs on this thread");
+			throw new IllegalStateException("thread " + Thread.currentThread().getName() + " belongs to no app");
 		return app;
 	}
 
-	@NonNull
+	private static final class SystemApplication {
+		static final ATLLoadedApp RECORD = make();
+
+		// framework-res.apk's manifest, which an AssetManager on java.class.path alone gives as cookie 1
+		private static ATLLoadedApp make() {
+			Resources system = Resources.getSystem();
+			String[] error = new String[1];
+			PackageParser.Package pkg;
+			try (XmlResourceParser manifest = system.getAssets().openXmlResourceParser(1, "AndroidManifest.xml")) {
+				pkg = new PackageParser("framework-res.apk").parsePackage(system, manifest, PackageParser.PARSE_IS_SYSTEM, error);
+			} catch (Exception e) {
+				throw new IllegalStateException("can't parse framework-res.apk's manifest", e);
+			}
+			if (pkg == null)
+				throw new IllegalStateException("can't parse framework-res.apk's manifest: " + error[0]);
+			pkg.applicationInfo.flags |= ApplicationInfo.FLAG_SYSTEM;
+			return new ATLLoadedApp(system, ATLLoadedApp.class.getClassLoader(), pkg, new Configuration(Context.sys_config));
+		}
+	}
+
+	/** The android package's record, on the system resources and the framework's class loader. */
 	public static ATLLoadedApp getSystemApplication() {
-		if (system_application != null) {
-			return system_application;
-		}
-		PackageParser packageParser = new PackageParser(null);
-		Resources resources = Resources.getSystem();
-		String[] outError = new String[1];
-		PackageParser.Package pkg;
-		try {
-			pkg = packageParser.parsePackage(resources,
-			                                 resources.getAssets().openXmlResourceParser(1, "AndroidManifest.xml"),
-			                                 PackageParser.PARSE_IS_SYSTEM, outError);
-		} catch (XmlPullParserException | IOException e) {
-			throw new RuntimeException(outError[0], e);
-		}
-		packageParser.collectCertificates(pkg, PackageParser.PARSE_IS_SYSTEM);
-		return system_application = new ATLLoadedApp(resources,
-		                                             ATLLoadedApp.class.getClassLoader(), pkg, new Configuration(Context.sys_config));
+		return SystemApplication.RECORD;
 	}
 
-	/**
-	 * A host's start of the app on its main thread, after the main Looper: its Application, its
-	 * providers, the UnifiedPush export, Application.onCreate.
-	 */
-	public Application start(long native_window) {
-		started = true;
-		if (class_loader instanceof ATLClassLoader)
-			((ATLClassLoader) class_loader).domain = cleanup_domain;
-		Application application = getApplication();
-		application.native_window = native_window;
-		ContentProvider.createContentProviders(this);
-		ATLPush.export(this);
-		application.onCreate();
-		return application;
+	/** ATL's natives come first on the library path, so ATL's library wins over an app's of the same name. */
+	public static ATLLoadedApp load(PackageParser.Package pkg) {
+		ApplicationInfo info = pkg.applicationInfo;
+		String code = classPath(info);
+		String dexPath = ATLToggles.ATL_GHAX ? ATLPaths.ghax_jar.getPath() + File.pathSeparator + code : code;
+		String libraryPath = System.getProperty("java.library.path", "");
+		if (info.nativeLibraryDir != null)
+			libraryPath = libraryPath.isEmpty() ? info.nativeLibraryDir : libraryPath + File.pathSeparator + info.nativeLibraryDir;
+		ClassLoader loader = new ATLClassLoader(dexPath, libraryPath, ATLLoadedApp.class.getClassLoader());
+		Configuration config = new Configuration(Context.sys_config);
+		Resources resources = new Resources(new AssetManager(assetPath(code), null), new DisplayMetrics(), config);
+		return new ATLLoadedApp(resources, loader, pkg, config);
 	}
 
-	/** The app's APKs, the base first, as a class path. */
-	public String classPath() {
-		return classPath(pkg.applicationInfo);
-	}
-
-	public String dataDir() {
-		return pkg.applicationInfo.dataDir;
-	}
-
-	/** The stored APKs, the base first, as a class path. */
 	public static String classPath(ApplicationInfo info) {
 		StringBuilder path = new StringBuilder(info.sourceDir);
 		if (info.splitSourceDirs != null)
@@ -261,303 +186,459 @@ public final class ATLLoadedApp {
 		return path.toString();
 	}
 
-	/** An installed package's app: its APKs on the class path, ATL's natives and its own lib dir for native code. */
-	@NonNull
-	public static ATLLoadedApp load(PackageParser.Package pkg) {
-		String classLoaderPath = classPath(pkg.applicationInfo);
-		if (ATLToggles.ATL_GHAX) {
-			// Always load ghax.jar as the first element to override application library classes
-			classLoaderPath = ATLPaths.ghax_jar.getPath() + File.pathSeparator + classLoaderPath;
+	private static native void nativeEnd(long app);
+
+	public SensorManager sensorManager() {
+		SystemSensorManager manager = sensor_manager;
+		if (manager == null) {
+			synchronized (lock) {
+				if ((manager = sensor_manager) == null)
+					sensor_manager = manager = new SystemSensorManager(this);
+			}
 		}
-		String nativePath = System.getProperty("java.library.path") + File.pathSeparator + pkg.applicationInfo.nativeLibraryDir;
-		BaseDexClassLoader classLoader = new ATLClassLoader(classLoaderPath, nativePath, ATLLoadedApp.class.getClassLoader());
-		AssetManager assetManager = new AssetManager(classLoaderPath + ":" + System.getProperty("java.class.path"),
-		                                             pkg.applicationInfo.dataDir);
-		Configuration config = new Configuration(Context.sys_config);
-		Resources resources = new Resources(assetManager, new DisplayMetrics(), config);
-		return new ATLLoadedApp(resources, classLoader, pkg, config);
+		return manager;
+	}
+
+	public LocationManager locationManager() {
+		LocationManager manager = location_manager;
+		if (manager == null) {
+			synchronized (lock) {
+				if ((manager = location_manager) == null)
+					location_manager = manager = new LocationManager(this);
+			}
+		}
+		return manager;
+	}
+
+	public SystemVibrator vibrator() {
+		SystemVibrator manager = vibrator;
+		if (manager == null) {
+			synchronized (lock) {
+				if ((manager = vibrator) == null)
+					vibrator = manager = new SystemVibrator(this);
+			}
+		}
+		return manager;
+	}
+
+	public ConnectivityManager connectivityManager() {
+		ConnectivityManager manager = connectivity_manager;
+		if (manager == null) {
+			synchronized (lock) {
+				if ((manager = connectivity_manager) == null)
+					connectivity_manager = manager = new ConnectivityManager(this);
+			}
+		}
+		return manager;
+	}
+
+	public ClipboardManager clipboardManager() {
+		ClipboardManager manager = clipboard_manager;
+		if (manager == null) {
+			synchronized (lock) {
+				if ((manager = clipboard_manager) == null)
+					clipboard_manager = manager = new ClipboardManager(this);
+			}
+		}
+		return manager;
+	}
+
+	/** Has the managers that exist check their grants again; makes none. */
+	public void permissionsChanged() {
+		LocationManager location = location_manager;
+		if (location != null)
+			location.permissionsChanged();
+		SystemSensorManager sensors = sensor_manager;
+		if (sensors != null)
+			sensors.permissionsChanged();
+	}
+
+	public int checkPermission(String permission) {
+		return getPackageManager().checkPermission(permission, pkg.packageName);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project: ContextImpl.enforce's text for the calling-or-self case. */
+	public void enforcePermission(String permission, String message) {
+		if (checkPermission(permission) != PackageManager.PERMISSION_GRANTED)
+			throw new SecurityException((message != null ? message + ": " : "") + "Neither user " + pkg.applicationInfo.uid +
+			                            " nor current process has " + permission + ".");
+	}
+
+	public void end() {
+		long app;
+		synchronized (this) {
+			app = native_app;
+		}
+		nativeEnd(app);
+		ATLShell.appEnded(this);
+	}
+
+	/** Providers before Application.onCreate, as AOSP's bind. */
+	public Application start(long window) {
+		started = true;
+		if (class_loader instanceof ATLClassLoader)
+			((ATLClassLoader)class_loader).domain = new CleanupDomain(group);
+		Application app = getApplication();
+		app.native_window = window;
+		ContentProvider.createContentProviders(this);
+		ATLPush.export(this);
+		app.onCreate();
+		return app;
+	}
+
+	public String classPath() {
+		return classPath(pkg.applicationInfo);
+	}
+
+	public String dataDir() {
+		return pkg.applicationInfo.dataDir;
 	}
 
 	public PackageManager getPackageManager() {
-		synchronized (init_lock) {
-			if (package_manager == null)
-				package_manager = new PackageManager(this);
-			return package_manager;
+		PackageManager manager = package_manager;
+		if (manager == null) {
+			synchronized (lock) {
+				if ((manager = package_manager) == null)
+					package_manager = manager = new PackageManager(this);
+			}
+		}
+		return manager;
+	}
+
+	private static final class Tracked {
+		final WeakReference<Resources> resources;
+		final boolean follows_night;
+
+		Tracked(Resources resources, boolean followsNight) {
+			this.resources = new WeakReference<>(resources);
+			this.follows_night = followsNight;
 		}
 	}
 
-	public Resources createDefaultResources() {
-		return this.createResources(this.default_resources.getDisplayMetrics(), config);
-	}
-
-	public Resources createResources(DisplayMetrics displayMetrics, Configuration configuration) {
-		if (displayMetrics == null)
-			displayMetrics = this.default_resources.getDisplayMetrics();
-		if (configuration == null)
-			configuration = config;
-		Resources resources = new Resources(this.default_resources.getAssets(), displayMetrics, configuration);
-		synchronized (made_resources) {
-			for (java.util.Iterator<java.lang.ref.WeakReference<Resources>> it = made_resources.iterator(); it.hasNext();) {
-				if (it.next().get() == null)
-					it.remove();
-			}
-			made_resources.add(new java.lang.ref.WeakReference<>(resources));
+	private Resources track(Resources resources, boolean followsNight) {
+		synchronized (live_resources) {
+			live_resources.removeIf(tracked -> tracked.resources.get() == null);
+			live_resources.add(new Tracked(resources, followsNight));
 		}
 		return resources;
 	}
 
-	/* atl_nav_set_night's post, on the app's main thread: AOSP's ActivityThread.handleConfigurationChanged
-	 * for the night bits. An activity whose manifest's configChanges covers uiMode hears it, any other
-	 * keeps its configuration until a recreation (:=multi-app::MA5=:). */
-	private boolean applyNight(int night, Activity[] activities) {
-		applySystemNight(night);
-		int old = config.uiMode & Configuration.UI_MODE_NIGHT_MASK;
-		if (old == night)
-			return false;
-		config.uiMode = (config.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) | night;
-		java.util.ArrayList<Resources> live = new java.util.ArrayList<>();
-		synchronized (made_resources) {
-			for (java.util.Iterator<java.lang.ref.WeakReference<Resources>> it = made_resources.iterator(); it.hasNext();) {
-				Resources resources = it.next().get();
-				if (resources == null)
-					it.remove();
-				else if (resources != default_resources)
-					live.add(resources);
+	private boolean followsNight(Resources resources) {
+		synchronized (live_resources) {
+			for (Tracked tracked : live_resources)
+				if (tracked.resources.get() == resources)
+					return tracked.follows_night;
+		}
+		return true;
+	}
+
+	/** On the app's asset manager, so assets Instrumentation adds there reach it. */
+	public Resources createDefaultResources() {
+		return track(new Resources(default_resources.getAssets(), default_resources.getDisplayMetrics(), config), true);
+	}
+
+	/**
+	 * On base's asset manager, whose one configuration is that of the Resources updated last: the
+	 * override reaches the app's lookups until then (:=general-todo::ATL-290=:).
+	 */
+	public Resources createResources(Resources base, Configuration override) {
+		Configuration merged = new Configuration(base.getConfiguration());
+		merged.updateFrom(override);
+		boolean followsNight = followsNight(base) &&
+		                       (override.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_UNDEFINED;
+		return track(new Resources(base.getAssets(), base.getDisplayMetrics(), merged), followsNight);
+	}
+
+	/** The default resources' theme with the application theme applied, made once. */
+	public Resources.Theme getDefaultTheme() {
+		Resources.Theme theme = default_theme;
+		if (theme == null) {
+			synchronized (lock) {
+				if ((theme = default_theme) == null) {
+					theme = default_resources.newTheme();
+					theme.applyStyle(Resources.selectDefaultTheme(pkg.applicationInfo.theme, pkg.applicationInfo.targetSdkVersion), true);
+					default_theme = theme;
+				}
 			}
 		}
-		live.add(default_resources); // last: the app's Resources share its AssetManager, whose configuration the last one sets
-		for (Resources resources : live)
-			setNight(resources, old, night);
-		Configuration changed = new Configuration(config);
-		if (application != null)
-			application.onConfigurationChanged(changed);
+		return theme;
+	}
+
+	private ActivityInfo activityInfo(String className) {
+		for (PackageParser.Activity activity : pkg.activities)
+			if (activity.info.targetActivity == null && className.equals(activity.className))
+				return activity.info;
+		return null;
+	}
+
+	/** False for a class the manifest doesn't declare. */
+	public boolean atlHandlesUiMode(Activity activity) {
+		ActivityInfo info = activityInfo(activity.getClass().getName());
+		return info != null && (info.configChanges & ActivityInfo.CONFIG_UI_MODE) != 0;
+	}
+
+	private static void setNight(Configuration config, int night) {
+		config.uiMode = (config.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) | night;
+	}
+
+	private static void setNight(Resources resources, int night) {
+		Configuration config = new Configuration(resources.getConfiguration());
+		if ((config.uiMode & Configuration.UI_MODE_NIGHT_MASK) == night)
+			return;
+		setNight(config, night);
+		resources.updateConfiguration(config, resources.getDisplayMetrics());
+	}
+
+	/** From night.c on the app's main thread. An activity not covering uiMode keeps its configuration (AOSP recreates it). */
+	private boolean applyNight(int night, Activity[] activities) {
+		setNight(Context.sys_config, night);
+		setNight(getSystemApplication().config, night);
+		setNight(Resources.getSystem(), night);
+		boolean changed = (config.uiMode & Configuration.UI_MODE_NIGHT_MASK) != night;
+		setNight(config, night);
+		List<Resources> followers = new ArrayList<>();
+		synchronized (live_resources) {
+			for (Tracked tracked : live_resources) {
+				Resources resources = tracked.resources.get();
+				if (resources != null && tracked.follows_night)
+					followers.add(resources);
+			}
+		}
+		// the asset manager keeps the configuration of the Resources updated last: an activity's when its night
+		// changes, for AConfiguration (:=general-todo::ATL-290=:)
+		for (Activity activity : activities)
+			if (followers.remove(activity.getResources()))
+				followers.add(activity.getResources());
+		for (Resources resources : followers)
+			setNight(resources, night);
+		if (!changed)
+			return false;
+		Application app = application;
+		if (app != null)
+			app.onConfigurationChanged(new Configuration(config));
 		for (Activity activity : activities) {
 			if (!atlHandlesUiMode(activity)) {
 				Log.i(TAG, activity.getClass().getName() + " doesn't handle uiMode; keeps its configuration");
 				continue;
 			}
-			Configuration own = new Configuration(activity.getResources().getConfiguration());
-			activity.onConfigurationChanged(own);
-			activity.getWindow().getDecorView().dispatchConfigurationChanged(own);
+			Configuration current = activity.getResources().getConfiguration();
+			activity.onConfigurationChanged(new Configuration(current));
+			// Window.peekDecorView answers null in ATL
+			activity.getWindow().getDecorView().dispatchConfigurationChanged(new Configuration(current));
 		}
-		return true; // windows.c goes on to the registry's windows
-	}
-
-	/** @hide whether the activity's manifest covers uiMode: its windows hear a night change */
-	public boolean atlHandlesUiMode(Activity activity) {
-		return (manifestConfigChanges(activity) & android.content.pm.ActivityInfo.CONFIG_UI_MODE) != 0;
-	}
-
-	// a configuration context that overrides the night bits keeps them
-	private static void setNight(Resources resources, int old, int night) {
-		Configuration config = new Configuration(resources.getConfiguration());
-		if ((config.uiMode & Configuration.UI_MODE_NIGHT_MASK) != old)
-			return;
-		config.uiMode = (config.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) | night;
-		resources.updateConfiguration(config, resources.getDisplayMetrics());
-	}
-
-	// the VM's display configuration, once per change whichever app's post comes first
-	private static synchronized void applySystemNight(int night) {
-		int old = Context.sys_config.uiMode & Configuration.UI_MODE_NIGHT_MASK;
-		if (old == night)
-			return;
-		Context.sys_config.uiMode = (Context.sys_config.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) | night;
-		if (system_application != null)
-			system_application.config.uiMode = Context.sys_config.uiMode;
-		setNight(Resources.getSystem(), old, night);
-	}
-
-	// the manifest's: PackageManager.getActivityInfo claims uiMode for every activity (AppCompat's check)
-	private int manifestConfigChanges(Activity activity) {
-		for (PackageParser.Activity info : pkg.activities) {
-			if (info.className.equals(activity.getClass().getName()))
-				return info.info.configChanges;
-		}
-		return 0;
-	}
-
-	public ContextImpl createContext(DisplayMetrics displayMetrics, Configuration configuration, int theme) {
-		return new ContextImpl(this.createResources(displayMetrics, configuration), this, theme);
-	}
-
-	public ContextImpl createContext(DisplayMetrics displayMetrics, Configuration configuration, Resources.Theme theme) {
-		return new ContextImpl(this.createResources(displayMetrics, configuration), this, theme);
-	}
-
-	public Resources.Theme getDefaultTheme() {
-		if (this.default_theme != null)
-			return this.default_theme;
-		synchronized (this.init_lock) {
-			if (this.default_theme != null)
-				return this.default_theme;
-			this.default_theme = this.default_resources.newTheme();
-			this.default_theme.applyStyle(this.pkg.applicationInfo.theme, true);
-		}
-		return this.default_theme;
-	}
-
-	public Application getApplicationUnsafe() throws ReflectiveOperationException {
-		if (this.application != null)
-			return application;
-		final String applicationClassName = pkg.applicationInfo.className;
-		synchronized (this.init_lock) {
-			if (application != null)
-				return application;
-			if (applicationClassName != null) {
-				Class<? extends Application> cls =
-				    this.loadClass(pkg.applicationInfo.className)
-					.asSubclass(Application.class);
-				Constructor<? extends Application> constructor = cls.getConstructor();
-				application = constructor.newInstance();
-			} else {
-				application = new Application();
-			}
-			application.atl_attach_base_context(new ContextImpl(
-			    this.createDefaultResources(), this, pkg.applicationInfo.theme));
-			// HACK: Set WhatsApp's custom logging mechanism to verbose for easier debugging.
-			// Should be removed again once WhatsApp is fully supported
-			try {
-				this.loadClass("com.whatsapp.util.Log").getField("level").setInt(null, 5);
-			} catch (Exception ignore) {
-			}
-		}
-		return application;
-	}
-
-	public Class<?> loadClass(String name) throws ClassNotFoundException {
-		return Class.forName(name, false, class_loader);
-	}
-
-	public Application getApplication() {
-		try {
-			return this.getApplicationUnsafe();
-		} catch (ReflectiveOperationException e) {
-			throw new RuntimeException(e);
-		}
-	}
-
-	/** processApp: the running app whose window and main thread the activity gets */
-	public Activity createActivity(String className, Intent intent, ATLLoadedApp processApp)
-	    throws ReflectiveOperationException {
-		int theme_res = 0;
-		int label_res = 0;
-		int soft_input_mode = 0;
-		for (PackageParser.Activity activity : pkg.activities) {
-			if (className.equals(activity.className)) {
-				label_res = activity.info.labelRes;
-				theme_res = activity.info.getThemeResource();
-				soft_input_mode = activity.info.softInputMode;
-				break;
-			}
-		}
-
-		theme_res = Resources.selectDefaultTheme(theme_res, this.effective_sdk_compat);
-
-		Class<? extends Activity> cls = this.loadClass(className).asSubclass(Activity.class);
-		Constructor<? extends Activity> constructor = cls.getConstructor();
-		Activity activity = constructor.newInstance();
-		intent.setComponent(new ComponentName(pkg.packageName, className));
-		activity.intent = intent;
-		Resources r = this.createDefaultResources();
-		activity.atl_attach_base_context(new ContextImpl(r, this, processApp, theme_res));
-		if (label_res != 0) {
-			activity.atlAttachTitle(r.getText(label_res));
-		} else if (pkg.applicationInfo.labelRes != 0) {
-			activity.atlAttachTitle(r.getText(pkg.applicationInfo.labelRes));
-		}
-		activity.getWindow().setSoftInputMode(soft_input_mode); // Activity.attach's
-		return activity;
-	}
-
-	/** processApp: the caller's running app, whose process (main thread) runs the service, also another package's */
-	public ComponentName startOrBindService(final Intent intent, final ServiceConnection serviceConnection, final ATLLoadedApp processApp) {
-		ComponentName component = intent.getComponent();
-		if (component == null) {
-			int priority = Integer.MIN_VALUE;
-			for (PackageParser.Service service : pkg.services) {
-				if (service.intents == null)
-					continue;
-				for (PackageParser.IntentInfo intentInfo : service.intents) {
-					if (intentInfo.matchAction(intent.getAction()) && intentInfo.getPriority() > priority) {
-						component = new ComponentName(pkg.packageName, service.className);
-						priority = intentInfo.getPriority();
-						break;
-					}
-				}
-			}
-		}
-		if (component == null) {
-			Slog.w(TAG, "startService: no matching service found for intent: " + intent);
-			return null;
-		}
-		final String className = component.getClassName();
-
-		new Handler(processApp.main_looper).post(new Runnable() {
-			@Override
-			public void run() {
-				try {
-					Service service = running_services.get(className);
-					if (service == null) {
-						Class<? extends Service> cls = ATLLoadedApp.this.loadClass(className).asSubclass(Service.class);
-						service = cls.getConstructor().newInstance();
-						service.attachBaseContext(new ContextImpl(
-						    ATLLoadedApp.this.createDefaultResources(), ATLLoadedApp.this, processApp,
-						    pkg.applicationInfo.theme));
-						service.onCreate();
-						running_services.put(className, service);
-					}
-
-					if (serviceConnection != null) {
-						serviceConnection.onServiceConnected(intent.getComponent(), service.onBind(intent));
-					} else {
-						service.onStartCommand(intent, 0, 0);
-					}
-				} catch (ReflectiveOperationException e) {
-					Slog.e(TAG, "startService: failed to start service " + className, e);
-				}
-			}
-		});
-
-		return component;
-	}
-
-	public boolean stopService(Intent intent) {
-		if (intent.getComponent() == null)
-			return false;
-		String className = intent.getComponent().getClassName();
-		Service service = running_services.get(className);
-		if (service == null)
-			return false;
-		service.onDestroy();
-		running_services.remove(className);
 		return true;
 	}
 
-	public void receiveBroadcast(Context context, Intent intent, String resolvedType) {
-		ComponentName target = intent.getComponent();
-		if ((target != null && !target.getPackageName().equals(pkg.packageName)) ||
-		    (intent.getPackage() != null && !intent.getPackage().equals(pkg.packageName)))
-			return;
-		for (PackageParser.Activity receiver : pkg.receivers) {
-			boolean matches = target != null ? target.getClassName().equals(receiver.className) : false;
-			if (target == null && receiver.intents != null) {
-				for (PackageParser.IntentInfo intentInfo : receiver.intents)
-					matches |= intentInfo.match(intent.getAction(), resolvedType, intent.getScheme(), intent.getData(), intent.getCategories(), TAG) >= 0;
-			}
-			if (!matches)
-				continue;
+	/** Made once, also under concurrent calls; its base context has the application theme (:=general-todo::ATL-289=:). */
+	public Application getApplication() {
+		Application app = application;
+		if (app != null)
+			return app;
+		synchronized (application_lock) {
+			if (application != null)
+				return application;
+			if (attaching != null)
+				return attaching;
 			try {
-				Class<? extends BroadcastReceiver> cls = this.loadClass(receiver.className).asSubclass(BroadcastReceiver.class);
-				BroadcastReceiver receiverInstance = cls.newInstance();
-				receiverInstance.onReceive(context, intent);
+				String className = pkg.applicationInfo.className;
+				app = className != null ? (Application)Class.forName(className, true, class_loader).getConstructor().newInstance() : new Application();
 			} catch (ReflectiveOperationException e) {
-				Slog.e(TAG, "startService: failed to receive broadcast " + receiver.className, e);
+				throw new RuntimeException("Unable to instantiate application " + pkg.applicationInfo.className, e);
 			}
+			attaching = app;
+			try {
+				app.atl_attach_base_context(new ContextImpl(createDefaultResources(), this, this, pkg.applicationInfo.theme));
+			} finally {
+				attaching = null;
+			}
+			application = app;
+			return app;
 		}
 	}
 
 	public long getNativeWindow() {
-		return this.application == null ? 0 : this.application.native_window;
+		Application app = application;
+		return app != null ? app.native_window : 0;
+	}
+
+	public Class<?> loadClass(String className) throws ClassNotFoundException {
+		return Class.forName(className, false, class_loader);
+	}
+
+	/** Not in the manifest: the default theme. */
+	public Activity createActivity(String className, Intent intent, ATLLoadedApp processApp) throws ReflectiveOperationException {
+		intent.setComponent(new ComponentName(pkg.packageName, className));
+		Activity activity = (Activity)loadClass(className).getConstructor().newInstance();
+		activity.intent = intent;
+		ActivityInfo info = activityInfo(className);
+		Resources resources = createDefaultResources();
+		int theme = Resources.selectDefaultTheme(info != null ? info.getThemeResource() : 0, effective_sdk_compat);
+		activity.atl_attach_base_context(new ContextImpl(resources, this, processApp, theme));
+		CharSequence title = info != null ? label(resources, info.nonLocalizedLabel, info.labelRes) : null;
+		if (title == null)
+			title = label(resources, pkg.applicationInfo.nonLocalizedLabel, pkg.applicationInfo.labelRes);
+		if (title != null)
+			activity.atlAttachTitle(title);
+		if (info != null && info.softInputMode != 0)
+			activity.getWindow().setSoftInputMode(info.softInputMode);
+		return activity;
+	}
+
+	private static CharSequence label(Resources resources, CharSequence text, int id) {
+		if (text != null || id == 0)
+			return text;
+		try {
+			return resources.getText(id);
+		} catch (Resources.NotFoundException e) {
+			return null;
+		}
+	}
+
+	private static final class RunningService {
+		final Service service;
+		int last_start_id;
+		final ArrayList<Intent> bound_intents = new ArrayList<>();
+		final ArrayList<IBinder> binders = new ArrayList<>();
+
+		RunningService(Service service) {
+			this.service = service;
+		}
+
+		// once per distinct intent, as AOSP; process apps bind on their own loopers
+		synchronized IBinder bind(Intent intent) {
+			for (int i = 0; i < bound_intents.size(); i++)
+				if (bound_intents.get(i).filterEquals(intent))
+					return binders.get(i);
+			IBinder binder = service.onBind(intent);
+			bound_intents.add(new Intent(intent));
+			binders.add(binder);
+			return binder;
+		}
+	}
+
+	private String serviceClass(Intent intent) {
+		ComponentName component = intent.getComponent();
+		if (component != null)
+			return component.getPackageName().equals(pkg.packageName) ? component.getClassName() : null;
+		String action = intent.getAction();
+		if (action == null)
+			return null;
+		String best = null;
+		int bestPriority = Integer.MIN_VALUE;
+		for (PackageParser.Service service : pkg.services) {
+			for (PackageParser.ServiceIntentInfo filter : service.intents) {
+				if (filter.matchAction(action) && (best == null || filter.getPriority() > bestPriority)) {
+					best = service.className;
+					bestPriority = filter.getPriority();
+				}
+			}
+		}
+		return best;
+	}
+
+	// null when a stopService in onCreate ended it
+	private RunningService runningService(String className, ATLLoadedApp processApp) throws ReflectiveOperationException {
+		synchronized (running_services) {
+			RunningService running = running_services.get(className);
+			if (running == null) {
+				Service service = (Service)loadClass(className).getConstructor().newInstance();
+				// the application theme, AOSP's the default (:=general-todo::ATL-289=:)
+				service.atl_attach_base_context(new ContextImpl(createDefaultResources(), this, processApp, pkg.applicationInfo.theme));
+				running = new RunningService(service);
+				// before onCreate, so that a stopService there finds it
+				running_services.put(className, running);
+				try {
+					service.onCreate();
+				} catch (RuntimeException | Error e) {
+					running_services.remove(className, running);
+					throw e;
+				}
+				if (running_services.get(className) != running)
+					return null;
+			}
+			return running;
+		}
+	}
+
+	/** The service runs later, on the process app's main looper. */
+	public ComponentName startOrBindService(Intent intent, ServiceConnection connection, ATLLoadedApp processApp) {
+		String className = serviceClass(intent);
+		Looper looper = processApp.main_looper;
+		if (className == null || looper == null)
+			return null;
+		ComponentName name = new ComponentName(pkg.packageName, className);
+		Intent delivered = new Intent(intent);
+		new Handler(looper).post(() -> {
+			try {
+				RunningService running = runningService(className, processApp);
+				if (running == null)
+					return;
+				if (connection != null) {
+					connection.onServiceConnected(name, running.bind(delivered));
+				} else {
+					int startId;
+					synchronized (running_services) {
+						startId = ++running.last_start_id;
+					}
+					running.service.onStartCommand(delivered, 0, startId);
+				}
+			} catch (ReflectiveOperationException e) {
+				throw new RuntimeException("Unable to start service " + name.toShortString(), e);
+			}
+		});
+		return name;
+	}
+
+	/** onDestroy on the calling thread, bound or not (:=general-todo::ATL-287=:). */
+	public boolean stopService(Intent intent) {
+		ComponentName component = intent.getComponent();
+		if (component == null)
+			return false;
+		RunningService running;
+		synchronized (running_services) {
+			running = running_services.remove(component.getClassName());
+		}
+		if (running == null)
+			return false;
+		running.service.onDestroy();
+		return true;
+	}
+
+	private static boolean matches(IntentFilter filter, Intent intent, String resolvedType) {
+		return filter.match(intent.getAction(), resolvedType, intent.getScheme(), intent.getData(), intent.getCategories(), TAG) >= 0;
+	}
+
+	/** Synchronous, with the sender's context: the manifest receivers, then the registered ones. */
+	public void receiveBroadcast(Context sender, Intent intent, String resolvedType) {
+		ComponentName component = intent.getComponent();
+		String target = component != null ? component.getPackageName() : intent.getPackage();
+		if (target != null && !target.equals(pkg.packageName))
+			return;
+		List<String> manifest = new ArrayList<>();
+		for (PackageParser.Activity receiver : pkg.receivers) {
+			if (component != null) {
+				if (receiver.className.equals(component.getClassName()))
+					manifest.add(receiver.className);
+				continue;
+			}
+			for (PackageParser.ActivityIntentInfo filter : receiver.intents)
+				if (matches(filter, intent, resolvedType)) {
+					manifest.add(receiver.className);
+					break;
+				}
+		}
+		for (String className : manifest) {
+			BroadcastReceiver receiver;
+			try {
+				receiver = (BroadcastReceiver)loadClass(className).getConstructor().newInstance();
+			} catch (ReflectiveOperationException e) {
+				throw new RuntimeException("Unable to start receiver " + className + ": " + e, e);
+			}
+			receiver.onReceive(sender, intent);
+		}
+		if (component == null)
+			for (Map.Entry<IntentFilter, BroadcastReceiver> entry : receivers.entrySet())
+				if (matches(entry.getKey(), intent, resolvedType))
+					entry.getValue().onReceive(sender, intent);
 	}
 }

@@ -7,8 +7,16 @@
 		<activity android:name=".WindowActivity"/>
 		<activity android:name=".PermissionActivity"/>
 		<activity android:name=".BareActivity" android:theme="@android:style/Theme.Material.NoActionBar"/>
+		<activity android:name=".TopActivity"/>
 		<service android:name=".TestJobService" android:permission="android.permission.BIND_JOB_SERVICE"/>
 		<service android:name=".CreateGateJobService" android:permission="android.permission.BIND_JOB_SERVICE"/>
+		<!-- ContextTest: found by action; Cloud Messaging's action, which the host gets instead -->
+		<service android:name=".EchoService">
+			<intent-filter>
+				<action android:name="dev.dine.framework.basics.ECHO"/>
+				<action android:name="com.google.android.c2dm.intent.REGISTER"/>
+			</intent-filter>
+		</service>
 		<provider android:name=".TwoNamesProvider" android:authorities="dev.dine.framework.basics.one;dev.dine.framework.basics.two"/>
 	</application>
 </manifest>
