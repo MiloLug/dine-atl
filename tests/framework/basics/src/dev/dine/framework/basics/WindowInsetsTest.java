@@ -88,4 +88,16 @@ public class WindowInsetsTest extends android.test.InstrumentationTestCase {
 		assertEquals(34, result[1]);
 		assertEquals(0, result[2]);
 	}
+
+	// the gesture and tappable getters each answer their own type
+	public void testGestureAndTappableGetters() {
+		WindowInsets insets = new WindowInsets.Builder()
+		    .setSystemGestureInsets(Insets.of(20, 0, 20, 34))
+		    .setMandatorySystemGestureInsets(Insets.of(0, 0, 0, 30))
+		    .setTappableElementInsets(Insets.of(0, 24, 0, 0))
+		    .build();
+		assertEquals(Insets.of(20, 0, 20, 34), insets.getSystemGestureInsets());
+		assertEquals(Insets.of(0, 0, 0, 30), insets.getMandatorySystemGestureInsets());
+		assertEquals(Insets.of(0, 24, 0, 0), insets.getTappableElementInsets());
+	}
 }

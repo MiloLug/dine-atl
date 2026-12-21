@@ -19,6 +19,7 @@ dialog:modal
 dialog:progress
 dialog:view
 draw:main
+input:controls-touch
 input:hidden-activity
 input:key-codes
 input:keys
@@ -35,5 +36,7 @@ text:inserting
 text:key-behind-text
 text:long-alert
 views:main
+views:relayout
+views:state
 windows:keyboard-dialog
 windows:self

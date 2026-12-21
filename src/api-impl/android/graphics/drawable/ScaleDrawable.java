@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  * graphics/java/android/graphics/drawable/ScaleDrawable.java at android-security-10.0.0_r75, without
- * its documentation, theme attributes and getOpacity (ATL's Drawable has none); modified for ATL.
+ * its documentation, theme attributes and getOpacity; modified for ATL.
  */
 
 package android.graphics.drawable;

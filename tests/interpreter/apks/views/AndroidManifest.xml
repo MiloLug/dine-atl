@@ -12,5 +12,6 @@
 		<activity android:name=".TranslateActivity"/>
 		<activity android:name=".RootsActivity"/>
 		<activity android:name=".StateActivity"/>
+		<activity android:name=".RelayoutActivity"/>
 	</application>
 </manifest>

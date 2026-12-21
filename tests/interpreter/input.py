@@ -2,9 +2,9 @@
 events do, into APK activities that log what Java gets (gtk only): a dialog dismissed from its own UP
 leaves the next gesture working and two pointers get ids 0 and 1; a touch outside a PopupWindow that
 watches outside touches closes it and reaches the activity; an activity hidden under its gesture gets
-a CANCEL and nothing more, one that finishes under it gets nothing after its DOWN; Tab moves Java's
-focus and Return clicks, a release with no press goes nowhere, and a key's code is its key's whatever
-the modifiers."""
+a CANCEL and nothing more, one that finishes under it gets nothing after its DOWN; a tap clicks a
+Button and checks a CheckBox; Tab moves Java's focus and Return clicks, a release with no press goes
+nowhere, and a key's code is its key's whatever the modifiers."""
 
 import re
 
@@ -100,6 +100,14 @@ SCENARIOS = [
         replied(handled=True),
         gdkkey("up", *T),
         expect("widgets key 48", "widgets keyup 48"),
+    ]),
+    gtk("controls-touch", Start(WIDGETS, "dev/dine/widgets/ControlsActivity"),
+        lines=(re.compile(r"^controls (click|checked) "),), steps=[
+        wait("controls shown"),
+        *tap_at(at("PUSH")),
+        expect("controls click push"),
+        *tap_at(at("check")),
+        expect("controls checked check true"),
     ]),
     # Shift+1 goes down as '!' and up as '1', both KEYCODE_1; Shift is SHIFT_LEFT; the keypad's 1
     # without NumLock is NUMPAD_1

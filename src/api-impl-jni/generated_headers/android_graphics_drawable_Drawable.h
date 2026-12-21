@@ -9,6 +9,22 @@ extern "C" {
 #endif
 /*
  * Class:     android_graphics_drawable_Drawable
+ * Method:    native_setColorFilter
+ * Signature: (JII[F)V
+ */
+JNIEXPORT void JNICALL Java_android_graphics_drawable_Drawable_native_1setColorFilter
+  (JNIEnv *, jclass, jlong, jint, jint, jfloatArray);
+
+/*
+ * Class:     android_graphics_drawable_Drawable
+ * Method:    native_setFilterBitmap
+ * Signature: (JZ)V
+ */
+JNIEXPORT void JNICALL Java_android_graphics_drawable_Drawable_native_1setFilterBitmap
+  (JNIEnv *, jclass, jlong, jboolean);
+
+/*
+ * Class:     android_graphics_drawable_Drawable
  * Method:    native_constructor
  * Signature: ()J
  */
@@ -38,22 +54,6 @@ JNIEXPORT void JNICALL Java_android_graphics_drawable_Drawable_native_1ref
  */
 JNIEXPORT void JNICALL Java_android_graphics_drawable_Drawable_native_1unref
   (JNIEnv *, jobject, jlong);
-
-/*
- * Class:     android_graphics_drawable_Drawable
- * Method:    native_setColorFilter
- * Signature: (JII[F)V
- */
-JNIEXPORT void JNICALL Java_android_graphics_drawable_Drawable_native_1setColorFilter
-  (JNIEnv *, jclass, jlong, jint, jint, jfloatArray);
-
-/*
- * Class:     android_graphics_drawable_Drawable
- * Method:    native_setFilterBitmap
- * Signature: (JZ)V
- */
-JNIEXPORT void JNICALL Java_android_graphics_drawable_Drawable_native_1setFilterBitmap
-  (JNIEnv *, jclass, jlong, jboolean);
 
 #ifdef __cplusplus
 }

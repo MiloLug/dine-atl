@@ -1,5 +1,5 @@
 viewtree: android.widget.FrameLayout 0,0 960x540
-viewtree:   android.widget.LinearLayout 0,0 960x540
+viewtree:   dev.dine.views.StateActivity$Column 0,0 960x540
 viewtree:     android.widget.CheckBox 0,0 960x17 "checked" checked
 viewtree:     android.widget.CheckBox 0,17 960x17 "unchecked"
 viewtree:     android.widget.TextView 0,34 960x17 "disabled" disabled
@@ -17,4 +17,8 @@ viewtree:         android.widget.TextView 0,102 960x17 "row 6"
 viewtree:         android.widget.TextView 0,119 960x17 "row 7"
 viewtree:         android.widget.TextView 0,136 960x17 "row 8"
 viewtree:         android.widget.TextView 0,153 960x17 "row 9"
+viewtree:     android.view.View 0,168 40x10
+viewtree:     android.view.View 0,178 40x10
+viewtree:     android.view.View 0,188 40x10
+viewtree:     android.widget.TextView 0,198 960x17 "back"
 viewtree: end

@@ -3,7 +3,8 @@ crashes): MainActivity removes, re-adds and collects views, a dialog and drawabl
 On headless the first layout's tree and the view, dialog and drawable frees are checked, and the -c
 rows dump the tree after a laid-out view's removal, a translation alone, a dialog dismissed from
 another's measure, and a view in each state the dump words. On gtk: the dialog's free and the gsk
-drawables', a nine-patch and a StateListDrawable among them."""
+drawables', a nine-patch and a StateListDrawable among them, and a layout() from a layout listener.
+On both, the colours of pressed, selected and activated views' selectors."""
 
 import re
 
@@ -54,7 +55,16 @@ SCENARIOS = [
     dumped("removed", "RemovedActivity", "views removed"),
     dumped("translated", "TranslateActivity", "views translated"),
     dumped("roots", "RootsActivity", "views roots dismissed true"),
-    dumped("state", "StateActivity", "views state"),
+    Scenario("state", Start(VIEWS, "dev/dine/views/StateActivity", env=PERTURB), targets=("headless", "gtk"), steps=[
+        wait("^views state$"),
+        logged("^views state pressed ff00c000$", "^views state selected ff0000c0$", "^views state activated ffc00000$"),
+        only("headless", dump(golden="views-state.viewtree")),
+    ]),
+    # a listener's layout() reads back at once and runs no further layout pass
+    Scenario("relayout", Start(VIEWS, "dev/dine/views/RelayoutActivity", env=PERTURB), targets=("gtk",), steps=[
+        wait("^views relayout layouts "),
+        logged("^views relayout 10,20,50,60$", r"^views relayout layouts (\d+) \1$"),
+    ]),
     # c was laid out before its free: a later layout pass walks the records without it. forbid: a line naming a
     # native the frees call
     Scenario("main-ios", Start(VIEWS, "dev/dine/views/MainActivity"), targets=("ios",),

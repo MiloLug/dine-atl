@@ -1,15 +1,30 @@
 /*
- * Portions Copyright (C) 2006 The Android Open Source Project, from
- * core/java/android/view/View.java at android-security-10.0.0_r75, Apache License 2.0;
- * see doc/AOSP.md.
+ * Copyright (C) 2006 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
  */
+
+/*
+ * AOSP's View.java from android-security-10.0.0_r75, without its documentation, accessibility,
+ * autofill, display lists, scroll bars and ViewRootImpl, and with isShowingLayoutBounds,
+ * setWindowInsetsAnimationCallback and the view translation callbacks from android-13.0.0_r84;
+ * modified for ATL: each view has a toolkit node (widget) that the natives below drive.
+ */
+
 package android.view;
 
-import android.R;
 import android.animation.AnimatorInflater;
 import android.animation.StateListAnimator;
-import android.annotation.NonNull;
-import android.annotation.Nullable;
 import android.atl.ATLCanvas;
 import android.content.Context;
 import android.content.ContextWrapper;
@@ -18,887 +33,5610 @@ import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.content.res.TypedArray;
 import android.graphics.Bitmap;
+import android.graphics.BlendMode;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.Matrix;
+import android.graphics.Outline;
 import android.graphics.Paint;
+import android.graphics.PixelFormat;
 import android.graphics.Point;
 import android.graphics.PorterDuff;
-import android.graphics.Insets;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
-import android.os.Binder;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.Parcelable;
 import android.os.SystemClock;
+import android.os.SystemVibrator;
+import android.text.TextUtils;
 import android.util.AttributeSet;
+import android.util.DisplayMetrics;
 import android.util.FloatProperty;
 import android.util.LayoutDirection;
+import android.util.Log;
 import android.util.Property;
-import android.util.Slog;
 import android.util.SparseArray;
+import android.util.StateSet;
 import android.util.TypedValue;
-import android.view.WindowInsets;
+import android.view.ContextMenu.ContextMenuInfo;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityNodeProvider;
 import android.view.animation.Animation;
+import android.view.animation.AnimationUtils;
+import android.view.animation.Transformation;
 import android.view.autofill.AutofillId;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.translation.ViewTranslationCallback;
-import java.lang.CharSequence;
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
+import android.widget.FrameLayout;
+
+import com.android.internal.R;
+
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
-
-class WindowId {}
+import java.util.function.Predicate;
 
 public class View implements Drawable.Callback, KeyEvent.Callback {
+	private static final boolean DBG = false;
 
-	// --- constants from android source
+	protected static final String VIEW_LOG_TAG = "View";
 
-	/**
-	 * When set to true, apps will draw debugging information about their layouts.
-	 *
-	 * @hide
-	 */
-	public static final String DEBUG_LAYOUT_PROPERTY = "debug.layout";
+	public static boolean sDebugViewAttributes = false;
 
-	/**
-	 * Used to mark a View that has no ID.
-	 */
 	public static final int NO_ID = -1;
 
-	/**
-	 * Signals that compatibility booleans have been initialized according to
-	 * target SDK versions.
-	 */
-	private static boolean sCompatibilityDone = false;
+	// AOSP sets these per app from its targetSdkVersion; one VM runs every app here, so they hold
+	// API 29's answers. No default focus highlight: the toolkits show focus.
+	private static final boolean sUseBrokenMakeMeasureSpec = false;
 
-	/**
-	 * Use the old (broken) way of building MeasureSpecs.
-	 */
-	private static boolean sUseBrokenMakeMeasureSpec = false;
+	static final boolean sUseZeroUnspecifiedMeasureSpec = false;
 
-	/**
-	 * Ignore any optimizations using the measure cache.
-	 */
-	private static boolean sIgnoreMeasureCache = false;
+	private static final boolean sAlwaysRemeasureExactly = false;
 
-	/**
-	 * This view does not want keystrokes. Use with TAKES_FOCUS_MASK when
-	 * calling setFlags.
-	 */
+	static final boolean sTextureViewIgnoresDrawableSetters = false;
+
+	protected static final boolean sPreserveMarginParamsInLayoutParamConversion = true;
+
+	static final boolean sCascadedDragDrop = false;
+
+	static final boolean sHasFocusableExcludeAutoFocusable = false;
+
+	private static final boolean sAutoFocusableOffUIThreadWontNotifyParents = false;
+
+	private static final boolean sThrowOnInvalidFloatProperties = true;
+
+	private static final boolean sAcceptZeroSizeDragShadow = false;
+
+	static final boolean sBrokenInsetsDispatch = true;
+
+	protected static final boolean sBrokenWindowBackground = false;
+
+	public @interface Focusable {}
+
 	public static final int NOT_FOCUSABLE = 0x00000000;
 
-	/**
-	 * This view wants keystrokes. Use with TAKES_FOCUS_MASK when calling
-	 * setFlags.
-	 */
 	public static final int FOCUSABLE = 0x00000001;
 
 	public static final int FOCUSABLE_AUTO = 0x00000010;
 
-	/**
-	 * Mask for use with setFlags indicating bits used for focus.
-	 */
-	private static final int FOCUSABLE_MASK = 0x00000001;
+	private static final int FOCUSABLE_MASK = 0x00000011;
 
-	/**
-	 * This view will adjust its padding to fit sytem windows (e.g. status bar)
-	 */
 	private static final int FITS_SYSTEM_WINDOWS = 0x00000002;
 
-	/**
-	 * This view is visible.
-	 * Use with {@link #setVisibility} and <a href="#attr_android:visibility">{@code
-	 * android:visibility}.
-	 */
+	public @interface Visibility {}
+
 	public static final int VISIBLE = 0x00000000;
 
-	/**
-	 * This view is invisible, but it still takes up space for layout purposes.
-	 * Use with {@link #setVisibility} and <a href="#attr_android:visibility">{@code
-	 * android:visibility}.
-	 */
 	public static final int INVISIBLE = 0x00000004;
 
-	/**
-	 * This view is invisible, and it doesn't take any space for layout
-	 * purposes. Use with {@link #setVisibility} and <a href="#attr_android:visibility">{@code
-	 * android:visibility}.
-	 */
 	public static final int GONE = 0x00000008;
 
-	/**
-	 * Mask for use with setFlags indicating bits used for visibility.
-	 * {@hide}
-	 */
 	static final int VISIBILITY_MASK = 0x0000000C;
 
 	private static final int[] VISIBILITY_FLAGS = {VISIBLE, INVISIBLE, GONE};
 
-	/**
-	 * This view is enabled. Interpretation varies by subclass.
-	 * Use with ENABLED_MASK when calling setFlags.
-	 * {@hide}
-	 */
+	private String[] mAutofillHints;
+
+	private AutofillId mAutofillId;
+
+	public static final int AUTOFILL_TYPE_NONE = 0;
+
+	public static final int AUTOFILL_TYPE_TEXT = 1;
+
+	public static final int AUTOFILL_TYPE_TOGGLE = 2;
+
+	public static final int AUTOFILL_TYPE_LIST = 3;
+
+	public static final int AUTOFILL_TYPE_DATE = 4;
+
+	public static final int IMPORTANT_FOR_AUTOFILL_AUTO = 0x0;
+
+	public static final int IMPORTANT_FOR_AUTOFILL_YES = 0x1;
+
+	public static final int IMPORTANT_FOR_AUTOFILL_NO = 0x2;
+
+	public static final int IMPORTANT_FOR_AUTOFILL_YES_EXCLUDE_DESCENDANTS = 0x4;
+
+	public static final int IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS = 0x8;
+
+	public static final int AUTOFILL_FLAG_INCLUDE_NOT_IMPORTANT_VIEWS = 0x1;
+
 	static final int ENABLED = 0x00000000;
 
-	/**
-	 * This view is disabled. Interpretation varies by subclass.
-	 * Use with ENABLED_MASK when calling setFlags.
-	 * {@hide}
-	 */
 	static final int DISABLED = 0x00000020;
 
-	/**
-	 * Mask for use with setFlags indicating bits used for indicating whether
-	 * this view is enabled
-	 * {@hide}
-	 */
 	static final int ENABLED_MASK = 0x00000020;
 
-	/**
-	 * This view won't draw. {@link #onDraw(android.graphics.Canvas)} won't be
-	 * called and further optimizations will be performed. It is okay to have
-	 * this flag set and a background. Use with DRAW_MASK when calling setFlags.
-	 * {@hide}
-	 */
 	static final int WILL_NOT_DRAW = 0x00000080;
 
-	/**
-	 * Mask for use with setFlags indicating bits used for indicating whether
-	 * this view is will draw
-	 * {@hide}
-	 */
 	static final int DRAW_MASK = 0x00000080;
 
-	/**
-	 * <p>This view doesn't show scrollbars.</p>
-	 * {@hide}
-	 */
 	static final int SCROLLBARS_NONE = 0x00000000;
 
-	/**
-	 * <p>This view shows horizontal scrollbars.</p>
-	 * {@hide}
-	 */
 	static final int SCROLLBARS_HORIZONTAL = 0x00000100;
 
-	/**
-	 * <p>This view shows vertical scrollbars.</p>
-	 * {@hide}
-	 */
 	static final int SCROLLBARS_VERTICAL = 0x00000200;
 
-	/**
-	 * <p>Mask for use with setFlags indicating bits used for indicating which
-	 * scrollbars are enabled.</p>
-	 * {@hide}
-	 */
 	static final int SCROLLBARS_MASK = 0x00000300;
 
-	/**
-	 * Indicates that the view should filter touches when its window is obscured.
-	 * Refer to the class comments for more information about this security feature.
-	 * {@hide}
-	 */
 	static final int FILTER_TOUCHES_WHEN_OBSCURED = 0x00000400;
 
-	/**
-	 * Set for framework elements that use FITS_SYSTEM_WINDOWS, to indicate
-	 * that they are optional and should be skipped if the window has
-	 * requested system UI flags that ignore those insets for layout.
-	 */
-	static final int OPTIONAL_FITS_SYSTEM_WINDOWS = 0x00000800;
-
-	/**
-	 * <p>This view doesn't show fading edges.</p>
-	 * {@hide}
-	 */
 	static final int FADING_EDGE_NONE = 0x00000000;
 
-	/**
-	 * <p>This view shows horizontal fading edges.</p>
-	 * {@hide}
-	 */
 	static final int FADING_EDGE_HORIZONTAL = 0x00001000;
 
-	/**
-	 * <p>This view shows vertical fading edges.</p>
-	 * {@hide}
-	 */
 	static final int FADING_EDGE_VERTICAL = 0x00002000;
 
-	/**
-	 * <p>Mask for use with setFlags indicating bits used for indicating which
-	 * fading edges are enabled.</p>
-	 * {@hide}
-	 */
 	static final int FADING_EDGE_MASK = 0x00003000;
 
-	/**
-	 * <p>Indicates this view can be clicked. When clickable, a View reacts
-	 * to clicks by notifying the OnClickListener.<p>
-	 * {@hide}
-	 */
 	static final int CLICKABLE = 0x00004000;
 
-	/**
-	 * <p>Indicates this view is caching its drawing into a bitmap.</p>
-	 * {@hide}
-	 */
 	static final int DRAWING_CACHE_ENABLED = 0x00008000;
 
-	/**
-	 * <p>Indicates that no icicle should be saved for this view.<p>
-	 * {@hide}
-	 */
 	static final int SAVE_DISABLED = 0x000010000;
 
-	/**
-	 * <p>Mask for use with setFlags indicating bits used for the saveEnabled
-	 * property.</p>
-	 * {@hide}
-	 */
 	static final int SAVE_DISABLED_MASK = 0x000010000;
 
-	/**
-	 * <p>Indicates that no drawing cache should ever be created for this view.<p>
-	 * {@hide}
-	 */
 	static final int WILL_NOT_CACHE_DRAWING = 0x000020000;
 
-	/**
-	 * <p>Indicates this view can take / keep focus when int touch mode.</p>
-	 * {@hide}
-	 */
 	static final int FOCUSABLE_IN_TOUCH_MODE = 0x00040000;
 
-	/**
-	 * <p>Enables low quality mode for the drawing cache.</p>
-	 */
+	@Deprecated
 	public static final int DRAWING_CACHE_QUALITY_LOW = 0x00080000;
 
-	/**
-	 * <p>Enables high quality mode for the drawing cache.</p>
-	 */
+	@Deprecated
 	public static final int DRAWING_CACHE_QUALITY_HIGH = 0x00100000;
 
-	/**
-	 * <p>Enables automatic quality mode for the drawing cache.</p>
-	 */
+	@Deprecated
 	public static final int DRAWING_CACHE_QUALITY_AUTO = 0x00000000;
 
 	private static final int[] DRAWING_CACHE_QUALITY_FLAGS = {
-		DRAWING_CACHE_QUALITY_AUTO, DRAWING_CACHE_QUALITY_LOW, DRAWING_CACHE_QUALITY_HIGH
+			DRAWING_CACHE_QUALITY_AUTO, DRAWING_CACHE_QUALITY_LOW, DRAWING_CACHE_QUALITY_HIGH
 	};
 
-	/**
-	 * <p>Mask for use with setFlags indicating bits used for the cache
-	 * quality property.</p>
-	 * {@hide}
-	 */
 	static final int DRAWING_CACHE_QUALITY_MASK = 0x00180000;
 
-	/**
-	 * <p>
-	 * Indicates this view can be long clicked. When long clickable, a View
-	 * reacts to long clicks by notifying the OnLongClickListener or showing a
-	 * context menu.
-	 * </p>
-	 * {@hide}
-	 */
 	static final int LONG_CLICKABLE = 0x00200000;
 
-	/**
-	 * <p>Indicates that this view gets its drawable states from its direct parent
-	 * and ignores its original internal states.</p>
-	 *
-	 * @hide
-	 */
 	static final int DUPLICATE_PARENT_STATE = 0x00400000;
 
-	/**
-	 * The scrollbar style to display the scrollbars inside the content area,
-	 * without increasing the padding. The scrollbars will be overlaid with
-	 * translucency on the view's content.
-	 */
+	static final int CONTEXT_CLICKABLE = 0x00800000;
+
 	public static final int SCROLLBARS_INSIDE_OVERLAY = 0;
 
-	/**
-	 * The scrollbar style to display the scrollbars inside the padded area,
-	 * increasing the padding of the view. The scrollbars will not overlap the
-	 * content area of the view.
-	 */
 	public static final int SCROLLBARS_INSIDE_INSET = 0x01000000;
 
-	/**
-	 * The scrollbar style to display the scrollbars at the edge of the view,
-	 * without increasing the padding. The scrollbars will be overlaid with
-	 * translucency.
-	 */
 	public static final int SCROLLBARS_OUTSIDE_OVERLAY = 0x02000000;
 
-	/**
-	 * The scrollbar style to display the scrollbars at the edge of the view,
-	 * increasing the padding of the view. The scrollbars will only overlap the
-	 * background, if any.
-	 */
 	public static final int SCROLLBARS_OUTSIDE_INSET = 0x03000000;
 
-	/**
-	 * Mask to check if the scrollbar style is overlay or inset.
-	 * {@hide}
-	 */
 	static final int SCROLLBARS_INSET_MASK = 0x01000000;
 
-	/**
-	 * Mask to check if the scrollbar style is inside or outside.
-	 * {@hide}
-	 */
-	static final int SCROLLBARS_OUTSIDE_MASK = 0x02000000;
-
-	/**
-	 * Mask for scrollbar style.
-	 * {@hide}
-	 */
 	static final int SCROLLBARS_STYLE_MASK = 0x03000000;
 
-	/**
-	 * View flag indicating that the screen should remain on while the
-	 * window containing this view is visible to the user.  This effectively
-	 * takes care of automatically setting the WindowManager's
-	 * {@link WindowManager.LayoutParams#FLAG_KEEP_SCREEN_ON}.
-	 */
 	public static final int KEEP_SCREEN_ON = 0x04000000;
 
-	/**
-	 * View flag indicating whether this view should have sound effects enabled
-	 * for events such as clicking and touching.
-	 */
 	public static final int SOUND_EFFECTS_ENABLED = 0x08000000;
 
-	/**
-	 * View flag indicating whether this view should have haptic feedback
-	 * enabled for events such as long presses.
-	 */
 	public static final int HAPTIC_FEEDBACK_ENABLED = 0x10000000;
 
-	/**
-	 * <p>Indicates that the view hierarchy should stop saving state when
-	 * it reaches this view.  If state saving is initiated immediately at
-	 * the view, it will be allowed.
-	 * {@hide}
-	 */
 	static final int PARENT_SAVE_DISABLED = 0x20000000;
 
-	/**
-	 * <p>Mask for use with setFlags indicating bits used for PARENT_SAVE_DISABLED.</p>
-	 * {@hide}
-	 */
 	static final int PARENT_SAVE_DISABLED_MASK = 0x20000000;
 
-	/**
-	 * View flag indicating whether {@link #addFocusables(ArrayList, int, int)}
-	 * should add all focusable Views regardless if they are focusable in touch mode.
-	 */
+	private static Paint sDebugPaint;
+
+	static final int TOOLTIP = 0x40000000;
+
+	public @interface FocusableMode {}
+
 	public static final int FOCUSABLES_ALL = 0x00000000;
 
-	/**
-	 * View flag indicating whether {@link #addFocusables(ArrayList, int, int)}
-	 * should add only Views focusable in touch mode.
-	 */
 	public static final int FOCUSABLES_TOUCH_MODE = 0x00000001;
 
-	/**
-	 * Use with {@link #focusSearch(int)}. Move focus to the previous selectable
-	 * item.
-	 */
+	public @interface FocusDirection {}
+
+	public @interface FocusRealDirection {}
+
 	public static final int FOCUS_BACKWARD = 0x00000001;
 
-	/**
-	 * Use with {@link #focusSearch(int)}. Move focus to the next selectable
-	 * item.
-	 */
 	public static final int FOCUS_FORWARD = 0x00000002;
 
-	/**
-	 * Use with {@link #focusSearch(int)}. Move focus to the left.
-	 */
 	public static final int FOCUS_LEFT = 0x00000011;
 
-	/**
-	 * Use with {@link #focusSearch(int)}. Move focus up.
-	 */
 	public static final int FOCUS_UP = 0x00000021;
 
-	/**
-	 * Use with {@link #focusSearch(int)}. Move focus to the right.
-	 */
 	public static final int FOCUS_RIGHT = 0x00000042;
 
-	/**
-	 * Use with {@link #focusSearch(int)}. Move focus down.
-	 */
 	public static final int FOCUS_DOWN = 0x00000082;
 
-	/**
-	 * Bits of {@link #getMeasuredWidthAndState()} and
-	 * {@link #getMeasuredWidthAndState()} that provide the actual measured size.
-	 */
 	public static final int MEASURED_SIZE_MASK = 0x00ffffff;
 
-	/**
-	 * Bits of {@link #getMeasuredWidthAndState()} and
-	 * {@link #getMeasuredWidthAndState()} that provide the additional state bits.
-	 */
 	public static final int MEASURED_STATE_MASK = 0xff000000;
 
-	/**
-	 * Bit shift of {@link #MEASURED_STATE_MASK} to get to the height bits
-	 * for functions that combine both width and height into a single int,
-	 * such as {@link #getMeasuredState()} and the childState argument of
-	 * {@link #resolveSizeAndState(int, int, int)}.
-	 */
 	public static final int MEASURED_HEIGHT_STATE_SHIFT = 16;
 
-	/**
-	 * Bit of {@link #getMeasuredWidthAndState()} and
-	 * {@link #getMeasuredWidthAndState()} that indicates the measured size
-	 * is smaller that the space the view would like to have.
-	 */
 	public static final int MEASURED_STATE_TOO_SMALL = 0x01000000;
 
-	// --- and some flags
+	protected static final int[] EMPTY_STATE_SET;
 
-	/**
-	 * Indicates that this view has reported that it can accept the current drag's content.
-	 * Cleared when the drag operation concludes.
-	 * @hide
-	 */
-	static final int PFLAG2_DRAG_CAN_ACCEPT = 0x00000001;
+	protected static final int[] ENABLED_STATE_SET;
 
-	/**
-	 * Indicates that this view is currently directly under the drag location in a
-	 * drag-and-drop operation involving content that it can accept.  Cleared when
-	 * the drag exits the view, or when the drag operation concludes.
-	 * @hide
-	 */
-	static final int PFLAG2_DRAG_HOVERED = 0x00000002;
+	protected static final int[] FOCUSED_STATE_SET;
 
-	/**
-	 * Horizontal layout direction of this view is from Left to Right.
-	 * Use with {@link #setLayoutDirection}.
-	 */
+	protected static final int[] SELECTED_STATE_SET;
+
+	protected static final int[] PRESSED_STATE_SET;
+
+	protected static final int[] WINDOW_FOCUSED_STATE_SET;
+
+	protected static final int[] ENABLED_FOCUSED_STATE_SET;
+
+	protected static final int[] ENABLED_SELECTED_STATE_SET;
+
+	protected static final int[] ENABLED_WINDOW_FOCUSED_STATE_SET;
+
+	protected static final int[] FOCUSED_SELECTED_STATE_SET;
+
+	protected static final int[] FOCUSED_WINDOW_FOCUSED_STATE_SET;
+
+	protected static final int[] SELECTED_WINDOW_FOCUSED_STATE_SET;
+
+	protected static final int[] ENABLED_FOCUSED_SELECTED_STATE_SET;
+
+	protected static final int[] ENABLED_FOCUSED_WINDOW_FOCUSED_STATE_SET;
+
+	protected static final int[] ENABLED_SELECTED_WINDOW_FOCUSED_STATE_SET;
+
+	protected static final int[] FOCUSED_SELECTED_WINDOW_FOCUSED_STATE_SET;
+
+	protected static final int[] ENABLED_FOCUSED_SELECTED_WINDOW_FOCUSED_STATE_SET;
+
+	protected static final int[] PRESSED_WINDOW_FOCUSED_STATE_SET;
+
+	protected static final int[] PRESSED_SELECTED_STATE_SET;
+
+	protected static final int[] PRESSED_SELECTED_WINDOW_FOCUSED_STATE_SET;
+
+	protected static final int[] PRESSED_FOCUSED_STATE_SET;
+
+	protected static final int[] PRESSED_FOCUSED_WINDOW_FOCUSED_STATE_SET;
+
+	protected static final int[] PRESSED_FOCUSED_SELECTED_STATE_SET;
+
+	protected static final int[] PRESSED_FOCUSED_SELECTED_WINDOW_FOCUSED_STATE_SET;
+
+	protected static final int[] PRESSED_ENABLED_STATE_SET;
+
+	protected static final int[] PRESSED_ENABLED_WINDOW_FOCUSED_STATE_SET;
+
+	protected static final int[] PRESSED_ENABLED_SELECTED_STATE_SET;
+
+	protected static final int[] PRESSED_ENABLED_SELECTED_WINDOW_FOCUSED_STATE_SET;
+
+	protected static final int[] PRESSED_ENABLED_FOCUSED_STATE_SET;
+
+	protected static final int[] PRESSED_ENABLED_FOCUSED_WINDOW_FOCUSED_STATE_SET;
+
+	protected static final int[] PRESSED_ENABLED_FOCUSED_SELECTED_STATE_SET;
+
+	protected static final int[] PRESSED_ENABLED_FOCUSED_SELECTED_WINDOW_FOCUSED_STATE_SET;
+
+	static {
+		EMPTY_STATE_SET = StateSet.get(0);
+
+		WINDOW_FOCUSED_STATE_SET = StateSet.get(StateSet.VIEW_STATE_WINDOW_FOCUSED);
+
+		SELECTED_STATE_SET = StateSet.get(StateSet.VIEW_STATE_SELECTED);
+		SELECTED_WINDOW_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_WINDOW_FOCUSED | StateSet.VIEW_STATE_SELECTED);
+
+		FOCUSED_STATE_SET = StateSet.get(StateSet.VIEW_STATE_FOCUSED);
+		FOCUSED_WINDOW_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_WINDOW_FOCUSED | StateSet.VIEW_STATE_FOCUSED);
+		FOCUSED_SELECTED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_SELECTED | StateSet.VIEW_STATE_FOCUSED);
+		FOCUSED_SELECTED_WINDOW_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_WINDOW_FOCUSED | StateSet.VIEW_STATE_SELECTED
+						| StateSet.VIEW_STATE_FOCUSED);
+
+		ENABLED_STATE_SET = StateSet.get(StateSet.VIEW_STATE_ENABLED);
+		ENABLED_WINDOW_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_WINDOW_FOCUSED | StateSet.VIEW_STATE_ENABLED);
+		ENABLED_SELECTED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_SELECTED | StateSet.VIEW_STATE_ENABLED);
+		ENABLED_SELECTED_WINDOW_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_WINDOW_FOCUSED | StateSet.VIEW_STATE_SELECTED
+						| StateSet.VIEW_STATE_ENABLED);
+		ENABLED_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_FOCUSED | StateSet.VIEW_STATE_ENABLED);
+		ENABLED_FOCUSED_WINDOW_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_WINDOW_FOCUSED | StateSet.VIEW_STATE_FOCUSED
+						| StateSet.VIEW_STATE_ENABLED);
+		ENABLED_FOCUSED_SELECTED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_SELECTED | StateSet.VIEW_STATE_FOCUSED
+						| StateSet.VIEW_STATE_ENABLED);
+		ENABLED_FOCUSED_SELECTED_WINDOW_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_WINDOW_FOCUSED | StateSet.VIEW_STATE_SELECTED
+						| StateSet.VIEW_STATE_FOCUSED| StateSet.VIEW_STATE_ENABLED);
+
+		PRESSED_STATE_SET = StateSet.get(StateSet.VIEW_STATE_PRESSED);
+		PRESSED_WINDOW_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_WINDOW_FOCUSED | StateSet.VIEW_STATE_PRESSED);
+		PRESSED_SELECTED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_SELECTED | StateSet.VIEW_STATE_PRESSED);
+		PRESSED_SELECTED_WINDOW_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_WINDOW_FOCUSED | StateSet.VIEW_STATE_SELECTED
+						| StateSet.VIEW_STATE_PRESSED);
+		PRESSED_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_FOCUSED | StateSet.VIEW_STATE_PRESSED);
+		PRESSED_FOCUSED_WINDOW_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_WINDOW_FOCUSED | StateSet.VIEW_STATE_FOCUSED
+						| StateSet.VIEW_STATE_PRESSED);
+		PRESSED_FOCUSED_SELECTED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_SELECTED | StateSet.VIEW_STATE_FOCUSED
+						| StateSet.VIEW_STATE_PRESSED);
+		PRESSED_FOCUSED_SELECTED_WINDOW_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_WINDOW_FOCUSED | StateSet.VIEW_STATE_SELECTED
+						| StateSet.VIEW_STATE_FOCUSED | StateSet.VIEW_STATE_PRESSED);
+		PRESSED_ENABLED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_ENABLED | StateSet.VIEW_STATE_PRESSED);
+		PRESSED_ENABLED_WINDOW_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_WINDOW_FOCUSED | StateSet.VIEW_STATE_ENABLED
+						| StateSet.VIEW_STATE_PRESSED);
+		PRESSED_ENABLED_SELECTED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_SELECTED | StateSet.VIEW_STATE_ENABLED
+						| StateSet.VIEW_STATE_PRESSED);
+		PRESSED_ENABLED_SELECTED_WINDOW_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_WINDOW_FOCUSED | StateSet.VIEW_STATE_SELECTED
+						| StateSet.VIEW_STATE_ENABLED | StateSet.VIEW_STATE_PRESSED);
+		PRESSED_ENABLED_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_FOCUSED | StateSet.VIEW_STATE_ENABLED
+						| StateSet.VIEW_STATE_PRESSED);
+		PRESSED_ENABLED_FOCUSED_WINDOW_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_WINDOW_FOCUSED | StateSet.VIEW_STATE_FOCUSED
+						| StateSet.VIEW_STATE_ENABLED | StateSet.VIEW_STATE_PRESSED);
+		PRESSED_ENABLED_FOCUSED_SELECTED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_SELECTED | StateSet.VIEW_STATE_FOCUSED
+						| StateSet.VIEW_STATE_ENABLED | StateSet.VIEW_STATE_PRESSED);
+		PRESSED_ENABLED_FOCUSED_SELECTED_WINDOW_FOCUSED_STATE_SET = StateSet.get(
+				StateSet.VIEW_STATE_WINDOW_FOCUSED | StateSet.VIEW_STATE_SELECTED
+						| StateSet.VIEW_STATE_FOCUSED| StateSet.VIEW_STATE_ENABLED
+						| StateSet.VIEW_STATE_PRESSED);
+	}
+
+	static final int DEBUG_CORNERS_COLOR = Color.rgb(63, 127, 255);
+
+	static final int DEBUG_CORNERS_SIZE_DIP = 8;
+
+	static final ThreadLocal<Rect> sThreadLocal = new ThreadLocal<Rect>();
+
+	private SparseArray<Object> mKeyedTags;
+
+	int mMeasuredWidth;
+
+	int mMeasuredHeight;
+
+	protected Object mTag = null;
+
+	static final int PFLAG_WANTS_FOCUS                 = 0x00000001;
+
+	static final int PFLAG_FOCUSED                     = 0x00000002;
+
+	static final int PFLAG_SELECTED                    = 0x00000004;
+
+	static final int PFLAG_IS_ROOT_NAMESPACE           = 0x00000008;
+
+	static final int PFLAG_HAS_BOUNDS                  = 0x00000010;
+
+	static final int PFLAG_DRAWN                       = 0x00000020;
+
+	static final int PFLAG_SKIP_DRAW                   = 0x00000080;
+
+	static final int PFLAG_REQUEST_TRANSPARENT_REGIONS = 0x00000200;
+
+	static final int PFLAG_DRAWABLE_STATE_DIRTY        = 0x00000400;
+
+	static final int PFLAG_MEASURED_DIMENSION_SET      = 0x00000800;
+
+	static final int PFLAG_FORCE_LAYOUT                = 0x00001000;
+
+	static final int PFLAG_LAYOUT_REQUIRED             = 0x00002000;
+
+	private static final int PFLAG_PRESSED             = 0x00004000;
+
+	static final int PFLAG_DRAWING_CACHE_VALID         = 0x00008000;
+
+	static final int PFLAG_SCROLL_CONTAINER            = 0x00080000;
+
+	static final int PFLAG_SCROLL_CONTAINER_ADDED      = 0x00100000;
+
+	static final int PFLAG_DIRTY                       = 0x00200000;
+
+	static final int PFLAG_DIRTY_MASK                  = 0x00200000;
+
+	static final int PFLAG_OPAQUE_BACKGROUND           = 0x00800000;
+
+	static final int PFLAG_OPAQUE_SCROLLBARS           = 0x01000000;
+
+	private static final int PFLAG_PREPRESSED          = 0x02000000;
+
+	static final int PFLAG_CANCEL_NEXT_UP_EVENT        = 0x04000000;
+
+	private static final int PFLAG_HOVERED             = 0x10000000;
+
+	static final int PFLAG_ACTIVATED                   = 0x40000000;
+
+	static final int PFLAG_INVALIDATED                 = 0x80000000;
+
+	static final int PFLAG2_DRAG_CAN_ACCEPT            = 0x00000001;
+
+	static final int PFLAG2_DRAG_HOVERED               = 0x00000002;
+
+	public @interface LayoutDir {}
+
+	public @interface ResolvedLayoutDir {}
+
 	public static final int LAYOUT_DIRECTION_LTR = LayoutDirection.LTR;
 
-	/**
-	 * Horizontal layout direction of this view is from Right to Left.
-	 * Use with {@link #setLayoutDirection}.
-	 */
 	public static final int LAYOUT_DIRECTION_RTL = LayoutDirection.RTL;
 
-	/**
-	 * Horizontal layout direction of this view is inherited from its parent.
-	 * Use with {@link #setLayoutDirection}.
-	 */
 	public static final int LAYOUT_DIRECTION_INHERIT = LayoutDirection.INHERIT;
 
-	/**
-	 * Horizontal layout direction of this view is from deduced from the default language
-	 * script for the locale. Use with {@link #setLayoutDirection}.
-	 */
 	public static final int LAYOUT_DIRECTION_LOCALE = LayoutDirection.LOCALE;
 
-	/**
-	 * Bit shift to get the horizontal layout direction. (bits after DRAG_HOVERED)
-	 * @hide
-	 */
 	static final int PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT = 2;
 
-	/**
-	 * Mask for use with private flags indicating bits used for horizontal layout direction.
-	 * @hide
-	 */
 	static final int PFLAG2_LAYOUT_DIRECTION_MASK = 0x00000003 << PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT;
 
-	/**
-	 * Indicates whether the view horizontal layout direction has been resolved and drawn to the
-	 * right-to-left direction.
-	 * @hide
-	 */
 	static final int PFLAG2_LAYOUT_DIRECTION_RESOLVED_RTL = 4 << PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT;
 
-	/**
-	 * Indicates whether the view horizontal layout direction has been resolved.
-	 * @hide
-	 */
 	static final int PFLAG2_LAYOUT_DIRECTION_RESOLVED = 8 << PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT;
 
-	/**
-	 * Mask for use with private flags indicating bits used for resolved horizontal layout direction.
-	 * @hide
-	 */
-	static final int PFLAG2_LAYOUT_DIRECTION_RESOLVED_MASK = 0x0000000C << PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT;
+	static final int PFLAG2_LAYOUT_DIRECTION_RESOLVED_MASK = 0x0000000C
+			<< PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT;
 
-	/**
-	 * Indicates no axis of view scrolling.
-	 */
-	public static final int SCROLL_AXIS_NONE = 0;
+	private static final int[] LAYOUT_DIRECTION_FLAGS = {
+			LAYOUT_DIRECTION_LTR,
+			LAYOUT_DIRECTION_RTL,
+			LAYOUT_DIRECTION_INHERIT,
+			LAYOUT_DIRECTION_LOCALE
+	};
 
-	/**
-	 * Indicates scrolling along the horizontal axis.
-	 */
-	public static final int SCROLL_AXIS_HORIZONTAL = 1 << 0;
+	private static final int LAYOUT_DIRECTION_DEFAULT = LAYOUT_DIRECTION_INHERIT;
 
-	/**
-	 * Indicates scrolling along the vertical axis.
-	 */
-	public static final int SCROLL_AXIS_VERTICAL = 1 << 1;
+	static final int LAYOUT_DIRECTION_RESOLVED_DEFAULT = LAYOUT_DIRECTION_LTR;
 
-	/**
-	 * Always allow a user to over-scroll this view, provided it is a
-	 * view that can scroll.
-	 *
-	 * @see #getOverScrollMode()
-	 * @see #setOverScrollMode(int)
-	 */
+	public static final int TEXT_DIRECTION_INHERIT = 0;
+
+	public static final int TEXT_DIRECTION_FIRST_STRONG = 1;
+
+	public static final int TEXT_DIRECTION_ANY_RTL = 2;
+
+	public static final int TEXT_DIRECTION_LTR = 3;
+
+	public static final int TEXT_DIRECTION_RTL = 4;
+
+	public static final int TEXT_DIRECTION_LOCALE = 5;
+
+	public static final int TEXT_DIRECTION_FIRST_STRONG_LTR = 6;
+
+	public static final int TEXT_DIRECTION_FIRST_STRONG_RTL = 7;
+
+	private static final int TEXT_DIRECTION_DEFAULT = TEXT_DIRECTION_INHERIT;
+
+	static final int TEXT_DIRECTION_RESOLVED_DEFAULT = TEXT_DIRECTION_FIRST_STRONG;
+
+	static final int PFLAG2_TEXT_DIRECTION_MASK_SHIFT = 6;
+
+	static final int PFLAG2_TEXT_DIRECTION_MASK = 0x00000007
+			<< PFLAG2_TEXT_DIRECTION_MASK_SHIFT;
+
+	private static final int[] PFLAG2_TEXT_DIRECTION_FLAGS = {
+			TEXT_DIRECTION_INHERIT << PFLAG2_TEXT_DIRECTION_MASK_SHIFT,
+			TEXT_DIRECTION_FIRST_STRONG << PFLAG2_TEXT_DIRECTION_MASK_SHIFT,
+			TEXT_DIRECTION_ANY_RTL << PFLAG2_TEXT_DIRECTION_MASK_SHIFT,
+			TEXT_DIRECTION_LTR << PFLAG2_TEXT_DIRECTION_MASK_SHIFT,
+			TEXT_DIRECTION_RTL << PFLAG2_TEXT_DIRECTION_MASK_SHIFT,
+			TEXT_DIRECTION_LOCALE << PFLAG2_TEXT_DIRECTION_MASK_SHIFT,
+			TEXT_DIRECTION_FIRST_STRONG_LTR << PFLAG2_TEXT_DIRECTION_MASK_SHIFT,
+			TEXT_DIRECTION_FIRST_STRONG_RTL << PFLAG2_TEXT_DIRECTION_MASK_SHIFT
+	};
+
+	static final int PFLAG2_TEXT_DIRECTION_RESOLVED = 0x00000008
+			<< PFLAG2_TEXT_DIRECTION_MASK_SHIFT;
+
+	static final int PFLAG2_TEXT_DIRECTION_RESOLVED_MASK_SHIFT = 10;
+
+	static final int PFLAG2_TEXT_DIRECTION_RESOLVED_MASK = 0x00000007
+			<< PFLAG2_TEXT_DIRECTION_RESOLVED_MASK_SHIFT;
+
+	static final int PFLAG2_TEXT_DIRECTION_RESOLVED_DEFAULT =
+			TEXT_DIRECTION_RESOLVED_DEFAULT << PFLAG2_TEXT_DIRECTION_RESOLVED_MASK_SHIFT;
+
+	public @interface TextAlignment {}
+
+	public static final int TEXT_ALIGNMENT_INHERIT = 0;
+
+	public static final int TEXT_ALIGNMENT_GRAVITY = 1;
+
+	public static final int TEXT_ALIGNMENT_TEXT_START = 2;
+
+	public static final int TEXT_ALIGNMENT_TEXT_END = 3;
+
+	public static final int TEXT_ALIGNMENT_CENTER = 4;
+
+	public static final int TEXT_ALIGNMENT_VIEW_START = 5;
+
+	public static final int TEXT_ALIGNMENT_VIEW_END = 6;
+
+	private static final int TEXT_ALIGNMENT_DEFAULT = TEXT_ALIGNMENT_GRAVITY;
+
+	static final int TEXT_ALIGNMENT_RESOLVED_DEFAULT = TEXT_ALIGNMENT_GRAVITY;
+
+	static final int PFLAG2_TEXT_ALIGNMENT_MASK_SHIFT = 13;
+
+	static final int PFLAG2_TEXT_ALIGNMENT_MASK = 0x00000007 << PFLAG2_TEXT_ALIGNMENT_MASK_SHIFT;
+
+	private static final int[] PFLAG2_TEXT_ALIGNMENT_FLAGS = {
+			TEXT_ALIGNMENT_INHERIT << PFLAG2_TEXT_ALIGNMENT_MASK_SHIFT,
+			TEXT_ALIGNMENT_GRAVITY << PFLAG2_TEXT_ALIGNMENT_MASK_SHIFT,
+			TEXT_ALIGNMENT_TEXT_START << PFLAG2_TEXT_ALIGNMENT_MASK_SHIFT,
+			TEXT_ALIGNMENT_TEXT_END << PFLAG2_TEXT_ALIGNMENT_MASK_SHIFT,
+			TEXT_ALIGNMENT_CENTER << PFLAG2_TEXT_ALIGNMENT_MASK_SHIFT,
+			TEXT_ALIGNMENT_VIEW_START << PFLAG2_TEXT_ALIGNMENT_MASK_SHIFT,
+			TEXT_ALIGNMENT_VIEW_END << PFLAG2_TEXT_ALIGNMENT_MASK_SHIFT
+	};
+
+	static final int PFLAG2_TEXT_ALIGNMENT_RESOLVED = 0x00000008 << PFLAG2_TEXT_ALIGNMENT_MASK_SHIFT;
+
+	static final int PFLAG2_TEXT_ALIGNMENT_RESOLVED_MASK_SHIFT = 17;
+
+	static final int PFLAG2_TEXT_ALIGNMENT_RESOLVED_MASK = 0x00000007
+			<< PFLAG2_TEXT_ALIGNMENT_RESOLVED_MASK_SHIFT;
+
+	private static final int PFLAG2_TEXT_ALIGNMENT_RESOLVED_DEFAULT =
+			TEXT_ALIGNMENT_RESOLVED_DEFAULT << PFLAG2_TEXT_ALIGNMENT_RESOLVED_MASK_SHIFT;
+
+	static final int PFLAG2_IMPORTANT_FOR_ACCESSIBILITY_SHIFT = 20;
+
+	public static final int IMPORTANT_FOR_ACCESSIBILITY_AUTO = 0x00000000;
+
+	public static final int IMPORTANT_FOR_ACCESSIBILITY_YES = 0x00000001;
+
+	static final int IMPORTANT_FOR_ACCESSIBILITY_DEFAULT = IMPORTANT_FOR_ACCESSIBILITY_AUTO;
+
+	public static final int ACCESSIBILITY_LIVE_REGION_NONE = 0x00000000;
+
+	static final int ACCESSIBILITY_LIVE_REGION_DEFAULT = ACCESSIBILITY_LIVE_REGION_NONE;
+
+	static final int PFLAG2_VIEW_QUICK_REJECTED = 0x10000000;
+
+	static final int PFLAG2_PADDING_RESOLVED = 0x20000000;
+
+	static final int PFLAG2_DRAWABLE_RESOLVED = 0x40000000;
+
+	static final int PFLAG2_HAS_TRANSIENT_STATE = 0x80000000;
+
+	static final int ALL_RTL_PROPERTIES_RESOLVED = PFLAG2_LAYOUT_DIRECTION_RESOLVED |
+			PFLAG2_TEXT_DIRECTION_RESOLVED |
+			PFLAG2_TEXT_ALIGNMENT_RESOLVED |
+			PFLAG2_PADDING_RESOLVED |
+			PFLAG2_DRAWABLE_RESOLVED;
+
+	static final int PFLAG3_IS_LAID_OUT = 0x4;
+
+	static final int PFLAG3_MEASURE_NEEDED_BEFORE_LAYOUT = 0x8;
+
+	static final int PFLAG3_APPLYING_INSETS = 0x20;
+
+	static final int PFLAG3_FITTING_SYSTEM_WINDOWS = 0x40;
+
+	static final int PFLAG3_NESTED_SCROLLING_ENABLED = 0x80;
+
+	static final int PFLAG3_SCROLL_INDICATOR_TOP = 0x0100;
+
+	static final int PFLAG3_SCROLL_INDICATOR_BOTTOM = 0x0200;
+
+	static final int PFLAG3_SCROLL_INDICATOR_LEFT = 0x0400;
+
+	static final int PFLAG3_SCROLL_INDICATOR_RIGHT = 0x0800;
+
+	static final int PFLAG3_SCROLL_INDICATOR_START = 0x1000;
+
+	static final int PFLAG3_SCROLL_INDICATOR_END = 0x2000;
+
+	static final int SCROLL_INDICATORS_PFLAG3_MASK = PFLAG3_SCROLL_INDICATOR_TOP
+			| PFLAG3_SCROLL_INDICATOR_BOTTOM | PFLAG3_SCROLL_INDICATOR_LEFT
+			| PFLAG3_SCROLL_INDICATOR_RIGHT | PFLAG3_SCROLL_INDICATOR_START
+			| PFLAG3_SCROLL_INDICATOR_END;
+
+	static final int SCROLL_INDICATORS_TO_PFLAGS3_LSHIFT = 8;
+
+	public static final int SCROLL_INDICATOR_TOP =
+			PFLAG3_SCROLL_INDICATOR_TOP >> SCROLL_INDICATORS_TO_PFLAGS3_LSHIFT;
+
+	public static final int SCROLL_INDICATOR_BOTTOM =
+			PFLAG3_SCROLL_INDICATOR_BOTTOM >> SCROLL_INDICATORS_TO_PFLAGS3_LSHIFT;
+
+	public static final int SCROLL_INDICATOR_LEFT =
+			PFLAG3_SCROLL_INDICATOR_LEFT >> SCROLL_INDICATORS_TO_PFLAGS3_LSHIFT;
+
+	public static final int SCROLL_INDICATOR_RIGHT =
+			PFLAG3_SCROLL_INDICATOR_RIGHT >> SCROLL_INDICATORS_TO_PFLAGS3_LSHIFT;
+
+	public static final int SCROLL_INDICATOR_START =
+			PFLAG3_SCROLL_INDICATOR_START >> SCROLL_INDICATORS_TO_PFLAGS3_LSHIFT;
+
+	public static final int SCROLL_INDICATOR_END =
+			PFLAG3_SCROLL_INDICATOR_END >> SCROLL_INDICATORS_TO_PFLAGS3_LSHIFT;
+
+	private static final int PFLAG3_CLUSTER = 0x8000;
+
+	private static final int PFLAG3_FINGER_DOWN = 0x20000;
+
+	private static final int PFLAG3_FOCUSED_BY_DEFAULT = 0x40000;
+
+	private static final int PFLAG3_OVERLAPPING_RENDERING_FORCED_VALUE = 0x800000;
+
+	private static final int PFLAG3_HAS_OVERLAPPING_RENDERING_FORCED = 0x1000000;
+
+	static final int PFLAG3_TEMPORARY_DETACH = 0x2000000;
+
+	static final int PFLAG3_NOTIFY_AUTOFILL_ENTER_ON_LAYOUT = 0x8000000;
+
+	private static final int PFLAG3_SCREEN_READER_FOCUSABLE = 0x10000000;
+
+	protected static final int VIEW_STRUCTURE_FOR_ASSIST = 0;
+
+	protected  static final int VIEW_STRUCTURE_FOR_AUTOFILL = 1;
+
+	protected  static final int VIEW_STRUCTURE_FOR_CONTENT_CAPTURE = 2;
+
 	public static final int OVER_SCROLL_ALWAYS = 0;
 
-	/**
-	 * Allow a user to over-scroll this view only if the content is large
-	 * enough to meaningfully scroll, provided it is a view that can scroll.
-	 *
-	 * @see #getOverScrollMode()
-	 * @see #setOverScrollMode(int)
-	 */
 	public static final int OVER_SCROLL_IF_CONTENT_SCROLLS = 1;
 
-	/**
-	 * Never allow a user to over-scroll this view.
-	 *
-	 * @see #getOverScrollMode()
-	 * @see #setOverScrollMode(int)
-	 */
 	public static final int OVER_SCROLL_NEVER = 2;
 
-	// --- apparently there's more...
+	public static final int PUBLIC_STATUS_BAR_VISIBILITY_MASK = 0x00003FF7;
 
-	@Deprecated
-	public static final int STATUS_BAR_HIDDEN = 1; // 0x1
+	public static final int FIND_VIEWS_WITH_TEXT = 0x00000001;
 
-	@Deprecated
-	public static final int STATUS_BAR_VISIBLE = 0; // 0x0
+	public static final int FIND_VIEWS_WITH_CONTENT_DESCRIPTION = 0x00000002;
 
-	public static final int SYSTEM_UI_FLAG_FULLSCREEN = 4; // 0x4
+	private int mOverScrollMode;
 
-	public static final int SYSTEM_UI_FLAG_HIDE_NAVIGATION = 2; // 0x2
+	AttachInfo mAttachInfo;
 
-	public static final int SYSTEM_UI_FLAG_IMMERSIVE = 2048; // 0x800
+	public int mPrivateFlags;
 
-	public static final int SYSTEM_UI_FLAG_IMMERSIVE_STICKY = 4096; // 0x1000
+	int mPrivateFlags2;
 
-	public static final int SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN = 1024; // 0x400
+	int mPrivateFlags3;
 
-	public static final int SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION = 512; // 0x200
+	int mSystemUiVisibility;
 
-	public static final int SYSTEM_UI_FLAG_LAYOUT_STABLE = 256; // 0x100
+	int mTransientStateCount = 0;
 
-	public static final int SYSTEM_UI_FLAG_LIGHT_STATUS_BAR = 8192; // 0x2000
+	int mWindowAttachCount;
 
-	public static final int SYSTEM_UI_FLAG_LOW_PROFILE = 1; // 0x1
+	int mViewFlags;
 
-	public static final int SYSTEM_UI_FLAG_VISIBLE = 0; // 0x0
+	protected int mLeft;
 
-	public static final int SYSTEM_UI_LAYOUT_FLAGS = 1536; // 0x600
+	protected int mRight;
 
-	public static final int TEXT_ALIGNMENT_CENTER = 4; // 0x4
+	protected int mTop;
 
-	public static final int TEXT_ALIGNMENT_GRAVITY = 1; // 0x1
+	protected int mBottom;
 
-	public static final int TEXT_ALIGNMENT_INHERIT = 0; // 0x0
+	protected int mScrollX;
 
-	public static final int TEXT_ALIGNMENT_TEXT_END = 3; // 0x3
+	protected int mScrollY;
 
-	public static final int TEXT_ALIGNMENT_TEXT_START = 2; // 0x2
+	private Insets mLayoutInsets;
 
-	public static final int TEXT_ALIGNMENT_VIEW_END = 6; // 0x6
+	private CharSequence mContentDescription;
 
-	public static final int TEXT_ALIGNMENT_VIEW_START = 5; // 0x5
+	private CharSequence mAccessibilityPaneTitle;
 
-	public static final int TEXT_DIRECTION_ANY_RTL = 2; // 0x2
+	private int mLabelForId = View.NO_ID;
 
-	public static final int TEXT_DIRECTION_FIRST_STRONG = 1; // 0x1
+	private int mAccessibilityTraversalAfterId = NO_ID;
 
-	public static final int TEXT_DIRECTION_INHERIT = 0; // 0x0
+	private MatchIdPredicate mMatchIdPredicate;
 
-	public static final int TEXT_DIRECTION_LOCALE = 5; // 0x5
+	protected int mUserPaddingRight;
 
-	public static final int TEXT_DIRECTION_LTR = 3; // 0x3
+	protected int mUserPaddingBottom;
 
-	public static final int TEXT_DIRECTION_RTL = 4; // 0x4
+	protected int mUserPaddingLeft;
 
-	public static final Property<View, Float> SCALE_X = new FloatProperty<View>("scaleX") {
-		@Override
-		public void setValue(View object, float value) {
-			object.setScaleX(value);
+	int mUserPaddingStart;
+
+	int mUserPaddingEnd;
+
+	int mUserPaddingLeftInitial;
+
+	int mUserPaddingRightInitial;
+
+	private static final int UNDEFINED_PADDING = Integer.MIN_VALUE;
+
+	private boolean mLeftPaddingDefined = false;
+
+	private boolean mRightPaddingDefined = false;
+
+	// -1 until the first measure: AndroidLayout.c measures with these when GTK gives no size
+	private int oldWidthMeasureSpec = -1;
+
+	private int oldHeightMeasureSpec = -1;
+
+	private Drawable mBackground;
+
+	private TintInfo mBackgroundTint;
+
+	private ForegroundInfo mForegroundInfo;
+
+	private Drawable mScrollIndicatorDrawable;
+
+	private int mBackgroundResource;
+
+	private boolean mBackgroundSizeChanged;
+
+	private Drawable mDefaultFocusHighlight;
+
+	private Drawable mDefaultFocusHighlightCache;
+
+	private boolean mDefaultFocusHighlightSizeChanged;
+
+	private static final boolean sUseDefaultFocusHighlight = false;
+
+	private String mTransitionName;
+
+	static class TintInfo {
+		ColorStateList mTintList;
+		BlendMode mBlendMode;
+		boolean mHasTintMode;
+		boolean mHasTintList;
+	}
+
+	private static class ForegroundInfo {
+		private Drawable mDrawable;
+		private TintInfo mTintInfo;
+		private int mGravity = Gravity.FILL;
+		private boolean mInsidePadding = true;
+		private boolean mBoundsChanged = true;
+		private final Rect mSelfBounds = new Rect();
+		private final Rect mOverlayBounds = new Rect();
+	}
+
+	static class ListenerInfo {
+		protected OnFocusChangeListener mOnFocusChangeListener;
+
+		private ArrayList<OnLayoutChangeListener> mOnLayoutChangeListeners;
+
+		protected OnScrollChangeListener mOnScrollChangeListener;
+
+		private CopyOnWriteArrayList<OnAttachStateChangeListener> mOnAttachStateChangeListeners;
+
+		public OnClickListener mOnClickListener;
+
+		protected OnLongClickListener mOnLongClickListener;
+
+		protected OnContextClickListener mOnContextClickListener;
+
+		protected OnCreateContextMenuListener mOnCreateContextMenuListener;
+
+		private OnKeyListener mOnKeyListener;
+
+		private OnTouchListener mOnTouchListener;
+
+		private OnHoverListener mOnHoverListener;
+
+		private OnGenericMotionListener mOnGenericMotionListener;
+
+		private OnDragListener mOnDragListener;
+
+		private OnSystemUiVisibilityChangeListener mOnSystemUiVisibilityChangeListener;
+
+		OnApplyWindowInsetsListener mOnApplyWindowInsetsListener;
+
+		OnCapturedPointerListener mOnCapturedPointerListener;
+
+		private ArrayList<OnUnhandledKeyEventListener> mUnhandledKeyListeners;
+
+		private List<Rect> mSystemGestureExclusionRects;
+	}
+
+	ListenerInfo mListenerInfo;
+
+	private float mLongClickX = Float.NaN;
+
+	private float mLongClickY = Float.NaN;
+
+	protected Context mContext;
+
+	private final Resources mResources;
+
+	private ScrollabilityCache mScrollCache;
+
+	private int[] mDrawableState = null;
+
+	ViewOutlineProvider mOutlineProvider = ViewOutlineProvider.BACKGROUND;
+
+	private StateListAnimator mStateListAnimator;
+
+	private int mNextFocusLeftId = View.NO_ID;
+
+	private int mNextFocusRightId = View.NO_ID;
+
+	private int mNextFocusUpId = View.NO_ID;
+
+	private int mNextFocusDownId = View.NO_ID;
+
+	int mNextFocusForwardId = View.NO_ID;
+
+	int mNextClusterForwardId = View.NO_ID;
+
+	boolean mDefaultFocusHighlightEnabled = true;
+
+	private CheckForLongPress mPendingCheckForLongPress;
+
+	private CheckForTap mPendingCheckForTap = null;
+
+	private PerformClick mPerformClick;
+
+	private UnsetPressedState mUnsetPressedState;
+
+	private boolean mHasPerformedLongPress;
+
+	private boolean mInContextButtonPress;
+
+	private boolean mIgnoreNextUpEvent;
+
+	private int mMinHeight;
+
+	private int mMinWidth;
+
+	private TouchDelegate mTouchDelegate = null;
+
+	private int mTouchSlop;
+
+	private int mVerticalScrollbarPosition;
+
+	public static final int SCROLLBAR_POSITION_DEFAULT = 0;
+
+	public static final int SCROLLBAR_POSITION_LEFT = 1;
+
+	public static final int SCROLLBAR_POSITION_RIGHT = 2;
+
+	public static final int LAYER_TYPE_NONE = 0;
+
+	public static final int LAYER_TYPE_SOFTWARE = 1;
+
+	public static final int LAYER_TYPE_HARDWARE = 2;
+
+	ViewOverlay mOverlay;
+
+	private ViewParent mNestedScrollingParent;
+
+	private static final AtomicInteger sNextGeneratedId = new AtomicInteger(1);
+
+	private int[] mTempNestedScrollConsumed;
+
+	private int mSourceLayoutId = ID_NULL;
+
+	private int mExplicitStyle;
+
+	public View(Context context) {
+		this((AttributeSet) null, context);
+	}
+
+	private View(AttributeSet attrs, Context context) {
+		mContext = context;
+		this.attrs = attrs;
+		mResources = context != null ? context.getResources() : null;
+		mViewFlags = SOUND_EFFECTS_ENABLED | HAPTIC_FEEDBACK_ENABLED | FOCUSABLE_AUTO;
+
+		mPrivateFlags2 =
+				(LAYOUT_DIRECTION_DEFAULT << PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT) |
+				(TEXT_DIRECTION_DEFAULT << PFLAG2_TEXT_DIRECTION_MASK_SHIFT) |
+				(PFLAG2_TEXT_DIRECTION_RESOLVED_DEFAULT) |
+				(TEXT_ALIGNMENT_DEFAULT << PFLAG2_TEXT_ALIGNMENT_MASK_SHIFT) |
+				(PFLAG2_TEXT_ALIGNMENT_RESOLVED_DEFAULT) |
+				(IMPORTANT_FOR_ACCESSIBILITY_DEFAULT << PFLAG2_IMPORTANT_FOR_ACCESSIBILITY_SHIFT);
+		mTouchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+		setOverScrollMode(OVER_SCROLL_IF_CONTENT_SCROLLS);
+		mUserPaddingStart = UNDEFINED_PADDING;
+		mUserPaddingEnd = UNDEFINED_PADDING;
+		widget = native_constructor(context, attrs);
+		native_setPadding(widget, paddingLeft, paddingTop, paddingRight, paddingBottom);
+	}
+
+	public View(Context context, AttributeSet attrs) {
+		this(context, attrs, 0);
+	}
+
+	public View(Context context, AttributeSet attrs, int defStyleAttr) {
+		this(context, attrs, defStyleAttr, 0);
+	}
+
+	public View(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
+		this(attrs, context);
+
+		final TypedArray a = context.obtainStyledAttributes(
+				attrs, com.android.internal.R.styleable.View, defStyleAttr, defStyleRes);
+
+		retrieveExplicitStyle(context.getTheme(), attrs);
+		saveAttributeDataForStyleable(context, com.android.internal.R.styleable.View, attrs, a,
+				defStyleAttr, defStyleRes);
+
+		Drawable background = null;
+
+		int leftPadding = -1;
+		int topPadding = -1;
+		int rightPadding = -1;
+		int bottomPadding = -1;
+		int startPadding = UNDEFINED_PADDING;
+		int endPadding = UNDEFINED_PADDING;
+
+		int padding = -1;
+		int paddingHorizontal = -1;
+		int paddingVertical = -1;
+
+		int viewFlagValues = 0;
+		int viewFlagMasks = 0;
+
+		boolean setScrollContainer = false;
+
+		int x = 0;
+		int y = 0;
+
+		float tx = 0;
+		float ty = 0;
+		float tz = 0;
+		float elevation = 0;
+		float rotation = 0;
+		float rotationX = 0;
+		float rotationY = 0;
+		float sx = 1f;
+		float sy = 1f;
+		boolean transformSet = false;
+
+		int scrollbarStyle = SCROLLBARS_INSIDE_OVERLAY;
+		int overScrollMode = mOverScrollMode;
+		boolean initializeScrollbars = false;
+		boolean initializeScrollIndicators = false;
+
+		boolean startPaddingDefined = false;
+		boolean endPaddingDefined = false;
+		boolean leftPaddingDefined = false;
+		boolean rightPaddingDefined = false;
+
+		final int targetSdkVersion = context.getApplicationInfo().targetSdkVersion;
+
+		viewFlagValues |= FOCUSABLE_AUTO;
+		viewFlagMasks |= FOCUSABLE_AUTO;
+
+		final int N = a.getIndexCount();
+		for (int i = 0; i < N; i++) {
+			int attr = a.getIndex(i);
+			switch (attr) {
+				case com.android.internal.R.styleable.View_background:
+					background = a.getDrawable(attr);
+					break;
+				case com.android.internal.R.styleable.View_padding:
+					padding = a.getDimensionPixelSize(attr, -1);
+					mUserPaddingLeftInitial = padding;
+					mUserPaddingRightInitial = padding;
+					leftPaddingDefined = true;
+					rightPaddingDefined = true;
+					break;
+				case com.android.internal.R.styleable.View_paddingHorizontal:
+					paddingHorizontal = a.getDimensionPixelSize(attr, -1);
+					mUserPaddingLeftInitial = paddingHorizontal;
+					mUserPaddingRightInitial = paddingHorizontal;
+					leftPaddingDefined = true;
+					rightPaddingDefined = true;
+					break;
+				case com.android.internal.R.styleable.View_paddingVertical:
+					paddingVertical = a.getDimensionPixelSize(attr, -1);
+					break;
+				case com.android.internal.R.styleable.View_paddingLeft:
+					leftPadding = a.getDimensionPixelSize(attr, -1);
+					mUserPaddingLeftInitial = leftPadding;
+					leftPaddingDefined = true;
+					break;
+				case com.android.internal.R.styleable.View_paddingTop:
+					topPadding = a.getDimensionPixelSize(attr, -1);
+					break;
+				case com.android.internal.R.styleable.View_paddingRight:
+					rightPadding = a.getDimensionPixelSize(attr, -1);
+					mUserPaddingRightInitial = rightPadding;
+					rightPaddingDefined = true;
+					break;
+				case com.android.internal.R.styleable.View_paddingBottom:
+					bottomPadding = a.getDimensionPixelSize(attr, -1);
+					break;
+				case com.android.internal.R.styleable.View_paddingStart:
+					startPadding = a.getDimensionPixelSize(attr, UNDEFINED_PADDING);
+					startPaddingDefined = (startPadding != UNDEFINED_PADDING);
+					break;
+				case com.android.internal.R.styleable.View_paddingEnd:
+					endPadding = a.getDimensionPixelSize(attr, UNDEFINED_PADDING);
+					endPaddingDefined = (endPadding != UNDEFINED_PADDING);
+					break;
+				case com.android.internal.R.styleable.View_scrollX:
+					x = a.getDimensionPixelOffset(attr, 0);
+					break;
+				case com.android.internal.R.styleable.View_scrollY:
+					y = a.getDimensionPixelOffset(attr, 0);
+					break;
+				case com.android.internal.R.styleable.View_alpha:
+					setAlpha(a.getFloat(attr, 1f));
+					break;
+				case com.android.internal.R.styleable.View_transformPivotX:
+					setPivotX(a.getDimension(attr, 0));
+					break;
+				case com.android.internal.R.styleable.View_transformPivotY:
+					setPivotY(a.getDimension(attr, 0));
+					break;
+				case com.android.internal.R.styleable.View_translationX:
+					tx = a.getDimension(attr, 0);
+					transformSet = true;
+					break;
+				case com.android.internal.R.styleable.View_translationY:
+					ty = a.getDimension(attr, 0);
+					transformSet = true;
+					break;
+				case com.android.internal.R.styleable.View_translationZ:
+					tz = a.getDimension(attr, 0);
+					transformSet = true;
+					break;
+				case com.android.internal.R.styleable.View_elevation:
+					elevation = a.getDimension(attr, 0);
+					transformSet = true;
+					break;
+				case com.android.internal.R.styleable.View_rotation:
+					rotation = a.getFloat(attr, 0);
+					transformSet = true;
+					break;
+				case com.android.internal.R.styleable.View_rotationX:
+					rotationX = a.getFloat(attr, 0);
+					transformSet = true;
+					break;
+				case com.android.internal.R.styleable.View_rotationY:
+					rotationY = a.getFloat(attr, 0);
+					transformSet = true;
+					break;
+				case com.android.internal.R.styleable.View_scaleX:
+					sx = a.getFloat(attr, 1f);
+					transformSet = true;
+					break;
+				case com.android.internal.R.styleable.View_scaleY:
+					sy = a.getFloat(attr, 1f);
+					transformSet = true;
+					break;
+				case com.android.internal.R.styleable.View_id:
+					id = a.getResourceId(attr, NO_ID);
+					break;
+				case com.android.internal.R.styleable.View_tag:
+					mTag = a.getText(attr);
+					break;
+				case com.android.internal.R.styleable.View_fitsSystemWindows:
+					if (a.getBoolean(attr, false)) {
+						viewFlagValues |= FITS_SYSTEM_WINDOWS;
+						viewFlagMasks |= FITS_SYSTEM_WINDOWS;
+					}
+					break;
+				case com.android.internal.R.styleable.View_focusable:
+					viewFlagValues = (viewFlagValues & ~FOCUSABLE_MASK) | getFocusableAttribute(a);
+					if ((viewFlagValues & FOCUSABLE_AUTO) == 0) {
+						viewFlagMasks |= FOCUSABLE_MASK;
+					}
+					break;
+				case com.android.internal.R.styleable.View_focusableInTouchMode:
+					if (a.getBoolean(attr, false)) {
+						viewFlagValues &= ~FOCUSABLE_AUTO;
+						viewFlagValues |= FOCUSABLE_IN_TOUCH_MODE | FOCUSABLE;
+						viewFlagMasks |= FOCUSABLE_IN_TOUCH_MODE | FOCUSABLE_MASK;
+					}
+					break;
+				case com.android.internal.R.styleable.View_clickable:
+					if (a.getBoolean(attr, false)) {
+						viewFlagValues |= CLICKABLE;
+						viewFlagMasks |= CLICKABLE;
+					}
+					break;
+				case com.android.internal.R.styleable.View_longClickable:
+					if (a.getBoolean(attr, false)) {
+						viewFlagValues |= LONG_CLICKABLE;
+						viewFlagMasks |= LONG_CLICKABLE;
+					}
+					break;
+				case com.android.internal.R.styleable.View_contextClickable:
+					if (a.getBoolean(attr, false)) {
+						viewFlagValues |= CONTEXT_CLICKABLE;
+						viewFlagMasks |= CONTEXT_CLICKABLE;
+					}
+					break;
+				case com.android.internal.R.styleable.View_saveEnabled:
+					if (!a.getBoolean(attr, true)) {
+						viewFlagValues |= SAVE_DISABLED;
+						viewFlagMasks |= SAVE_DISABLED_MASK;
+					}
+					break;
+				case com.android.internal.R.styleable.View_duplicateParentState:
+					if (a.getBoolean(attr, false)) {
+						viewFlagValues |= DUPLICATE_PARENT_STATE;
+						viewFlagMasks |= DUPLICATE_PARENT_STATE;
+					}
+					break;
+				case com.android.internal.R.styleable.View_visibility:
+					final int visibility = a.getInt(attr, 0);
+					if (visibility != 0) {
+						viewFlagValues |= VISIBILITY_FLAGS[visibility];
+						viewFlagMasks |= VISIBILITY_MASK;
+					}
+					break;
+				case com.android.internal.R.styleable.View_layoutDirection:
+
+					mPrivateFlags2 &=
+							~(PFLAG2_LAYOUT_DIRECTION_MASK | PFLAG2_LAYOUT_DIRECTION_RESOLVED_MASK);
+
+					final int layoutDirection = a.getInt(attr, -1);
+					final int value = (layoutDirection != -1) ?
+							LAYOUT_DIRECTION_FLAGS[layoutDirection] : LAYOUT_DIRECTION_DEFAULT;
+					mPrivateFlags2 |= (value << PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT);
+					break;
+				case com.android.internal.R.styleable.View_drawingCacheQuality:
+					final int cacheQuality = a.getInt(attr, 0);
+					if (cacheQuality != 0) {
+						viewFlagValues |= DRAWING_CACHE_QUALITY_FLAGS[cacheQuality];
+						viewFlagMasks |= DRAWING_CACHE_QUALITY_MASK;
+					}
+					break;
+				case com.android.internal.R.styleable.View_contentDescription:
+					setContentDescription(a.getString(attr));
+					break;
+				case com.android.internal.R.styleable.View_accessibilityTraversalBefore:
+					setAccessibilityTraversalBefore(a.getResourceId(attr, NO_ID));
+					break;
+				case com.android.internal.R.styleable.View_accessibilityTraversalAfter:
+					setAccessibilityTraversalAfter(a.getResourceId(attr, NO_ID));
+					break;
+				case com.android.internal.R.styleable.View_labelFor:
+					setLabelFor(a.getResourceId(attr, NO_ID));
+					break;
+				case com.android.internal.R.styleable.View_soundEffectsEnabled:
+					if (!a.getBoolean(attr, true)) {
+						viewFlagValues &= ~SOUND_EFFECTS_ENABLED;
+						viewFlagMasks |= SOUND_EFFECTS_ENABLED;
+					}
+					break;
+				case com.android.internal.R.styleable.View_hapticFeedbackEnabled:
+					if (!a.getBoolean(attr, true)) {
+						viewFlagValues &= ~HAPTIC_FEEDBACK_ENABLED;
+						viewFlagMasks |= HAPTIC_FEEDBACK_ENABLED;
+					}
+					break;
+				case R.styleable.View_scrollbars:
+					final int scrollbars = a.getInt(attr, SCROLLBARS_NONE);
+					if (scrollbars != SCROLLBARS_NONE) {
+						viewFlagValues |= scrollbars;
+						viewFlagMasks |= SCROLLBARS_MASK;
+						initializeScrollbars = true;
+					}
+					break;
+
+				case R.styleable.View_fadingEdge:
+					if (targetSdkVersion >= Build.VERSION_CODES.ICE_CREAM_SANDWICH) {
+						break;
+					}
+
+				case R.styleable.View_requiresFadingEdge:
+					final int fadingEdge = a.getInt(attr, FADING_EDGE_NONE);
+					if (fadingEdge != FADING_EDGE_NONE) {
+						viewFlagValues |= fadingEdge;
+						viewFlagMasks |= FADING_EDGE_MASK;
+						initializeFadingEdgeInternal(a);
+					}
+					break;
+				case R.styleable.View_scrollbarStyle:
+					scrollbarStyle = a.getInt(attr, SCROLLBARS_INSIDE_OVERLAY);
+					if (scrollbarStyle != SCROLLBARS_INSIDE_OVERLAY) {
+						viewFlagValues |= scrollbarStyle & SCROLLBARS_STYLE_MASK;
+						viewFlagMasks |= SCROLLBARS_STYLE_MASK;
+					}
+					break;
+				case R.styleable.View_isScrollContainer:
+					setScrollContainer = true;
+					if (a.getBoolean(attr, false)) {
+						setScrollContainer(true);
+					}
+					break;
+				case com.android.internal.R.styleable.View_keepScreenOn:
+					if (a.getBoolean(attr, false)) {
+						viewFlagValues |= KEEP_SCREEN_ON;
+						viewFlagMasks |= KEEP_SCREEN_ON;
+					}
+					break;
+				case R.styleable.View_filterTouchesWhenObscured:
+					if (a.getBoolean(attr, false)) {
+						viewFlagValues |= FILTER_TOUCHES_WHEN_OBSCURED;
+						viewFlagMasks |= FILTER_TOUCHES_WHEN_OBSCURED;
+					}
+					break;
+				case R.styleable.View_nextFocusLeft:
+					mNextFocusLeftId = a.getResourceId(attr, View.NO_ID);
+					break;
+				case R.styleable.View_nextFocusRight:
+					mNextFocusRightId = a.getResourceId(attr, View.NO_ID);
+					break;
+				case R.styleable.View_nextFocusUp:
+					mNextFocusUpId = a.getResourceId(attr, View.NO_ID);
+					break;
+				case R.styleable.View_nextFocusDown:
+					mNextFocusDownId = a.getResourceId(attr, View.NO_ID);
+					break;
+				case R.styleable.View_nextFocusForward:
+					mNextFocusForwardId = a.getResourceId(attr, View.NO_ID);
+					break;
+				case R.styleable.View_nextClusterForward:
+					mNextClusterForwardId = a.getResourceId(attr, View.NO_ID);
+					break;
+				case R.styleable.View_minWidth:
+					mMinWidth = a.getDimensionPixelSize(attr, 0);
+					break;
+				case R.styleable.View_minHeight:
+					mMinHeight = a.getDimensionPixelSize(attr, 0);
+					break;
+				case R.styleable.View_onClick:
+					if (context.isRestricted()) {
+						throw new IllegalStateException("The android:onClick attribute cannot "
+								+ "be used within a restricted context");
+					}
+
+					final String handlerName = a.getString(attr);
+					if (handlerName != null) {
+						setOnClickListener(new DeclaredOnClickListener(this, handlerName));
+					}
+					break;
+				case R.styleable.View_overScrollMode:
+					overScrollMode = a.getInt(attr, OVER_SCROLL_IF_CONTENT_SCROLLS);
+					break;
+				case R.styleable.View_verticalScrollbarPosition:
+					mVerticalScrollbarPosition = a.getInt(attr, SCROLLBAR_POSITION_DEFAULT);
+					break;
+				case R.styleable.View_layerType:
+					setLayerType(a.getInt(attr, LAYER_TYPE_NONE), null);
+					break;
+				case R.styleable.View_textDirection:
+
+					mPrivateFlags2 &= ~PFLAG2_TEXT_DIRECTION_MASK;
+
+					final int textDirection = a.getInt(attr, -1);
+					if (textDirection != -1) {
+						mPrivateFlags2 |= PFLAG2_TEXT_DIRECTION_FLAGS[textDirection];
+					}
+					break;
+				case R.styleable.View_textAlignment:
+
+					mPrivateFlags2 &= ~PFLAG2_TEXT_ALIGNMENT_MASK;
+
+					final int textAlignment = a.getInt(attr, TEXT_ALIGNMENT_DEFAULT);
+					mPrivateFlags2 |= PFLAG2_TEXT_ALIGNMENT_FLAGS[textAlignment];
+					break;
+				case R.styleable.View_importantForAccessibility:
+					setImportantForAccessibility(a.getInt(attr,
+							IMPORTANT_FOR_ACCESSIBILITY_DEFAULT));
+					break;
+				case R.styleable.View_accessibilityLiveRegion:
+					setAccessibilityLiveRegion(a.getInt(attr, ACCESSIBILITY_LIVE_REGION_DEFAULT));
+					break;
+				case R.styleable.View_transitionName:
+					setTransitionName(a.getString(attr));
+					break;
+				case R.styleable.View_nestedScrollingEnabled:
+					setNestedScrollingEnabled(a.getBoolean(attr, false));
+					break;
+				case R.styleable.View_stateListAnimator:
+					setStateListAnimator(AnimatorInflater.loadStateListAnimator(context,
+							a.getResourceId(attr, 0)));
+					break;
+				case R.styleable.View_backgroundTint:
+
+					if (mBackgroundTint == null) {
+						mBackgroundTint = new TintInfo();
+					}
+					mBackgroundTint.mTintList = a.getColorStateList(
+							R.styleable.View_backgroundTint);
+					mBackgroundTint.mHasTintList = true;
+					break;
+				case R.styleable.View_backgroundTintMode:
+
+					if (mBackgroundTint == null) {
+						mBackgroundTint = new TintInfo();
+					}
+					mBackgroundTint.mBlendMode = Drawable.parseBlendMode(a.getInt(
+							R.styleable.View_backgroundTintMode, -1), null);
+					mBackgroundTint.mHasTintMode = true;
+					break;
+				case R.styleable.View_foreground:
+					if (targetSdkVersion >= Build.VERSION_CODES.M || this instanceof FrameLayout) {
+						setForeground(a.getDrawable(attr));
+					}
+					break;
+				case R.styleable.View_foregroundGravity:
+					if (targetSdkVersion >= Build.VERSION_CODES.M || this instanceof FrameLayout) {
+						setForegroundGravity(a.getInt(attr, Gravity.NO_GRAVITY));
+					}
+					break;
+				case R.styleable.View_foregroundTintMode:
+					if (targetSdkVersion >= Build.VERSION_CODES.M || this instanceof FrameLayout) {
+						setForegroundTintBlendMode(
+								Drawable.parseBlendMode(a.getInt(attr, -1),
+										null));
+					}
+					break;
+				case R.styleable.View_foregroundTint:
+					if (targetSdkVersion >= Build.VERSION_CODES.M || this instanceof FrameLayout) {
+						setForegroundTintList(a.getColorStateList(attr));
+					}
+					break;
+				case R.styleable.View_foregroundInsidePadding:
+					if (targetSdkVersion >= Build.VERSION_CODES.M || this instanceof FrameLayout) {
+						if (mForegroundInfo == null) {
+							mForegroundInfo = new ForegroundInfo();
+						}
+						mForegroundInfo.mInsidePadding = a.getBoolean(attr,
+								mForegroundInfo.mInsidePadding);
+					}
+					break;
+				case R.styleable.View_scrollIndicators:
+					final int scrollIndicators =
+							(a.getInt(attr, 0) << SCROLL_INDICATORS_TO_PFLAGS3_LSHIFT)
+									& SCROLL_INDICATORS_PFLAG3_MASK;
+					if (scrollIndicators != 0) {
+						mPrivateFlags3 |= scrollIndicators;
+						initializeScrollIndicators = true;
+					}
+					break;
+				case R.styleable.View_forceHasOverlappingRendering:
+					if (a.peekValue(attr) != null) {
+						forceHasOverlappingRendering(a.getBoolean(attr, true));
+					}
+					break;
+				case R.styleable.View_tooltipText:
+					setTooltipText(a.getText(attr));
+					break;
+				case R.styleable.View_keyboardNavigationCluster:
+					if (a.peekValue(attr) != null) {
+						setKeyboardNavigationCluster(a.getBoolean(attr, true));
+					}
+					break;
+				case R.styleable.View_focusedByDefault:
+					if (a.peekValue(attr) != null) {
+						setFocusedByDefault(a.getBoolean(attr, true));
+					}
+					break;
+				case R.styleable.View_autofillHints:
+					if (a.peekValue(attr) != null) {
+						CharSequence[] rawHints = null;
+						String rawString = null;
+
+						if (a.getType(attr) == TypedValue.TYPE_REFERENCE) {
+							int resId = a.getResourceId(attr, 0);
+
+							try {
+								rawHints = a.getTextArray(attr);
+							} catch (Resources.NotFoundException e) {
+								rawString = getResources().getString(resId);
+							}
+						} else {
+							rawString = a.getString(attr);
+						}
+
+						if (rawHints == null) {
+							if (rawString == null) {
+								throw new IllegalArgumentException(
+										"Could not resolve autofillHints");
+							} else {
+								rawHints = rawString.split(",");
+							}
+						}
+
+						String[] hints = new String[rawHints.length];
+
+						int numHints = rawHints.length;
+						for (int rawHintNum = 0; rawHintNum < numHints; rawHintNum++) {
+							hints[rawHintNum] = rawHints[rawHintNum].toString().trim();
+						}
+						setAutofillHints(hints);
+					}
+					break;
+				case R.styleable.View_importantForAutofill:
+					if (a.peekValue(attr) != null) {
+						setImportantForAutofill(a.getInt(attr, IMPORTANT_FOR_AUTOFILL_AUTO));
+					}
+					break;
+				case R.styleable.View_defaultFocusHighlightEnabled:
+					if (a.peekValue(attr) != null) {
+						setDefaultFocusHighlightEnabled(a.getBoolean(attr, true));
+					}
+					break;
+				case R.styleable.View_screenReaderFocusable:
+					if (a.peekValue(attr) != null) {
+						setScreenReaderFocusable(a.getBoolean(attr, false));
+					}
+					break;
+				case R.styleable.View_accessibilityPaneTitle:
+					if (a.peekValue(attr) != null) {
+						setAccessibilityPaneTitle(a.getString(attr));
+					}
+					break;
+				case com.android.internal.R.styleable.View_accessibilityHeading:
+					setAccessibilityHeading(a.getBoolean(attr, false));
+					break;
+			}
 		}
-		@Override
-		public Float get(View object) {
-			return object.getScaleX();
-		}
-	};
 
-	public static final Property<View, Float> SCALE_Y = new FloatProperty<View>("scaleY") {
-		@Override
-		public void setValue(View object, float value) {
-			object.setScaleY(value);
-		}
-		@Override
-		public Float get(View object) {
-			return object.getScaleY();
-		}
-	};
+		setOverScrollMode(overScrollMode);
 
-	// --- end of constants from android source
+		mUserPaddingStart = startPadding;
+		mUserPaddingEnd = endPadding;
 
-	// --- interfaces from android source
-	public interface OnTouchListener {
-		/**
-		 * Called when a touch event is dispatched to a view. This allows listeners to
-		 * get a chance to respond before the target view.
-		 *
-		 * @param v The view the touch event has been dispatched to.
-		 * @param event The MotionEvent object containing full information about
-		 *        the event.
-		 * @return True if the listener has consumed the event, false otherwise.
-		 */
-		boolean onTouch(View v, MotionEvent event);
+		if (background != null) {
+			setBackground(background);
+		}
+
+		mLeftPaddingDefined = leftPaddingDefined;
+		mRightPaddingDefined = rightPaddingDefined;
+
+		if (padding >= 0) {
+			leftPadding = padding;
+			topPadding = padding;
+			rightPadding = padding;
+			bottomPadding = padding;
+			mUserPaddingLeftInitial = padding;
+			mUserPaddingRightInitial = padding;
+		} else {
+			if (paddingHorizontal >= 0) {
+				leftPadding = paddingHorizontal;
+				rightPadding = paddingHorizontal;
+				mUserPaddingLeftInitial = paddingHorizontal;
+				mUserPaddingRightInitial = paddingHorizontal;
+			}
+			if (paddingVertical >= 0) {
+				topPadding = paddingVertical;
+				bottomPadding = paddingVertical;
+			}
+		}
+
+		if (isRtlCompatibilityMode()) {
+			if (!mLeftPaddingDefined && startPaddingDefined) {
+				leftPadding = startPadding;
+			}
+			mUserPaddingLeftInitial = (leftPadding >= 0) ? leftPadding : mUserPaddingLeftInitial;
+			if (!mRightPaddingDefined && endPaddingDefined) {
+				rightPadding = endPadding;
+			}
+			mUserPaddingRightInitial = (rightPadding >= 0) ? rightPadding : mUserPaddingRightInitial;
+		} else {
+			final boolean hasRelativePadding = startPaddingDefined || endPaddingDefined;
+
+			if (mLeftPaddingDefined && !hasRelativePadding) {
+				mUserPaddingLeftInitial = leftPadding;
+			}
+			if (mRightPaddingDefined && !hasRelativePadding) {
+				mUserPaddingRightInitial = rightPadding;
+			}
+		}
+
+		internalSetPadding(
+				mUserPaddingLeftInitial,
+				topPadding >= 0 ? topPadding : paddingTop,
+				mUserPaddingRightInitial,
+				bottomPadding >= 0 ? bottomPadding : paddingBottom);
+
+		if (viewFlagMasks != 0) {
+			setFlags(viewFlagValues, viewFlagMasks);
+		}
+
+		if (initializeScrollbars) {
+			initializeScrollbarsInternal(a);
+		}
+
+		if (initializeScrollIndicators) {
+			initializeScrollIndicatorsInternal();
+		}
+
+		a.recycle();
+
+		if (scrollbarStyle != SCROLLBARS_INSIDE_OVERLAY) {
+			recomputePadding();
+		}
+
+		if (x != 0 || y != 0) {
+			scrollTo(x, y);
+		}
+
+		if (transformSet) {
+			setTranslationX(tx);
+			setTranslationY(ty);
+			setTranslationZ(tz);
+			setElevation(elevation);
+			setRotation(rotation);
+			setRotationX(rotationX);
+			setRotationY(rotationY);
+			setScaleX(sx);
+			setScaleY(sy);
+		}
+
+		if (!setScrollContainer && (viewFlagValues&SCROLLBARS_VERTICAL) != 0) {
+			setScrollContainer(true);
+		}
+
+		computeOpaqueFlags();
+	}
+
+	public int getExplicitStyle() {
+		if (!sDebugViewAttributes) {
+			return ID_NULL;
+		}
+		return mExplicitStyle;
+	}
+
+	private static class DeclaredOnClickListener implements OnClickListener {
+		private final View mHostView;
+		private final String mMethodName;
+
+		private Method mResolvedMethod;
+		private Context mResolvedContext;
+
+		public DeclaredOnClickListener(View hostView, String methodName) {
+			mHostView = hostView;
+			mMethodName = methodName;
+		}
+
+		@Override
+		public void onClick(View v) {
+			if (mResolvedMethod == null) {
+				resolveMethod(mHostView.getContext(), mMethodName);
+			}
+
+			try {
+				mResolvedMethod.invoke(mResolvedContext, v);
+			} catch (IllegalAccessException e) {
+				throw new IllegalStateException(
+						"Could not execute non-public method for android:onClick", e);
+			} catch (InvocationTargetException e) {
+				throw new IllegalStateException(
+						"Could not execute method for android:onClick", e);
+			}
+		}
+
+		private void resolveMethod(Context context, String name) {
+			while (context != null) {
+				try {
+					if (!context.isRestricted()) {
+						final Method method = context.getClass().getMethod(mMethodName, View.class);
+						if (method != null) {
+							mResolvedMethod = method;
+							mResolvedContext = context;
+							return;
+						}
+					}
+				} catch (NoSuchMethodException e) {
+				}
+
+				if (context instanceof ContextWrapper) {
+					context = ((ContextWrapper) context).getBaseContext();
+				} else {
+					context = null;
+				}
+			}
+
+			final int id = mHostView.getId();
+			final String idText = id == NO_ID ? "" : " with id '"
+					+ mHostView.getContext().getResources().getResourceEntryName(id) + "'";
+			throw new IllegalStateException("Could not find method " + mMethodName
+					+ "(View) in a parent or ancestor Context for android:onClick "
+					+ "attribute defined on view " + mHostView.getClass() + idText);
+		}
+	}
+
+	private void retrieveExplicitStyle(Resources.Theme theme,
+			AttributeSet attrs) {
+		if (!sDebugViewAttributes) {
+			return;
+		}
+	}
+
+	@Override
+	public String toString() {
+		StringBuilder out = new StringBuilder(128);
+		out.append(getClass().getName());
+		out.append('{');
+		out.append(Integer.toHexString(System.identityHashCode(this)));
+		out.append(' ');
+		switch (mViewFlags&VISIBILITY_MASK) {
+			case VISIBLE: out.append('V'); break;
+			case INVISIBLE: out.append('I'); break;
+			case GONE: out.append('G'); break;
+			default: out.append('.'); break;
+		}
+		out.append((mViewFlags & FOCUSABLE) == FOCUSABLE ? 'F' : '.');
+		out.append((mViewFlags&ENABLED_MASK) == ENABLED ? 'E' : '.');
+		out.append((mViewFlags&DRAW_MASK) == WILL_NOT_DRAW ? '.' : 'D');
+		out.append((mViewFlags&SCROLLBARS_HORIZONTAL) != 0 ? 'H' : '.');
+		out.append((mViewFlags&SCROLLBARS_VERTICAL) != 0 ? 'V' : '.');
+		out.append((mViewFlags&CLICKABLE) != 0 ? 'C' : '.');
+		out.append((mViewFlags&LONG_CLICKABLE) != 0 ? 'L' : '.');
+		out.append((mViewFlags&CONTEXT_CLICKABLE) != 0 ? 'X' : '.');
+		out.append(' ');
+		out.append((mPrivateFlags&PFLAG_IS_ROOT_NAMESPACE) != 0 ? 'R' : '.');
+		out.append((mPrivateFlags&PFLAG_FOCUSED) != 0 ? 'F' : '.');
+		out.append((mPrivateFlags&PFLAG_SELECTED) != 0 ? 'S' : '.');
+		if ((mPrivateFlags&PFLAG_PREPRESSED) != 0) {
+			out.append('p');
+		} else {
+			out.append((mPrivateFlags&PFLAG_PRESSED) != 0 ? 'P' : '.');
+		}
+		out.append((mPrivateFlags&PFLAG_HOVERED) != 0 ? 'H' : '.');
+		out.append((mPrivateFlags&PFLAG_ACTIVATED) != 0 ? 'A' : '.');
+		out.append((mPrivateFlags&PFLAG_INVALIDATED) != 0 ? 'I' : '.');
+		out.append((mPrivateFlags&PFLAG_DIRTY_MASK) != 0 ? 'D' : '.');
+		out.append(' ');
+		out.append(mLeft);
+		out.append(',');
+		out.append(mTop);
+		out.append('-');
+		out.append(mRight);
+		out.append(',');
+		out.append(mBottom);
+		final int id = getId();
+		if (id != NO_ID) {
+			out.append(" #");
+			out.append(Integer.toHexString(id));
+			final Resources r = mResources;
+			if (id > 0 && Resources.resourceHasPackage(id) && r != null) {
+				try {
+					String pkgname;
+					switch (id&0xff000000) {
+						case 0x7f000000:
+							pkgname="app";
+							break;
+						case 0x01000000:
+							pkgname="android";
+							break;
+						default:
+							pkgname = r.getResourcePackageName(id);
+							break;
+					}
+					String typename = r.getResourceTypeName(id);
+					String entryname = r.getResourceEntryName(id);
+					out.append(" ");
+					out.append(pkgname);
+					out.append(":");
+					out.append(typename);
+					out.append("/");
+					out.append(entryname);
+				} catch (Resources.NotFoundException e) {
+				}
+			}
+		}
+		if (mAutofillId != null) {
+			out.append(" aid="); out.append(mAutofillId);
+		}
+		out.append("}");
+		return out.toString();
+	}
+
+	protected void initializeFadingEdgeInternal(TypedArray a) {
+		initScrollCache();
+
+		mScrollCache.fadingEdgeLength = a.getDimensionPixelSize(
+				R.styleable.View_fadingEdgeLength,
+				ViewConfiguration.get(mContext).getScaledFadingEdgeLength());
+	}
+
+	private void initializeScrollIndicatorsInternal() {
+		if (mScrollIndicatorDrawable == null) {
+			mScrollIndicatorDrawable = new ColorDrawable(Color.TRANSPARENT);
+		}
+	}
+
+	ListenerInfo getListenerInfo() {
+		if (mListenerInfo != null) {
+			return mListenerInfo;
+		}
+		mListenerInfo = new ListenerInfo();
+		return mListenerInfo;
+	}
+
+	public void setOnScrollChangeListener(OnScrollChangeListener l) {
+		getListenerInfo().mOnScrollChangeListener = l;
+	}
+
+	public void setOnFocusChangeListener(OnFocusChangeListener l) {
+		getListenerInfo().mOnFocusChangeListener = l;
+	}
+
+	public void addOnLayoutChangeListener(OnLayoutChangeListener listener) {
+		ListenerInfo li = getListenerInfo();
+		if (li.mOnLayoutChangeListeners == null) {
+			li.mOnLayoutChangeListeners = new ArrayList<OnLayoutChangeListener>();
+		}
+		if (!li.mOnLayoutChangeListeners.contains(listener)) {
+			li.mOnLayoutChangeListeners.add(listener);
+		}
+	}
+
+	public void removeOnLayoutChangeListener(OnLayoutChangeListener listener) {
+		ListenerInfo li = mListenerInfo;
+		if (li == null || li.mOnLayoutChangeListeners == null) {
+			return;
+		}
+		li.mOnLayoutChangeListeners.remove(listener);
+	}
+
+	public void addOnAttachStateChangeListener(OnAttachStateChangeListener listener) {
+		ListenerInfo li = getListenerInfo();
+		if (li.mOnAttachStateChangeListeners == null) {
+			li.mOnAttachStateChangeListeners
+					= new CopyOnWriteArrayList<OnAttachStateChangeListener>();
+		}
+		li.mOnAttachStateChangeListeners.add(listener);
+	}
+
+	public void removeOnAttachStateChangeListener(OnAttachStateChangeListener listener) {
+		ListenerInfo li = mListenerInfo;
+		if (li == null || li.mOnAttachStateChangeListeners == null) {
+			return;
+		}
+		li.mOnAttachStateChangeListeners.remove(listener);
+	}
+
+	public OnFocusChangeListener getOnFocusChangeListener() {
+		ListenerInfo li = mListenerInfo;
+		return li != null ? li.mOnFocusChangeListener : null;
+	}
+
+	public void setOnClickListener(OnClickListener l) {
+		if (!isClickable()) {
+			setClickable(true);
+		}
+		getListenerInfo().mOnClickListener = l;
+	}
+
+	public boolean hasOnClickListeners() {
+		ListenerInfo li = mListenerInfo;
+		return (li != null && li.mOnClickListener != null);
+	}
+
+	public void setOnLongClickListener(OnLongClickListener l) {
+		if (!isLongClickable()) {
+			setLongClickable(true);
+		}
+		getListenerInfo().mOnLongClickListener = l;
+	}
+
+	public void setOnCreateContextMenuListener(OnCreateContextMenuListener l) {
+		if (!isLongClickable()) {
+			setLongClickable(true);
+		}
+		getListenerInfo().mOnCreateContextMenuListener = l;
+	}
+
+	private boolean performClickInternal() {
+		return performClick();
+	}
+
+	public boolean performClick() {
+		final boolean result;
+		final ListenerInfo li = mListenerInfo;
+		if (li != null && li.mOnClickListener != null) {
+			playSoundEffect(SoundEffectConstants.CLICK);
+			li.mOnClickListener.onClick(this);
+			result = true;
+		} else {
+			result = false;
+		}
+
+		return result;
+	}
+
+	public boolean callOnClick() {
+		ListenerInfo li = mListenerInfo;
+		if (li != null && li.mOnClickListener != null) {
+			li.mOnClickListener.onClick(this);
+			return true;
+		}
+		return false;
+	}
+
+	public boolean performLongClick() {
+		return performLongClickInternal(mLongClickX, mLongClickY);
+	}
+
+	public boolean performLongClick(float x, float y) {
+		mLongClickX = x;
+		mLongClickY = y;
+		final boolean handled = performLongClick();
+		mLongClickX = Float.NaN;
+		mLongClickY = Float.NaN;
+		return handled;
+	}
+
+	private boolean performLongClickInternal(float x, float y) {
+		boolean handled = false;
+		final ListenerInfo li = mListenerInfo;
+		if (li != null && li.mOnLongClickListener != null) {
+			handled = li.mOnLongClickListener.onLongClick(View.this);
+		}
+		if (!handled) {
+			final boolean isAnchored = !Float.isNaN(x) && !Float.isNaN(y);
+			handled = isAnchored ? showContextMenu(x, y) : showContextMenu();
+		}
+		if (handled) {
+			performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+		}
+		return handled;
+	}
+
+	public boolean performContextClick(float x, float y) {
+		return performContextClick();
+	}
+
+	public boolean performContextClick() {
+		boolean handled = false;
+		ListenerInfo li = mListenerInfo;
+		if (li != null && li.mOnContextClickListener != null) {
+			handled = li.mOnContextClickListener.onContextClick(View.this);
+		}
+		if (handled) {
+			performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+		}
+		return handled;
+	}
+
+	protected boolean performButtonActionOnTouchDown(MotionEvent event) {
+		if (event.isFromSource(SOURCE_MOUSE) &&
+			(event.getButtonState() & MotionEvent.BUTTON_SECONDARY) != 0) {
+			showContextMenu(event.getX(), event.getY());
+			mPrivateFlags |= PFLAG_CANCEL_NEXT_UP_EVENT;
+			return true;
+		}
+		return false;
+	}
+
+	public boolean showContextMenu() {
+		return false;
+	}
+
+	public boolean showContextMenu(float x, float y) {
+		return false;
+	}
+
+	public void setOnKeyListener(OnKeyListener l) {
+		getListenerInfo().mOnKeyListener = l;
+	}
+
+	public void setOnTouchListener(OnTouchListener l) {
+		getListenerInfo().mOnTouchListener = l;
+	}
+
+	public void setOnGenericMotionListener(OnGenericMotionListener l) {
+		getListenerInfo().mOnGenericMotionListener = l;
+	}
+
+	public void setOnHoverListener(OnHoverListener l) {
+		getListenerInfo().mOnHoverListener = l;
+	}
+
+	public void setOnDragListener(OnDragListener l) {
+		getListenerInfo().mOnDragListener = l;
+	}
+
+	void handleFocusGainInternal(int direction, Rect previouslyFocusedRect) {
+		if (DBG) {
+			System.out.println(this + " requestFocus()");
+		}
+
+		if ((mPrivateFlags & PFLAG_FOCUSED) == 0) {
+			mPrivateFlags |= PFLAG_FOCUSED;
+
+			View oldFocus = (mAttachInfo != null) ? getRootView().findFocus() : null;
+
+			if (parent != null) {
+				parent.requestChildFocus(this, this);
+				updateFocusedInCluster(oldFocus, direction);
+			}
+
+			if (mAttachInfo != null) {
+				mAttachInfo.mTreeObserver.dispatchOnGlobalFocusChange(oldFocus, this);
+			}
+
+			onFocusChanged(true, direction, previouslyFocusedRect);
+			refreshDrawableState();
+			native_setFocused(widget, true);
+			Window window = atlWindow();
+			if (window != null) {
+				window.atlFocusMoved();
+			}
+		}
+	}
+
+	public boolean requestRectangleOnScreen(Rect rectangle) {
+		return requestRectangleOnScreen(rectangle, false);
+	}
+
+	public boolean requestRectangleOnScreen(Rect rectangle, boolean immediate) {
+		if (this.parent == null) {
+			return false;
+		}
+
+		View child = this;
+
+		RectF position = (mAttachInfo != null) ? mAttachInfo.mTmpTransformRect : new RectF();
+		position.set(rectangle);
+
+		ViewParent parent = this.parent;
+		boolean scrolled = false;
+		while (parent != null) {
+			rectangle.set((int) position.left, (int) position.top,
+					(int) position.right, (int) position.bottom);
+
+			scrolled |= parent.requestChildRectangleOnScreen(child, rectangle, immediate);
+
+			if (!(parent instanceof View)) {
+				break;
+			}
+
+			position.offset(child.mLeft - child.getScrollX(), child.mTop -child.getScrollY());
+
+			child = (View) parent;
+			parent = child.getParent();
+		}
+
+		return scrolled;
+	}
+
+	public void clearFocus() {
+		if (DBG) {
+			System.out.println(this + " clearFocus()");
+		}
+
+		final boolean refocus = targetsBeforeP() || !isInTouchMode();
+		clearFocusInternal(null, true, refocus);
+	}
+
+	void clearFocusInternal(View focused, boolean propagate, boolean refocus) {
+		if ((mPrivateFlags & PFLAG_FOCUSED) != 0) {
+			mPrivateFlags &= ~PFLAG_FOCUSED;
+			clearParentsWantFocus();
+
+			if (propagate && parent != null) {
+				parent.clearChildFocus(this);
+			}
+
+			onFocusChanged(false, 0, null);
+			refreshDrawableState();
+			native_setFocused(widget, false);
+
+			if (propagate && (!refocus || !rootViewRequestFocus())) {
+				notifyGlobalFocusCleared(this);
+			}
+		}
+	}
+
+	void notifyGlobalFocusCleared(View oldFocus) {
+		if (oldFocus != null && mAttachInfo != null) {
+			mAttachInfo.mTreeObserver.dispatchOnGlobalFocusChange(oldFocus, null);
+		}
+	}
+
+	boolean rootViewRequestFocus() {
+		final View root = getRootView();
+		return root != null && root.requestFocus();
+	}
+
+	void unFocus(View focused) {
+		if (DBG) {
+			System.out.println(this + " unFocus()");
+		}
+
+		clearFocusInternal(focused, false, false);
+	}
+
+	public boolean hasFocus() {
+		return (mPrivateFlags & PFLAG_FOCUSED) != 0;
+	}
+
+	public boolean hasFocusable() {
+		return hasFocusable(!sHasFocusableExcludeAutoFocusable, false);
+	}
+
+	public boolean hasExplicitFocusable() {
+		return hasFocusable(false, true);
+	}
+
+	boolean hasFocusable(boolean allowAutoFocus, boolean dispatchExplicit) {
+		if (!isFocusableInTouchMode()) {
+			for (ViewParent p = parent; p instanceof ViewGroup; p = p.getParent()) {
+				final ViewGroup g = (ViewGroup) p;
+				if (g.shouldBlockFocusForTouchscreen()) {
+					return false;
+				}
+			}
+		}
+
+		if ((mViewFlags & VISIBILITY_MASK) != VISIBLE
+				|| (mViewFlags & ENABLED_MASK) != ENABLED) {
+			return false;
+		}
+
+		if ((allowAutoFocus || getFocusable() != FOCUSABLE_AUTO) && isFocusable()) {
+			return true;
+		}
+
+		return false;
+	}
+
+	protected void onFocusChanged(boolean gainFocus, int direction,
+			Rect previouslyFocusedRect) {
+		switchDefaultFocusHighlight();
+
+		if (!gainFocus) {
+			if (isPressed()) {
+				setPressed(false);
+			}
+			onFocusLost();
+		}
+
+		invalidate(true);
+		ListenerInfo li = mListenerInfo;
+		if (li != null && li.mOnFocusChangeListener != null) {
+			li.mOnFocusChangeListener.onFocusChange(this, gainFocus);
+		}
+
+		if (mAttachInfo != null) {
+			mAttachInfo.mKeyDispatchState.reset(this);
+		}
+	}
+
+	public CharSequence getContentDescription() {
+		return mContentDescription;
+	}
+
+	public void setContentDescription(CharSequence contentDescription) {
+		if (mContentDescription == null) {
+			if (contentDescription == null) {
+				return;
+			}
+		} else if (mContentDescription.equals(contentDescription)) {
+			return;
+		}
+		mContentDescription = contentDescription;
+		final boolean nonEmptyDesc = contentDescription != null && contentDescription.length() > 0;
+		if (nonEmptyDesc && getImportantForAccessibility() == IMPORTANT_FOR_ACCESSIBILITY_AUTO) {
+			setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+		} else {
+		}
+	}
+
+	public void setAccessibilityTraversalAfter(int afterId) {
+		if (mAccessibilityTraversalAfterId == afterId) {
+			return;
+		}
+		mAccessibilityTraversalAfterId = afterId;
+	}
+
+	protected void onFocusLost() {
+		resetPressedState();
+	}
+
+	private void resetPressedState() {
+		if ((mViewFlags & ENABLED_MASK) == DISABLED) {
+			return;
+		}
+
+		if (isPressed()) {
+			setPressed(false);
+
+			if (!mHasPerformedLongPress) {
+				removeLongPressCallback();
+			}
+		}
+	}
+
+	public boolean isFocused() {
+		return (mPrivateFlags & PFLAG_FOCUSED) != 0;
+	}
+
+	public View findFocus() {
+		return (mPrivateFlags & PFLAG_FOCUSED) != 0 ? this : null;
+	}
+
+	// AOSP answers whether a window's scroll-container list holds it; ATL keeps no such list
+	public boolean isScrollContainer() {
+		return (mPrivateFlags & PFLAG_SCROLL_CONTAINER) != 0;
+	}
+
+	public void setScrollContainer(boolean isScrollContainer) {
+		if (isScrollContainer) {
+			if (mAttachInfo != null && (mPrivateFlags&PFLAG_SCROLL_CONTAINER_ADDED) == 0) {
+				mAttachInfo.mScrollContainers.add(this);
+				mPrivateFlags |= PFLAG_SCROLL_CONTAINER_ADDED;
+			}
+			mPrivateFlags |= PFLAG_SCROLL_CONTAINER;
+		} else {
+			if ((mPrivateFlags&PFLAG_SCROLL_CONTAINER_ADDED) != 0) {
+				mAttachInfo.mScrollContainers.remove(this);
+			}
+			mPrivateFlags &= ~(PFLAG_SCROLL_CONTAINER|PFLAG_SCROLL_CONTAINER_ADDED);
+		}
+	}
+
+	public int getNextFocusLeftId() {
+		return mNextFocusLeftId;
+	}
+
+	public void setNextFocusLeftId(int nextFocusLeftId) {
+		mNextFocusLeftId = nextFocusLeftId;
+	}
+
+	public int getNextFocusRightId() {
+		return mNextFocusRightId;
+	}
+
+	public void setNextFocusRightId(int nextFocusRightId) {
+		mNextFocusRightId = nextFocusRightId;
+	}
+
+	public int getNextFocusUpId() {
+		return mNextFocusUpId;
+	}
+
+	public void setNextFocusUpId(int nextFocusUpId) {
+		mNextFocusUpId = nextFocusUpId;
+	}
+
+	public int getNextFocusDownId() {
+		return mNextFocusDownId;
+	}
+
+	public void setNextFocusDownId(int nextFocusDownId) {
+		mNextFocusDownId = nextFocusDownId;
+	}
+
+	public int getNextFocusForwardId() {
+		return mNextFocusForwardId;
+	}
+
+	public void setNextFocusForwardId(int nextFocusForwardId) {
+		mNextFocusForwardId = nextFocusForwardId;
+	}
+
+	public int getNextClusterForwardId() {
+		return mNextClusterForwardId;
+	}
+
+	public void setNextClusterForwardId(int nextClusterForwardId) {
+		mNextClusterForwardId = nextClusterForwardId;
+	}
+
+	public boolean isShown() {
+		View current = this;
+
+		do {
+			if ((current.mViewFlags & VISIBILITY_MASK) != VISIBLE) {
+				return false;
+			}
+			ViewParent parent = current.parent;
+			if (parent == null) {
+				return false;
+			}
+			if (!(parent instanceof View)) {
+				return true;
+			}
+			current = (View) parent;
+		} while (current != null);
+
+		return false;
+	}
+
+	public void setOnApplyWindowInsetsListener(OnApplyWindowInsetsListener listener) {
+		getListenerInfo().mOnApplyWindowInsetsListener = listener;
+	}
+
+	public void setFitsSystemWindows(boolean fitSystemWindows) {
+		setFlags(fitSystemWindows ? FITS_SYSTEM_WINDOWS : 0, FITS_SYSTEM_WINDOWS);
+	}
+
+	public boolean getFitsSystemWindows() {
+		return (mViewFlags & FITS_SYSTEM_WINDOWS) == FITS_SYSTEM_WINDOWS;
+	}
+
+	public int getVisibility() {
+		return mViewFlags & VISIBILITY_MASK;
+	}
+
+	public void setVisibility(int visibility) {
+		setFlags(visibility, VISIBILITY_MASK);
+	}
+
+	public boolean isEnabled() {
+		return (mViewFlags & ENABLED_MASK) == ENABLED;
+	}
+
+	public void setEnabled(boolean enabled) {
+		if (enabled == isEnabled()) return;
+
+		setFlags(enabled ? ENABLED : DISABLED, ENABLED_MASK);
+
+		refreshDrawableState();
+
+		invalidate(true);
+
+		if (!enabled) {
+			cancelPendingInputEvents();
+		}
+	}
+
+	public void setFocusable(boolean focusable) {
+		setFocusable(focusable ? FOCUSABLE : NOT_FOCUSABLE);
+	}
+
+	public void setFocusable(int focusable) {
+		if ((focusable & (FOCUSABLE_AUTO | FOCUSABLE)) == 0) {
+			setFlags(0, FOCUSABLE_IN_TOUCH_MODE);
+		}
+		setFlags(focusable, FOCUSABLE_MASK);
+	}
+
+	public void setFocusableInTouchMode(boolean focusableInTouchMode) {
+		setFlags(focusableInTouchMode ? FOCUSABLE_IN_TOUCH_MODE : 0, FOCUSABLE_IN_TOUCH_MODE);
+
+		if (focusableInTouchMode) {
+			setFlags(FOCUSABLE, FOCUSABLE_MASK);
+		}
+	}
+
+	public void setAutofillHints(String... autofillHints) {
+		if (autofillHints == null || autofillHints.length == 0) {
+			mAutofillHints = null;
+		} else {
+			mAutofillHints = autofillHints;
+		}
+	}
+
+	public void setHapticFeedbackEnabled(boolean hapticFeedbackEnabled) {
+		setFlags(hapticFeedbackEnabled ? HAPTIC_FEEDBACK_ENABLED: 0, HAPTIC_FEEDBACK_ENABLED);
+	}
+
+	public boolean isHapticFeedbackEnabled() {
+		return HAPTIC_FEEDBACK_ENABLED == (mViewFlags & HAPTIC_FEEDBACK_ENABLED);
+	}
+
+	public int getRawLayoutDirection() {
+		return (mPrivateFlags2 & PFLAG2_LAYOUT_DIRECTION_MASK) >> PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT;
+	}
+
+	public void setLayoutDirection(int layoutDirection) {
+		if (getRawLayoutDirection() != layoutDirection) {
+			mPrivateFlags2 &= ~PFLAG2_LAYOUT_DIRECTION_MASK;
+			resetRtlProperties();
+
+			mPrivateFlags2 |=
+					((layoutDirection << PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT) & PFLAG2_LAYOUT_DIRECTION_MASK);
+
+			resolveRtlPropertiesIfNeeded();
+			requestLayout();
+			invalidate(true);
+		}
+	}
+
+	public int getLayoutDirection() {
+		final int targetSdkVersion = getContext().getApplicationInfo().targetSdkVersion;
+		if (targetSdkVersion < Build.VERSION_CODES.JELLY_BEAN_MR1) {
+			mPrivateFlags2 |= PFLAG2_LAYOUT_DIRECTION_RESOLVED;
+			return LAYOUT_DIRECTION_RESOLVED_DEFAULT;
+		}
+		return ((mPrivateFlags2 & PFLAG2_LAYOUT_DIRECTION_RESOLVED_RTL) ==
+				PFLAG2_LAYOUT_DIRECTION_RESOLVED_RTL) ? LAYOUT_DIRECTION_RTL : LAYOUT_DIRECTION_LTR;
+	}
+
+	public boolean isLayoutRtl() {
+		return (getLayoutDirection() == LAYOUT_DIRECTION_RTL);
+	}
+
+	public boolean hasTransientState() {
+		return (mPrivateFlags2 & PFLAG2_HAS_TRANSIENT_STATE) == PFLAG2_HAS_TRANSIENT_STATE;
+	}
+
+	public void setHasTransientState(boolean hasTransientState) {
+		final boolean oldHasTransientState = hasTransientState();
+		mTransientStateCount = hasTransientState ? mTransientStateCount + 1 :
+				mTransientStateCount - 1;
+		if (mTransientStateCount < 0) {
+			mTransientStateCount = 0;
+			Log.e(VIEW_LOG_TAG, "hasTransientState decremented below 0: " +
+					"unmatched pair of setHasTransientState calls");
+		} else if ((hasTransientState && mTransientStateCount == 1) ||
+				(!hasTransientState && mTransientStateCount == 0)) {
+			mPrivateFlags2 = (mPrivateFlags2 & ~PFLAG2_HAS_TRANSIENT_STATE) |
+					(hasTransientState ? PFLAG2_HAS_TRANSIENT_STATE : 0);
+			final boolean newHasTransientState = hasTransientState();
+			if (parent instanceof ViewGroup && newHasTransientState != oldHasTransientState) {
+				try {
+					((ViewGroup) parent).childHasTransientStateChanged(this, newHasTransientState);
+				} catch (AbstractMethodError e) {
+					Log.e(VIEW_LOG_TAG, parent.getClass().getSimpleName() +
+							" does not fully implement ViewParent", e);
+				}
+			}
+		}
+	}
+
+	public boolean isAttachedToWindow() {
+		return mAttachInfo != null;
+	}
+
+	public boolean isLaidOut() {
+		return (mPrivateFlags3 & PFLAG3_IS_LAID_OUT) == PFLAG3_IS_LAID_OUT;
+	}
+
+	boolean isLayoutValid() {
+		return isLaidOut() && ((mPrivateFlags & PFLAG_FORCE_LAYOUT) == 0);
+	}
+
+	public void setWillNotDraw(boolean willNotDraw) {
+		setFlags(willNotDraw ? WILL_NOT_DRAW : 0, DRAW_MASK);
+	}
+
+	public boolean willNotDraw() {
+		return (mViewFlags & DRAW_MASK) == WILL_NOT_DRAW;
+	}
+
+	public boolean isClickable() {
+		return (mViewFlags & CLICKABLE) == CLICKABLE;
+	}
+
+	public void setClickable(boolean clickable) {
+		setFlags(clickable ? CLICKABLE : 0, CLICKABLE);
+	}
+
+	public boolean isLongClickable() {
+		return (mViewFlags & LONG_CLICKABLE) == LONG_CLICKABLE;
+	}
+
+	public void setLongClickable(boolean longClickable) {
+		setFlags(longClickable ? LONG_CLICKABLE : 0, LONG_CLICKABLE);
+	}
+
+	public boolean isContextClickable() {
+		return (mViewFlags & CONTEXT_CLICKABLE) == CONTEXT_CLICKABLE;
+	}
+
+	private void setPressed(boolean pressed, float x, float y) {
+		if (pressed) {
+			drawableHotspotChanged(x, y);
+		}
+
+		setPressed(pressed);
+	}
+
+	public void setPressed(boolean pressed) {
+		final boolean needsRefresh = pressed != ((mPrivateFlags & PFLAG_PRESSED) == PFLAG_PRESSED);
+
+		if (pressed) {
+			mPrivateFlags |= PFLAG_PRESSED;
+		} else {
+			mPrivateFlags &= ~PFLAG_PRESSED;
+		}
+
+		if (needsRefresh) {
+			refreshDrawableState();
+		}
+		dispatchSetPressed(pressed);
+	}
+
+	protected void dispatchSetPressed(boolean pressed) {
+	}
+
+	public boolean isPressed() {
+		return (mPrivateFlags & PFLAG_PRESSED) == PFLAG_PRESSED;
+	}
+
+	public void setSaveEnabled(boolean enabled) {
+		setFlags(enabled ? 0 : SAVE_DISABLED, SAVE_DISABLED_MASK);
+	}
+
+	public void setSaveFromParentEnabled(boolean enabled) {
+		setFlags(enabled ? 0 : PARENT_SAVE_DISABLED, PARENT_SAVE_DISABLED_MASK);
+	}
+
+	public final boolean isFocusable() {
+		return FOCUSABLE == (mViewFlags & FOCUSABLE);
+	}
+
+	public int getFocusable() {
+		return (mViewFlags & FOCUSABLE_AUTO) > 0 ? FOCUSABLE_AUTO : mViewFlags & FOCUSABLE;
+	}
+
+	public final boolean isFocusableInTouchMode() {
+		return FOCUSABLE_IN_TOUCH_MODE == (mViewFlags & FOCUSABLE_IN_TOUCH_MODE);
+	}
+
+	public void setScreenReaderFocusable(boolean screenReaderFocusable) {
+		updatePflags3AndNotifyA11yIfChanged(PFLAG3_SCREEN_READER_FOCUSABLE, screenReaderFocusable);
+	}
+
+	private void updatePflags3AndNotifyA11yIfChanged(int mask, boolean newValue) {
+		int pflags3 = mPrivateFlags3;
+		if (newValue) {
+			pflags3 |= mask;
+		} else {
+			pflags3 &= ~mask;
+		}
+
+		if (pflags3 != mPrivateFlags3) {
+			mPrivateFlags3 = pflags3;
+		}
+	}
+
+	public View focusSearch(int direction) {
+		if (parent != null) {
+			return parent.focusSearch(this, direction);
+		} else {
+			return null;
+		}
+	}
+
+	public final boolean isKeyboardNavigationCluster() {
+		return (mPrivateFlags3 & PFLAG3_CLUSTER) != 0;
+	}
+
+	View findKeyboardNavigationCluster() {
+		if (parent instanceof View) {
+			View cluster = ((View) parent).findKeyboardNavigationCluster();
+			if (cluster != null) {
+				return cluster;
+			} else if (isKeyboardNavigationCluster()) {
+				return this;
+			}
+		}
+		return null;
+	}
+
+	public void setKeyboardNavigationCluster(boolean isCluster) {
+		if (isCluster) {
+			mPrivateFlags3 |= PFLAG3_CLUSTER;
+		} else {
+			mPrivateFlags3 &= ~PFLAG3_CLUSTER;
+		}
+	}
+
+	public final void setFocusedInCluster() {
+		setFocusedInCluster(findKeyboardNavigationCluster());
+	}
+
+	private void setFocusedInCluster(View cluster) {
+		if (this instanceof ViewGroup) {
+			((ViewGroup) this).mFocusedInCluster = null;
+		}
+		if (cluster == this) {
+			return;
+		}
+		ViewParent parent = this.parent;
+		View child = this;
+		while (parent instanceof ViewGroup) {
+			((ViewGroup) parent).mFocusedInCluster = child;
+			if (parent == cluster) {
+				break;
+			}
+			child = (View) parent;
+			parent = parent.getParent();
+		}
+	}
+
+	private void updateFocusedInCluster(View oldFocus, int direction) {
+		if (oldFocus != null) {
+			View oldCluster = oldFocus.findKeyboardNavigationCluster();
+			View cluster = findKeyboardNavigationCluster();
+			if (oldCluster != cluster) {
+				oldFocus.setFocusedInCluster(oldCluster);
+				if (!(oldFocus.parent instanceof ViewGroup)) {
+					return;
+				}
+				if (direction == FOCUS_FORWARD || direction == FOCUS_BACKWARD) {
+					((ViewGroup) oldFocus.parent).clearFocusedInCluster(oldFocus);
+				} else if (oldFocus instanceof ViewGroup
+						&& ((ViewGroup) oldFocus).getDescendantFocusability()
+								== ViewGroup.FOCUS_AFTER_DESCENDANTS
+						&& isDescendantOf(oldFocus)) {
+					((ViewGroup) oldFocus.parent).clearFocusedInCluster(oldFocus);
+				}
+			}
+		}
+	}
+
+	public final boolean isFocusedByDefault() {
+		return (mPrivateFlags3 & PFLAG3_FOCUSED_BY_DEFAULT) != 0;
+	}
+
+	public void setFocusedByDefault(boolean isFocusedByDefault) {
+		if (isFocusedByDefault == ((mPrivateFlags3 & PFLAG3_FOCUSED_BY_DEFAULT) != 0)) {
+			return;
+		}
+
+		if (isFocusedByDefault) {
+			mPrivateFlags3 |= PFLAG3_FOCUSED_BY_DEFAULT;
+		} else {
+			mPrivateFlags3 &= ~PFLAG3_FOCUSED_BY_DEFAULT;
+		}
+
+		if (parent instanceof ViewGroup) {
+			if (isFocusedByDefault) {
+				((ViewGroup) parent).setDefaultFocus(this);
+			} else {
+				((ViewGroup) parent).clearDefaultFocus(this);
+			}
+		}
+	}
+
+	boolean hasDefaultFocus() {
+		return isFocusedByDefault();
+	}
+
+	public final boolean getDefaultFocusHighlightEnabled() {
+		return mDefaultFocusHighlightEnabled;
+	}
+
+	View findUserSetNextFocus(View root, int direction) {
+		switch (direction) {
+			case FOCUS_LEFT:
+				if (mNextFocusLeftId == View.NO_ID) return null;
+				return findViewInsideOutShouldExist(root, mNextFocusLeftId);
+			case FOCUS_RIGHT:
+				if (mNextFocusRightId == View.NO_ID) return null;
+				return findViewInsideOutShouldExist(root, mNextFocusRightId);
+			case FOCUS_UP:
+				if (mNextFocusUpId == View.NO_ID) return null;
+				return findViewInsideOutShouldExist(root, mNextFocusUpId);
+			case FOCUS_DOWN:
+				if (mNextFocusDownId == View.NO_ID) return null;
+				return findViewInsideOutShouldExist(root, mNextFocusDownId);
+			case FOCUS_FORWARD:
+				if (mNextFocusForwardId == View.NO_ID) return null;
+				return findViewInsideOutShouldExist(root, mNextFocusForwardId);
+			case FOCUS_BACKWARD: {
+				if (this.id == View.NO_ID) return null;
+				final int id = this.id;
+				return root.findViewByPredicateInsideOut(this, new Predicate<View>() {
+					@Override
+					public boolean test(View t) {
+						return t.mNextFocusForwardId == id;
+					}
+				});
+			}
+		}
+		return null;
+	}
+
+	View findUserSetNextKeyboardNavigationCluster(View root, int direction) {
+		switch (direction) {
+			case FOCUS_FORWARD:
+				if (mNextClusterForwardId == View.NO_ID) return null;
+				return findViewInsideOutShouldExist(root, mNextClusterForwardId);
+			case FOCUS_BACKWARD: {
+				if (this.id == View.NO_ID) return null;
+				final int id = this.id;
+				return root.findViewByPredicateInsideOut(this,
+						(Predicate<View>) t -> t.mNextClusterForwardId == id);
+			}
+		}
+		return null;
+	}
+
+	private View findViewInsideOutShouldExist(View root, int id) {
+		if (mMatchIdPredicate == null) {
+			mMatchIdPredicate = new MatchIdPredicate();
+		}
+		mMatchIdPredicate.mId = id;
+		View result = root.findViewByPredicateInsideOut(this, mMatchIdPredicate);
+		if (result == null) {
+			Log.w(VIEW_LOG_TAG, "couldn't find view with id " + id);
+		}
+		return result;
+	}
+
+	public ArrayList<View> getFocusables(int direction) {
+		ArrayList<View> result = new ArrayList<View>(24);
+		addFocusables(result, direction);
+		return result;
+	}
+
+	public void addFocusables(ArrayList<View> views, int direction) {
+		addFocusables(views, direction, isInTouchMode() ? FOCUSABLES_TOUCH_MODE : FOCUSABLES_ALL);
+	}
+
+	public void addFocusables(ArrayList<View> views, int direction,
+			int focusableMode) {
+		if (views == null) {
+			return;
+		}
+		if (!canTakeFocus()) {
+			return;
+		}
+		if ((focusableMode & FOCUSABLES_TOUCH_MODE) == FOCUSABLES_TOUCH_MODE
+				&& !isFocusableInTouchMode()) {
+			return;
+		}
+		views.add(this);
+	}
+
+	public void addKeyboardNavigationClusters(
+			Collection<View> views,
+			int direction) {
+		if (!isKeyboardNavigationCluster()) {
+			return;
+		}
+		if (!hasFocusable()) {
+			return;
+		}
+		views.add(this);
+	}
+
+	public ArrayList<View> getTouchables() {
+		ArrayList<View> result = new ArrayList<View>();
+		addTouchables(result);
+		return result;
+	}
+
+	public void addTouchables(ArrayList<View> views) {
+		final int viewFlags = mViewFlags;
+
+		if (((viewFlags & CLICKABLE) == CLICKABLE || (viewFlags & LONG_CLICKABLE) == LONG_CLICKABLE
+				|| (viewFlags & CONTEXT_CLICKABLE) == CONTEXT_CLICKABLE)
+				&& (viewFlags & ENABLED_MASK) == ENABLED) {
+			views.add(this);
+		}
+	}
+
+	public final boolean requestFocus() {
+		return requestFocus(View.FOCUS_DOWN);
+	}
+
+	public boolean restoreDefaultFocus() {
+		return requestFocus(View.FOCUS_DOWN);
+	}
+
+	public final boolean requestFocus(int direction) {
+		return requestFocus(direction, null);
+	}
+
+	public boolean requestFocus(int direction, Rect previouslyFocusedRect) {
+		return requestFocusNoSearch(direction, previouslyFocusedRect);
+	}
+
+	private boolean requestFocusNoSearch(int direction, Rect previouslyFocusedRect) {
+		if (!canTakeFocus()) {
+			return false;
+		}
+
+		if (isInTouchMode() &&
+			(FOCUSABLE_IN_TOUCH_MODE != (mViewFlags & FOCUSABLE_IN_TOUCH_MODE))) {
+			   return false;
+		}
+
+		if (hasAncestorThatBlocksDescendantFocus()) {
+			return false;
+		}
+
+		if (!isLayoutValid()) {
+			mPrivateFlags |= PFLAG_WANTS_FOCUS;
+		} else {
+			clearParentsWantFocus();
+		}
+
+		handleFocusGainInternal(direction, previouslyFocusedRect);
+		return true;
+	}
+
+	void clearParentsWantFocus() {
+		if (parent instanceof View) {
+			((View) parent).mPrivateFlags &= ~PFLAG_WANTS_FOCUS;
+			((View) parent).clearParentsWantFocus();
+		}
+	}
+
+	private boolean hasAncestorThatBlocksDescendantFocus() {
+		final boolean focusableInTouchMode = isFocusableInTouchMode();
+		ViewParent ancestor = parent;
+		while (ancestor instanceof ViewGroup) {
+			final ViewGroup vgAncestor = (ViewGroup) ancestor;
+			if (vgAncestor.getDescendantFocusability() == ViewGroup.FOCUS_BLOCK_DESCENDANTS
+					|| (!focusableInTouchMode && vgAncestor.shouldBlockFocusForTouchscreen())) {
+				return true;
+			} else {
+				ancestor = vgAncestor.getParent();
+			}
+		}
+		return false;
+	}
+
+	public boolean dispatchKeyEventPreIme(KeyEvent event) {
+		return onKeyPreIme(event.getKeyCode(), event);
+	}
+
+	public boolean dispatchKeyEvent(KeyEvent event) {
+		ListenerInfo li = mListenerInfo;
+		if (li != null && li.mOnKeyListener != null && (mViewFlags & ENABLED_MASK) == ENABLED
+				&& li.mOnKeyListener.onKey(this, event.getKeyCode(), event)) {
+			return true;
+		}
+
+		if (event.dispatch(this, mAttachInfo != null
+				? mAttachInfo.mKeyDispatchState : null, this)) {
+			return true;
+		}
+
+		return false;
+	}
+
+	public boolean dispatchTouchEvent(MotionEvent event) {
+		boolean result = false;
+
+		final int actionMasked = event.getActionMasked();
+		if (actionMasked == MotionEvent.ACTION_DOWN) {
+			stopNestedScroll();
+		}
+
+		if (onFilterTouchEventForSecurity(event)) {
+			ListenerInfo li = mListenerInfo;
+			if (li != null && li.mOnTouchListener != null
+					&& (mViewFlags & ENABLED_MASK) == ENABLED
+					&& li.mOnTouchListener.onTouch(this, event)) {
+				result = true;
+			}
+
+			if (!result && onTouchEvent(event)) {
+				result = true;
+			}
+		}
+
+		if (actionMasked == MotionEvent.ACTION_UP ||
+				actionMasked == MotionEvent.ACTION_CANCEL ||
+				(actionMasked == MotionEvent.ACTION_DOWN && !result)) {
+			stopNestedScroll();
+		}
+
+		return result;
+	}
+
+	protected boolean canReceivePointerEvents() {
+		return (mViewFlags & VISIBILITY_MASK) == VISIBLE || getAnimation() != null;
+	}
+
+	public boolean onFilterTouchEventForSecurity(MotionEvent event) {
+		if ((mViewFlags & FILTER_TOUCHES_WHEN_OBSCURED) != 0
+				&& (event.getFlags() & MotionEvent.FLAG_WINDOW_IS_OBSCURED) != 0) {
+			return false;
+		}
+		return true;
+	}
+
+	public boolean dispatchGenericMotionEvent(MotionEvent event) {
+		final int source = event.getSource();
+		if ((source & InputDevice.SOURCE_CLASS_POINTER) != 0) {
+			final int action = event.getAction();
+			if (action == MotionEvent.ACTION_HOVER_ENTER
+					|| action == MotionEvent.ACTION_HOVER_MOVE
+					|| action == MotionEvent.ACTION_HOVER_EXIT) {
+				if (dispatchHoverEvent(event)) {
+					return true;
+				}
+			} else if (dispatchGenericPointerEvent(event)) {
+				return true;
+			}
+		} else if (dispatchGenericFocusedEvent(event)) {
+			return true;
+		}
+
+		if (dispatchGenericMotionEventInternal(event)) {
+			return true;
+		}
+
+		return false;
+	}
+
+	private boolean dispatchGenericMotionEventInternal(MotionEvent event) {
+		ListenerInfo li = mListenerInfo;
+		if (li != null && li.mOnGenericMotionListener != null
+				&& (mViewFlags & ENABLED_MASK) == ENABLED
+				&& li.mOnGenericMotionListener.onGenericMotion(this, event)) {
+			return true;
+		}
+
+		if (onGenericMotionEvent(event)) {
+			return true;
+		}
+
+		return false;
+	}
+
+	protected boolean dispatchHoverEvent(MotionEvent event) {
+		ListenerInfo li = mListenerInfo;
+
+		if (li != null && li.mOnHoverListener != null
+				&& (mViewFlags & ENABLED_MASK) == ENABLED
+				&& li.mOnHoverListener.onHover(this, event)) {
+			return true;
+		}
+
+		return onHoverEvent(event);
+	}
+
+	protected boolean hasHoveredChild() {
+		return false;
+	}
+
+	protected boolean dispatchGenericPointerEvent(MotionEvent event) {
+		return false;
+	}
+
+	protected boolean dispatchGenericFocusedEvent(MotionEvent event) {
+		return false;
+	}
+
+	public void onWindowFocusChanged(boolean hasWindowFocus) {
+		if (!hasWindowFocus) {
+			if (isPressed()) {
+				setPressed(false);
+			}
+			mPrivateFlags3 &= ~PFLAG3_FINGER_DOWN;
+			removeLongPressCallback();
+			removeTapCallback();
+			onFocusLost();
+		}
+
+		refreshDrawableState();
+	}
+
+	protected void dispatchVisibilityChanged(View changedView,
+			int visibility) {
+		onVisibilityChanged(changedView, visibility);
+	}
+
+	protected void onVisibilityChanged(View changedView, int visibility) {
+	}
+
+	public void dispatchWindowVisibilityChanged(int visibility) {
+		if (mAttachInfo != null && mAttachInfo.mRootView == this) {
+			mAttachInfo.mWindowVisibility = visibility;
+		}
+		onWindowVisibilityChanged(visibility);
+	}
+
+	protected void onWindowVisibilityChanged(int visibility) {
+		if (visibility == VISIBLE) {
+			initialAwakenScrollBars();
+		}
+	}
+
+	boolean dispatchVisibilityAggregated(boolean isVisible) {
+		final boolean thisVisible = getVisibility() == VISIBLE;
+
+		if (thisVisible || !isVisible) {
+			onVisibilityAggregated(isVisible);
+		}
+		return thisVisible && isVisible;
+	}
+
+	public void dispatchConfigurationChanged(Configuration newConfig) {
+		onConfigurationChanged(newConfig);
+	}
+
+	protected void onConfigurationChanged(Configuration newConfig) {
+	}
+
+	public final Context getContext() {
+		return mContext;
+	}
+
+	public boolean onKeyPreIme(int keyCode, KeyEvent event) {
+		return false;
+	}
+
+	public boolean onKeyDown(int keyCode, KeyEvent event) {
+		if (KeyEvent.isConfirmKey(keyCode)) {
+			if ((mViewFlags & ENABLED_MASK) == DISABLED) {
+				return true;
+			}
+
+			if (event.getRepeatCount() == 0) {
+				final boolean clickable = (mViewFlags & CLICKABLE) == CLICKABLE
+						|| (mViewFlags & LONG_CLICKABLE) == LONG_CLICKABLE;
+				if (clickable || (mViewFlags & TOOLTIP) == TOOLTIP) {
+					final float x = getWidth() / 2f;
+					final float y = getHeight() / 2f;
+					if (clickable) {
+						setPressed(true, x, y);
+					}
+					checkForLongClick(
+							ViewConfiguration.getLongPressTimeout(),
+							x,
+							y);
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	public boolean onKeyLongPress(int keyCode, KeyEvent event) {
+		return false;
+	}
+
+	public boolean onKeyUp(int keyCode, KeyEvent event) {
+		if (KeyEvent.isConfirmKey(keyCode)) {
+			if ((mViewFlags & ENABLED_MASK) == DISABLED) {
+				return true;
+			}
+			if ((mViewFlags & CLICKABLE) == CLICKABLE && isPressed()) {
+				setPressed(false);
+
+				if (!mHasPerformedLongPress) {
+					removeLongPressCallback();
+					if (!event.isCanceled()) {
+						return performClickInternal();
+					}
+				}
+			}
+		}
+		return false;
+	}
+
+	public boolean onKeyMultiple(int keyCode, int repeatCount, KeyEvent event) {
+		return false;
+	}
+
+	public boolean onCheckIsTextEditor() {
+		return false;
+	}
+
+	public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
+		return null;
+	}
+
+	protected void onCreateContextMenu(ContextMenu menu) {
+	}
+
+	public boolean onGenericMotionEvent(MotionEvent event) {
+		return false;
+	}
+
+	public boolean onHoverEvent(MotionEvent event) {
+		final int action = event.getActionMasked();
+
+		if (isHoverable() || isHovered()) {
+			switch (action) {
+				case MotionEvent.ACTION_HOVER_ENTER:
+					setHovered(true);
+					break;
+				case MotionEvent.ACTION_HOVER_EXIT:
+					setHovered(false);
+					break;
+			}
+
+			dispatchGenericMotionEventInternal(event);
+
+			return true;
+		}
+
+		return false;
+	}
+
+	private boolean isHoverable() {
+		final int viewFlags = mViewFlags;
+		if ((viewFlags & ENABLED_MASK) == DISABLED) {
+			return false;
+		}
+
+		return (viewFlags & CLICKABLE) == CLICKABLE
+				|| (viewFlags & LONG_CLICKABLE) == LONG_CLICKABLE
+				|| (viewFlags & CONTEXT_CLICKABLE) == CONTEXT_CLICKABLE;
+	}
+
+	public boolean isHovered() {
+		return (mPrivateFlags & PFLAG_HOVERED) != 0;
+	}
+
+	public void setHovered(boolean hovered) {
+		if (hovered) {
+			if ((mPrivateFlags & PFLAG_HOVERED) == 0) {
+				mPrivateFlags |= PFLAG_HOVERED;
+				refreshDrawableState();
+				onHoverChanged(true);
+			}
+		} else {
+			if ((mPrivateFlags & PFLAG_HOVERED) != 0) {
+				mPrivateFlags &= ~PFLAG_HOVERED;
+				refreshDrawableState();
+				onHoverChanged(false);
+			}
+		}
+	}
+
+	public void onHoverChanged(boolean hovered) {
+	}
+
+	public boolean onTouchEvent(MotionEvent event) {
+		final float x = event.getX();
+		final float y = event.getY();
+		final int viewFlags = mViewFlags;
+		final int action = event.getAction();
+
+		final boolean clickable = ((viewFlags & CLICKABLE) == CLICKABLE
+				|| (viewFlags & LONG_CLICKABLE) == LONG_CLICKABLE)
+				|| (viewFlags & CONTEXT_CLICKABLE) == CONTEXT_CLICKABLE;
+
+		if ((viewFlags & ENABLED_MASK) == DISABLED) {
+			if (action == MotionEvent.ACTION_UP && (mPrivateFlags & PFLAG_PRESSED) != 0) {
+				setPressed(false);
+			}
+			mPrivateFlags3 &= ~PFLAG3_FINGER_DOWN;
+
+			return clickable;
+		}
+
+		if (clickable || (viewFlags & TOOLTIP) == TOOLTIP) {
+			switch (action) {
+				case MotionEvent.ACTION_UP:
+					mPrivateFlags3 &= ~PFLAG3_FINGER_DOWN;
+					if (!clickable) {
+						removeTapCallback();
+						removeLongPressCallback();
+						mInContextButtonPress = false;
+						mHasPerformedLongPress = false;
+						mIgnoreNextUpEvent = false;
+						break;
+					}
+					boolean prepressed = (mPrivateFlags & PFLAG_PREPRESSED) != 0;
+					if ((mPrivateFlags & PFLAG_PRESSED) != 0 || prepressed) {
+						boolean focusTaken = false;
+						if (isFocusable() && isFocusableInTouchMode() && !isFocused()) {
+							focusTaken = requestFocus();
+						}
+
+						if (prepressed) {
+							setPressed(true, x, y);
+						}
+
+						if (!mHasPerformedLongPress && !mIgnoreNextUpEvent) {
+							removeLongPressCallback();
+
+							if (!focusTaken) {
+								if (mPerformClick == null) {
+									mPerformClick = new PerformClick();
+								}
+								if (!post(mPerformClick)) {
+									performClickInternal();
+								}
+							}
+						}
+
+						if (mUnsetPressedState == null) {
+							mUnsetPressedState = new UnsetPressedState();
+						}
+
+						if (prepressed) {
+							postDelayed(mUnsetPressedState,
+									ViewConfiguration.getPressedStateDuration());
+						} else if (!post(mUnsetPressedState)) {
+							mUnsetPressedState.run();
+						}
+
+						removeTapCallback();
+					}
+					mIgnoreNextUpEvent = false;
+					break;
+
+				case MotionEvent.ACTION_DOWN:
+					if (event.getSource() == InputDevice.SOURCE_TOUCHSCREEN) {
+						mPrivateFlags3 |= PFLAG3_FINGER_DOWN;
+					}
+					mHasPerformedLongPress = false;
+
+					if (!clickable) {
+						checkForLongClick(
+								ViewConfiguration.getLongPressTimeout(),
+								x,
+								y);
+						break;
+					}
+
+					if (performButtonActionOnTouchDown(event)) {
+						break;
+					}
+
+					boolean isInScrollingContainer = isInScrollingContainer();
+
+					if (isInScrollingContainer) {
+						mPrivateFlags |= PFLAG_PREPRESSED;
+						if (mPendingCheckForTap == null) {
+							mPendingCheckForTap = new CheckForTap();
+						}
+						mPendingCheckForTap.x = event.getX();
+						mPendingCheckForTap.y = event.getY();
+						postDelayed(mPendingCheckForTap, ViewConfiguration.getTapTimeout());
+					} else {
+						setPressed(true, x, y);
+						checkForLongClick(
+								ViewConfiguration.getLongPressTimeout(),
+								x,
+								y);
+					}
+					break;
+
+				case MotionEvent.ACTION_CANCEL:
+					if (clickable) {
+						setPressed(false);
+					}
+					removeTapCallback();
+					removeLongPressCallback();
+					mInContextButtonPress = false;
+					mHasPerformedLongPress = false;
+					mIgnoreNextUpEvent = false;
+					mPrivateFlags3 &= ~PFLAG3_FINGER_DOWN;
+					break;
+
+				case MotionEvent.ACTION_MOVE:
+					if (clickable) {
+						drawableHotspotChanged(x, y);
+					}
+
+					final boolean ambiguousGesture = false;
+					int touchSlop = mTouchSlop;
+					if (ambiguousGesture && hasPendingLongPressCallback()) {
+						final float ambiguousMultiplier =
+								ViewConfiguration.getAmbiguousGestureMultiplier();
+						if (!pointInView(x, y, touchSlop)) {
+							removeLongPressCallback();
+							long delay = (long) (ViewConfiguration.getLongPressTimeout()
+									* ambiguousMultiplier);
+
+							delay -= event.getEventTime() - event.getDownTime();
+							checkForLongClick(
+									delay,
+									x,
+									y);
+						}
+						touchSlop *= ambiguousMultiplier;
+					}
+
+					if (!pointInView(x, y, touchSlop)) {
+						removeTapCallback();
+						removeLongPressCallback();
+						if ((mPrivateFlags & PFLAG_PRESSED) != 0) {
+							setPressed(false);
+						}
+						mPrivateFlags3 &= ~PFLAG3_FINGER_DOWN;
+					}
+
+					final boolean deepPress = false;
+					if (deepPress && hasPendingLongPressCallback()) {
+						removeLongPressCallback();
+						checkForLongClick(
+								0 ,
+								x,
+								y);
+					}
+
+					break;
+			}
+
+			return true;
+		}
+
+		return false;
+	}
+
+	public boolean isInScrollingContainer() {
+		ViewParent p = getParent();
+		while (p != null && p instanceof ViewGroup) {
+			if (((ViewGroup) p).shouldDelayChildPressedState()) {
+				return true;
+			}
+			p = p.getParent();
+		}
+		return false;
+	}
+
+	private void removeLongPressCallback() {
+		if (mPendingCheckForLongPress != null) {
+			removeCallbacks(mPendingCheckForLongPress);
+		}
+	}
+
+	private boolean hasPendingLongPressCallback() {
+		if (mPendingCheckForLongPress == null) {
+			return false;
+		}
+		final AttachInfo attachInfo = mAttachInfo;
+		if (attachInfo == null) {
+			return false;
+		}
+		return attachInfo.mHandler.hasCallbacks(mPendingCheckForLongPress);
+	}
+
+	private void removePerformClickCallback() {
+		if (mPerformClick != null) {
+			removeCallbacks(mPerformClick);
+		}
+	}
+
+	private void removeUnsetPressCallback() {
+		if ((mPrivateFlags & PFLAG_PRESSED) != 0 && mUnsetPressedState != null) {
+			setPressed(false);
+			removeCallbacks(mUnsetPressedState);
+		}
+	}
+
+	private void removeTapCallback() {
+		if (mPendingCheckForTap != null) {
+			mPrivateFlags &= ~PFLAG_PREPRESSED;
+			removeCallbacks(mPendingCheckForTap);
+		}
+	}
+
+	public void cancelLongPress() {
+		removeLongPressCallback();
+
+		removeTapCallback();
+	}
+
+	public void setTouchDelegate(TouchDelegate delegate) {
+		mTouchDelegate = delegate;
+	}
+
+	public TouchDelegate getTouchDelegate() {
+		return mTouchDelegate;
+	}
+
+	private boolean hasSize() {
+		return (mBottom > mTop) && (mRight > mLeft);
+	}
+
+	private boolean canTakeFocus() {
+		return ((mViewFlags & VISIBILITY_MASK) == VISIBLE)
+				&& ((mViewFlags & FOCUSABLE) == FOCUSABLE)
+				&& ((mViewFlags & ENABLED_MASK) == ENABLED)
+				&& (targetsBeforeP() || !isLayoutValid() || hasSize());
+	}
+
+	void setFlags(int flags, int mask) {
+		int old = mViewFlags;
+		mViewFlags = (mViewFlags & ~mask) | (flags & mask);
+
+		int changed = mViewFlags ^ old;
+		if (changed == 0) {
+			return;
+		}
+		int privateFlags = mPrivateFlags;
+		boolean shouldNotifyFocusableAvailable = false;
+
+		int focusableChangedByAuto = 0;
+		if (((mViewFlags & FOCUSABLE_AUTO) != 0)
+				&& (changed & (FOCUSABLE_MASK | CLICKABLE)) != 0) {
+			final int newFocus;
+			if ((mViewFlags & CLICKABLE) != 0) {
+				newFocus = FOCUSABLE;
+			} else {
+				newFocus = NOT_FOCUSABLE;
+			}
+			mViewFlags = (mViewFlags & ~FOCUSABLE) | newFocus;
+			focusableChangedByAuto = (old & FOCUSABLE) ^ (newFocus & FOCUSABLE);
+			changed = (changed & ~FOCUSABLE) | focusableChangedByAuto;
+		}
+
+		if (((changed & FOCUSABLE) != 0) && ((privateFlags & PFLAG_HAS_BOUNDS) != 0)) {
+			if (((old & FOCUSABLE) == FOCUSABLE)
+					&& ((privateFlags & PFLAG_FOCUSED) != 0)) {
+				clearFocus();
+				if (this.parent instanceof ViewGroup) {
+					((ViewGroup) this.parent).clearFocusedInCluster();
+				}
+			} else if (((old & FOCUSABLE) == NOT_FOCUSABLE)
+					&& ((privateFlags & PFLAG_FOCUSED) == 0)) {
+				if (this.parent != null) {
+					shouldNotifyFocusableAvailable = canTakeFocus();
+				}
+			}
+		}
+
+		final int newVisibility = flags & VISIBILITY_MASK;
+		if (newVisibility == VISIBLE) {
+			if ((changed & VISIBILITY_MASK) != 0) {
+				mPrivateFlags |= PFLAG_DRAWN;
+				invalidate(true);
+
+				shouldNotifyFocusableAvailable = hasSize();
+			}
+		}
+
+		if ((changed & ENABLED_MASK) != 0) {
+			if ((mViewFlags & ENABLED_MASK) == ENABLED) {
+				shouldNotifyFocusableAvailable = canTakeFocus();
+			} else {
+				if (isFocused()) clearFocus();
+			}
+		}
+
+		if (shouldNotifyFocusableAvailable && this.parent != null) {
+			this.parent.focusableViewAvailable(this);
+		}
+
+		if ((changed & GONE) != 0) {
+			requestLayout();
+
+			if (((mViewFlags & VISIBILITY_MASK) == GONE)) {
+				if (hasFocus()) {
+					clearFocus();
+					if (this.parent instanceof ViewGroup) {
+						((ViewGroup) this.parent).clearFocusedInCluster();
+					}
+				}
+				destroyDrawingCache();
+				if (this.parent instanceof View) {
+					((View) this.parent).invalidate(true);
+				}
+
+				mPrivateFlags |= PFLAG_DRAWN;
+			}
+			if (mAttachInfo != null) {
+				mAttachInfo.mViewVisibilityChanged = true;
+			}
+		}
+
+		if ((changed & INVISIBLE) != 0) {
+			mPrivateFlags |= PFLAG_DRAWN;
+
+			if (((mViewFlags & VISIBILITY_MASK) == INVISIBLE)) {
+				if (getRootView() != this) {
+					if (hasFocus()) {
+						clearFocus();
+						if (this.parent instanceof ViewGroup) {
+							((ViewGroup) this.parent).clearFocusedInCluster();
+						}
+					}
+				}
+			}
+			if (mAttachInfo != null) {
+				mAttachInfo.mViewVisibilityChanged = true;
+			}
+		}
+
+		if ((changed & VISIBILITY_MASK) != 0) {
+			if (this.parent instanceof ViewGroup) {
+				ViewGroup parent = (ViewGroup) this.parent;
+				parent.onChildVisibilityChanged(this, (changed & VISIBILITY_MASK),
+						newVisibility);
+				parent.invalidate(true);
+			}
+
+			if (mAttachInfo != null) {
+				dispatchVisibilityChanged(this, newVisibility);
+
+				if (this.parent != null && getWindowVisibility() == VISIBLE &&
+						((!(this.parent instanceof ViewGroup)) || ((ViewGroup) this.parent).isShown())) {
+					dispatchVisibilityAggregated(newVisibility == VISIBLE);
+				}
+			}
+		}
+
+		if ((changed & WILL_NOT_CACHE_DRAWING) != 0) {
+			destroyDrawingCache();
+		}
+
+		if ((changed & DRAWING_CACHE_ENABLED) != 0) {
+			destroyDrawingCache();
+			mPrivateFlags &= ~PFLAG_DRAWING_CACHE_VALID;
+			invalidateParentCaches();
+		}
+
+		if ((changed & DRAWING_CACHE_QUALITY_MASK) != 0) {
+			destroyDrawingCache();
+			mPrivateFlags &= ~PFLAG_DRAWING_CACHE_VALID;
+		}
+
+		if ((changed & DRAW_MASK) != 0) {
+			if ((mViewFlags & WILL_NOT_DRAW) != 0) {
+				if (mBackground != null
+						|| mDefaultFocusHighlight != null
+						|| (mForegroundInfo != null && mForegroundInfo.mDrawable != null)) {
+					mPrivateFlags &= ~PFLAG_SKIP_DRAW;
+				} else {
+					mPrivateFlags |= PFLAG_SKIP_DRAW;
+				}
+			} else {
+				mPrivateFlags &= ~PFLAG_SKIP_DRAW;
+			}
+			requestLayout();
+			invalidate(true);
+		}
+
+		if ((changed & KEEP_SCREEN_ON) != 0 && mAttachInfo != null && mAttachInfo.mWindow != null) {
+			mAttachInfo.mWindow.viewKeepsScreenOn((mViewFlags & KEEP_SCREEN_ON) != 0);
+		}
+
+		if ((changed & (VISIBILITY_MASK | ENABLED_MASK)) != 0) {
+			visibilityChanged();
+		}
+	}
+
+	public void bringToFront() {
+		if (parent instanceof ViewGroup) {
+			((ViewGroup) parent).bringChildToFront(this);
+		}
+	}
+
+	protected void onScrollChanged(int l, int t, int oldl, int oldt) {
+		mBackgroundSizeChanged = true;
+		mDefaultFocusHighlightSizeChanged = true;
+		if (mForegroundInfo != null) {
+			mForegroundInfo.mBoundsChanged = true;
+		}
+
+		if (mListenerInfo != null && mListenerInfo.mOnScrollChangeListener != null) {
+			mListenerInfo.mOnScrollChangeListener.onScrollChange(this, l, t, oldl, oldt);
+		}
 	}
 
 	public interface OnScrollChangeListener {
 		void onScrollChange(View v, int scrollX, int scrollY, int oldScrollX, int oldScrollY);
 	}
 
-	public interface OnClickListener {
-		void onClick(View v);
-	}
-
-	public interface OnAttachStateChangeListener {
-		public void onViewAttachedToWindow(View v);
-		public void onViewDetachedFromWindow(View v);
-	}
-
-	public interface OnGenericMotionListener {
-		// TODO
-	}
-
-	public interface OnSystemUiVisibilityChangeListener {
-		void onSystemUiVisibilityChange(int visibility);
-	}
-
-	public static interface OnKeyListener {
-		boolean onKey(View v, int keyCode, KeyEvent event);
-	}
-
-	public interface OnLongClickListener {
-		public boolean onLongClick(View v);
-	}
-
-	public interface OnHoverListener {
-		// TODO
-	}
-
-	public interface OnApplyWindowInsetsListener {
-		public WindowInsets onApplyWindowInsets(View v, WindowInsets insets);
-	}
-
 	public interface OnLayoutChangeListener {
-		public void onLayoutChange(View view, int left, int top, int right, int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom);
+		void onLayoutChange(View v, int left, int top, int right, int bottom,
+			int oldLeft, int oldTop, int oldRight, int oldBottom);
 	}
 
-	public interface OnUnhandledKeyEventListener {
-		// TODO
+	protected void onSizeChanged(int w, int h, int oldw, int oldh) {
 	}
 
-	public interface OnFocusChangeListener {
-		void onFocusChange(View v, boolean hasFocus);
+	protected void dispatchDraw(Canvas canvas) {
+		if (!(canvas instanceof ATLCanvas)) {
+			drawChildren(canvas);
+		} else if (canvas.atlHandle() != 0) {
+			native_drawChildren(widget, canvas.atlHandle());
+		}
 	}
 
-	/** @hide */
-	@Retention(RetentionPolicy.SOURCE)
-	public @interface FocusDirection {}
+	// a ViewGroup's: Java draws the children into a canvas no toolkit backs
+	void drawChildren(Canvas canvas) {}
 
-	public interface OnCreateContextMenuListener {
-		/**
-		 * Called when the context menu for this view is being built. It is not
-		 * safe to hold onto the menu after this method returns.
-		 *
-		 * @param menu The context menu that is being built
-		 * @param v The view for which the context menu is being built
-		 * @param menuInfo Extra information about the item for which the
-		 *            context menu should be shown. This information will vary
-		 *            depending on the class of v.
-		 */
-		//void onCreateContextMenu(ContextMenu menu, View v, ContextMenuInfo menuInfo);
+	public final ViewParent getParent() {
+		return parent;
 	}
 
-	public interface OnDragListener {}
-	// --- end of interfaces
+	public void setScrollX(int value) {
+		scrollTo(value, mScrollY);
+	}
 
-	// --- subclasses
+	public void setScrollY(int value) {
+		scrollTo(mScrollX, value);
+	}
 
-	/**
-	 * A MeasureSpec encapsulates the layout requirements passed from parent to child.
-	 * Each MeasureSpec represents a requirement for either the width or the height.
-	 * A MeasureSpec is comprised of a size and a mode. There are three possible
-	 * modes:
-	 * <dl>
-	 * <dt>UNSPECIFIED</dt>
-	 * <dd>
-	 * The parent has not imposed any constraint on the child. It can be whatever size
-	 * it wants.
-	 * </dd>
-	 *
-	 * <dt>EXACTLY</dt>
-	 * <dd>
-	 * The parent has determined an exact size for the child. The child is going to be
-	 * given those bounds regardless of how big it wants to be.
-	 * </dd>
-	 *
-	 * <dt>AT_MOST</dt>
-	 * <dd>
-	 * The child can be as large as it wants up to the specified size.
-	 * </dd>
-	 * </dl>
-	 *
-	 * MeasureSpecs are implemented as ints to reduce object allocation. This class
-	 * is provided to pack and unpack the &lt;size, mode&gt; tuple into the int.
-	 */
-	public static class MeasureSpec {
-		private static final int MODE_SHIFT = 30;
-		private static final int MODE_MASK = 0x3 << MODE_SHIFT;
+	public final int getScrollX() {
+		return mScrollX;
+	}
 
-		/**
-		 * Measure specification mode: The parent has not imposed any constraint
-		 * on the child. It can be whatever size it wants.
-		 */
-		public static final int UNSPECIFIED = 0 << MODE_SHIFT;
+	public final int getScrollY() {
+		return mScrollY;
+	}
 
-		/**
-		 * Measure specification mode: The parent has determined an exact size
-		 * for the child. The child is going to be given those bounds regardless
-		 * of how big it wants to be.
-		 */
-		public static final int EXACTLY = 1 << MODE_SHIFT;
+	public final int getWidth() {
+		return mRight - mLeft;
+	}
 
-		/**
-		 * Measure specification mode: The child can be as large as it wants up
-		 * to the specified size.
-		 */
-		public static final int AT_MOST = 2 << MODE_SHIFT;
+	public final int getHeight() {
+		return mBottom - mTop;
+	}
 
-		/**
-		 * Creates a measure specification based on the supplied size and mode.
-		 *
-		 * The mode must always be one of the following:
-		 * <ul>
-		 *  <li>{@link android.view.View.MeasureSpec#UNSPECIFIED}</li>
-		 *  <li>{@link android.view.View.MeasureSpec#EXACTLY}</li>
-		 *  <li>{@link android.view.View.MeasureSpec#AT_MOST}</li>
-		 * </ul>
-		 *
-		 * <p><strong>Note:</strong> On API level 17 and lower, makeMeasureSpec's
-		 * implementation was such that the order of arguments did not matter
-		 * and overflow in either value could impact the resulting MeasureSpec.
-		 * {@link android.widget.RelativeLayout} was affected by this bug.
-		 * Apps targeting API levels greater than 17 will get the fixed, more strict
-		 * behavior.</p>
-		 *
-		 * @param size the size of the measure specification
-		 * @param mode the mode of the measure specification
-		 * @return the measure specification based on size and mode
-		 */
-		public static int makeMeasureSpec(int size, int mode) {
-			if (sUseBrokenMakeMeasureSpec) {
-				return size + mode;
+	public void getDrawingRect(Rect outRect) {
+		outRect.left = mScrollX;
+		outRect.top = mScrollY;
+		outRect.right = mScrollX + (mRight - mLeft);
+		outRect.bottom = mScrollY + (mBottom - mTop);
+	}
+
+	public final int getMeasuredWidth() {
+		return mMeasuredWidth & MEASURED_SIZE_MASK;
+	}
+
+	public final int getMeasuredWidthAndState() {
+		return mMeasuredWidth;
+	}
+
+	public final int getMeasuredHeight() {
+		return mMeasuredHeight & MEASURED_SIZE_MASK;
+	}
+
+	public final int getMeasuredState() {
+		return (mMeasuredWidth&MEASURED_STATE_MASK)
+				| ((mMeasuredHeight>>MEASURED_HEIGHT_STATE_SHIFT)
+						& (MEASURED_STATE_MASK>>MEASURED_HEIGHT_STATE_SHIFT));
+	}
+
+	public void forceHasOverlappingRendering(boolean hasOverlappingRendering) {
+		mPrivateFlags3 |= PFLAG3_HAS_OVERLAPPING_RENDERING_FORCED;
+		if (hasOverlappingRendering) {
+			mPrivateFlags3 |= PFLAG3_OVERLAPPING_RENDERING_FORCED_VALUE;
+		} else {
+			mPrivateFlags3 &= ~PFLAG3_OVERLAPPING_RENDERING_FORCED_VALUE;
+		}
+	}
+
+	public boolean hasOverlappingRendering() {
+		return true;
+	}
+
+	public final int getTop() {
+		return mTop;
+	}
+
+	public final void setTop(int top) {
+		if (top != mTop) {
+			final boolean matrixIsIdentity = hasIdentityMatrix();
+			if (matrixIsIdentity) {
+				if (mAttachInfo != null) {
+					int minTop;
+					int yLoc;
+					if (top < mTop) {
+						minTop = top;
+						yLoc = top - mTop;
+					} else {
+						minTop = mTop;
+						yLoc = 0;
+					}
+					invalidate(0, yLoc, mRight - mLeft, mBottom - minTop);
+				}
 			} else {
-				return (size & ~MODE_MASK) | (mode & MODE_MASK);
+				invalidate(true);
+			}
+
+			int width = mRight - mLeft;
+			int oldHeight = mBottom - mTop;
+
+			mTop = top;
+
+			sizeChange(width, mBottom - mTop, width, oldHeight);
+
+			if (!matrixIsIdentity) {
+				mPrivateFlags |= PFLAG_DRAWN;
+				invalidate(true);
+			}
+			mBackgroundSizeChanged = true;
+			mDefaultFocusHighlightSizeChanged = true;
+			if (mForegroundInfo != null) {
+				mForegroundInfo.mBoundsChanged = true;
+			}
+			invalidateParentIfNeeded();
+			if ((mPrivateFlags2 & PFLAG2_VIEW_QUICK_REJECTED) == PFLAG2_VIEW_QUICK_REJECTED) {
+				invalidateParentIfNeeded();
+			}
+		}
+	}
+
+	public final int getBottom() {
+		return mBottom;
+	}
+
+	public boolean isDirty() {
+		return (mPrivateFlags & PFLAG_DIRTY_MASK) != 0;
+	}
+
+	public final void setBottom(int bottom) {
+		if (bottom != mBottom) {
+			final boolean matrixIsIdentity = hasIdentityMatrix();
+			if (matrixIsIdentity) {
+				if (mAttachInfo != null) {
+					int maxBottom;
+					if (bottom < mBottom) {
+						maxBottom = mBottom;
+					} else {
+						maxBottom = bottom;
+					}
+					invalidate(0, 0, mRight - mLeft, maxBottom - mTop);
+				}
+			} else {
+				invalidate(true);
+			}
+
+			int width = mRight - mLeft;
+			int oldHeight = mBottom - mTop;
+
+			mBottom = bottom;
+
+			sizeChange(width, mBottom - mTop, width, oldHeight);
+
+			if (!matrixIsIdentity) {
+				mPrivateFlags |= PFLAG_DRAWN;
+				invalidate(true);
+			}
+			mBackgroundSizeChanged = true;
+			mDefaultFocusHighlightSizeChanged = true;
+			if (mForegroundInfo != null) {
+				mForegroundInfo.mBoundsChanged = true;
+			}
+			invalidateParentIfNeeded();
+			if ((mPrivateFlags2 & PFLAG2_VIEW_QUICK_REJECTED) == PFLAG2_VIEW_QUICK_REJECTED) {
+				invalidateParentIfNeeded();
+			}
+		}
+	}
+
+	public final int getLeft() {
+		return mLeft;
+	}
+
+	public final void setLeft(int left) {
+		if (left != mLeft) {
+			final boolean matrixIsIdentity = hasIdentityMatrix();
+			if (matrixIsIdentity) {
+				if (mAttachInfo != null) {
+					int minLeft;
+					int xLoc;
+					if (left < mLeft) {
+						minLeft = left;
+						xLoc = left - mLeft;
+					} else {
+						minLeft = mLeft;
+						xLoc = 0;
+					}
+					invalidate(xLoc, 0, mRight - minLeft, mBottom - mTop);
+				}
+			} else {
+				invalidate(true);
+			}
+
+			int oldWidth = mRight - mLeft;
+			int height = mBottom - mTop;
+
+			mLeft = left;
+
+			sizeChange(mRight - mLeft, height, oldWidth, height);
+
+			if (!matrixIsIdentity) {
+				mPrivateFlags |= PFLAG_DRAWN;
+				invalidate(true);
+			}
+			mBackgroundSizeChanged = true;
+			mDefaultFocusHighlightSizeChanged = true;
+			if (mForegroundInfo != null) {
+				mForegroundInfo.mBoundsChanged = true;
+			}
+			invalidateParentIfNeeded();
+			if ((mPrivateFlags2 & PFLAG2_VIEW_QUICK_REJECTED) == PFLAG2_VIEW_QUICK_REJECTED) {
+				invalidateParentIfNeeded();
+			}
+		}
+	}
+
+	public final int getRight() {
+		return mRight;
+	}
+
+	public final void setRight(int right) {
+		if (right != mRight) {
+			final boolean matrixIsIdentity = hasIdentityMatrix();
+			if (matrixIsIdentity) {
+				if (mAttachInfo != null) {
+					int maxRight;
+					if (right < mRight) {
+						maxRight = mRight;
+					} else {
+						maxRight = right;
+					}
+					invalidate(0, 0, maxRight - mLeft, mBottom - mTop);
+				}
+			} else {
+				invalidate(true);
+			}
+
+			int oldWidth = mRight - mLeft;
+			int height = mBottom - mTop;
+
+			mRight = right;
+
+			sizeChange(mRight - mLeft, height, oldWidth, height);
+
+			if (!matrixIsIdentity) {
+				mPrivateFlags |= PFLAG_DRAWN;
+				invalidate(true);
+			}
+			mBackgroundSizeChanged = true;
+			mDefaultFocusHighlightSizeChanged = true;
+			if (mForegroundInfo != null) {
+				mForegroundInfo.mBoundsChanged = true;
+			}
+			invalidateParentIfNeeded();
+			if ((mPrivateFlags2 & PFLAG2_VIEW_QUICK_REJECTED) == PFLAG2_VIEW_QUICK_REJECTED) {
+				invalidateParentIfNeeded();
+			}
+		}
+	}
+
+	private static final int PROVIDER_BACKGROUND = 0;
+
+	public void getHitRect(Rect outRect) {
+		if (hasIdentityMatrix() || mAttachInfo == null) {
+			outRect.set(mLeft, mTop, mRight, mBottom);
+		} else {
+			final RectF tmpRect = mAttachInfo.mTmpTransformRect;
+			tmpRect.set(0, 0, getWidth(), getHeight());
+			getMatrix().mapRect(tmpRect);
+			outRect.set((int) tmpRect.left + mLeft, (int) tmpRect.top + mTop,
+					(int) tmpRect.right + mLeft, (int) tmpRect.bottom + mTop);
+		}
+	}
+
+	 final boolean pointInView(float localX, float localY) {
+		return pointInView(localX, localY, 0);
+	}
+
+	public boolean pointInView(float localX, float localY, float slop) {
+		return localX >= -slop && localY >= -slop && localX < ((mRight - mLeft) + slop) &&
+				localY < ((mBottom - mTop) + slop);
+	}
+
+	public void getFocusedRect(Rect r) {
+		getDrawingRect(r);
+	}
+
+	public final boolean getLocalVisibleRect(Rect r) {
+		final Point offset = mAttachInfo != null ? mAttachInfo.mPoint : new Point();
+		if (getGlobalVisibleRect(r, offset)) {
+			r.offset(-offset.x, -offset.y);
+			return true;
+		}
+		return false;
+	}
+
+	public void offsetTopAndBottom(int offset) {
+		if (offset != 0) {
+			mTop += offset;
+			mBottom += offset;
+			frameMoved();
+		}
+	}
+
+	public void offsetLeftAndRight(int offset) {
+		if (offset != 0) {
+			mLeft += offset;
+			mRight += offset;
+			frameMoved();
+		}
+	}
+
+	public void resolveLayoutParams() {
+		if (layout_params != null) {
+			layout_params.resolveLayoutDirection(getLayoutDirection());
+		}
+	}
+
+	public void scrollTo(int x, int y) {
+		if (mScrollX != x || mScrollY != y) {
+			int oldX = mScrollX;
+			int oldY = mScrollY;
+			mScrollX = x;
+			mScrollY = y;
+			native_scrollTo(widget, x, y, false);
+			scrollChanged(oldX, oldY);
+		}
+	}
+
+	public void scrollBy(int x, int y) {
+		scrollTo(mScrollX + x, mScrollY + y);
+	}
+
+	private boolean initialAwakenScrollBars() {
+		return mScrollCache != null &&
+				awakenScrollBars(mScrollCache.scrollBarDefaultDelayBeforeFade * 4, true);
+	}
+
+	protected void invalidateParentIfNeededAndWasQuickRejected() {
+		if ((mPrivateFlags2 & PFLAG2_VIEW_QUICK_REJECTED) != 0) {
+			invalidateParentIfNeeded();
+		}
+	}
+
+	protected void computeOpaqueFlags() {
+		if (mBackground != null && mBackground.getOpacity() == PixelFormat.OPAQUE) {
+			mPrivateFlags |= PFLAG_OPAQUE_BACKGROUND;
+		} else {
+			mPrivateFlags &= ~PFLAG_OPAQUE_BACKGROUND;
+		}
+
+		final int flags = mViewFlags;
+		if (((flags & SCROLLBARS_VERTICAL) == 0 && (flags & SCROLLBARS_HORIZONTAL) == 0) ||
+				(flags & SCROLLBARS_STYLE_MASK) == SCROLLBARS_INSIDE_OVERLAY ||
+				(flags & SCROLLBARS_STYLE_MASK) == SCROLLBARS_OUTSIDE_OVERLAY) {
+			mPrivateFlags |= PFLAG_OPAQUE_SCROLLBARS;
+		} else {
+			mPrivateFlags &= ~PFLAG_OPAQUE_SCROLLBARS;
+		}
+	}
+
+	public void computeScroll() {
+	}
+
+	protected void recomputePadding() {
+		internalSetPadding(mUserPaddingLeft, paddingTop, mUserPaddingRight, mUserPaddingBottom);
+	}
+
+	protected int computeHorizontalScrollRange() {
+		return getWidth();
+	}
+
+	protected int computeHorizontalScrollOffset() {
+		return mScrollX;
+	}
+
+	protected int computeHorizontalScrollExtent() {
+		return getWidth();
+	}
+
+	protected int computeVerticalScrollRange() {
+		return getHeight();
+	}
+
+	protected int computeVerticalScrollOffset() {
+		return mScrollY;
+	}
+
+	protected int computeVerticalScrollExtent() {
+		return getHeight();
+	}
+
+	public boolean canScrollHorizontally(int direction) {
+		final int offset = computeHorizontalScrollOffset();
+		final int range = computeHorizontalScrollRange() - computeHorizontalScrollExtent();
+		if (range == 0) return false;
+		if (direction < 0) {
+			return offset > 0;
+		} else {
+			return offset < range - 1;
+		}
+	}
+
+	public boolean canScrollVertically(int direction) {
+		final int offset = computeVerticalScrollOffset();
+		final int range = computeVerticalScrollRange() - computeVerticalScrollExtent();
+		if (range == 0) return false;
+		if (direction < 0) {
+			return offset > 0;
+		} else {
+			return offset < range - 1;
+		}
+	}
+
+	protected void onDraw(Canvas canvas) {
+	}
+
+	void assignParent(ViewParent parent) {
+		if (this.parent == null) {
+			this.parent = parent;
+		} else if (parent == null) {
+			this.parent = null;
+		} else {
+			throw new RuntimeException("view " + this + " being added, but"
+					+ " it already has a parent");
+		}
+	}
+
+	protected void onAttachedToWindow() {
+		mPrivateFlags3 &= ~PFLAG3_IS_LAID_OUT;
+
+		jumpDrawablesToCurrentState();
+
+		rebuildOutline();
+	}
+
+	public boolean resolveRtlPropertiesIfNeeded() {
+		if (!needRtlPropertiesResolution()) return false;
+
+		if (!isLayoutDirectionResolved()) {
+			resolveLayoutDirection();
+			resolveLayoutParams();
+		}
+
+		if (!isTextDirectionResolved()) {
+			resolveTextDirection();
+		}
+		if (!isTextAlignmentResolved()) {
+			resolveTextAlignment();
+		}
+
+		if (!areDrawablesResolved()) {
+			resolveDrawables();
+		}
+		if (!isPaddingResolved()) {
+			resolvePadding();
+		}
+		onRtlPropertiesChanged(getLayoutDirection());
+		return true;
+	}
+
+	public void resetRtlProperties() {
+		resetResolvedLayoutDirection();
+		resetResolvedTextDirection();
+		resetResolvedTextAlignment();
+		resetResolvedPadding();
+		resetResolvedDrawables();
+	}
+
+	private boolean hasRtlSupport() {
+		return mContext.getApplicationInfo().hasRtlSupport();
+	}
+
+	private boolean isRtlCompatibilityMode() {
+		final int targetSdkVersion = getContext().getApplicationInfo().targetSdkVersion;
+		return targetSdkVersion < Build.VERSION_CODES.JELLY_BEAN_MR1 || !hasRtlSupport();
+	}
+
+	private boolean needRtlPropertiesResolution() {
+		return (mPrivateFlags2 & ALL_RTL_PROPERTIES_RESOLVED) != ALL_RTL_PROPERTIES_RESOLVED;
+	}
+
+	public void onRtlPropertiesChanged(int layoutDirection) {
+	}
+
+	public boolean resolveLayoutDirection() {
+		mPrivateFlags2 &= ~PFLAG2_LAYOUT_DIRECTION_RESOLVED_MASK;
+
+		if (hasRtlSupport()) {
+			switch ((mPrivateFlags2 & PFLAG2_LAYOUT_DIRECTION_MASK) >>
+					PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT) {
+				case LAYOUT_DIRECTION_INHERIT:
+
+					if (!canResolveLayoutDirection()) return false;
+
+					try {
+						if (!(!(parent instanceof ViewGroup) || ((ViewGroup) parent).isLayoutDirectionResolved())) return false;
+
+						if ((parent instanceof ViewGroup ? ((ViewGroup) parent).getLayoutDirection() : LAYOUT_DIRECTION_RESOLVED_DEFAULT) == LAYOUT_DIRECTION_RTL) {
+							mPrivateFlags2 |= PFLAG2_LAYOUT_DIRECTION_RESOLVED_RTL;
+						}
+					} catch (AbstractMethodError e) {
+						Log.e(VIEW_LOG_TAG, parent.getClass().getSimpleName() +
+								" does not fully implement ViewParent", e);
+					}
+					break;
+				case LAYOUT_DIRECTION_RTL:
+					mPrivateFlags2 |= PFLAG2_LAYOUT_DIRECTION_RESOLVED_RTL;
+					break;
+				case LAYOUT_DIRECTION_LOCALE:
+					if((LAYOUT_DIRECTION_RTL ==
+							TextUtils.getLayoutDirectionFromLocale(Locale.getDefault()))) {
+						mPrivateFlags2 |= PFLAG2_LAYOUT_DIRECTION_RESOLVED_RTL;
+					}
+					break;
+				default:
 			}
 		}
 
-		/**
-		 * Extracts the mode from the supplied measure specification.
-		 *
-		 * @param measureSpec the measure specification to extract the mode from
-		 * @return {@link android.view.View.MeasureSpec#UNSPECIFIED},
-		 *		 {@link android.view.View.MeasureSpec#AT_MOST} or
-		 *		 {@link android.view.View.MeasureSpec#EXACTLY}
-		 */
-		public static int getMode(int measureSpec) {
-			return (measureSpec & MODE_MASK);
-		}
+		mPrivateFlags2 |= PFLAG2_LAYOUT_DIRECTION_RESOLVED;
+		return true;
+	}
 
-		/**
-		 * Extracts the size from the supplied measure specification.
-		 *
-		 * @param measureSpec the measure specification to extract the size from
-		 * @return the size in pixels defined in the supplied measure specification
-		 */
-		public static int getSize(int measureSpec) {
-			return (measureSpec & ~MODE_MASK);
-		}
+	public boolean canResolveLayoutDirection() {
+		switch (getRawLayoutDirection()) {
+			case LAYOUT_DIRECTION_INHERIT:
+				if (parent != null) {
+					try {
+						return (!(parent instanceof ViewGroup) || ((ViewGroup) parent).canResolveLayoutDirection());
+					} catch (AbstractMethodError e) {
+						Log.e(VIEW_LOG_TAG, parent.getClass().getSimpleName() +
+								" does not fully implement ViewParent", e);
+					}
+				}
+				return false;
 
-		static int adjust(int measureSpec, int delta) {
-			return makeMeasureSpec(getSize(measureSpec + delta), getMode(measureSpec));
-		}
-
-		/**
-		 * Returns a String representation of the specified measure
-		 * specification.
-		 *
-		 * @param measureSpec the measure specification to convert to a String
-		 * @return a String with the following format: "MeasureSpec: MODE SIZE"
-		 */
-		public static String toString(int measureSpec) {
-			int mode = getMode(measureSpec);
-			int size = getSize(measureSpec);
-
-			StringBuilder sb = new StringBuilder("MeasureSpec: ");
-
-			if (mode == UNSPECIFIED)
-				sb.append("UNSPECIFIED ");
-			else if (mode == EXACTLY)
-				sb.append("EXACTLY ");
-			else if (mode == AT_MOST)
-				sb.append("AT_MOST ");
-			else
-				sb.append(mode).append(" ");
-
-			sb.append(size);
-			return sb.toString();
+			default:
+				return true;
 		}
 	}
 
-	/* Copyright (C) 2006 The Android Open Source Project */
+	public void resetResolvedLayoutDirection() {
+		mPrivateFlags2 &= ~PFLAG2_LAYOUT_DIRECTION_RESOLVED_MASK;
+	}
+
+	public boolean isLayoutDirectionInherited() {
+		return (getRawLayoutDirection() == LAYOUT_DIRECTION_INHERIT);
+	}
+
+	public boolean isLayoutDirectionResolved() {
+		return (mPrivateFlags2 & PFLAG2_LAYOUT_DIRECTION_RESOLVED) == PFLAG2_LAYOUT_DIRECTION_RESOLVED;
+	}
+
+	boolean isPaddingResolved() {
+		return (mPrivateFlags2 & PFLAG2_PADDING_RESOLVED) == PFLAG2_PADDING_RESOLVED;
+	}
+
+	public void resolvePadding() {
+		final int resolvedLayoutDirection = getLayoutDirection();
+
+		if (!isRtlCompatibilityMode()) {
+			if (mBackground != null && (!mLeftPaddingDefined || !mRightPaddingDefined)) {
+				Rect padding = sThreadLocal.get();
+				if (padding == null) {
+					padding = new Rect();
+					sThreadLocal.set(padding);
+				}
+				mBackground.getPadding(padding);
+				if (!mLeftPaddingDefined) {
+					mUserPaddingLeftInitial = padding.left;
+				}
+				if (!mRightPaddingDefined) {
+					mUserPaddingRightInitial = padding.right;
+				}
+			}
+			switch (resolvedLayoutDirection) {
+				case LAYOUT_DIRECTION_RTL:
+					if (mUserPaddingStart != UNDEFINED_PADDING) {
+						mUserPaddingRight = mUserPaddingStart;
+					} else {
+						mUserPaddingRight = mUserPaddingRightInitial;
+					}
+					if (mUserPaddingEnd != UNDEFINED_PADDING) {
+						mUserPaddingLeft = mUserPaddingEnd;
+					} else {
+						mUserPaddingLeft = mUserPaddingLeftInitial;
+					}
+					break;
+				case LAYOUT_DIRECTION_LTR:
+				default:
+					if (mUserPaddingStart != UNDEFINED_PADDING) {
+						mUserPaddingLeft = mUserPaddingStart;
+					} else {
+						mUserPaddingLeft = mUserPaddingLeftInitial;
+					}
+					if (mUserPaddingEnd != UNDEFINED_PADDING) {
+						mUserPaddingRight = mUserPaddingEnd;
+					} else {
+						mUserPaddingRight = mUserPaddingRightInitial;
+					}
+			}
+
+			mUserPaddingBottom = (mUserPaddingBottom >= 0) ? mUserPaddingBottom : paddingBottom;
+		}
+
+		internalSetPadding(mUserPaddingLeft, paddingTop, mUserPaddingRight, mUserPaddingBottom);
+		onRtlPropertiesChanged(resolvedLayoutDirection);
+
+		mPrivateFlags2 |= PFLAG2_PADDING_RESOLVED;
+	}
+
+	public void resetResolvedPadding() {
+		resetResolvedPaddingInternal();
+	}
+
+	void resetResolvedPaddingInternal() {
+		mPrivateFlags2 &= ~PFLAG2_PADDING_RESOLVED;
+	}
+
+	protected void onDetachedFromWindow() {
+	}
+
+	void invalidateInheritedLayoutMode(int layoutModeOfRoot) {
+	}
+
+	public void setDuplicateParentStateEnabled(boolean enabled) {
+		setFlags(enabled ? DUPLICATE_PARENT_STATE : 0, DUPLICATE_PARENT_STATE);
+	}
+
+	public boolean isDuplicateParentStateEnabled() {
+		return (mViewFlags & DUPLICATE_PARENT_STATE) == DUPLICATE_PARENT_STATE;
+	}
+
+	public boolean isInEditMode() {
+		return false;
+	}
+
+	static Paint getDebugPaint() {
+		if (sDebugPaint == null) {
+			sDebugPaint = new Paint();
+			sDebugPaint.setAntiAlias(false);
+		}
+		return sDebugPaint;
+	}
+
+	final int dipsToPixels(int dips) {
+		float scale = getContext().getResources().getDisplayMetrics().density;
+		return (int) (dips * scale + 0.5f);
+	}
+
+	private static String printFlags(int flags) {
+		String output = "";
+		int numFlags = 0;
+		if ((flags & FOCUSABLE) == FOCUSABLE) {
+			output += "TAKES_FOCUS";
+			numFlags++;
+		}
+
+		switch (flags & VISIBILITY_MASK) {
+		case INVISIBLE:
+			if (numFlags > 0) {
+				output += " ";
+			}
+			output += "INVISIBLE";
+
+			break;
+		case GONE:
+			if (numFlags > 0) {
+				output += " ";
+			}
+			output += "GONE";
+
+			break;
+		default:
+			break;
+		}
+		return output;
+	}
+
+	private static String printPrivateFlags(int privateFlags) {
+		String output = "";
+		int numFlags = 0;
+
+		if ((privateFlags & PFLAG_WANTS_FOCUS) == PFLAG_WANTS_FOCUS) {
+			output += "WANTS_FOCUS";
+			numFlags++;
+		}
+
+		if ((privateFlags & PFLAG_FOCUSED) == PFLAG_FOCUSED) {
+			if (numFlags > 0) {
+				output += " ";
+			}
+			output += "FOCUSED";
+			numFlags++;
+		}
+
+		if ((privateFlags & PFLAG_SELECTED) == PFLAG_SELECTED) {
+			if (numFlags > 0) {
+				output += " ";
+			}
+			output += "SELECTED";
+			numFlags++;
+		}
+
+		if ((privateFlags & PFLAG_IS_ROOT_NAMESPACE) == PFLAG_IS_ROOT_NAMESPACE) {
+			if (numFlags > 0) {
+				output += " ";
+			}
+			output += "IS_ROOT_NAMESPACE";
+			numFlags++;
+		}
+
+		if ((privateFlags & PFLAG_HAS_BOUNDS) == PFLAG_HAS_BOUNDS) {
+			if (numFlags > 0) {
+				output += " ";
+			}
+			output += "HAS_BOUNDS";
+			numFlags++;
+		}
+
+		if ((privateFlags & PFLAG_DRAWN) == PFLAG_DRAWN) {
+			if (numFlags > 0) {
+				output += " ";
+			}
+			output += "DRAWN";
+		}
+		return output;
+	}
+
+	public boolean isLayoutRequested() {
+		return (mPrivateFlags & PFLAG_FORCE_LAYOUT) == PFLAG_FORCE_LAYOUT;
+	}
+
+	public static boolean isLayoutModeOptical(Object o) {
+		return o instanceof ViewGroup && ((ViewGroup) o).isLayoutModeOptical();
+	}
+
+	private boolean setOpticalFrame(int left, int top, int right, int bottom) {
+		Insets parentInsets = parent instanceof View ?
+				((View) parent).getOpticalInsets() : Insets.NONE;
+		Insets childInsets = getOpticalInsets();
+		return setFrame(
+				left   + parentInsets.left - childInsets.left,
+				top    + parentInsets.top  - childInsets.top,
+				right  + parentInsets.left + childInsets.right,
+				bottom + parentInsets.top  + childInsets.bottom);
+	}
+
+	public void layout(int l, int t, int r, int b) {
+		if (inSetFrame) {
+			setFrameInternal(l, t, r, b);
+			return;
+		}
+		boolean relayout = layoutFrame(l, t, r, b);
+		if (parent instanceof View) {
+			native_layout(widget, mLeft, mTop, mRight, mBottom, relayout);
+		}
+	}
+
+	// AOSP's layout(): true when onLayout ran, so the toolkit lays out the node's children again
+	private boolean layoutFrame(int l, int t, int r, int b) {
+		if ((mPrivateFlags3 & PFLAG3_MEASURE_NEEDED_BEFORE_LAYOUT) != 0) {
+			onMeasure(oldWidthMeasureSpec, oldHeightMeasureSpec);
+			mPrivateFlags3 &= ~PFLAG3_MEASURE_NEEDED_BEFORE_LAYOUT;
+		}
+
+		int oldL = mLeft;
+		int oldT = mTop;
+		int oldB = mBottom;
+		int oldR = mRight;
+
+		boolean changed;
+		inSetFrame = true;
+		try {
+			changed = isLayoutModeOptical(parent) ? setOpticalFrame(l, t, r, b) : setFrame(l, t, r, b);
+		} finally {
+			inSetFrame = false;
+		}
+
+		final boolean relayout = changed || (mPrivateFlags & PFLAG_LAYOUT_REQUIRED) == PFLAG_LAYOUT_REQUIRED;
+		if (relayout) {
+			onLayout(changed, l, t, r, b);
+			layoutPendingChildren();
+
+			mPrivateFlags &= ~PFLAG_LAYOUT_REQUIRED;
+
+			ListenerInfo li = mListenerInfo;
+			if (li != null && li.mOnLayoutChangeListeners != null) {
+				ArrayList<OnLayoutChangeListener> listenersCopy =
+						(ArrayList<OnLayoutChangeListener>)li.mOnLayoutChangeListeners.clone();
+				int numListeners = listenersCopy.size();
+				for (int i = 0; i < numListeners; ++i) {
+					listenersCopy.get(i).onLayoutChange(this, l, t, r, b, oldL, oldT, oldR, oldB);
+				}
+			}
+		}
+
+		final boolean wasLayoutValid = isLayoutValid();
+
+		mPrivateFlags &= ~PFLAG_FORCE_LAYOUT;
+		mPrivateFlags3 |= PFLAG3_IS_LAID_OUT;
+
+		if (!wasLayoutValid && isFocused()) {
+			mPrivateFlags &= ~PFLAG_WANTS_FOCUS;
+			if (canTakeFocus()) {
+				clearParentsWantFocus();
+			} else if (!isInLayout()) {
+				clearFocusInternal(null,  true,  false);
+				clearParentsWantFocus();
+			} else if (!hasParentWantsFocus()) {
+				clearFocusInternal(null,  true,  false);
+			}
+		} else if ((mPrivateFlags & PFLAG_WANTS_FOCUS) != 0) {
+			mPrivateFlags &= ~PFLAG_WANTS_FOCUS;
+			View focused = findFocus();
+			if (focused != null) {
+				if (!restoreDefaultFocus() && !hasParentWantsFocus()) {
+					focused.clearFocusInternal(null,  true,  false);
+				}
+			}
+		}
+
+		return relayout;
+	}
+
+	private boolean hasParentWantsFocus() {
+		ViewParent parent = this.parent;
+		while (parent instanceof ViewGroup) {
+			ViewGroup pv = (ViewGroup) parent;
+			if ((pv.mPrivateFlags & PFLAG_WANTS_FOCUS) != 0) {
+				return true;
+			}
+			parent = pv.parent;
+		}
+		return false;
+	}
+
+	protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+	}
+
+	protected boolean setFrame(int left, int top, int right, int bottom) {
+		return setFrameInternal(left, top, right, bottom);
+	}
+
+	// AutoCompleteTextView's setFrame calls layout(), not super.setFrame: a layout from inside
+	// setFrame only sets the frame
+	private boolean inSetFrame;
+
+	private boolean setFrameInternal(int left, int top, int right, int bottom) {
+		boolean changed = false;
+
+		if (DBG) {
+			Log.d(VIEW_LOG_TAG, this + " View.setFrame(" + left + "," + top + ","
+					+ right + "," + bottom + ")");
+		}
+
+		if (mLeft != left || mRight != right || mTop != top || mBottom != bottom) {
+			changed = true;
+
+			int drawn = mPrivateFlags & PFLAG_DRAWN;
+
+			int oldWidth = mRight - mLeft;
+			int oldHeight = mBottom - mTop;
+			int newWidth = right - left;
+			int newHeight = bottom - top;
+			boolean sizeChanged = (newWidth != oldWidth) || (newHeight != oldHeight);
+
+			invalidate(sizeChanged);
+
+			mLeft = left;
+			mTop = top;
+			mRight = right;
+			mBottom = bottom;
+
+			mPrivateFlags |= PFLAG_HAS_BOUNDS;
+
+			if (sizeChanged) {
+				sizeChange(newWidth, newHeight, oldWidth, oldHeight);
+			}
+
+			if ((mViewFlags & VISIBILITY_MASK) == VISIBLE) {
+				mPrivateFlags |= PFLAG_DRAWN;
+				invalidate(sizeChanged);
+
+				invalidateParentCaches();
+			}
+
+			mPrivateFlags |= drawn;
+
+			mBackgroundSizeChanged = true;
+			// sized here, not in the draw: the drawable's invalidate from setBounds would ask for a second draw
+			if (mBackground != null) {
+				mBackground.setBounds(0, 0, mRight - mLeft, mBottom - mTop);
+				mBackgroundSizeChanged = false;
+			}
+			mDefaultFocusHighlightSizeChanged = true;
+			if (mForegroundInfo != null) {
+				mForegroundInfo.mBoundsChanged = true;
+			}
+		}
+		return changed;
+	}
+
+	public final void setLeftTopRightBottom(int left, int top, int right, int bottom) {
+		setFrame(left, top, right, bottom);
+	}
+
+	private void sizeChange(int newWidth, int newHeight, int oldWidth, int oldHeight) {
+		onSizeChanged(newWidth, newHeight, oldWidth, oldHeight);
+
+		if (!targetsBeforeP() && isLayoutValid()
+
+				&& !(parent instanceof ViewGroup && ((ViewGroup) parent).isLayoutSuppressed())) {
+			if (newWidth <= 0 || newHeight <= 0) {
+				if (hasFocus()) {
+					clearFocus();
+					if (parent instanceof ViewGroup) {
+						((ViewGroup) parent).clearFocusedInCluster();
+					}
+				}
+			} else if (oldWidth <= 0 || oldHeight <= 0) {
+				if (parent != null && canTakeFocus()) {
+					parent.focusableViewAvailable(this);
+				}
+			}
+		}
+		rebuildOutline();
+	}
+
+	protected void onFinishInflate() {
+	}
+
+	public Resources getResources() {
+		return mResources;
+	}
+
+	@Override
+	public void invalidateDrawable(Drawable drawable) {
+		if (verifyDrawable(drawable)) {
+			final Rect dirty = drawable.getDirtyBounds();
+			final int scrollX = mScrollX;
+			final int scrollY = mScrollY;
+
+			invalidate(dirty.left + scrollX, dirty.top + scrollY,
+					dirty.right + scrollX, dirty.bottom + scrollY);
+			if (drawable == mBackground && drawable instanceof ColorDrawable) {
+				sendBackground();
+			}
+			rebuildOutline();
+		}
+	}
+
+	protected void resolveDrawables() {
+		if (!isLayoutDirectionResolved() &&
+				getRawLayoutDirection() == View.LAYOUT_DIRECTION_INHERIT) {
+			return;
+		}
+
+		final int layoutDirection = isLayoutDirectionResolved() ?
+				getLayoutDirection() : getRawLayoutDirection();
+
+		if (mBackground != null) {
+			mBackground.setLayoutDirection(layoutDirection);
+		}
+		if (mForegroundInfo != null && mForegroundInfo.mDrawable != null) {
+			mForegroundInfo.mDrawable.setLayoutDirection(layoutDirection);
+		}
+		if (mDefaultFocusHighlight != null) {
+			mDefaultFocusHighlight.setLayoutDirection(layoutDirection);
+		}
+		mPrivateFlags2 |= PFLAG2_DRAWABLE_RESOLVED;
+		onResolveDrawables(layoutDirection);
+	}
+
+	boolean areDrawablesResolved() {
+		return (mPrivateFlags2 & PFLAG2_DRAWABLE_RESOLVED) == PFLAG2_DRAWABLE_RESOLVED;
+	}
+
+	public void onResolveDrawables(int layoutDirection) {
+	}
+
+	protected void resetResolvedDrawables() {
+		resetResolvedDrawablesInternal();
+	}
+
+	void resetResolvedDrawablesInternal() {
+		mPrivateFlags2 &= ~PFLAG2_DRAWABLE_RESOLVED;
+	}
+
+	protected boolean verifyDrawable(Drawable who) {
+		return who == mBackground || (mForegroundInfo != null && mForegroundInfo.mDrawable == who)
+				|| (mDefaultFocusHighlight == who);
+	}
+
+	protected void drawableStateChanged() {
+		final int[] state = getDrawableState();
+		boolean changed = false;
+
+		final Drawable bg = mBackground;
+		if (bg != null && bg.isStateful()) {
+			changed |= bg.setState(state);
+		}
+
+		final Drawable hl = mDefaultFocusHighlight;
+		if (hl != null && hl.isStateful()) {
+			changed |= hl.setState(state);
+		}
+
+		final Drawable fg = mForegroundInfo != null ? mForegroundInfo.mDrawable : null;
+		if (fg != null && fg.isStateful()) {
+			changed |= fg.setState(state);
+		}
+
+		if (changed) {
+			invalidate();
+		}
+	}
+
+	public void drawableHotspotChanged(float x, float y) {
+		if (mBackground != null) {
+			mBackground.setHotspot(x, y);
+		}
+		if (mDefaultFocusHighlight != null) {
+			mDefaultFocusHighlight.setHotspot(x, y);
+		}
+		if (mForegroundInfo != null && mForegroundInfo.mDrawable != null) {
+			mForegroundInfo.mDrawable.setHotspot(x, y);
+		}
+
+		dispatchDrawableHotspotChanged(x, y);
+	}
+
+	public void dispatchDrawableHotspotChanged(float x, float y) {
+	}
+
+	public void refreshDrawableState() {
+		mPrivateFlags |= PFLAG_DRAWABLE_STATE_DIRTY;
+		drawableStateChanged();
+
+		ViewParent parent = this.parent;
+		if (parent instanceof ViewGroup) {
+			((ViewGroup) parent).childDrawableStateChanged(this);
+		}
+	}
+
+	private Drawable getDefaultFocusHighlightDrawable() {
+		if (mDefaultFocusHighlightCache == null) {
+			if (mContext != null) {
+				final int[] attrs = new int[] { android.R.attr.selectableItemBackground };
+				final TypedArray ta = mContext.obtainStyledAttributes(attrs);
+				mDefaultFocusHighlightCache = ta.getDrawable(0);
+				ta.recycle();
+			}
+		}
+		return mDefaultFocusHighlightCache;
+	}
+
+	private void setDefaultFocusHighlight(Drawable highlight) {
+		mDefaultFocusHighlight = highlight;
+		mDefaultFocusHighlightSizeChanged = true;
+		if (highlight != null) {
+			if ((mPrivateFlags & PFLAG_SKIP_DRAW) != 0) {
+				mPrivateFlags &= ~PFLAG_SKIP_DRAW;
+			}
+			highlight.setLayoutDirection(getLayoutDirection());
+			if (highlight.isStateful()) {
+				highlight.setState(getDrawableState());
+			}
+			if (isAttachedToWindow()) {
+				highlight.setVisible(getWindowVisibility() == VISIBLE && isShown(), false);
+			}
+
+			highlight.setCallback(this);
+		} else if ((mViewFlags & WILL_NOT_DRAW) != 0 && mBackground == null
+				&& (mForegroundInfo == null || mForegroundInfo.mDrawable == null)) {
+			mPrivateFlags |= PFLAG_SKIP_DRAW;
+		}
+		invalidate();
+	}
+
+	public boolean isDefaultFocusHighlightNeeded(Drawable background, Drawable foreground) {
+		final boolean lackFocusState = (background == null || !background.isStateful()
+				|| !background.hasFocusStateSpecified())
+				&& (foreground == null || !foreground.isStateful()
+				|| !foreground.hasFocusStateSpecified());
+		return !isInTouchMode() && getDefaultFocusHighlightEnabled() && lackFocusState
+				&& isAttachedToWindow() && sUseDefaultFocusHighlight;
+	}
+
+	private void switchDefaultFocusHighlight() {
+		if (isFocused()) {
+			final boolean needed = isDefaultFocusHighlightNeeded(mBackground,
+					mForegroundInfo == null ? null : mForegroundInfo.mDrawable);
+			final boolean active = mDefaultFocusHighlight != null;
+			if (needed && !active) {
+				setDefaultFocusHighlight(getDefaultFocusHighlightDrawable());
+			} else if (!needed && active) {
+				setDefaultFocusHighlight(null);
+			}
+		}
+	}
+
+	public final int[] getDrawableState() {
+		if ((mDrawableState != null) && ((mPrivateFlags & PFLAG_DRAWABLE_STATE_DIRTY) == 0)) {
+			return mDrawableState;
+		} else {
+			mDrawableState = onCreateDrawableState(0);
+			mPrivateFlags &= ~PFLAG_DRAWABLE_STATE_DIRTY;
+			return mDrawableState;
+		}
+	}
+
+	protected int[] onCreateDrawableState(int extraSpace) {
+		if ((mViewFlags & DUPLICATE_PARENT_STATE) == DUPLICATE_PARENT_STATE &&
+				parent instanceof View) {
+			return ((View) parent).onCreateDrawableState(extraSpace);
+		}
+
+		int[] drawableState;
+
+		int privateFlags = mPrivateFlags;
+
+		int viewStateIndex = 0;
+		if ((privateFlags & PFLAG_PRESSED) != 0) viewStateIndex |= StateSet.VIEW_STATE_PRESSED;
+		if ((mViewFlags & ENABLED_MASK) == ENABLED) viewStateIndex |= StateSet.VIEW_STATE_ENABLED;
+		if (isFocused()) viewStateIndex |= StateSet.VIEW_STATE_FOCUSED;
+		if ((privateFlags & PFLAG_SELECTED) != 0) viewStateIndex |= StateSet.VIEW_STATE_SELECTED;
+		if (hasWindowFocus()) viewStateIndex |= StateSet.VIEW_STATE_WINDOW_FOCUSED;
+		if ((privateFlags & PFLAG_ACTIVATED) != 0) viewStateIndex |= StateSet.VIEW_STATE_ACTIVATED;
+		if ((privateFlags & PFLAG_HOVERED) != 0) viewStateIndex |= StateSet.VIEW_STATE_HOVERED;
+
+		final int privateFlags2 = mPrivateFlags2;
+		if ((privateFlags2 & PFLAG2_DRAG_CAN_ACCEPT) != 0) {
+			viewStateIndex |= StateSet.VIEW_STATE_DRAG_CAN_ACCEPT;
+		}
+		if ((privateFlags2 & PFLAG2_DRAG_HOVERED) != 0) {
+			viewStateIndex |= StateSet.VIEW_STATE_DRAG_HOVERED;
+		}
+
+		drawableState = StateSet.get(viewStateIndex);
+
+		if (false) {
+			Log.i("View", "drawableStateIndex=" + viewStateIndex);
+			Log.i("View", toString()
+					+ " pressed=" + ((privateFlags & PFLAG_PRESSED) != 0)
+					+ " en=" + ((mViewFlags & ENABLED_MASK) == ENABLED)
+					+ " fo=" + hasFocus()
+					+ " sl=" + ((privateFlags & PFLAG_SELECTED) != 0)
+					+ " wf=" + hasWindowFocus()
+					+ ": " + Arrays.toString(drawableState));
+		}
+
+		if (extraSpace == 0) {
+			return drawableState;
+		}
+
+		final int[] fullState;
+		if (drawableState != null) {
+			fullState = new int[drawableState.length + extraSpace];
+			System.arraycopy(drawableState, 0, fullState, 0, drawableState.length);
+		} else {
+			fullState = new int[extraSpace];
+		}
+
+		return fullState;
+	}
+
+	protected static int[] mergeDrawableStates(int[] baseState, int[] additionalState) {
+		final int N = baseState.length;
+		int i = N - 1;
+		while (i >= 0 && baseState[i] == 0) {
+			i--;
+		}
+		System.arraycopy(additionalState, 0, baseState, i + 1, additionalState.length);
+		return baseState;
+	}
+
+	public void jumpDrawablesToCurrentState() {
+		if (mBackground != null) {
+			mBackground.jumpToCurrentState();
+		}
+		if (mDefaultFocusHighlight != null) {
+			mDefaultFocusHighlight.jumpToCurrentState();
+		}
+		if (mForegroundInfo != null && mForegroundInfo.mDrawable != null) {
+			mForegroundInfo.mDrawable.jumpToCurrentState();
+		}
+	}
+
+	public void setBackgroundColor(int color) {
+		if (mBackground instanceof ColorDrawable) {
+			((ColorDrawable) mBackground.mutate()).setColor(color);
+			computeOpaqueFlags();
+			mBackgroundResource = 0;
+		} else {
+			setBackground(new ColorDrawable(color));
+		}
+	}
+
+	public void setBackgroundResource(int resid) {
+		if (resid != 0 && resid == mBackgroundResource) {
+			return;
+		}
+
+		Drawable d = null;
+		if (resid != 0) {
+			d = mContext.getDrawable(resid);
+		}
+		setBackground(d);
+
+		mBackgroundResource = resid;
+	}
+
+	public void setBackground(Drawable background) {
+		setBackgroundDrawable(background);
+	}
+
+	@Deprecated
+	public void setBackgroundDrawable(Drawable background) {
+		computeOpaqueFlags();
+
+		if (background == mBackground) {
+			return;
+		}
+
+		boolean requestLayout = false;
+
+		mBackgroundResource = 0;
+
+		if (mBackground != null) {
+			if (isAttachedToWindow()) {
+				mBackground.setVisible(false, false);
+			}
+			mBackground.setCallback(null);
+			unscheduleDrawable(mBackground);
+		}
+
+		if (background != null) {
+			Rect padding = sThreadLocal.get();
+			if (padding == null) {
+				padding = new Rect();
+				sThreadLocal.set(padding);
+			}
+			resetResolvedDrawablesInternal();
+			background.setLayoutDirection(getLayoutDirection());
+			if (background.getPadding(padding)) {
+				resetResolvedPaddingInternal();
+				switch (background.getLayoutDirection()) {
+					case LAYOUT_DIRECTION_RTL:
+						mUserPaddingLeftInitial = padding.right;
+						mUserPaddingRightInitial = padding.left;
+						internalSetPadding(padding.right, padding.top, padding.left, padding.bottom);
+						break;
+					case LAYOUT_DIRECTION_LTR:
+					default:
+						mUserPaddingLeftInitial = padding.left;
+						mUserPaddingRightInitial = padding.right;
+						internalSetPadding(padding.left, padding.top, padding.right, padding.bottom);
+				}
+				mLeftPaddingDefined = false;
+				mRightPaddingDefined = false;
+			}
+
+			if (mBackground == null
+					|| mBackground.getMinimumHeight() != background.getMinimumHeight()
+					|| mBackground.getMinimumWidth() != background.getMinimumWidth()) {
+				requestLayout = true;
+			}
+
+			mBackground = background;
+			if (background.isStateful()) {
+				background.setState(getDrawableState());
+			}
+			if (isAttachedToWindow()) {
+				background.setVisible(getWindowVisibility() == VISIBLE && isShown(), false);
+			}
+
+			applyBackgroundTint();
+
+			background.setCallback(this);
+
+			if ((mPrivateFlags & PFLAG_SKIP_DRAW) != 0) {
+				mPrivateFlags &= ~PFLAG_SKIP_DRAW;
+				requestLayout = true;
+			}
+		} else {
+			mBackground = null;
+			if ((mViewFlags & WILL_NOT_DRAW) != 0
+					&& (mDefaultFocusHighlight == null)
+					&& (mForegroundInfo == null || mForegroundInfo.mDrawable == null)) {
+				mPrivateFlags |= PFLAG_SKIP_DRAW;
+			}
+
+			requestLayout = true;
+		}
+
+		computeOpaqueFlags();
+
+		if (requestLayout) {
+			requestLayout();
+		}
+
+		sendBackground();
+		mBackgroundSizeChanged = true;
+		invalidate(true);
+		invalidateOutline();
+	}
+
+	private void sendBackground() {
+		if (mBackground instanceof ColorDrawable) {
+			native_setBackgroundColor(widget, ((ColorDrawable) mBackground).getColor());
+		} else {
+			native_setBackgroundDrawable(widget, mBackground != null ? mBackground.paintable : 0);
+		}
+	}
+
+	public Drawable getBackground() {
+		return mBackground;
+	}
+
+	public void setBackgroundTintList(ColorStateList tint) {
+		if (mBackgroundTint == null) {
+			mBackgroundTint = new TintInfo();
+		}
+		mBackgroundTint.mTintList = tint;
+		mBackgroundTint.mHasTintList = true;
+
+		applyBackgroundTint();
+	}
+
+	public ColorStateList getBackgroundTintList() {
+		return mBackgroundTint != null ? mBackgroundTint.mTintList : null;
+	}
+
+	public void setBackgroundTintMode(PorterDuff.Mode tintMode) {
+		BlendMode mode = null;
+		if (tintMode != null) {
+			mode = BlendMode.fromValue(tintMode.nativeInt);
+		}
+
+		setBackgroundTintBlendMode(mode);
+	}
+
+	public void setBackgroundTintBlendMode(BlendMode blendMode) {
+		if (mBackgroundTint == null) {
+			mBackgroundTint = new TintInfo();
+		}
+
+		mBackgroundTint.mBlendMode = blendMode;
+		mBackgroundTint.mHasTintMode = true;
+
+		applyBackgroundTint();
+	}
+
+	public PorterDuff.Mode getBackgroundTintMode() {
+		PorterDuff.Mode porterDuffMode;
+		if (mBackgroundTint != null && mBackgroundTint.mBlendMode != null) {
+			porterDuffMode = BlendMode.blendModeToPorterDuffMode(mBackgroundTint.mBlendMode);
+		} else {
+			porterDuffMode = null;
+		}
+		return porterDuffMode;
+	}
+
+	public BlendMode getBackgroundTintBlendMode() {
+		return mBackgroundTint != null ? mBackgroundTint.mBlendMode : null;
+	}
+
+	private void applyBackgroundTint() {
+		if (mBackground != null && mBackgroundTint != null) {
+			final TintInfo tintInfo = mBackgroundTint;
+			if (tintInfo.mHasTintList || tintInfo.mHasTintMode) {
+				mBackground = mBackground.mutate();
+
+				if (tintInfo.mHasTintList) {
+					mBackground.setTintList(tintInfo.mTintList);
+				}
+
+				if (tintInfo.mHasTintMode) {
+					mBackground.setTintBlendMode(tintInfo.mBlendMode);
+				}
+
+				if (mBackground.isStateful()) {
+					mBackground.setState(getDrawableState());
+				}
+			}
+		}
+	}
+
+	public Drawable getForeground() {
+		return mForegroundInfo != null ? mForegroundInfo.mDrawable : null;
+	}
+
+	public void setForeground(Drawable foreground) {
+		if (mForegroundInfo == null) {
+			if (foreground == null) {
+				return;
+			}
+			mForegroundInfo = new ForegroundInfo();
+		}
+
+		if (foreground == mForegroundInfo.mDrawable) {
+			return;
+		}
+
+		if (mForegroundInfo.mDrawable != null) {
+			if (isAttachedToWindow()) {
+				mForegroundInfo.mDrawable.setVisible(false, false);
+			}
+			mForegroundInfo.mDrawable.setCallback(null);
+			unscheduleDrawable(mForegroundInfo.mDrawable);
+		}
+
+		mForegroundInfo.mDrawable = foreground;
+		mForegroundInfo.mBoundsChanged = true;
+		if (foreground != null) {
+			if ((mPrivateFlags & PFLAG_SKIP_DRAW) != 0) {
+				mPrivateFlags &= ~PFLAG_SKIP_DRAW;
+			}
+			foreground.setLayoutDirection(getLayoutDirection());
+			if (foreground.isStateful()) {
+				foreground.setState(getDrawableState());
+			}
+			applyForegroundTint();
+			if (isAttachedToWindow()) {
+				foreground.setVisible(getWindowVisibility() == VISIBLE && isShown(), false);
+			}
+
+			foreground.setCallback(this);
+		} else if ((mViewFlags & WILL_NOT_DRAW) != 0 && mBackground == null
+				&& (mDefaultFocusHighlight == null)) {
+			mPrivateFlags |= PFLAG_SKIP_DRAW;
+		}
+		requestLayout();
+		invalidate();
+	}
+
+	public int getForegroundGravity() {
+		return mForegroundInfo != null ? mForegroundInfo.mGravity
+				: Gravity.START | Gravity.TOP;
+	}
+
+	public void setForegroundGravity(int gravity) {
+		if (mForegroundInfo == null) {
+			mForegroundInfo = new ForegroundInfo();
+		}
+
+		if (mForegroundInfo.mGravity != gravity) {
+			if ((gravity & Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) == 0) {
+				gravity |= Gravity.START;
+			}
+
+			if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == 0) {
+				gravity |= Gravity.TOP;
+			}
+
+			mForegroundInfo.mGravity = gravity;
+			requestLayout();
+		}
+	}
+
+	public void setForegroundTintList(ColorStateList tint) {
+		if (mForegroundInfo == null) {
+			mForegroundInfo = new ForegroundInfo();
+		}
+		if (mForegroundInfo.mTintInfo == null) {
+			mForegroundInfo.mTintInfo = new TintInfo();
+		}
+		mForegroundInfo.mTintInfo.mTintList = tint;
+		mForegroundInfo.mTintInfo.mHasTintList = true;
+
+		applyForegroundTint();
+	}
+
+	public ColorStateList getForegroundTintList() {
+		return mForegroundInfo != null && mForegroundInfo.mTintInfo != null
+				? mForegroundInfo.mTintInfo.mTintList : null;
+	}
+
+	public void setForegroundTintMode(PorterDuff.Mode tintMode) {
+		BlendMode mode = null;
+		if (tintMode != null) {
+			mode = BlendMode.fromValue(tintMode.nativeInt);
+		}
+		setForegroundTintBlendMode(mode);
+	}
+
+	public void setForegroundTintBlendMode(BlendMode blendMode) {
+		if (mForegroundInfo == null) {
+			mForegroundInfo = new ForegroundInfo();
+		}
+		if (mForegroundInfo.mTintInfo == null) {
+			mForegroundInfo.mTintInfo = new TintInfo();
+		}
+		mForegroundInfo.mTintInfo.mBlendMode = blendMode;
+		mForegroundInfo.mTintInfo.mHasTintMode = true;
+
+		applyForegroundTint();
+	}
+
+	public PorterDuff.Mode getForegroundTintMode() {
+		BlendMode blendMode = mForegroundInfo != null && mForegroundInfo.mTintInfo != null
+				? mForegroundInfo.mTintInfo.mBlendMode : null;
+		if (blendMode != null) {
+			return BlendMode.blendModeToPorterDuffMode(blendMode);
+		} else {
+			return null;
+		}
+	}
+
+	private void applyForegroundTint() {
+		if (mForegroundInfo != null && mForegroundInfo.mDrawable != null
+				&& mForegroundInfo.mTintInfo != null) {
+			final TintInfo tintInfo = mForegroundInfo.mTintInfo;
+			if (tintInfo.mHasTintList || tintInfo.mHasTintMode) {
+				mForegroundInfo.mDrawable = mForegroundInfo.mDrawable.mutate();
+
+				if (tintInfo.mHasTintList) {
+					mForegroundInfo.mDrawable.setTintList(tintInfo.mTintList);
+				}
+
+				if (tintInfo.mHasTintMode) {
+					mForegroundInfo.mDrawable.setTintBlendMode(tintInfo.mBlendMode);
+				}
+
+				if (mForegroundInfo.mDrawable.isStateful()) {
+					mForegroundInfo.mDrawable.setState(getDrawableState());
+				}
+			}
+		}
+	}
+
+	public void onDrawForeground(Canvas canvas) {
+		onDrawScrollIndicators(canvas);
+		onDrawScrollBars(canvas);
+
+		final Drawable foreground = mForegroundInfo != null ? mForegroundInfo.mDrawable : null;
+		if (foreground != null) {
+			if (mForegroundInfo.mBoundsChanged) {
+				mForegroundInfo.mBoundsChanged = false;
+				final Rect selfBounds = mForegroundInfo.mSelfBounds;
+				final Rect overlayBounds = mForegroundInfo.mOverlayBounds;
+
+				if (mForegroundInfo.mInsidePadding) {
+					selfBounds.set(0, 0, getWidth(), getHeight());
+				} else {
+					selfBounds.set(getPaddingLeft(), getPaddingTop(),
+							getWidth() - getPaddingRight(), getHeight() - getPaddingBottom());
+				}
+
+				final int ld = getLayoutDirection();
+				Gravity.apply(mForegroundInfo.mGravity, foreground.getIntrinsicWidth(),
+						foreground.getIntrinsicHeight(), selfBounds, overlayBounds, ld);
+				foreground.setBounds(overlayBounds);
+			}
+
+			foreground.draw(canvas);
+		}
+	}
+
+	public void setPadding(int left, int top, int right, int bottom) {
+		resetResolvedPaddingInternal();
+
+		mUserPaddingStart = UNDEFINED_PADDING;
+		mUserPaddingEnd = UNDEFINED_PADDING;
+
+		mUserPaddingLeftInitial = left;
+		mUserPaddingRightInitial = right;
+
+		mLeftPaddingDefined = true;
+		mRightPaddingDefined = true;
+
+		internalSetPadding(left, top, right, bottom);
+	}
+
+	protected void internalSetPadding(int left, int top, int right, int bottom) {
+		mUserPaddingLeft = left;
+		mUserPaddingRight = right;
+		mUserPaddingBottom = bottom;
+
+		final int viewFlags = mViewFlags;
+		boolean changed = false;
+
+		if ((viewFlags & (SCROLLBARS_VERTICAL|SCROLLBARS_HORIZONTAL)) != 0) {
+			if ((viewFlags & SCROLLBARS_VERTICAL) != 0) {
+				final int offset = (viewFlags & SCROLLBARS_INSET_MASK) == 0
+						? 0 : getVerticalScrollbarWidth();
+				switch (mVerticalScrollbarPosition) {
+					case SCROLLBAR_POSITION_DEFAULT:
+						if (isLayoutRtl()) {
+							left += offset;
+						} else {
+							right += offset;
+						}
+						break;
+					case SCROLLBAR_POSITION_RIGHT:
+						right += offset;
+						break;
+					case SCROLLBAR_POSITION_LEFT:
+						left += offset;
+						break;
+				}
+			}
+			if ((viewFlags & SCROLLBARS_HORIZONTAL) != 0) {
+				bottom += (viewFlags & SCROLLBARS_INSET_MASK) == 0
+						? 0 : getHorizontalScrollbarHeight();
+			}
+		}
+
+		if (paddingLeft != left) {
+			changed = true;
+			paddingLeft = left;
+		}
+		if (paddingTop != top) {
+			changed = true;
+			paddingTop = top;
+		}
+		if (paddingRight != right) {
+			changed = true;
+			paddingRight = right;
+		}
+		if (paddingBottom != bottom) {
+			changed = true;
+			paddingBottom = bottom;
+		}
+
+		if (changed) {
+			native_setPadding(widget, paddingLeft, paddingTop, paddingRight, paddingBottom);
+			requestLayout();
+			invalidateOutline();
+		}
+	}
+
+	public void setPaddingRelative(int start, int top, int end, int bottom) {
+		resetResolvedPaddingInternal();
+
+		mUserPaddingStart = start;
+		mUserPaddingEnd = end;
+		mLeftPaddingDefined = true;
+		mRightPaddingDefined = true;
+
+		switch(getLayoutDirection()) {
+			case LAYOUT_DIRECTION_RTL:
+				mUserPaddingLeftInitial = end;
+				mUserPaddingRightInitial = start;
+				internalSetPadding(end, top, start, bottom);
+				break;
+			case LAYOUT_DIRECTION_LTR:
+			default:
+				mUserPaddingLeftInitial = start;
+				mUserPaddingRightInitial = end;
+				internalSetPadding(start, top, end, bottom);
+		}
+	}
+
+	public int getPaddingTop() {
+		return paddingTop;
+	}
+
+	public int getPaddingBottom() {
+		return paddingBottom;
+	}
+
+	public int getPaddingLeft() {
+		if (!isPaddingResolved()) {
+			resolvePadding();
+		}
+		return paddingLeft;
+	}
+
+	public int getPaddingStart() {
+		if (!isPaddingResolved()) {
+			resolvePadding();
+		}
+		return (getLayoutDirection() == LAYOUT_DIRECTION_RTL) ?
+				paddingRight : paddingLeft;
+	}
+
+	public int getPaddingRight() {
+		if (!isPaddingResolved()) {
+			resolvePadding();
+		}
+		return paddingRight;
+	}
+
+	public int getPaddingEnd() {
+		if (!isPaddingResolved()) {
+			resolvePadding();
+		}
+		return (getLayoutDirection() == LAYOUT_DIRECTION_RTL) ?
+				paddingLeft : paddingRight;
+	}
+
+	public boolean isPaddingRelative() {
+		return (mUserPaddingStart != UNDEFINED_PADDING || mUserPaddingEnd != UNDEFINED_PADDING);
+	}
+
+	Insets computeOpticalInsets() {
+		return (mBackground == null) ? Insets.NONE : mBackground.getOpticalInsets();
+	}
+
+	public Insets getOpticalInsets() {
+		if (mLayoutInsets == null) {
+			mLayoutInsets = computeOpticalInsets();
+		}
+		return mLayoutInsets;
+	}
+
+	public void setSelected(boolean selected) {
+		if (((mPrivateFlags & PFLAG_SELECTED) != 0) != selected) {
+			mPrivateFlags = (mPrivateFlags & ~PFLAG_SELECTED) | (selected ? PFLAG_SELECTED : 0);
+			if (!selected) resetPressedState();
+			invalidate(true);
+			refreshDrawableState();
+			dispatchSetSelected(selected);
+		}
+	}
+
+	protected void dispatchSetSelected(boolean selected) {
+	}
+
+	public boolean isSelected() {
+		return (mPrivateFlags & PFLAG_SELECTED) != 0;
+	}
+
+	public void setActivated(boolean activated) {
+		if (((mPrivateFlags & PFLAG_ACTIVATED) != 0) != activated) {
+			mPrivateFlags = (mPrivateFlags & ~PFLAG_ACTIVATED) | (activated ? PFLAG_ACTIVATED : 0);
+			invalidate(true);
+			refreshDrawableState();
+			dispatchSetActivated(activated);
+		}
+	}
+
+	protected void dispatchSetActivated(boolean activated) {
+	}
+
+	public boolean isActivated() {
+		return (mPrivateFlags & PFLAG_ACTIVATED) != 0;
+	}
+
+	protected <T extends View> T findViewTraversal(int id) {
+		if (id == this.id) {
+			return (T) this;
+		}
+		return null;
+	}
+
+	protected <T extends View> T findViewWithTagTraversal(Object tag) {
+		if (tag != null && tag.equals(mTag)) {
+			return (T) this;
+		}
+		return null;
+	}
+
+	protected <T extends View> T findViewByPredicateTraversal(Predicate<View> predicate,
+			View childToSkip) {
+		if (predicate.test(this)) {
+			return (T) this;
+		}
+		return null;
+	}
+
+	public <T extends View> T findViewById(int id) {
+		if (id == NO_ID) {
+			return null;
+		}
+		return findViewTraversal(id);
+	}
+
+	public final <T extends View> T requireViewById(int id) {
+		T view = findViewById(id);
+		if (view == null) {
+			throw new IllegalArgumentException("ID does not reference a View inside this View");
+		}
+		return view;
+	}
+
+	public <T extends View> T findViewWithTag(Object tag) {
+		if (tag == null) {
+			return null;
+		}
+		return findViewWithTagTraversal(tag);
+	}
+
+	public final <T extends View> T findViewByPredicate(Predicate<View> predicate) {
+		return findViewByPredicateTraversal(predicate, null);
+	}
+
+	public final <T extends View> T findViewByPredicateInsideOut(
+			View start, Predicate<View> predicate) {
+		View childToSkip = null;
+		for (;;) {
+			T view = start.findViewByPredicateTraversal(predicate, childToSkip);
+			if (view != null || start == this) {
+				return view;
+			}
+
+			ViewParent parent = start.getParent();
+			if (parent == null || !(parent instanceof View)) {
+				return null;
+			}
+
+			childToSkip = start;
+			start = (View) parent;
+		}
+	}
+
+	public void setId(int id) {
+		this.id = id;
+		if (this.id == View.NO_ID && mLabelForId != View.NO_ID) {
+			this.id = generateViewId();
+		}
+	}
+
+	public boolean isRootNamespace() {
+		return (mPrivateFlags&PFLAG_IS_ROOT_NAMESPACE) != 0;
+	}
+
+	public int getId() {
+		return id;
+	}
+
+	public Object getTag() {
+		return mTag;
+	}
+
+	public void setTag(final Object tag) {
+		mTag = tag;
+	}
+
+	public Object getTag(int key) {
+		if (mKeyedTags != null) return mKeyedTags.get(key);
+		return null;
+	}
+
+	public void setTag(int key, final Object tag) {
+		if ((key >>> 24) < 2) {
+			throw new IllegalArgumentException("The key must be an application-specific "
+					+ "resource id.");
+		}
+
+		setKeyedTag(key, tag);
+	}
+
+	private void setKeyedTag(int key, Object tag) {
+		if (mKeyedTags == null) {
+			mKeyedTags = new SparseArray<Object>(2);
+		}
+
+		mKeyedTags.put(key, tag);
+	}
+
+	public void debug() {
+		debug(0);
+	}
+
+	protected void debug(int depth) {
+		String output = debugIndent(depth - 1);
+
+		output += "+ " + this;
+		int id = getId();
+		if (id != -1) {
+			output += " (id=" + id + ")";
+		}
+		Object tag = getTag();
+		if (tag != null) {
+			output += " (tag=" + tag + ")";
+		}
+		Log.d(VIEW_LOG_TAG, output);
+
+		if ((mPrivateFlags & PFLAG_FOCUSED) != 0) {
+			output = debugIndent(depth) + " FOCUSED";
+			Log.d(VIEW_LOG_TAG, output);
+		}
+
+		output = debugIndent(depth);
+		output += "frame={" + mLeft + ", " + mTop + ", " + mRight
+				+ ", " + mBottom + "} scroll={" + mScrollX + ", " + mScrollY
+				+ "} ";
+		Log.d(VIEW_LOG_TAG, output);
+
+		if (paddingLeft != 0 || paddingTop != 0 || paddingRight != 0
+				|| paddingBottom != 0) {
+			output = debugIndent(depth);
+			output += "padding={" + paddingLeft + ", " + paddingTop
+					+ ", " + paddingRight + ", " + paddingBottom + "}";
+			Log.d(VIEW_LOG_TAG, output);
+		}
+
+		output = debugIndent(depth);
+		output += "mMeasureWidth=" + mMeasuredWidth +
+				" mMeasureHeight=" + mMeasuredHeight;
+		Log.d(VIEW_LOG_TAG, output);
+
+		output = debugIndent(depth);
+		if (layout_params == null) {
+			output += "BAD! no layout params";
+		} else {
+			output = layout_params.debug(output);
+		}
+		Log.d(VIEW_LOG_TAG, output);
+
+		output = debugIndent(depth);
+		output += "flags={";
+		output += View.printFlags(mViewFlags);
+		output += "}";
+		Log.d(VIEW_LOG_TAG, output);
+
+		output = debugIndent(depth);
+		output += "privateFlags={";
+		output += View.printPrivateFlags(mPrivateFlags);
+		output += "}";
+		Log.d(VIEW_LOG_TAG, output);
+	}
+
+	protected static String debugIndent(int depth) {
+		StringBuilder spaces = new StringBuilder((depth * 2 + 3) * 2);
+		for (int i = 0; i < (depth * 2) + 3; i++) {
+			spaces.append(' ').append(' ');
+		}
+		return spaces.toString();
+	}
+
+	public int getBaseline() {
+		return -1;
+	}
+
+	public void requestLayout() {
+		mPrivateFlags |= PFLAG_FORCE_LAYOUT;
+		mPrivateFlags |= PFLAG_INVALIDATED;
+		native_requestLayout(widget);
+
+		if (parent != null && !parent.isLayoutRequested()) {
+			parent.requestLayout();
+		}
+	}
+
+	public void forceLayout() {
+		mPrivateFlags |= PFLAG_FORCE_LAYOUT;
+		mPrivateFlags |= PFLAG_INVALIDATED;
+	}
+
+	public final void measure(int widthMeasureSpec, int heightMeasureSpec) {
+		boolean optical = isLayoutModeOptical(this);
+		if (optical != isLayoutModeOptical(parent)) {
+			Insets insets = getOpticalInsets();
+			int oWidth  = insets.left + insets.right;
+			int oHeight = insets.top  + insets.bottom;
+			widthMeasureSpec  = MeasureSpec.adjust(widthMeasureSpec,  optical ? -oWidth  : oWidth);
+			heightMeasureSpec = MeasureSpec.adjust(heightMeasureSpec, optical ? -oHeight : oHeight);
+		}
+
+		final boolean forceLayout = (mPrivateFlags & PFLAG_FORCE_LAYOUT) == PFLAG_FORCE_LAYOUT;
+
+		final boolean specChanged = widthMeasureSpec != oldWidthMeasureSpec
+				|| heightMeasureSpec != oldHeightMeasureSpec;
+		final boolean isSpecExactly = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY
+				&& MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY;
+		final boolean matchesSpecSize = getMeasuredWidth() == MeasureSpec.getSize(widthMeasureSpec)
+				&& getMeasuredHeight() == MeasureSpec.getSize(heightMeasureSpec);
+		final boolean needsLayout = specChanged
+				&& (sAlwaysRemeasureExactly || !isSpecExactly || !matchesSpecSize);
+
+		if (forceLayout || needsLayout) {
+			mPrivateFlags &= ~PFLAG_MEASURED_DIMENSION_SET;
+
+			resolveRtlPropertiesIfNeeded();
+
+			onMeasure(widthMeasureSpec, heightMeasureSpec);
+			mPrivateFlags3 &= ~PFLAG3_MEASURE_NEEDED_BEFORE_LAYOUT;
+
+			if ((mPrivateFlags & PFLAG_MEASURED_DIMENSION_SET) != PFLAG_MEASURED_DIMENSION_SET) {
+				throw new IllegalStateException("View with id " + getId() + ": "
+						+ getClass().getName() + "#onMeasure() did not set the"
+						+ " measured dimension by calling"
+						+ " setMeasuredDimension()");
+			}
+
+			mPrivateFlags |= PFLAG_LAYOUT_REQUIRED;
+		}
+
+		oldWidthMeasureSpec = widthMeasureSpec;
+		oldHeightMeasureSpec = heightMeasureSpec;
+	}
+
+	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+		if (!haveCustomMeasure) {
+			native_measure(widget, widthMeasureSpec, heightMeasureSpec);
+			return;
+		}
+		setMeasuredDimension(getDefaultSize(getSuggestedMinimumWidth(), widthMeasureSpec),
+				getDefaultSize(getSuggestedMinimumHeight(), heightMeasureSpec));
+	}
+
+	protected final void setMeasuredDimension(int measuredWidth, int measuredHeight) {
+		boolean optical = isLayoutModeOptical(this);
+		if (optical != isLayoutModeOptical(parent)) {
+			Insets insets = getOpticalInsets();
+			int opticalWidth  = insets.left + insets.right;
+			int opticalHeight = insets.top  + insets.bottom;
+
+			measuredWidth  += optical ? opticalWidth  : -opticalWidth;
+			measuredHeight += optical ? opticalHeight : -opticalHeight;
+		}
+		setMeasuredDimensionRaw(measuredWidth, measuredHeight);
+	}
+
+	private void setMeasuredDimensionRaw(int measuredWidth, int measuredHeight) {
+		mMeasuredWidth = measuredWidth;
+		mMeasuredHeight = measuredHeight;
+
+		mPrivateFlags |= PFLAG_MEASURED_DIMENSION_SET;
+	}
+
+	public static int combineMeasuredStates(int curState, int newState) {
+		return curState | newState;
+	}
+
+	public static int resolveSize(int size, int measureSpec) {
+		return resolveSizeAndState(size, measureSpec, 0) & MEASURED_SIZE_MASK;
+	}
+
+	public static int resolveSizeAndState(int size, int measureSpec, int childMeasuredState) {
+		final int specMode = MeasureSpec.getMode(measureSpec);
+		final int specSize = MeasureSpec.getSize(measureSpec);
+		final int result;
+		switch (specMode) {
+			case MeasureSpec.AT_MOST:
+				if (specSize < size) {
+					result = specSize | MEASURED_STATE_TOO_SMALL;
+				} else {
+					result = size;
+				}
+				break;
+			case MeasureSpec.EXACTLY:
+				result = specSize;
+				break;
+			case MeasureSpec.UNSPECIFIED:
+			default:
+				result = size;
+		}
+		return result | (childMeasuredState & MEASURED_STATE_MASK);
+	}
+
+	public static int getDefaultSize(int size, int measureSpec) {
+		int result = size;
+		int specMode = MeasureSpec.getMode(measureSpec);
+		int specSize = MeasureSpec.getSize(measureSpec);
+
+		switch (specMode) {
+		case MeasureSpec.UNSPECIFIED:
+			result = size;
+			break;
+		case MeasureSpec.AT_MOST:
+		case MeasureSpec.EXACTLY:
+			result = specSize;
+			break;
+		}
+		return result;
+	}
+
+	protected int getSuggestedMinimumHeight() {
+		return (mBackground == null) ? mMinHeight : Math.max(mMinHeight, mBackground.getMinimumHeight());
+	}
+
+	protected int getSuggestedMinimumWidth() {
+		return (mBackground == null) ? mMinWidth : Math.max(mMinWidth, mBackground.getMinimumWidth());
+	}
+
+	public int getMinimumHeight() {
+		return mMinHeight;
+	}
+
+	public void setMinimumHeight(int minHeight) {
+		mMinHeight = minHeight;
+		requestLayout();
+	}
+
+	public int getMinimumWidth() {
+		return mMinWidth;
+	}
+
+	public void setMinimumWidth(int minWidth) {
+		mMinWidth = minWidth;
+		requestLayout();
+	}
+
 	public static class DragShadowBuilder {
 		private final WeakReference<View> mView;
 
@@ -920,7 +5658,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 				outShadowSize.set(view.getWidth(), view.getHeight());
 				outShadowTouchPoint.set(outShadowSize.x / 2, outShadowSize.y / 2);
 			} else {
-				Slog.e("View", "Asked for drag thumb metrics but no view");
+				Log.e(View.VIEW_LOG_TAG, "Asked for drag thumb metrics but no view");
 			}
 		}
 
@@ -929,612 +5667,541 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 			if (view != null) {
 				view.draw(canvas);
 			} else {
-				Slog.e("View", "Asked to draw drag shadow but no view");
+				Log.e(View.VIEW_LOG_TAG, "Asked to draw drag shadow but no view");
 			}
 		}
 	}
 
-	// --- end of subclasses
+	private void checkForLongClick(long delay, float x, float y) {
+		if ((mViewFlags & LONG_CLICKABLE) == LONG_CLICKABLE || (mViewFlags & TOOLTIP) == TOOLTIP) {
+			mHasPerformedLongPress = false;
 
-	public int id = NO_ID;
-	private int system_ui_visibility = 0;
-	Window decor_window;
-	public ViewParent parent;
-	public AttributeSet attrs;
-	protected ViewGroup.LayoutParams layout_params;
-	private Context context;
-	private Map<Integer, Object> tags = new HashMap<>();
-	private Object tag;
-	int gravity = -1; // fallback gravity for layout children
-
-	int measuredWidth = 0;
-	int measuredHeight = 0;
-
-	private int left = 0;
-	private int top = 0;
-	private int right = 0;
-	private int bottom = 0;
-
-	private float translationX = 0;
-	private float translationY = 0;
-
-	private int scrollX = 0;
-	private int scrollY = 0;
-
-	ViewTreeObserver floating_observer = null;
-
-	public long widget; // pointer
-
-	private int oldWidthMeasureSpec = -1;
-	private int oldHeightMeasureSpec = -1;
-	private boolean layoutRequested = true;
-	private int oldWidth;
-	private int oldHeight;
-	protected boolean haveCustomMeasure = true;
-
-	private int visibility = View.VISIBLE;
-	private float alpha = 1.0f;
-	private boolean pressed = false;
-	private Drawable background;
-	private boolean backgroundIsColor; // the toolkit shows it as the view's color
-	private int backgroundTint = 0;
-	private int mForegroundGravity = Gravity.START | Gravity.TOP;
-
-	private int minWidth = 0;
-	private int minHeight = 0;
-
-	protected int paddingLeft = 0;
-	protected int paddingTop = 0;
-	protected int paddingRight = 0;
-	protected int paddingBottom = 0;
-
-	private boolean atl_enabled = true;
-	// AOSP's view flags this port reads
-	private boolean clickable;
-	private boolean longClickable;
-	private boolean hapticFeedbackEnabled = true;
-	private int focusable = FOCUSABLE_AUTO;
-	private boolean focusableInTouchMode;
-	private boolean focused;
-	private boolean keyboardNavigationCluster;
-	int nextFocusLeftId = NO_ID;
-	int nextFocusRightId = NO_ID;
-	int nextFocusUpId = NO_ID;
-	int nextFocusDownId = NO_ID;
-	int nextFocusForwardId = NO_ID;
-	int nextClusterForwardId = NO_ID;
-
-	private Handler handler;
-
-	private CopyOnWriteArrayList<OnLayoutChangeListener> on_layout_change_listeners;
-
-	public static final Property<View, Float> TRANSLATION_X = new Property<View, Float>(Float.class, "translationX") {
-		@Override
-		public Float get(View view) {
-			return view.getTranslationX();
-		}
-		@Override
-		public void set(View view, Float value) {
-			view.setTranslationX(value);
-		}
-	};
-
-	public static final Property<View, Float> TRANSLATION_Y = new Property<View, Float>(Float.class, "translationY") {
-		@Override
-		public Float get(View view) {
-			return view.getTranslationY();
-		}
-		@Override
-		public void set(View view, Float value) {
-			view.setTranslationY(value);
-		}
-	};
-
-	public static final Property<View, Float> TRANSLATION_Z = new Property<View, Float>(Float.class, "translationZ") {
-		@Override
-		public Float get(View view) {
-			return view.getTranslationZ();
-		}
-		@Override
-		public void set(View view, Float value) {
-			view.setTranslationZ(value);
-		}
-	};
-
-	public static final Property<View, Float> ALPHA = new Property<View, Float>(Float.class, "alpha") {
-		@Override
-		public Float get(View view) {
-			return view.getAlpha();
-		}
-		@Override
-		public void set(View view, Float value) {
-			view.setAlpha(value);
-		}
-	};
-
-	public View(Context context, AttributeSet attrs) {
-		this(context, attrs, 0);
-	}
-
-	public View(Context context, AttributeSet attrs, int defStyle) {
-		this(context, attrs, defStyle, 0);
-	}
-
-	public View(Context context, AttributeSet attrs, int defStyle, int defStyleRes) {
-		this.context = context;
-
-		widget = native_constructor(context, attrs);
-
-		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.View, defStyle, defStyleRes);
-		this.id = a.getResourceId(com.android.internal.R.styleable.View_id, View.NO_ID);
-		if (a.hasValue(com.android.internal.R.styleable.View_backgroundTint))
-			backgroundTint = a.getColor(com.android.internal.R.styleable.View_backgroundTint, 0);
-		if (a.hasValue(com.android.internal.R.styleable.View_background)) {
-			try {
-				Drawable background = a.getDrawable(com.android.internal.R.styleable.View_background);
-
-				if (background != null) {
-					setBackground(background);
-				}
-			} catch (Exception e) {
-				e.printStackTrace();
+			if (mPendingCheckForLongPress == null) {
+				mPendingCheckForLongPress = new CheckForLongPress();
 			}
+			mPendingCheckForLongPress.setAnchor(x, y);
+			mPendingCheckForLongPress.rememberWindowAttachCount();
+			mPendingCheckForLongPress.rememberPressedState();
+			postDelayed(mPendingCheckForLongPress, delay);
 		}
-		if (a.hasValue(com.android.internal.R.styleable.View_focusable)) {
-			TypedValue value = a.peekValue(com.android.internal.R.styleable.View_focusable);
-			if (value.type == TypedValue.TYPE_INT_BOOLEAN)
-				focusable = value.data == 0 ? NOT_FOCUSABLE : FOCUSABLE;
-			else
-				focusable = value.data;
+	}
+
+	public static View inflate(Context context, int resource, ViewGroup root) {
+		LayoutInflater factory = LayoutInflater.from(context);
+		return factory.inflate(resource, root);
+	}
+
+	public int getOverScrollMode() {
+		return mOverScrollMode;
+	}
+
+	public void setOverScrollMode(int overScrollMode) {
+		if (overScrollMode != OVER_SCROLL_ALWAYS &&
+				overScrollMode != OVER_SCROLL_IF_CONTENT_SCROLLS &&
+				overScrollMode != OVER_SCROLL_NEVER) {
+			throw new IllegalArgumentException("Invalid overscroll mode " + overScrollMode);
 		}
-		if (a.getBoolean(com.android.internal.R.styleable.View_focusableInTouchMode, false)) {
-			focusableInTouchMode = true;
-			focusable = FOCUSABLE;
-		}
-		clickable = a.getBoolean(com.android.internal.R.styleable.View_clickable, false);
-		longClickable = a.getBoolean(com.android.internal.R.styleable.View_longClickable, false);
-		hapticFeedbackEnabled = a.getBoolean(com.android.internal.R.styleable.View_hapticFeedbackEnabled, true);
-		keepScreenOn = a.getBoolean(com.android.internal.R.styleable.View_keepScreenOn, false);
-		keyboardNavigationCluster = a.getBoolean(com.android.internal.R.styleable.View_keyboardNavigationCluster, false);
-		nextFocusLeftId = a.getResourceId(com.android.internal.R.styleable.View_nextFocusLeft, NO_ID);
-		nextFocusRightId = a.getResourceId(com.android.internal.R.styleable.View_nextFocusRight, NO_ID);
-		nextFocusUpId = a.getResourceId(com.android.internal.R.styleable.View_nextFocusUp, NO_ID);
-		nextFocusDownId = a.getResourceId(com.android.internal.R.styleable.View_nextFocusDown, NO_ID);
-		nextFocusForwardId = a.getResourceId(com.android.internal.R.styleable.View_nextFocusForward, NO_ID);
-		nextClusterForwardId = a.getResourceId(com.android.internal.R.styleable.View_nextClusterForward, NO_ID);
-		fitsSystemWindows = a.getBoolean(com.android.internal.R.styleable.View_fitsSystemWindows, false);
-		if (a.hasValue(com.android.internal.R.styleable.View_visibility)) {
-			visibility = VISIBILITY_FLAGS[a.getInt(com.android.internal.R.styleable.View_visibility, 0)];
-			native_setVisibility(widget, visibility, alpha, atl_enabled);
-		}
+		mOverScrollMode = overScrollMode;
+	}
 
-		if (a.hasValue(com.android.internal.R.styleable.View_minWidth))
-			minWidth = a.getDimensionPixelSize(com.android.internal.R.styleable.View_minWidth, 0);
-
-		if (a.hasValue(com.android.internal.R.styleable.View_minHeight))
-			minHeight = a.getDimensionPixelSize(com.android.internal.R.styleable.View_minHeight, 0);
-
-		int padding = a.getDimensionPixelSize(com.android.internal.R.styleable.View_padding, -1);
-
-		int paddingVertical = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingVertical, -1);
-		int paddingHorizontal = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingHorizontal, -1);
-
-		int paddingStart = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingStart, -1);
-		int paddingEnd = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingEnd, -1);
-
-		// an edge without an attribute keeps the background's padding (AOSP)
-		int padL = paddingLeft, padT = paddingTop, padR = paddingRight, padB = paddingBottom;
-		if (padding >= 0) {
-			padL = padding;
-			padT = padding;
-			padR = padding;
-			padB = padding;
+	public void setNestedScrollingEnabled(boolean enabled) {
+		if (enabled) {
+			mPrivateFlags3 |= PFLAG3_NESTED_SCROLLING_ENABLED;
 		} else {
-			if (paddingVertical >= 0) {
-				padT = paddingVertical;
-				padB = paddingVertical;
-			} else {
-				padT = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingTop, padT);
-				padB = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingBottom, padB);
-			}
-
-			if (paddingHorizontal >= 0) {
-				padL = paddingHorizontal;
-				padR = paddingHorizontal;
-			} else {
-				padL = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingLeft, padL);
-				padR = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingRight, padR);
-
-				if (paddingStart >= 0)
-					padL = paddingStart;
-
-				if (paddingEnd >= 0)
-					padR = paddingEnd;
-			}
-		}
-
-		internalSetPadding(padL, padT, padR, padB);
-
-		if (a.hasValue(com.android.internal.R.styleable.View_tag))
-			tag = a.getText(com.android.internal.R.styleable.View_tag);
-
-		if (a.hasValue(com.android.internal.R.styleable.View_textAlignment)) {
-			int textAlignment = a.getInt(com.android.internal.R.styleable.View_textAlignment, 0);
-			setTextAlignment(textAlignment);
-		}
-
-		String handlerName = a.getString(com.android.internal.R.styleable.View_onClick);
-		if (handlerName != null)
-			setOnClickListener(new DeclaredOnClickListener(this, handlerName));
-
-		if (a.hasValue(com.android.internal.R.styleable.View_stateListAnimator)) {
-			int resId = a.getResourceId(com.android.internal.R.styleable.View_stateListAnimator, 0);
-			setStateListAnimator(AnimatorInflater.loadStateListAnimator(context, resId));
-		}
-		/* Copyright (C) 2006 The Android Open Source Project: a view with a vertical scroll bar is a
-		 * scroll container unless it says */
-		if (a.hasValue(com.android.internal.R.styleable.View_isScrollContainer))
-			scroll_container = a.getBoolean(com.android.internal.R.styleable.View_isScrollContainer, false);
-		else
-			scroll_container = (a.getInt(com.android.internal.R.styleable.View_scrollbars, 0) & 0x200 /*SCROLLBARS_VERTICAL*/) != 0;
-		a.recycle();
-		onCreateDrawableState(0);
-	}
-
-	// AOSP's states this port keeps: enabled, pressed, focused, window focused
-	protected int[] onCreateDrawableState(int extraSpace) {
-		int[] state = new int[4 + extraSpace];
-		int n = 0;
-		if (atl_enabled)
-			state[n++] = R.attr.state_enabled;
-		if (pressed)
-			state[n++] = R.attr.state_pressed;
-		if (focused)
-			state[n++] = R.attr.state_focused;
-		if (hasWindowFocus())
-			state[n++] = R.attr.state_window_focused;
-		return Arrays.copyOf(state, n + extraSpace);
-	}
-
-	/* Copyright (C) 2006 The Android Open Source Project */
-	protected static int[] mergeDrawableStates(int[] baseState, int[] additionalState) {
-		final int N = baseState.length;
-		int i = N - 1;
-		while (i >= 0 && baseState[i] == 0) {
-			i--;
-		}
-		System.arraycopy(additionalState, 0, baseState, i + 1, additionalState.length);
-		return baseState;
-	}
-
-	public View findViewById(int id) {
-		if (this.id == id)
-			return this;
-		else
-			return null;
-	}
-
-	public void onDraw(Canvas canvas) {
-		if (canvas instanceof ATLCanvas && !native_drawContent(widget, ((ATLCanvas)canvas).handle))
-			atlDrawContent(canvas);
-	}
-
-	// what the toolkit leaves to Java (ui_view_draw_content): ImageView's drawable
-	protected void atlDrawContent(Canvas canvas) {}
-
-	protected void dispatchDraw(Canvas canvas) {
-		if (canvas instanceof ATLCanvas)
-			native_drawChildren(widget, ((ATLCanvas)canvas).handle);
-	}
-	public void draw(Canvas canvas) {
-		if (canvas instanceof ATLCanvas && !native_drawBackground(widget, ((ATLCanvas)canvas).handle))
-			drawBackground(canvas);
-		onDraw(canvas);
-		// HACK: catch non critical exceptions happening in some composeUI apps
-		try {
-			dispatchDraw(canvas);
-		} catch (IllegalArgumentException e) {
-			e.printStackTrace();
+			stopNestedScroll();
+			mPrivateFlags3 &= ~PFLAG3_NESTED_SCROLLING_ENABLED;
 		}
 	}
 
-	/* Copyright (C) 2006 The Android Open Source Project */
-	// without the display list: the background stays put while the content scrolls
-	private void drawBackground(Canvas canvas) {
-		if (background == null || backgroundIsColor)
-			return;
-		Rect bounds = background.getBounds();
-		int width = getWidth(), height = getHeight();
-		if (bounds.left != 0 || bounds.top != 0 || bounds.right != width || bounds.bottom != height)
-			background.setBounds(0, 0, width, height);
-		if ((scrollX | scrollY) == 0) {
-			background.draw(canvas);
-		} else {
-			canvas.translate(scrollX, scrollY);
-			background.draw(canvas);
-			canvas.translate(-scrollX, -scrollY);
+	public boolean isNestedScrollingEnabled() {
+		return (mPrivateFlags3 & PFLAG3_NESTED_SCROLLING_ENABLED) ==
+				PFLAG3_NESTED_SCROLLING_ENABLED;
+	}
+
+	public void stopNestedScroll() {
+		if (mNestedScrollingParent != null) {
+			mNestedScrollingParent.onStopNestedScroll(this);
+			mNestedScrollingParent = null;
 		}
 	}
 
-	public View(Context context) {
-		this(context, null);
-	}
-
-	public final ViewParent getParent() {
-		return parent;
-	}
-
-	public void setLayoutParams(ViewGroup.LayoutParams params) {
-		if (params == null) {
-			throw new NullPointerException("Layout parameters cannot be null");
-		}
-		params.resolveLayoutDirection(getLayoutDirection());
-
-		int gravity = params.gravity;
-		if (gravity == -1 && parent instanceof View)
-			gravity = ((View)parent).gravity;
-
-		int leftMargin = 0;
-		int topMargin = 0;
-		int rightMargin = 0;
-		int bottomMargin = 0;
-		if (params instanceof ViewGroup.MarginLayoutParams) {
-			leftMargin = ((ViewGroup.MarginLayoutParams)params).leftMargin;
-			topMargin = ((ViewGroup.MarginLayoutParams)params).topMargin;
-			rightMargin = ((ViewGroup.MarginLayoutParams)params).rightMargin;
-			bottomMargin = ((ViewGroup.MarginLayoutParams)params).bottomMargin;
-		}
-
-		native_setLayoutParams(widget, params.width, params.height, gravity, params.weight, leftMargin, topMargin, rightMargin, bottomMargin);
-
-		layout_params = params;
-	}
-
-	public ViewGroup.LayoutParams getLayoutParams() {
-		return layout_params;
-	}
-
-	protected final void setMeasuredDimension(int measuredWidth, int measuredHeight) {
-		this.measuredWidth = measuredWidth;
-		this.measuredHeight = measuredHeight;
-	}
-
-	public Resources getResources() {
-		return this.context.getResources();
-	}
-
-	public void setGravity(int gravity) {
-		this.gravity = gravity;
-	}
-
-	private OnTouchListener on_touch_listener = null;
-
-	/* Copyright (C) 2006 The Android Open Source Project: dispatchTouchEvent to UnsetPressedState */
-	public boolean dispatchTouchEvent(MotionEvent event) {
-		if (event.isTargetAccessibilityFocus()) {
-			if (!isAccessibilityFocused())
-				return false;
-			event.setTargetAccessibilityFocus(false);
-		}
-		boolean result = false;
-		if (on_touch_listener != null && atl_enabled && on_touch_listener.onTouch(this, event))
-			result = true;
-		if (!result && onTouchEvent(event))
-			result = true;
-		return result;
-	}
-
-	public boolean onTouchEvent(MotionEvent event) {
-		final float x = event.getX();
-		final float y = event.getY();
-		final int action = event.getAction();
-
-		final boolean clickable = this.clickable || longClickable;
-
-		if (!atl_enabled) {
-			if (action == MotionEvent.ACTION_UP && pressed) {
-				setPressed(false);
-			}
-			// A disabled view that is clickable still consumes the touch
-			// events, it just doesn't respond to them.
-			return clickable;
-		}
-
-		if (!clickable)
-			return false;
-
-		switch (action) {
-			case MotionEvent.ACTION_UP:
-				boolean prepressed = this.prepressed;
-				if (pressed || prepressed) {
-					// take focus if we don't have it already and we should in
-					// touch mode.
-					boolean focusTaken = false;
-					if (isFocusable() && isFocusableInTouchMode() && !isFocused()) {
-						focusTaken = requestFocus();
-					}
-
-					if (prepressed) {
-						// The button is being released before we actually
-						// showed it as pressed.  Make it show the pressed
-						// state now (before scheduling the click) to ensure
-						// the user sees it.
-						setPressed(true);
-					}
-
-					if (!hasPerformedLongPress && !ignoreNextUpEvent) {
-						// This is a tap, so remove the longpress check
-						removeLongPressCallback();
-
-						// Only perform take click actions if we were in the pressed state
-						if (!focusTaken) {
-							// Use a Runnable and post this rather than calling
-							// performClick directly. This lets other visual state
-							// of the view update before click actions start.
-							if (performClick == null) {
-								performClick = new PerformClick();
-							}
-							if (!post(performClick)) {
-								performClickInternal();
-							}
-						}
-					}
-
-					if (unsetPressedState == null) {
-						unsetPressedState = new UnsetPressedState();
-					}
-
-					if (prepressed) {
-						postDelayed(unsetPressedState, ViewConfiguration.getPressedStateDuration());
-					} else if (!post(unsetPressedState)) {
-						// If the post failed, unpress right now
-						unsetPressedState.run();
-					}
-
-					removeTapCallback();
+	public boolean dispatchNestedScroll(int dxConsumed, int dyConsumed,
+			int dxUnconsumed, int dyUnconsumed, int[] offsetInWindow) {
+		if (isNestedScrollingEnabled() && mNestedScrollingParent != null) {
+			if (dxConsumed != 0 || dyConsumed != 0 || dxUnconsumed != 0 || dyUnconsumed != 0) {
+				int startX = 0;
+				int startY = 0;
+				if (offsetInWindow != null) {
+					getLocationInWindow(offsetInWindow);
+					startX = offsetInWindow[0];
+					startY = offsetInWindow[1];
 				}
-				ignoreNextUpEvent = false;
-				break;
 
-			case MotionEvent.ACTION_DOWN:
-				hasPerformedLongPress = false;
+				mNestedScrollingParent.onNestedScroll(this, dxConsumed, dyConsumed,
+						dxUnconsumed, dyUnconsumed);
 
-				// For views inside a scrolling container, delay the pressed feedback for
-				// a short period in case this is a scroll.
-				if (isInScrollingContainer()) {
-					this.prepressed = true;
-					if (pendingCheckForTap == null) {
-						pendingCheckForTap = new CheckForTap();
-					}
-					pendingCheckForTap.x = event.getX();
-					pendingCheckForTap.y = event.getY();
-					postDelayed(pendingCheckForTap, ViewConfiguration.getTapTimeout());
-				} else {
-					// Not inside a scrolling container, so show the feedback right away
-					setPressed(true);
-					checkForLongClick(ViewConfiguration.getLongPressTimeout(), x, y);
+				if (offsetInWindow != null) {
+					getLocationInWindow(offsetInWindow);
+					offsetInWindow[0] -= startX;
+					offsetInWindow[1] -= startY;
 				}
-				break;
-
-			case MotionEvent.ACTION_CANCEL:
-				setPressed(false);
-				removeTapCallback();
-				removeLongPressCallback();
-				hasPerformedLongPress = false;
-				ignoreNextUpEvent = false;
-				break;
-
-			case MotionEvent.ACTION_MOVE:
-				// Be lenient about moving outside of buttons
-				if (!pointInView(x, y, ViewConfiguration.get(context).getScaledTouchSlop())) {
-					// Outside button
-					// Remove any future long press/tap checks
-					removeTapCallback();
-					removeLongPressCallback();
-					if (pressed) {
-						setPressed(false);
-					}
-				}
-				break;
-		}
-
-		return true;
-	}
-
-	public boolean isInScrollingContainer() {
-		ViewParent p = getParent();
-		while (p != null && p instanceof ViewGroup) {
-			if (((ViewGroup)p).shouldDelayChildPressedState()) {
 				return true;
+			} else if (offsetInWindow != null) {
+				offsetInWindow[0] = 0;
+				offsetInWindow[1] = 0;
 			}
-			p = p.getParent();
 		}
 		return false;
 	}
 
-	public boolean pointInView(float localX, float localY, float slop) {
-		return localX >= -slop && localY >= -slop && localX < ((right - left) + slop) && localY < ((bottom - top) + slop);
-	}
+	public boolean dispatchNestedPreScroll(int dx, int dy,
+			int[] consumed, int[] offsetInWindow) {
+		if (isNestedScrollingEnabled() && mNestedScrollingParent != null) {
+			if (dx != 0 || dy != 0) {
+				int startX = 0;
+				int startY = 0;
+				if (offsetInWindow != null) {
+					getLocationInWindow(offsetInWindow);
+					startX = offsetInWindow[0];
+					startY = offsetInWindow[1];
+				}
 
-	final boolean pointInView(float localX, float localY) {
-		return pointInView(localX, localY, 0);
-	}
+				if (consumed == null) {
+					if (mTempNestedScrollConsumed == null) {
+						mTempNestedScrollConsumed = new int[2];
+					}
+					consumed = mTempNestedScrollConsumed;
+				}
+				consumed[0] = 0;
+				consumed[1] = 0;
+				mNestedScrollingParent.onNestedPreScroll(this, dx, dy, consumed);
 
-	protected boolean canReceivePointerEvents() {
-		return visibility == VISIBLE || getAnimation() != null;
-	}
-
-	private boolean prepressed;
-	private boolean hasPerformedLongPress;
-	private boolean ignoreNextUpEvent;
-	private CheckForLongPress pendingCheckForLongPress;
-	private CheckForTap pendingCheckForTap;
-	private PerformClick performClick;
-	private UnsetPressedState unsetPressedState;
-
-	private void checkForLongClick(long delay, float x, float y) {
-		if (longClickable) {
-			hasPerformedLongPress = false;
-
-			if (pendingCheckForLongPress == null) {
-				pendingCheckForLongPress = new CheckForLongPress();
+				if (offsetInWindow != null) {
+					getLocationInWindow(offsetInWindow);
+					offsetInWindow[0] -= startX;
+					offsetInWindow[1] -= startY;
+				}
+				return consumed[0] != 0 || consumed[1] != 0;
+			} else if (offsetInWindow != null) {
+				offsetInWindow[0] = 0;
+				offsetInWindow[1] = 0;
 			}
-			pendingCheckForLongPress.x = x;
-			pendingCheckForLongPress.y = y;
-			pendingCheckForLongPress.originalPressedState = isPressed();
-			postDelayed(pendingCheckForLongPress, delay);
+		}
+		return false;
+	}
+
+	public boolean dispatchNestedFling(float velocityX, float velocityY, boolean consumed) {
+		if (isNestedScrollingEnabled() && mNestedScrollingParent != null) {
+			return mNestedScrollingParent.onNestedFling(this, velocityX, velocityY, consumed);
+		}
+		return false;
+	}
+
+	public boolean dispatchNestedPreFling(float velocityX, float velocityY) {
+		if (isNestedScrollingEnabled() && mNestedScrollingParent != null) {
+			return mNestedScrollingParent.onNestedPreFling(this, velocityX, velocityY);
+		}
+		return false;
+	}
+
+	public int getRawTextDirection() {
+		return (mPrivateFlags2 & PFLAG2_TEXT_DIRECTION_MASK) >> PFLAG2_TEXT_DIRECTION_MASK_SHIFT;
+	}
+
+	public void setTextDirection(int textDirection) {
+		if (getRawTextDirection() != textDirection) {
+			mPrivateFlags2 &= ~PFLAG2_TEXT_DIRECTION_MASK;
+			resetResolvedTextDirection();
+
+			mPrivateFlags2 |= ((textDirection << PFLAG2_TEXT_DIRECTION_MASK_SHIFT) & PFLAG2_TEXT_DIRECTION_MASK);
+
+			resolveTextDirection();
+
+			onRtlPropertiesChanged(getLayoutDirection());
+
+			requestLayout();
+			invalidate(true);
 		}
 	}
 
-	private void removeLongPressCallback() {
-		if (pendingCheckForLongPress != null) {
-			removeCallbacks(pendingCheckForLongPress);
+	public int getTextDirection() {
+		return (mPrivateFlags2 & PFLAG2_TEXT_DIRECTION_RESOLVED_MASK) >> PFLAG2_TEXT_DIRECTION_RESOLVED_MASK_SHIFT;
+	}
+
+	public boolean resolveTextDirection() {
+		mPrivateFlags2 &= ~(PFLAG2_TEXT_DIRECTION_RESOLVED | PFLAG2_TEXT_DIRECTION_RESOLVED_MASK);
+
+		if (hasRtlSupport()) {
+			final int textDirection = getRawTextDirection();
+			switch(textDirection) {
+				case TEXT_DIRECTION_INHERIT:
+					if (!canResolveTextDirection()) {
+						mPrivateFlags2 |= PFLAG2_TEXT_DIRECTION_RESOLVED_DEFAULT;
+
+						return false;
+					}
+
+					try {
+						if (!(!(parent instanceof ViewGroup) || ((ViewGroup) parent).isTextDirectionResolved())) {
+							mPrivateFlags2 |= PFLAG2_TEXT_DIRECTION_RESOLVED_DEFAULT;
+
+							return false;
+						}
+					} catch (AbstractMethodError e) {
+						Log.e(VIEW_LOG_TAG, parent.getClass().getSimpleName() +
+								" does not fully implement ViewParent", e);
+						mPrivateFlags2 |= PFLAG2_TEXT_DIRECTION_RESOLVED |
+								PFLAG2_TEXT_DIRECTION_RESOLVED_DEFAULT;
+						return true;
+					}
+
+					int parentResolvedDirection;
+					try {
+						parentResolvedDirection = (parent instanceof ViewGroup ? ((ViewGroup) parent).getTextDirection() : TEXT_DIRECTION_RESOLVED_DEFAULT);
+					} catch (AbstractMethodError e) {
+						Log.e(VIEW_LOG_TAG, parent.getClass().getSimpleName() +
+								" does not fully implement ViewParent", e);
+						parentResolvedDirection = TEXT_DIRECTION_LTR;
+					}
+					switch (parentResolvedDirection) {
+						case TEXT_DIRECTION_FIRST_STRONG:
+						case TEXT_DIRECTION_ANY_RTL:
+						case TEXT_DIRECTION_LTR:
+						case TEXT_DIRECTION_RTL:
+						case TEXT_DIRECTION_LOCALE:
+						case TEXT_DIRECTION_FIRST_STRONG_LTR:
+						case TEXT_DIRECTION_FIRST_STRONG_RTL:
+							mPrivateFlags2 |=
+									(parentResolvedDirection << PFLAG2_TEXT_DIRECTION_RESOLVED_MASK_SHIFT);
+							break;
+						default:
+
+							mPrivateFlags2 |= PFLAG2_TEXT_DIRECTION_RESOLVED_DEFAULT;
+					}
+					break;
+				case TEXT_DIRECTION_FIRST_STRONG:
+				case TEXT_DIRECTION_ANY_RTL:
+				case TEXT_DIRECTION_LTR:
+				case TEXT_DIRECTION_RTL:
+				case TEXT_DIRECTION_LOCALE:
+				case TEXT_DIRECTION_FIRST_STRONG_LTR:
+				case TEXT_DIRECTION_FIRST_STRONG_RTL:
+
+					mPrivateFlags2 |= (textDirection << PFLAG2_TEXT_DIRECTION_RESOLVED_MASK_SHIFT);
+					break;
+				default:
+
+					mPrivateFlags2 |= PFLAG2_TEXT_DIRECTION_RESOLVED_DEFAULT;
+			}
+		} else {
+			mPrivateFlags2 |= PFLAG2_TEXT_DIRECTION_RESOLVED_DEFAULT;
+		}
+
+		mPrivateFlags2 |= PFLAG2_TEXT_DIRECTION_RESOLVED;
+		return true;
+	}
+
+	public boolean canResolveTextDirection() {
+		switch (getRawTextDirection()) {
+			case TEXT_DIRECTION_INHERIT:
+				if (parent != null) {
+					try {
+						return (!(parent instanceof ViewGroup) || ((ViewGroup) parent).canResolveTextDirection());
+					} catch (AbstractMethodError e) {
+						Log.e(VIEW_LOG_TAG, parent.getClass().getSimpleName() +
+								" does not fully implement ViewParent", e);
+					}
+				}
+				return false;
+
+			default:
+				return true;
 		}
 	}
 
-	private void removeTapCallback() {
-		if (pendingCheckForTap != null) {
-			prepressed = false;
-			removeCallbacks(pendingCheckForTap);
+	public void resetResolvedTextDirection() {
+		mPrivateFlags2 &= ~(PFLAG2_TEXT_DIRECTION_RESOLVED | PFLAG2_TEXT_DIRECTION_RESOLVED_MASK);
+
+		mPrivateFlags2 |= PFLAG2_TEXT_DIRECTION_RESOLVED_DEFAULT;
+	}
+
+	public boolean isTextDirectionInherited() {
+		return (getRawTextDirection() == TEXT_DIRECTION_INHERIT);
+	}
+
+	public boolean isTextDirectionResolved() {
+		return (mPrivateFlags2 & PFLAG2_TEXT_DIRECTION_RESOLVED) == PFLAG2_TEXT_DIRECTION_RESOLVED;
+	}
+
+	public int getRawTextAlignment() {
+		return (mPrivateFlags2 & PFLAG2_TEXT_ALIGNMENT_MASK) >> PFLAG2_TEXT_ALIGNMENT_MASK_SHIFT;
+	}
+
+	public void setTextAlignment(int textAlignment) {
+		if (textAlignment != getRawTextAlignment()) {
+			mPrivateFlags2 &= ~PFLAG2_TEXT_ALIGNMENT_MASK;
+			resetResolvedTextAlignment();
+
+			mPrivateFlags2 |=
+					((textAlignment << PFLAG2_TEXT_ALIGNMENT_MASK_SHIFT) & PFLAG2_TEXT_ALIGNMENT_MASK);
+
+			resolveTextAlignment();
+
+			onRtlPropertiesChanged(getLayoutDirection());
+
+			requestLayout();
+			invalidate(true);
 		}
 	}
 
-	private void removePerformClickCallback() {
-		if (performClick != null) {
-			removeCallbacks(performClick);
+	public int getTextAlignment() {
+		return (mPrivateFlags2 & PFLAG2_TEXT_ALIGNMENT_RESOLVED_MASK) >>
+				PFLAG2_TEXT_ALIGNMENT_RESOLVED_MASK_SHIFT;
+	}
+
+	public boolean resolveTextAlignment() {
+		boolean resolved = resolveTextAlignmentFlags();
+		int alignment = getTextAlignment();
+		int sent = alignment == TEXT_ALIGNMENT_CENTER ? 1
+				: alignment == TEXT_ALIGNMENT_TEXT_END || alignment == TEXT_ALIGNMENT_VIEW_END ? 2 : 0;
+		if (sent != sentTextAlignment) {
+			sentTextAlignment = sent;
+			native_setTextAlignment(widget, sent);
+		}
+		return resolved;
+	}
+
+	// UI_TEXT_ALIGN_*: start, center, end; gravity alignment goes as start
+	private int sentTextAlignment;
+
+	// AOSP resolves it only in an app with supportsRtl; ATL resolves it in every app
+	private boolean resolveTextAlignmentFlags() {
+		mPrivateFlags2 &= ~(PFLAG2_TEXT_ALIGNMENT_RESOLVED | PFLAG2_TEXT_ALIGNMENT_RESOLVED_MASK);
+
+		final int textAlignment = getRawTextAlignment();
+		switch (textAlignment) {
+			case TEXT_ALIGNMENT_INHERIT:
+
+				if (!canResolveTextAlignment()) {
+					mPrivateFlags2 |= PFLAG2_TEXT_ALIGNMENT_RESOLVED_DEFAULT;
+
+					return false;
+				}
+
+				try {
+					if (!(!(parent instanceof ViewGroup) || ((ViewGroup) parent).isTextAlignmentResolved())) {
+						mPrivateFlags2 |= PFLAG2_TEXT_ALIGNMENT_RESOLVED_DEFAULT;
+
+						return false;
+					}
+				} catch (AbstractMethodError e) {
+					Log.e(VIEW_LOG_TAG, parent.getClass().getSimpleName() +
+							" does not fully implement ViewParent", e);
+					mPrivateFlags2 |= PFLAG2_TEXT_ALIGNMENT_RESOLVED |
+							PFLAG2_TEXT_ALIGNMENT_RESOLVED_DEFAULT;
+					return true;
+				}
+
+				int parentResolvedTextAlignment;
+				try {
+					parentResolvedTextAlignment = (parent instanceof ViewGroup ? ((ViewGroup) parent).getTextAlignment() : TEXT_ALIGNMENT_RESOLVED_DEFAULT);
+				} catch (AbstractMethodError e) {
+					Log.e(VIEW_LOG_TAG, parent.getClass().getSimpleName() +
+							" does not fully implement ViewParent", e);
+					parentResolvedTextAlignment = TEXT_ALIGNMENT_GRAVITY;
+				}
+				switch (parentResolvedTextAlignment) {
+					case TEXT_ALIGNMENT_GRAVITY:
+					case TEXT_ALIGNMENT_TEXT_START:
+					case TEXT_ALIGNMENT_TEXT_END:
+					case TEXT_ALIGNMENT_CENTER:
+					case TEXT_ALIGNMENT_VIEW_START:
+					case TEXT_ALIGNMENT_VIEW_END:
+
+						mPrivateFlags2 |=
+								(parentResolvedTextAlignment << PFLAG2_TEXT_ALIGNMENT_RESOLVED_MASK_SHIFT);
+						break;
+					default:
+
+						mPrivateFlags2 |= PFLAG2_TEXT_ALIGNMENT_RESOLVED_DEFAULT;
+				}
+				break;
+			case TEXT_ALIGNMENT_GRAVITY:
+			case TEXT_ALIGNMENT_TEXT_START:
+			case TEXT_ALIGNMENT_TEXT_END:
+			case TEXT_ALIGNMENT_CENTER:
+			case TEXT_ALIGNMENT_VIEW_START:
+			case TEXT_ALIGNMENT_VIEW_END:
+
+				mPrivateFlags2 |= (textAlignment << PFLAG2_TEXT_ALIGNMENT_RESOLVED_MASK_SHIFT);
+				break;
+			default:
+
+				mPrivateFlags2 |= PFLAG2_TEXT_ALIGNMENT_RESOLVED_DEFAULT;
+		}
+
+		mPrivateFlags2 |= PFLAG2_TEXT_ALIGNMENT_RESOLVED;
+		return true;
+	}
+
+	public boolean canResolveTextAlignment() {
+		switch (getRawTextAlignment()) {
+			case TEXT_DIRECTION_INHERIT:
+				if (parent != null) {
+					try {
+						return (!(parent instanceof ViewGroup) || ((ViewGroup) parent).canResolveTextAlignment());
+					} catch (AbstractMethodError e) {
+						Log.e(VIEW_LOG_TAG, parent.getClass().getSimpleName() +
+								" does not fully implement ViewParent", e);
+					}
+				}
+				return false;
+
+			default:
+				return true;
 		}
 	}
 
-	private void removeUnsetPressCallback() {
-		if (pressed && unsetPressedState != null) {
-			setPressed(false);
-			removeCallbacks(unsetPressedState);
+	public void resetResolvedTextAlignment() {
+		mPrivateFlags2 &= ~(PFLAG2_TEXT_ALIGNMENT_RESOLVED | PFLAG2_TEXT_ALIGNMENT_RESOLVED_MASK);
+
+		mPrivateFlags2 |= PFLAG2_TEXT_ALIGNMENT_RESOLVED_DEFAULT;
+	}
+
+	public boolean isTextAlignmentInherited() {
+		return (getRawTextAlignment() == TEXT_ALIGNMENT_INHERIT);
+	}
+
+	public boolean isTextAlignmentResolved() {
+		return (mPrivateFlags2 & PFLAG2_TEXT_ALIGNMENT_RESOLVED) == PFLAG2_TEXT_ALIGNMENT_RESOLVED;
+	}
+
+	public static int generateViewId() {
+		for (;;) {
+			final int result = sNextGeneratedId.get();
+
+			int newValue = result + 1;
+			if (newValue > 0x00FFFFFF) newValue = 1;
+			if (sNextGeneratedId.compareAndSet(result, newValue)) {
+				return result;
+			}
 		}
 	}
 
-	public void cancelLongPress() {
-		removeLongPressCallback();
+	public interface OnCapturedPointerListener {
+		boolean onCapturedPointer(View view, MotionEvent event);
+	}
 
-		/*
-		 * The prepressed state handled by the tap callback is a display
-		 * construct, but the tap callback will post a long press callback
-		 * less its own timeout. Remove it here.
-		 */
-		removeTapCallback();
+	public static final Property<View, Float> X = new FloatProperty<View>("x") {
+		@Override
+		public void setValue(View object, float value) {
+			object.setX(value);
+		}
+
+		@Override
+		public Float get(View object) {
+			return object.getX();
+		}
+	};
+
+	public static class MeasureSpec {
+		private static final int MODE_SHIFT = 30;
+		private static final int MODE_MASK  = 0x3 << MODE_SHIFT;
+
+		public @interface MeasureSpecMode {}
+
+		public static final int UNSPECIFIED = 0 << MODE_SHIFT;
+
+		public static final int EXACTLY     = 1 << MODE_SHIFT;
+
+		public static final int AT_MOST     = 2 << MODE_SHIFT;
+
+		public static int makeMeasureSpec(int size,
+										  int mode) {
+			if (sUseBrokenMakeMeasureSpec) {
+				return size + mode;
+			} else {
+				return (size & ~MODE_MASK) | (mode & MODE_MASK);
+			}
+		}
+
+		public static int makeSafeMeasureSpec(int size, int mode) {
+			if (sUseZeroUnspecifiedMeasureSpec && mode == UNSPECIFIED) {
+				return 0;
+			}
+			return makeMeasureSpec(size, mode);
+		}
+
+		public static int getMode(int measureSpec) {
+			return (measureSpec & MODE_MASK);
+		}
+
+		public static int getSize(int measureSpec) {
+			return (measureSpec & ~MODE_MASK);
+		}
+
+		static int adjust(int measureSpec, int delta) {
+			final int mode = getMode(measureSpec);
+			int size = getSize(measureSpec);
+			if (mode == UNSPECIFIED) {
+				return makeMeasureSpec(size, UNSPECIFIED);
+			}
+			size += delta;
+			if (size < 0) {
+				Log.e(VIEW_LOG_TAG, "MeasureSpec.adjust: new size would be negative! (" + size +
+						") spec: " + toString(measureSpec) + " delta: " + delta);
+				size = 0;
+			}
+			return makeMeasureSpec(size, mode);
+		}
+
+		public static String toString(int measureSpec) {
+			int mode = getMode(measureSpec);
+			int size = getSize(measureSpec);
+
+			StringBuilder sb = new StringBuilder("MeasureSpec: ");
+
+			if (mode == UNSPECIFIED)
+				sb.append("UNSPECIFIED ");
+			else if (mode == EXACTLY)
+				sb.append("EXACTLY ");
+			else if (mode == AT_MOST)
+				sb.append("AT_MOST ");
+			else
+				sb.append(mode).append(" ");
+
+			sb.append(size);
+			return sb.toString();
+		}
 	}
 
 	private final class CheckForLongPress implements Runnable {
-		float x;
-		float y;
-		boolean originalPressedState;
+		private int mOriginalWindowAttachCount;
+		private float mX;
+		private float mY;
+		private boolean mOriginalPressedState;
 
 		@Override
 		public void run() {
-			if (originalPressedState == isPressed() && parent != null) {
-				if (performLongClick(x, y)) {
-					hasPerformedLongPress = true;
+			if ((mOriginalPressedState == isPressed()) && (parent != null)
+					&& mOriginalWindowAttachCount == mWindowAttachCount) {
+				if (performLongClick(mX, mY)) {
+					mHasPerformedLongPress = true;
 				}
 			}
+		}
+
+		public void setAnchor(float x, float y) {
+			mX = x;
+			mY = y;
+		}
+
+		public void rememberWindowAttachCount() {
+			mOriginalWindowAttachCount = mWindowAttachCount;
+		}
+
+		public void rememberPressedState() {
+			mOriginalPressedState = isPressed();
 		}
 	}
 
@@ -1544,9 +6211,10 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 
 		@Override
 		public void run() {
-			prepressed = false;
-			setPressed(true);
-			final long delay = ViewConfiguration.getLongPressTimeout() - ViewConfiguration.getTapTimeout();
+			mPrivateFlags &= ~PFLAG_PREPRESSED;
+			setPressed(true, x, y);
+			final long delay =
+					ViewConfiguration.getLongPressTimeout() - ViewConfiguration.getTapTimeout();
 			checkForLongClick(delay, x, y);
 		}
 	}
@@ -1558,6 +6226,77 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 		}
 	}
 
+	public final void setTransitionName(String transitionName) {
+		mTransitionName = transitionName;
+	}
+
+	public String getTransitionName() {
+		return mTransitionName;
+	}
+
+	public interface OnKeyListener {
+		boolean onKey(View v, int keyCode, KeyEvent event);
+	}
+
+	public interface OnUnhandledKeyEventListener {
+		default boolean onUnhandledKeyEvent(View v, KeyEvent event) {
+			return false;
+		}
+	}
+
+	public interface OnTouchListener {
+		boolean onTouch(View v, MotionEvent event);
+	}
+
+	public interface OnHoverListener {
+		default boolean onHover(View v, MotionEvent event) {
+			return false;
+		}
+	}
+
+	public interface OnGenericMotionListener {
+		default boolean onGenericMotion(View v, MotionEvent event) {
+			return false;
+		}
+	}
+
+	public interface OnLongClickListener {
+		boolean onLongClick(View v);
+	}
+
+	public interface OnDragListener {
+	}
+
+	public interface OnFocusChangeListener {
+		void onFocusChange(View v, boolean hasFocus);
+	}
+
+	public interface OnClickListener {
+		void onClick(View v);
+	}
+
+	public interface OnContextClickListener {
+		boolean onContextClick(View v);
+	}
+
+	public interface OnCreateContextMenuListener {
+		default void onCreateContextMenu(ContextMenu menu, View v, ContextMenu.ContextMenuInfo menuInfo) {}
+	}
+
+	public interface OnSystemUiVisibilityChangeListener {
+		public void onSystemUiVisibilityChange(int visibility);
+	}
+
+	public interface OnAttachStateChangeListener {
+		public void onViewAttachedToWindow(View v);
+
+		public void onViewDetachedFromWindow(View v);
+	}
+
+	public interface OnApplyWindowInsetsListener {
+		public WindowInsets onApplyWindowInsets(View v, WindowInsets insets);
+	}
+
 	private final class UnsetPressedState implements Runnable {
 		@Override
 		public void run() {
@@ -1565,1212 +6304,383 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 		}
 	}
 
-	private boolean performClickInternal() {
-		return performClick();
-	}
+	private static class MatchIdPredicate implements Predicate<View> {
+		public int mId;
 
-	public void setOnTouchListener(OnTouchListener l) {
-		on_touch_listener = l;
-	}
-	private OnClickListener on_click_listener = null;
-	public void setOnClickListener(OnClickListener l) {
-		if (!clickable)
-			setClickable(true);
-		on_click_listener = l;
-	}
-
-	private OnScrollChangeListener on_scroll_change_listener = null;
-	public void setOnScrollChangeListener(OnScrollChangeListener l) {
-		on_scroll_change_listener = l;
-	}
-
-	private OnSystemUiVisibilityChangeListener on_system_ui_visibility_change_listener;
-
-	public void setOnSystemUiVisibilityChangeListener(OnSystemUiVisibilityChangeListener l) {
-		on_system_ui_visibility_change_listener = l;
-	}
-
-	/* Copyright (C) 2006 The Android Open Source Project */
-	public void dispatchSystemUiVisibilityChanged(int visibility) {
-		if (on_system_ui_visibility_change_listener != null)
-			on_system_ui_visibility_change_listener.onSystemUiVisibilityChange(visibility & 0x3ff7 /*PUBLIC_STATUS_BAR_VISIBILITY_MASK*/);
-	}
-	public final int getWidth() {
-		return right - left;
-	}
-	public final int getHeight() {
-		return bottom - top;
-	}
-
-	protected native long native_constructor(Context context, AttributeSet attrs); // will create a custom GtkWidget with a custom drawing function
-	public native void native_setLayoutParams(long widget, int width, int height, int gravity, float weight, int leftMargin, int topMargin, int rightMargin, int bottomMargin);
-	protected native void native_destructor(long widget);
-	/**
-	 * We decide between simple widgets which handles MEASURE_SPEC_AT_MOST the same way as
-	 * MEASURE_SPEC_EXACTLY, and complex widgets which handles MEASURE_SPEC_AT_MOST by measuring the content
-	 */
-	protected native void native_measure(long widget, int widthMeasureSpec, int heightMeasureSpec);
-	protected native void native_layout(long widget, int l, int t, int r, int b, boolean relayout);
-	protected native void native_requestLayout(long widget);
-	protected native void native_setBackgroundDrawable(long widget, long paintable);
-
-	private native void native_setTextAlignment(long widget, int alignment);
-
-	protected native boolean native_drawBackground(long widget, long canvas);
-	protected native boolean native_drawContent(long widget, long canvas);
-	protected void native_drawChildren(long widget, long canvas) {} // override in ViewGroup
-
-	// --- stubs
-
-	public void setContentDescription(CharSequence contentDescription) {}
-
-	public void setId(int id) {
-		this.id = id;
-	}
-
-	private OnKeyListener on_key_listener;
-	public void setOnKeyListener(OnKeyListener l) {
-		on_key_listener = l;
-	}
-
-	public void setFocusable(boolean focusable) {
-		setFocusable(focusable ? FOCUSABLE : NOT_FOCUSABLE);
-	}
-	public void setFocusable(int focusable) {
-		if (focusable == NOT_FOCUSABLE)
-			focusableInTouchMode = false;
-		this.focusable = focusable;
-		if (!isFocusable())
-			clearFocus();
-	}
-	public int getFocusable() {
-		return focusable;
-	}
-	public void setFocusableInTouchMode(boolean focusableInTouchMode) {
-		// Focusable in touch mode should always be set before the focusable flag
-		// otherwise, setting the focusable flag will trigger a focusableViewAvailable()
-		// which, in touch mode, will not successfully request focus on this view
-		// because the focusable in touch mode flag is not set
-		this.focusableInTouchMode = focusableInTouchMode;
-		if (focusableInTouchMode)
-			focusable = FOCUSABLE;
-	}
-	public final boolean isFocusableInTouchMode() {
-		return focusableInTouchMode;
-	}
-	public final boolean requestFocus() {
-		return requestFocus(View.FOCUS_DOWN);
-	}
-	public final boolean requestFocus(int direction) {
-		return requestFocus(direction, null);
-	}
-
-	/* Copyright (C) 2006 The Android Open Source Project: requestFocus to getKeyDispatcherState */
-	public boolean requestFocus(int direction, Rect previouslyFocusedRect) {
-		return requestFocusNoSearch(direction, previouslyFocusedRect);
-	}
-
-	private boolean requestFocusNoSearch(int direction, Rect previouslyFocusedRect) {
-		// need to be focusable
-		if (!canTakeFocus()) {
-			return false;
+		@Override
+		public boolean test(View view) {
+			return (view.id == mId);
 		}
-
-		// need to be focusable in touch mode if in touch mode
-		if (isInTouchMode() && !focusableInTouchMode) {
-			return false;
-		}
-
-		// need to not have any parents blocking us
-		if (hasAncestorThatBlocksDescendantFocus()) {
-			return false;
-		}
-
-		handleFocusGainInternal(direction, previouslyFocusedRect);
-		return true;
 	}
 
-	private boolean canTakeFocus() {
-		return visibility == VISIBLE && isFocusable() && atl_enabled;
-	}
-
-	private boolean hasAncestorThatBlocksDescendantFocus() {
-		ViewParent ancestor = parent;
-		while (ancestor instanceof ViewGroup) {
-			final ViewGroup vgAncestor = (ViewGroup)ancestor;
-			if (vgAncestor.getDescendantFocusability() == ViewGroup.FOCUS_BLOCK_DESCENDANTS) {
-				return true;
+	private int getFocusableAttribute(TypedArray attributes) {
+		TypedValue val = new TypedValue();
+		if (attributes.getValue(com.android.internal.R.styleable.View_focusable, val)) {
+			if (val.type == TypedValue.TYPE_INT_BOOLEAN) {
+				return (val.data == 0 ? NOT_FOCUSABLE : FOCUSABLE);
 			} else {
-				ancestor = vgAncestor.getParent();
+				return val.data;
 			}
-		}
-		return false;
-	}
-
-	public final boolean requestFocusFromTouch() {
-		// Leave touch mode if we need to
-		if (isInTouchMode())
-			ATLInput.ensureTouchMode(false, getRootView());
-		return requestFocus(View.FOCUS_DOWN);
-	}
-
-	void handleFocusGainInternal(int direction, Rect previouslyFocusedRect) {
-		if (!focused) {
-			focused = true;
-
-			View oldFocus = getRootView().findFocus();
-
-			if (parent != null) {
-				parent.requestChildFocus(this, this);
-			}
-			if (attachedWindow != null && attachedWindow.view_tree_observer != null)
-				attachedWindow.view_tree_observer.dispatchOnGlobalFocusChange(oldFocus, this);
-
-			native_setFocused(widget, true);
-			onFocusChanged(true, direction, previouslyFocusedRect);
-			refreshDrawableState();
-			if (attachedWindow != null)
-				attachedWindow.atlFocusMoved();
-		}
-	}
-
-	// the toolkit's focus moves to the view Java holds focused
-	public void atlToolkitRefocus() {
-		native_setFocused(widget, true);
-	}
-
-	public void clearFocus() {
-		final boolean refocus = sAlwaysAssignFocus() || !isInTouchMode();
-		clearFocusInternal(null, true, refocus);
-	}
-
-	// apps before P get the first focusable focused again after a clearFocus
-	private boolean sAlwaysAssignFocus() {
-		return context.getApplicationInfo().targetSdkVersion < 28;
-	}
-
-	void clearFocusInternal(View focused, boolean propagate, boolean refocus) {
-		if (this.focused) {
-			this.focused = false;
-
-			if (propagate && parent != null) {
-				parent.clearChildFocus(this);
-			}
-
-			native_setFocused(widget, false);
-			onFocusChanged(false, 0, null);
-			refreshDrawableState();
-
-			if (propagate && (!refocus || !rootViewRequestFocus()))
-				notifyGlobalFocusCleared(this);
-		}
-	}
-
-	// the focus went and no other came: OnGlobalFocusChangeListener hears (old, null)
-	void notifyGlobalFocusCleared(View oldFocus) {
-		if (oldFocus != null && attachedWindow != null && attachedWindow.view_tree_observer != null)
-			attachedWindow.view_tree_observer.dispatchOnGlobalFocusChange(oldFocus, null);
-	}
-
-	boolean rootViewRequestFocus() {
-		final View root = getRootView();
-		return root != null && root.requestFocus();
-	}
-
-	void unFocus(View focused) {
-		clearFocusInternal(focused, false, false);
-	}
-
-	protected void onFocusChanged(boolean gainFocus, int direction, Rect previouslyFocusedRect) {
-		if (!gainFocus && isPressed())
-			setPressed(false);
-		if (on_focus_change_listener != null)
-			on_focus_change_listener.onFocusChange(this, gainFocus);
-		KeyEvent.DispatcherState state = getKeyDispatcherState();
-		if (state != null)
-			state.reset(this);
-	}
-
-	public boolean isFocused() {
-		return focused;
-	}
-
-	public boolean hasFocus() {
-		return focused;
-	}
-
-	public View findFocus() {
-		return focused ? this : null;
-	}
-
-	public boolean hasFocusable() {
-		return visibility == VISIBLE && atl_enabled && isFocusable();
-	}
-
-	public View focusSearch(int direction) {
-		if (parent != null) {
-			return parent.focusSearch(this, direction);
 		} else {
-			return null;
+			return FOCUSABLE_AUTO;
 		}
 	}
 
-	public boolean restoreDefaultFocus() {
-		return requestFocus(View.FOCUS_DOWN);
-	}
-
-	public ArrayList<View> getFocusables(int direction) {
-		ArrayList<View> result = new ArrayList<View>(24);
-		addFocusables(result, direction);
-		return result;
-	}
-
-	public void addFocusables(ArrayList<View> views, int direction) {
-		addFocusables(views, direction, isInTouchMode() ? FOCUSABLES_TOUCH_MODE : FOCUSABLES_ALL);
-	}
-
-	public void addFocusables(ArrayList<View> views, int direction, int focusableMode) {
-		if (views == null) {
-			return;
-		}
-		if (!canTakeFocus()) {
-			return;
-		}
-		if ((focusableMode & FOCUSABLES_TOUCH_MODE) == FOCUSABLES_TOUCH_MODE && !isFocusableInTouchMode()) {
-			return;
-		}
-		views.add(this);
-	}
-
-	public ArrayList<View> getTouchables() {
-		ArrayList<View> result = new ArrayList<View>();
-		addTouchables(result);
-		return result;
-	}
-
-	public void addTouchables(ArrayList<View> views) {
-		if ((clickable || longClickable) && atl_enabled) {
-			views.add(this);
-		}
-	}
-
-	public void addKeyboardNavigationClusters(Collection<View> views, int direction) {
-		if (!isKeyboardNavigationCluster()) {
-			return;
-		}
-		if (!hasFocusable()) {
-			return;
-		}
-		views.add(this);
-	}
-
-	View findUserSetNextFocus(View root, int direction) {
-		switch (direction) {
-			case FOCUS_LEFT:
-				return nextFocusLeftId == View.NO_ID ? null : root.findViewById(nextFocusLeftId);
-			case FOCUS_RIGHT:
-				return nextFocusRightId == View.NO_ID ? null : root.findViewById(nextFocusRightId);
-			case FOCUS_UP:
-				return nextFocusUpId == View.NO_ID ? null : root.findViewById(nextFocusUpId);
-			case FOCUS_DOWN:
-				return nextFocusDownId == View.NO_ID ? null : root.findViewById(nextFocusDownId);
-			case FOCUS_FORWARD:
-				return nextFocusForwardId == View.NO_ID ? null : root.findViewById(nextFocusForwardId);
-			case FOCUS_BACKWARD: {
-				if (id == View.NO_ID)
-					return null;
-				return root.findViewWithNextFocusForward(id);
-			}
-		}
-		return null;
-	}
-
-	// the view whose nextFocusForwardId is the given id
-	View findViewWithNextFocusForward(int forwardId) {
-		return nextFocusForwardId == forwardId ? this : null;
-	}
-
-	View findUserSetNextKeyboardNavigationCluster(View root, int direction) {
-		if (nextClusterForwardId != View.NO_ID && direction == FOCUS_FORWARD)
-			return root.findViewById(nextClusterForwardId);
-		return null;
-	}
-
-	public int getNextFocusForwardId() {
-		return nextFocusForwardId;
-	}
-
-	public void setNextFocusForwardId(int nextFocusForwardId) {
-		this.nextFocusForwardId = nextFocusForwardId;
-	}
-
-	public int getNextClusterForwardId() {
-		return nextClusterForwardId;
-	}
-
-	public void setNextClusterForwardId(int nextClusterForwardId) {
-		this.nextClusterForwardId = nextClusterForwardId;
-	}
-
-	public final boolean isLayoutRtl() {
-		return false;
-	}
-
-	/* Copyright (C) 2006 The Android Open Source Project: a key before the IME takes it */
-	public boolean dispatchKeyEventPreIme(KeyEvent event) {
-		return onKeyPreIme(event.getKeyCode(), event);
-	}
-
-	public boolean onKeyPreIme(int keyCode, KeyEvent event) {
-		return false;
-	}
-
-	public boolean dispatchKeyEvent(KeyEvent event) {
-		// Give any attached key listener a first crack at the event.
-		if (on_key_listener != null && atl_enabled && on_key_listener.onKey(this, event.getKeyCode(), event)) {
-			return true;
-		}
-		return event.dispatch(this, getKeyDispatcherState(), this);
-	}
-
-	public boolean onKeyDown(int keyCode, KeyEvent event) {
-		if (KeyEvent.isConfirmKey(keyCode)) {
-			if (!atl_enabled) {
-				return true;
-			}
-
-			if (event.getRepeatCount() == 0) {
-				// Long clickable items don't necessarily have to be clickable.
-				if (clickable || longClickable) {
-					// For the purposes of menu anchoring and drawable hotspots,
-					// key events are considered to be at the center of the view.
-					final float x = getWidth() / 2f;
-					final float y = getHeight() / 2f;
-					if (clickable) {
-						setPressed(true);
-					}
-					checkForLongClick(ViewConfiguration.getLongPressTimeout(), x, y);
+	boolean onUnhandledKeyEvent(KeyEvent event) {
+		if (mListenerInfo != null && mListenerInfo.mUnhandledKeyListeners != null) {
+			for (int i = mListenerInfo.mUnhandledKeyListeners.size() - 1; i >= 0; --i) {
+				if (mListenerInfo.mUnhandledKeyListeners.get(i).onUnhandledKeyEvent(this, event)) {
 					return true;
 				}
 			}
 		}
-
 		return false;
 	}
 
-	public boolean onKeyLongPress(int keyCode, KeyEvent event) {
-		return false;
+	boolean hasUnhandledKeyListener() {
+		return (mListenerInfo != null && mListenerInfo.mUnhandledKeyListeners != null
+				&& !mListenerInfo.mUnhandledKeyListeners.isEmpty());
 	}
+	public static final String AUTOFILL_HINT_EMAIL_ADDRESS = "emailAddress";
 
-	public boolean onKeyUp(int keyCode, KeyEvent event) {
-		if (KeyEvent.isConfirmKey(keyCode)) {
-			if (!atl_enabled) {
-				return true;
-			}
-			if (clickable && isPressed()) {
-				setPressed(false);
+	public static final String AUTOFILL_HINT_NAME = "name";
 
-				if (!hasPerformedLongPress) {
-					// This is a tap, so remove the longpress check
-					removeLongPressCallback();
-					if (!event.isCanceled()) {
-						return performClickInternal();
-					}
-				}
-			}
+	public static final String AUTOFILL_HINT_USERNAME = "username";
+
+	public static final String AUTOFILL_HINT_PASSWORD = "password";
+
+	public static final String AUTOFILL_HINT_PHONE = "phone";
+
+	public static final String AUTOFILL_HINT_POSTAL_ADDRESS = "postalAddress";
+
+	public static final String AUTOFILL_HINT_POSTAL_CODE = "postalCode";
+
+	public static final String AUTOFILL_HINT_CREDIT_CARD_NUMBER = "creditCardNumber";
+
+	public static final String AUTOFILL_HINT_CREDIT_CARD_SECURITY_CODE = "creditCardSecurityCode";
+
+	public static final String AUTOFILL_HINT_CREDIT_CARD_EXPIRATION_DATE =
+			"creditCardExpirationDate";
+
+	public static final String AUTOFILL_HINT_CREDIT_CARD_EXPIRATION_MONTH =
+			"creditCardExpirationMonth";
+
+	public static final String AUTOFILL_HINT_CREDIT_CARD_EXPIRATION_YEAR =
+			"creditCardExpirationYear";
+
+	public static final String AUTOFILL_HINT_CREDIT_CARD_EXPIRATION_DAY = "creditCardExpirationDay";
+
+	public static final int IMPORTANT_FOR_ACCESSIBILITY_NO = 0x00000002;
+
+	public static final int IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS = 0x00000004;
+
+	public static final int ACCESSIBILITY_LIVE_REGION_POLITE = 0x00000001;
+
+	public static final int ACCESSIBILITY_LIVE_REGION_ASSERTIVE = 0x00000002;
+
+	public static final int SYSTEM_UI_FLAG_VISIBLE = 0;
+
+	public static final int SYSTEM_UI_FLAG_LOW_PROFILE = 0x00000001;
+
+	public static final int SYSTEM_UI_FLAG_HIDE_NAVIGATION = 0x00000002;
+
+	public static final int SYSTEM_UI_FLAG_FULLSCREEN = 0x00000004;
+
+	public static final int SYSTEM_UI_FLAG_LAYOUT_STABLE = 0x00000100;
+
+	public static final int SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION = 0x00000200;
+
+	public static final int SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN = 0x00000400;
+
+	public static final int SYSTEM_UI_FLAG_IMMERSIVE = 0x00000800;
+
+	public static final int SYSTEM_UI_FLAG_IMMERSIVE_STICKY = 0x00001000;
+
+	public static final int SYSTEM_UI_FLAG_LIGHT_STATUS_BAR = 0x00002000;
+
+	public static final int SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR = 0x00000010;
+
+	@Deprecated
+	public static final int STATUS_BAR_HIDDEN = SYSTEM_UI_FLAG_LOW_PROFILE;
+
+	@Deprecated
+	public static final int STATUS_BAR_VISIBLE = SYSTEM_UI_FLAG_VISIBLE;
+
+	public static final int SYSTEM_UI_LAYOUT_FLAGS =
+			SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+			| SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+
+	public static final int SCREEN_STATE_OFF = 0x0;
+
+	public static final int SCREEN_STATE_ON = 0x1;
+
+	public static final int SCROLL_AXIS_NONE = 0;
+
+	public static final int SCROLL_AXIS_HORIZONTAL = 1 << 0;
+
+	public static final int SCROLL_AXIS_VERTICAL = 1 << 1;
+
+	public static final int DRAG_FLAG_GLOBAL = 1 << 8;
+
+	public static final int DRAG_FLAG_GLOBAL_URI_READ = 1;
+
+	public static final int DRAG_FLAG_GLOBAL_URI_WRITE = 2;
+
+	public static final int DRAG_FLAG_GLOBAL_PERSISTABLE_URI_PERMISSION = 0x40;
+
+	public static final int DRAG_FLAG_GLOBAL_PREFIX_URI_PERMISSION = 0x80;
+
+	public static final int DRAG_FLAG_OPAQUE = 1 << 9;
+
+	// ATL's names for AOSP's mID, mParent, mLayoutParams and mPadding*: subclasses and Window.java
+	// write them directly
+	public int id = NO_ID;
+	public ViewParent parent;
+	protected ViewGroup.LayoutParams layout_params;
+	protected int paddingLeft;
+	protected int paddingTop;
+	protected int paddingRight;
+	protected int paddingBottom;
+
+	public static final String DEBUG_LAYOUT_PROPERTY = "debug.layout";
+
+	/** @hide the toolkit's node (struct ui_view *) */
+	public long widget;
+	public AttributeSet attrs;
+	// set by Window on the root it shows
+	Window decor_window;
+	boolean attachedToWindow;
+	// false: onMeasure asks the toolkit (native_measure) for the size of what the node shows
+	protected boolean haveCustomMeasure = true;
+
+	// android_view_View.c reads these two when it places the node
+	private float translationX;
+	private float translationY;
+
+	private float translationZ;
+	private float elevation;
+	private float rotation;
+	private float rotationX;
+	private float rotationY;
+	private float scaleX = 1;
+	private float scaleY = 1;
+	private float pivotX;
+	private float pivotY;
+	private boolean pivotSet;
+	private float cameraDistance;
+	private float alpha = 1;
+	private float transitionAlpha = 1;
+	private Matrix matrix;
+	private Matrix inverseMatrix;
+
+	private ViewTreeObserver mFloatingTreeObserver;
+	private Handler detachedHandler;
+	private AccessibilityDelegate mAccessibilityDelegate;
+	private int mImportantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO;
+	private int mImportantForAutofill = IMPORTANT_FOR_AUTOFILL_AUTO;
+	private int mAccessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_NONE;
+	private int mAccessibilityTraversalBeforeId = NO_ID;
+	private boolean mAccessibilityHeading;
+	private int mLayerType = LAYER_TYPE_NONE;
+	Rect mClipBounds;
+	private boolean mClipToOutline;
+	private PointerIcon mPointerIcon;
+	private Animation mCurrentAnimation;
+	private CharSequence mTooltipText;
+	private boolean mDrawingCacheEnabled;
+	private ViewTranslationCallback mViewTranslationCallback;
+	private WindowInsetsAnimation.Callback mWindowInsetsAnimationCallback;
+
+	public static final Property<View, Float> ALPHA = new FloatProperty<View>("alpha") {
+		@Override
+		public void setValue(View object, float value) {
+			object.setAlpha(value);
 		}
-		return false;
-	}
 
-	public boolean onKeyMultiple(int keyCode, int repeatCount, KeyEvent event) {
-		return false;
-	}
-
-	public KeyEvent.DispatcherState getKeyDispatcherState() {
-		Window window = attachedWindow != null ? attachedWindow : getRootView().decor_window;
-		return window != null ? window.key_dispatcher_state : null;
-	}
-
-	protected native void native_setFocused(long widget, boolean focused);
-	protected native void native_scrollTo(long widget, int x, int y, boolean animated);
-
-	public void setSystemUiVisibility(int visibility) {
-		if (decor_window != null)
-			decor_window.setLightStatusBar((visibility & SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) != 0, false);
-		system_ui_visibility = visibility;
-		// Android ORs the flags of every view in the window; here the last view to set them wins
-		Window window = getRootView().decor_window;
-		if (window != null)
-			window.setViewSystemUi(visibility);
-	}
-	// the decor's light status bar flag is its Window's
-	public int getSystemUiVisibility() {
-		if (decor_window == null)
-			return system_ui_visibility;
-		return (system_ui_visibility & ~SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) | (decor_window.isLightStatusBar() ? SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0);
+		@Override
+		public Float get(View object) {
+			return object.getAlpha();
+		}
 	};
 
-	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-		if (haveCustomMeasure) // calling native_measure here would create infinite loop
-			setMeasuredDimension(getDefaultSize(getSuggestedMinimumWidth(), widthMeasureSpec), getDefaultSize(getSuggestedMinimumHeight(), heightMeasureSpec));
-		else
-			native_measure(widget, widthMeasureSpec, heightMeasureSpec);
-	}
-
-	public void setPressed(boolean pressed) {
-		final boolean needsRefresh = pressed != this.pressed;
-		this.pressed = pressed;
-		if (needsRefresh)
-			refreshDrawableState();
-		dispatchSetPressed(pressed);
-	}
-
-	protected void dispatchSetPressed(boolean pressed) {}
-
-	public void setSelected(boolean selected) {}
-
-	public ViewTreeObserver getViewTreeObserver() {
-		Window window = attachedToWindow ? attachedWindow : getRootView().decor_window;
-		if (window != null) {
-			if (window.view_tree_observer == null)
-				window.view_tree_observer = new ViewTreeObserver(window);
-			return window.view_tree_observer;
-		} else {
-			if (floating_observer == null)
-				floating_observer = new ViewTreeObserver(null);
-			return floating_observer;
+	public static final Property<View, Float> TRANSLATION_X = new FloatProperty<View>("translationX") {
+		@Override
+		public void setValue(View object, float value) {
+			object.setTranslationX(value);
 		}
-	}
 
-	protected void onFinishInflate() {}
-
-	public void invalidateDrawable(Drawable drawable) {
-		invalidate();
-	}
-
-	public void scheduleDrawable(Drawable drawable, Runnable runnable, long time) {
-		postDelayed(runnable, time - SystemClock.uptimeMillis());
-	}
-
-	public void unscheduleDrawable(Drawable drawable, Runnable runnable) {
-		/* TODO */
-	}
-
-	public void unscheduleDrawable(Drawable drawable) {}
-
-	public void invalidate(Rect dirty) {
-		invalidate();
-	}
-	public void invalidate(int l, int t, int r, int b) {
-		invalidate();
-	}
-	public void invalidate() {
-		propagateInvalidation();
-		nativeInvalidate(widget);
-	}
-	private static native void nativeInvalidate(long widget);
-
-	// called from native code for GTK widgets or from invalidate() for Java widgets
-	private void propagateInvalidation() {
-		for (View child = this; child.parent instanceof View; child = (View)child.parent)
-			child.parent.onDescendantInvalidated(child, this);
-	}
-
-	protected native void native_setBackgroundColor(long widget, int color);
-	public void setBackgroundColor(int color) {
-		setBackgroundDrawable(new ColorDrawable(color));
-	}
-
-	native void native_setVisibility(long widget, int visibility, float alpha, boolean sensitive);
-
-	protected void onVisibilityChanged(View changedView, int visibility) {
-	}
-
-	protected void dispatchVisibilityChanged(View changedView, int visibility) {
-		onVisibilityChanged(changedView, visibility);
-	}
-
-	public void setVisibility(int visibility) {
-		if (visibility == this.visibility)
-			return;
-		if ((visibility == View.GONE) != (this.visibility == View.GONE) && parent instanceof ViewGroup) {
-			((ViewGroup)parent).requestLayout();
+		@Override
+		public Float get(View object) {
+			return object.getTranslationX();
 		}
-		this.visibility = visibility;
-		native_setVisibility(widget, visibility, alpha, atl_enabled);
-		dispatchVisibilityChanged(this, visibility);
-	}
+	};
 
-	public void setPadding(int left, int top, int right, int bottom) {
-		internalSetPadding(left, top, right, bottom);
-	}
-
-	// the toolkit gets the values even unchanged: on gtk they replace the widget's theme padding
-	private void internalSetPadding(int left, int top, int right, int bottom) {
-		boolean changed = paddingLeft != left || paddingTop != top || paddingRight != right || paddingBottom != bottom;
-		paddingLeft = left;
-		paddingTop = top;
-		paddingRight = right;
-		paddingBottom = bottom;
-		native_setPadding(widget, left, top, right, bottom);
-		if (changed) {
-			requestLayout();
-			invalidate();
+	public static final Property<View, Float> TRANSLATION_Y = new FloatProperty<View>("translationY") {
+		@Override
+		public void setValue(View object, float value) {
+			object.setTranslationY(value);
 		}
-	}
-	public native void native_setPadding(long widget, int left, int top, int right, int bottom);
 
-	public void setBackgroundResource(int resid) {
-		setBackground(resid == 0 ? null : getContext().getDrawable(resid));
-	}
-
-	public void getHitRect(Rect outRect) {
-		outRect.set(left, top, right, bottom);
-	}
-	public final boolean getLocalVisibleRect(Rect r) { return false; }
-
-	public final int getScrollX() {
-		return scrollX;
-	}
-	public final int getScrollY() {
-		return scrollY;
-	}
-
-	public void scrollTo(int x, int y) {
-		atlScrollTo(x, y, false);
-	}
-
-	/* The toolkit animates a smooth scroll and reports where it is; a plain one moves the mirror at
-	 * once, so the toolkit's report of it is an echo. */
-	protected final void atlScrollTo(int x, int y, boolean animated) {
-		if (!animated && (scrollX != x || scrollY != y))
-			scrolled(x, y);
-		native_scrollTo(widget, x, y, animated);
-	}
-
-	// from the ui backend: the toolkit's offset changed (a pan, a fling, a request applied)
-	private void atlScrolled(int x, int y) {
-		if (scrollX != x || scrollY != y)
-			scrolled(x, y);
-	}
-
-	private void scrolled(int x, int y) {
-		int oldX = scrollX;
-		int oldY = scrollY;
-		scrollX = x;
-		scrollY = y;
-		invalidate();
-		onScrollChanged(scrollX, scrollY, oldX, oldY);
-		Window window = attachedWindow;
-		if (window != null) {
-			window.updateExclusion();
-			if (window.view_tree_observer != null)
-				window.view_tree_observer.dispatchOnScrollChanged();
+		@Override
+		public Float get(View object) {
+			return object.getTranslationY();
 		}
-	}
+	};
 
-	protected int computeVerticalScrollOffset() {
-		return -1;
-	}
-
-	protected void onScrollChanged(int l, int t, int oldl, int oldt) {
-		if (on_scroll_change_listener != null)
-			on_scroll_change_listener.onScrollChange(this, l, t, oldl, oldt);
-	}
-
-	// the window's origin is the origin of ATL's coordinates
-	// a dialog's window starts where records' layout placed it
-	public void getLocationOnScreen(int[] location) {
-		getLocationInWindow(location);
-		Window window = getRootView().decor_window;
-		if (window != null) {
-			location[0] += window.atlFrameLeft();
-			location[1] += window.atlFrameTop();
+	public static final Property<View, Float> TRANSLATION_Z = new FloatProperty<View>("translationZ") {
+		@Override
+		public void setValue(View object, float value) {
+			object.setTranslationZ(value);
 		}
-	}
 
-	/** @hide AOSP's */
-	public int[] getLocationOnScreen() {
-		int[] location = new int[2];
-		getLocationOnScreen(location);
-		return location;
-	}
-
-	/** @hide AOSP's: the display's frame, without the decorations; ATL's windows have none */
-	public void getWindowDisplayFrame(Rect outRect) {
-		getWindowVisibleDisplayFrame(outRect);
-	}
-
-	public boolean performHapticFeedback(int feedbackConstant) {
-		return performHapticFeedback(feedbackConstant, 0);
-	}
-
-	// AOSP's; its window session's policy call is made here, as the app's vibrator's
-	public boolean performHapticFeedback(int feedbackConstant, int flags) {
-		if (!attachedToWindow) {
-			return false;
+		@Override
+		public Float get(View object) {
+			return object.getTranslationZ();
 		}
-		//noinspection SimplifiableIfStatement
-		if ((flags & HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING) == 0
-		    && !isHapticFeedbackEnabled()) {
-			return false;
+	};
+
+	public static final Property<View, Float> Y = new FloatProperty<View>("y") {
+		@Override
+		public void setValue(View object, float value) {
+			object.setY(value);
 		}
-		return getContext().atl_process_app().vibrator().performHapticFeedback(getContext(), feedbackConstant,
-		                                                                        (flags & HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING) != 0);
-	}
 
-	public int getPaddingLeft() {
-		return paddingLeft;
-	}
+		@Override
+		public Float get(View object) {
+			return object.getY();
+		}
+	};
 
-	public int getPaddingRight() {
-		return paddingRight;
-	}
+	public static final Property<View, Float> Z = new FloatProperty<View>("z") {
+		@Override
+		public void setValue(View object, float value) {
+			object.setZ(value);
+		}
 
-	public int getPaddingTop() {
-		return paddingTop;
-	}
+		@Override
+		public Float get(View object) {
+			return object.getZ();
+		}
+	};
 
-	public int getPaddingBottom() {
-		return paddingBottom;
-	}
+	public static final Property<View, Float> ROTATION = new FloatProperty<View>("rotation") {
+		@Override
+		public void setValue(View object, float value) {
+			object.setRotation(value);
+		}
 
-	public int getPaddingStart() {
-		return paddingLeft;
-	}
+		@Override
+		public Float get(View object) {
+			return object.getRotation();
+		}
+	};
 
-	public int getPaddingEnd() {
-		return paddingRight;
-	}
+	public static final Property<View, Float> ROTATION_X = new FloatProperty<View>("rotationX") {
+		@Override
+		public void setValue(View object, float value) {
+			object.setRotationX(value);
+		}
 
-	public void postInvalidate() {
-		getHandler().post(new Runnable() {
-			@Override
-			public void run() {
-				invalidate();
+		@Override
+		public Float get(View object) {
+			return object.getRotationX();
+		}
+	};
+
+	public static final Property<View, Float> ROTATION_Y = new FloatProperty<View>("rotationY") {
+		@Override
+		public void setValue(View object, float value) {
+			object.setRotationY(value);
+		}
+
+		@Override
+		public Float get(View object) {
+			return object.getRotationY();
+		}
+	};
+
+	public static final Property<View, Float> SCALE_X = new FloatProperty<View>("scaleX") {
+		@Override
+		public void setValue(View object, float value) {
+			object.setScaleX(value);
+		}
+
+		@Override
+		public Float get(View object) {
+			return object.getScaleX();
+		}
+	};
+
+	public static final Property<View, Float> SCALE_Y = new FloatProperty<View>("scaleY") {
+		@Override
+		public void setValue(View object, float value) {
+			object.setScaleY(value);
+		}
+
+		@Override
+		public Float get(View object) {
+			return object.getScaleY();
+		}
+	};
+
+	// AOSP's AttachInfo, what of it ATL has: one per attached tree, shared by its views
+	static final class AttachInfo {
+		final View mRootView;
+		final Window mWindow;
+		final Handler mHandler;
+		final ViewTreeObserver mTreeObserver;
+		final KeyEvent.DispatcherState mKeyDispatchState;
+		final WindowId mWindowId = new WindowId();
+		int mWindowVisibility;
+		// nothing reports a window's focus loss yet, so attached views are window-focused
+		boolean mHasWindowFocus = true;
+		boolean mViewVisibilityChanged;
+		final ArrayList<View> mScrollContainers = new ArrayList<View>();
+		final Rect mTmpInvalRect = new Rect();
+		final RectF mTmpTransformRect = new RectF();
+		final float[] mTmpTransformLocation = new float[2];
+		final int[] mTmpLocation = new int[2];
+		final Point mPoint = new Point();
+		final Outline mTmpOutline = new Outline();
+
+		AttachInfo(View root) {
+			mRootView = root;
+			mWindow = root.decor_window;
+			Looper looper = Looper.myLooper();
+			mHandler = new Handler(looper != null ? looper : root.mContext.getMainLooper());
+			if (mWindow != null) {
+				if (mWindow.view_tree_observer == null)
+					mWindow.view_tree_observer = new ViewTreeObserver(mWindow);
+				mTreeObserver = mWindow.view_tree_observer;
+				mKeyDispatchState = mWindow.key_dispatcher_state;
+				mWindowVisibility = mWindow.atlDrawn() ? VISIBLE : GONE;
+			} else {
+				mTreeObserver = new ViewTreeObserver(null);
+				mKeyDispatchState = new KeyEvent.DispatcherState();
+				mWindowVisibility = VISIBLE;
 			}
-		});
-	}
-
-	public void postInvalidate(final int left, final int top, final int right, final int bottom) {
-		getHandler().post(new Runnable() {
-			@Override
-			public void run() {
-				invalidate(left, top, right, bottom);
-			}
-		});
-	}
-
-	public void setOnGenericMotionListener(View.OnGenericMotionListener l) {}
-
-	// its window's token while attached, as AOSP's AttachInfo
-	public IBinder getWindowToken() {
-		return attachedWindow != null ? attachedWindow.token : null;
-	}
-
-	public void getLocationInWindow(int[] location) {
-		atlLocationInRoot(location);
-		Window window = getRootView().decor_window; // AOSP's mCurScrollY
-		if (window != null)
-			location[1] -= window.atlPan();
-	}
-
-	/** @hide in its root's coordinates, without the window's pan */
-	void atlLocationInRoot(int[] location) {
-		float x = 0;
-		float y = 0;
-		for (View view = this; view != null;) {
-			x += view.getLeft() + view.getTranslationX();
-			y += view.getTop() + view.getTranslationY();
-			View parent = view.parent instanceof View ? (View)view.parent : null;
-			if (parent != null) {
-				x -= parent.getScrollX();
-				y -= parent.getScrollY();
-			}
-			view = parent;
 		}
-		location[0] = Math.round(x);
-		location[1] = Math.round(y);
 	}
 
-	public void addOnAttachStateChangeListener(OnAttachStateChangeListener l) {
-		if (onAttachStateChangeListeners == null)
-			onAttachStateChangeListeners = new java.util.concurrent.CopyOnWriteArrayList<OnAttachStateChangeListener>();
-		onAttachStateChangeListeners.add(l);
-	}
+	private static class ScrollabilityCache {
+		int fadingEdgeLength;
+		int scrollBarDefaultDelayBeforeFade;
 
-	public Context getContext() {
-		return this.context;
+		ScrollabilityCache(ViewConfiguration configuration) {
+			fadingEdgeLength = configuration.getScaledFadingEdgeLength();
+			scrollBarDefaultDelayBeforeFade = ViewConfiguration.getScrollDefaultDelay();
+		}
 	}
-
-	public void refreshDrawableState() {
-		drawableStateChanged();
-	}
-
-	protected void drawableStateChanged() {
-		final int[] state = getDrawableState();
-		if (background != null && background.isStateful() && background.setState(state))
-			invalidate();
-	}
-
-	public void setAccessibilityDelegate(AccessibilityDelegate delegate) {}
 
 	public static class AccessibilityDelegate {
-		public void sendAccessibilityEvent(View view, int eventType) {}
+		public void sendAccessibilityEvent(View host, int eventType) {}
 	}
 
-	public Drawable getBackground() {
-		return background;
+	public static class BaseSavedState extends AbsSavedState {
+		public BaseSavedState() {}
 	}
-
-	public void setClickable(boolean clickable) {
-		this.clickable = clickable;
-	}
-
-	public void setEnabled(boolean enabled) {
-		if (atl_enabled == enabled)
-			return;
-		atl_enabled = enabled;
-		native_setVisibility(widget, visibility, alpha, atl_enabled);
-		if (!enabled) {
-			cancelLongPress();
-			if (focused)
-				clearFocus();
-		}
-		refreshDrawableState();
-	}
-
-	public CharSequence getContentDescription() {
-		return null;
-	}
-
-	public CharSequence getAccessibilityClassName() {
-		return View.class.getName();
-	}
-
-	private OnLongClickListener on_long_click_listener = null;
-	private float longClickX = Float.NaN;
-	private float longClickY = Float.NaN;
-	public boolean performLongClick() {
-		return performLongClickInternal(longClickX, longClickY);
-	}
-	public boolean performLongClick(float x, float y) {
-		longClickX = x;
-		longClickY = y;
-		final boolean handled = performLongClick();
-		longClickX = Float.NaN;
-		longClickY = Float.NaN;
-		return handled;
-	}
-	// AOSP also shows the context menu: ATL has none
-	private boolean performLongClickInternal(float x, float y) {
-		boolean handled = false;
-		if (on_long_click_listener != null)
-			handled = on_long_click_listener.onLongClick(this);
-		if (handled)
-			performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-		return handled;
-	}
-	public void setOnLongClickListener(OnLongClickListener listener) {
-		if (!longClickable)
-			setLongClickable(true);
-		on_long_click_listener = listener;
-	}
-
-	public void setLongClickable(boolean longClickable) {
-		this.longClickable = longClickable;
-	}
-
-	public void setOnHoverListener(OnHoverListener listener) {}
-
-	public final void measure(int widthMeasureSpec, int heightMeasureSpec) {
-		if (layoutRequested || widthMeasureSpec != oldWidthMeasureSpec || heightMeasureSpec != oldHeightMeasureSpec) {
-			layoutRequested = false;
-			oldWidthMeasureSpec = widthMeasureSpec;
-			oldHeightMeasureSpec = heightMeasureSpec;
-			onMeasure(widthMeasureSpec, heightMeasureSpec);
-			layoutRequired = true;
-		}
-	}
-
-	public final int getMeasuredState() {
-		return 0;
-	}
-
-	public static int combineMeasuredStates(int curState, int newState) {
-		return curState | newState;
-	}
-
-	protected int getSuggestedMinimumHeight() {
-		return background == null ? getMinimumHeight() : Math.max(getMinimumHeight(), background.getMinimumHeight());
-	}
-
-	protected int getSuggestedMinimumWidth() {
-		return background == null ? getMinimumWidth() : Math.max(getMinimumWidth(), background.getMinimumWidth());
-	}
-
-	// a toolkit-measured size, at least the suggested minimum unless the spec is exact (AOSP's
-	// TextView and ImageView measure)
-	protected static int atlAtLeast(int size, int minimum, int measureSpec) {
-		int mode = MeasureSpec.getMode(measureSpec);
-		if (mode == MeasureSpec.EXACTLY)
-			return size;
-		size = Math.max(size, minimum);
-		if (mode == MeasureSpec.AT_MOST)
-			size = Math.min(size, MeasureSpec.getSize(measureSpec));
-		return size;
-	}
-
-	/**
-	 * Utility to reconcile a desired size and state, with constraints imposed
-	 * by a MeasureSpec.  Will take the desired size, unless a different size
-	 * is imposed by the constraints.  The returned value is a compound integer,
-	 * with the resolved size in the {@link #MEASURED_SIZE_MASK} bits and
-	 * optionally the bit {@link #MEASURED_STATE_TOO_SMALL} set if the resulting
-	 * size is smaller than the size the view wants to be.
-	 *
-	 * @param size How big the view wants to be
-	 * @param measureSpec Constraints imposed by the parent
-	 * @return Size information bit mask as defined by
-	 * {@link #MEASURED_SIZE_MASK} and {@link #MEASURED_STATE_TOO_SMALL}.
-	 */
-	public static int resolveSizeAndState(int size, int measureSpec, int childMeasuredState) {
-		int result = size;
-		int specMode = MeasureSpec.getMode(measureSpec);
-		int specSize = MeasureSpec.getSize(measureSpec);
-		switch (specMode) {
-			case MeasureSpec.UNSPECIFIED:
-				result = size;
-				break;
-			case MeasureSpec.AT_MOST:
-				if (specSize < size) {
-					result = specSize | MEASURED_STATE_TOO_SMALL;
-				} else {
-					result = size;
-				}
-				break;
-			case MeasureSpec.EXACTLY:
-				result = specSize;
-				break;
-		}
-		return result | (childMeasuredState & MEASURED_STATE_MASK);
-	}
-
-	public static int resolveSize(int size, int measureSpec) {
-		return resolveSizeAndState(size, measureSpec, 0) & MEASURED_SIZE_MASK;
-	}
-
-	public final int getMeasuredWidth() {
-		return this.measuredWidth & MEASURED_SIZE_MASK;
-	}
-
-	public final int getMeasuredHeight() {
-		return this.measuredHeight & MEASURED_SIZE_MASK;
-	}
-
-	protected void onLayout(boolean changed, int l, int t, int r, int b) {}
-
-	boolean layouted = false; // upstream's: layoutInternal clears it for each child before onLayout
-	private boolean laidOut; // layout() ran once
-	private boolean layoutRequired; // AOSP's PFLAG_LAYOUT_REQUIRED: measured since its last layout
-	// what layout() asks of the toolkit's layoutInternal upcall: onLayout, setFrame's changed, the
-	// frame before
-	private boolean on_layout_pending, frame_changed;
-	private int old_left, old_top, old_right, old_bottom;
-
-	/* Copyright (C) 2006 The Android Open Source Project: setFrame's changed */
-	// onLayout runs (through the toolkit's upcall) for a new frame or a measure
-	public void layout(int l, int t, int r, int b) {
-		boolean changed = l != left || t != top || r != right || b != bottom;
-		boolean relayout = changed || layoutRequired || !laidOut;
-		if (relayout && !on_layout_pending) {
-			old_left = left;
-			old_top = top;
-			old_right = right;
-			old_bottom = bottom;
-		}
-		this.layouted = true;
-		laidOut = true;
-		this.left = l;
-		this.top = t;
-		this.right = r;
-		this.bottom = b;
-		layoutRequired = false;
-		on_layout_pending |= relayout;
-		frame_changed |= changed;
-		native_layout(widget, l, t, r, b, relayout);
-		if (on_layout_pending) // no upcall: gtk keeps a moved widget's allocation, records skip leaves
-			layoutInternal(r - l, b - t);
-	}
-
-	// the frame again, without layout(): offsets, and a toolkit's own allocation
-	private void place() {
-		native_layout(widget, left, top, right, bottom, false);
-	}
-
-	// the records ui backends' draw pass (atl_upcall_view_draw); a canvas kept past it draws nothing
-	private void atlDraw(long handle) {
-		ATLCanvas canvas = new ATLCanvas(handle, getWidth(), getHeight());
-		try {
-			draw(canvas);
-		} finally {
-			canvas.handle = 0;
-		}
-	}
-
-	/** Helper function to be called from GTKs LayoutManager via JNI */
-	private void layoutInternal(int width, int height) {
-		// if the layout is triggered from a native widget, we might not have measured yet
-		if (!(parent instanceof ViewGroup) && (width != getMeasuredWidth() || height != getMeasuredHeight())) {
-			requestLayout();
-			measure(width | MeasureSpec.EXACTLY, height | MeasureSpec.EXACTLY);
-		}
-		boolean size_changed = oldWidth != width || oldHeight != height;
-		if (!on_layout_pending && !size_changed && !layoutRequired) {
-			// GTK allocates again on its own: the children keep their frames, no onLayout
-			if (this instanceof ViewGroup) {
-				for (View child : ((ViewGroup)this).children) {
-					if (child.visibility != GONE)
-						child.place();
-				}
-			}
-			return;
-		}
-		boolean changed = frame_changed || size_changed;
-		if (!on_layout_pending) { // a toolkit's resize: the frame before is the current one
-			old_left = left;
-			old_top = top;
-			old_right = left + oldWidth;
-			old_bottom = top + oldHeight;
-		}
-		on_layout_pending = false;
-		frame_changed = false;
-		layoutRequired = false;
-		if (size_changed)
-			onSizeChanged(width, height, oldWidth, oldHeight);
-		bottom = top + height;
-		right = left + width;
-		if (this instanceof ViewGroup) {
-			for (View child : ((ViewGroup)this).children)
-				child.layouted = false;
-		}
-		onLayout(changed, left, top, right, bottom);
-		// ReactViewGroup has onLayout implemented as no-op, so we need to walk children ourself in such cases
-		if (this instanceof ViewGroup) {
-			for (View child : ((ViewGroup)this).children) {
-				if (!child.layouted && child.visibility != GONE)
-					child.layout(child.left, child.top, child.right, child.bottom);
-			}
-		}
-		if (on_layout_change_listeners != null) {
-			for (OnLayoutChangeListener on_layout_change_listener : on_layout_change_listeners)
-				on_layout_change_listener.onLayoutChange(this, left, top, right, bottom, old_left, old_top, old_right, old_bottom);
-		}
-		oldWidth = width;
-		oldHeight = height;
-		if (decor_window != null) // the root: the window's views have their frames
-			decor_window.atlLaidOut();
-	}
-
-	/** Prefill the measureSpec cache, so that AndroidLayout can use it from native code if GTK measure spec is incomplete */
-	public void internalSetDefaultMeasureSpec(int widthMeasureSpec, int heightMeasureSpec) {
-		this.oldWidthMeasureSpec = widthMeasureSpec;
-		this.oldHeightMeasureSpec = heightMeasureSpec;
-		requestLayout();
-	}
-
-	public int getLeft() {
-		return left;
-	}
-	public int getTop() {
-		return top;
-	}
-	public int getRight() {
-		return right;
-	}
-	public int getBottom() {
-		return bottom;
-	}
-
-	/* Copyright (C) 2006 The Android Open Source Project */
-	// a move without layout(): no onLayout, and a draw to show it
-	public void offsetTopAndBottom(int offset) {
-		if (offset == 0)
-			return;
-		top += offset;
-		bottom += offset;
-		place();
-		invalidate();
-	}
-
-	public void offsetLeftAndRight(int offset) {
-		if (offset == 0)
-			return;
-		left += offset;
-		right += offset;
-		place();
-		invalidate();
-	}
-
-	/* Copyright (C) 2006 The Android Open Source Project: a padded background replaces the view's
-	 * padding, and a new minimum size lays the view out again */
-	public void setBackgroundDrawable(Drawable backgroundDrawable) {
-		if (backgroundDrawable == background)
-			return;
-		boolean requestLayout = false;
-		if (background != null)
-			background.setCallback(null);
-		if (backgroundDrawable != null) {
-			Rect padding = new Rect();
-			if (backgroundDrawable.getPadding(padding))
-				internalSetPadding(padding.left, padding.top, padding.right, padding.bottom);
-			if (background == null
-			    || background.getMinimumHeight() != backgroundDrawable.getMinimumHeight()
-			    || background.getMinimumWidth() != backgroundDrawable.getMinimumWidth())
-				requestLayout = true;
-		} else {
-			requestLayout = true;
-		}
-		this.background = backgroundDrawable;
-		backgroundIsColor = backgroundDrawable instanceof ColorDrawable;
-		if (requestLayout)
-			requestLayout();
-		if (backgroundIsColor) {
-			native_setBackgroundColor(widget, ((ColorDrawable)backgroundDrawable).getColor());
-			return;
-		}
-		if (backgroundDrawable != null) {
-			backgroundDrawable.setCallback(this);
-			if (backgroundTint != 0)
-				backgroundDrawable.setTint(backgroundTint);
-			if (backgroundDrawable.isStateful())
-				backgroundDrawable.setState(getDrawableState());
-		}
-		native_setBackgroundDrawable(widget, backgroundDrawable != null ? backgroundDrawable.paintable : 0);
-	}
-
-	public int getOverScrollMode() { return 0; }
-
-	private boolean fitsSystemWindows;
-	public void setFitsSystemWindows(boolean fitsSystemWindows) {
-		this.fitsSystemWindows = fitsSystemWindows;
-	}
-
-	public void setWillNotDraw(boolean value) {}
-
-	// the window resizes for the keyboard while one shows (SOFT_INPUT_ADJUST_UNSPECIFIED)
-	private boolean scroll_container;
-
-	public void setScrollContainer(boolean isScrollContainer) {
-		scroll_container = isScrollContainer;
-	}
-
-	/** @hide AOSP's, also detached */
-	public boolean isScrollContainer() {
-		return scroll_container;
-	}
-
-	public boolean removeCallbacks(Runnable action) {
-		getHandler().removeCallbacks(action);
-		return true;
-	}
-
-	public void requestLayout() {
-		native_requestLayout(widget);
-		View view = this;
-		while (!view.layoutRequested) {
-			view.layoutRequested = true;
-			if (view.parent instanceof View)
-				view = (View)view.parent;
-			else
-				break;
-		}
-	};
-
-	public void setOverScrollMode(int mode) {}
-
-	public int getId() { return id; }
-	public String getIdName() {
-		if (this.id == View.NO_ID) {
-			return "NO_ID";
-		}
-
-		try {
-			return getResources().getResourceName(this.id);
-		} catch (Resources.NotFoundException e) {
-			return "NOT_FOUND";
-		}
-	}
-	public String getAllSuperClasses() {
-		StringBuilder sb = new StringBuilder();
-		Class<?> currentClass = getClass();
-
-		sb.append(currentClass.getCanonicalName());
-		currentClass = currentClass.getSuperclass();
-		while (currentClass != null) {
-			sb.append(" << ").append(currentClass.getCanonicalName());
-			currentClass = currentClass.getSuperclass();
-		}
-		return sb.toString();
-	}
-
-	public boolean postDelayed(Runnable action, long delayMillis) {
-		getHandler().postDelayed(action, delayMillis);
-		return true;
-	}
-
-	public boolean post(Runnable action) {
-		getHandler().post(action);
-		return true;
-	}
-
-	public void setSaveFromParentEnabled(boolean enabled) {}
-
-	public void setTag(int key, Object tag) {
-		tags.put(key, tag);
-	}
-	public Object getTag(int key) {
-		return tags.get(key);
-	}
-
-	public void setTag(Object tag) {
-		this.tag = tag;
-	}
-	public Object getTag() {
-		return tag;
-	}
-
-	public void addOnLayoutChangeListener(OnLayoutChangeListener listener) {
-		if (on_layout_change_listeners == null)
-			on_layout_change_listeners = new CopyOnWriteArrayList<OnLayoutChangeListener>();
-		on_layout_change_listeners.add(listener);
-	}
-	public void removeOnLayoutChangeListener(OnLayoutChangeListener listener) {
-		if (on_layout_change_listeners != null)
-			on_layout_change_listeners.remove(listener);
-	}
-
-	public boolean isSelected() { return false; }
-
-	public void sendAccessibilityEvent(int eventType) {}
-
-	public void setMinimumHeight(int minHeight) {
-		this.minHeight = minHeight;
-	}
-	public void setMinimumWidth(int minWidth) {
-		this.minWidth = minWidth;
-	}
-
-	public void setActivated(boolean activated) {}
-
-	public boolean isActivated() { return false; }
-
-	public int getVisibility() { return visibility; }
-
-	public boolean isInEditMode() { return false; }
 
 	@Override
-	@SuppressWarnings("deprecation")
 	protected void finalize() throws Throwable {
 		try {
 			native_destructor(widget);
@@ -2779,959 +6689,1452 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 		}
 	}
 
-	public final int[] getDrawableState() {
-		return onCreateDrawableState(0);
-	}
+	// AOSP constants ATL's Resources and InputDevice lack
+	private static final int ID_NULL = 0;
+	static final int SOURCE_MOUSE = 0x00002002;
 
-	public float getRotation() { return 0.f; }
+	// ---- toolkit natives
 
-	public void bringToFront() {}
+	protected native long native_constructor(Context context, AttributeSet attrs);
+	protected native void native_destructor(long widget);
+	public native void native_setLayoutParams(long widget, int width, int height, int gravity, float weight, int leftMargin, int topMargin, int rightMargin, int bottomMargin);
+	protected native void native_measure(long widget, int widthMeasureSpec, int heightMeasureSpec);
+	protected native void native_layout(long widget, int left, int top, int right, int bottom, boolean relayout);
+	protected native void native_requestLayout(long widget);
+	protected native void native_setBackgroundDrawable(long widget, long paintable);
+	protected native void native_setBackgroundColor(long widget, int color);
+	private native void native_setTextAlignment(long widget, int alignment);
+	protected native boolean native_drawBackground(long widget, long canvas);
+	protected native boolean native_drawContent(long widget, long canvas);
+	protected native void native_setFocused(long widget, boolean focused);
+	protected native void native_scrollTo(long widget, int x, int y, boolean animated);
+	private static native void nativeInvalidate(long widget);
+	native void native_setVisibility(long widget, int visibility, float alpha, boolean enabled);
+	public native void native_setPadding(long widget, int left, int top, int right, int bottom);
+	public native void getWindowVisibleDisplayFrame(Rect outRect);
 
-	public boolean isEnabled() { return atl_enabled; }
-	public boolean isLayoutRequested() { return layoutRequested; }
-	public int getBaseline() { return -1; }
+	// a ViewGroup's toolkit draws its children
+	protected void native_drawChildren(long widget, long canvas) {}
 
-	public void clearAnimation() {}
+	// ---- layout entries of the toolkits
 
-	private ViewPropertyAnimator viewPropertyAnimator;
-	public ViewPropertyAnimator animate() {
-		if (viewPropertyAnimator == null)
-			viewPropertyAnimator = new ViewPropertyAnimator(this);
-		return viewPropertyAnimator;
-	}
-
-	public float getTranslationX() {
-		return translationX;
-	}
-
-	public float getTranslationY() {
-		return translationY;
-	}
-
-	// the frame native_layout sends includes the translation; a view not laid out yet gets it with its first layout
-	public void setTranslationX(float translationX) {
-		this.translationX = translationX;
-		if (parent instanceof View && laidOut)
-			place();
-	}
-
-	public void setTranslationY(float translationY) {
-		this.translationY = translationY;
-		if (parent instanceof View && laidOut)
-			place();
-	}
-
-	public void setX(float x) {
-		setTranslationX(x - left);
-	}
-
-	public void setY(float y) {
-		setTranslationY(y - top);
-	}
-
-	public void setAlpha(float alpha) {
-		native_setVisibility(widget, visibility, alpha, atl_enabled);
-		this.alpha = alpha;
-	}
-
-	public boolean onGenericMotionEvent(MotionEvent event) { return false; }
-
-	public boolean dispatchGenericMotionEvent(MotionEvent event) {
-		return onGenericMotionEvent(event);
-	}
-
-	protected boolean awakenScrollBars() { return false; }
-
-	public Matrix getMatrix() {
-		return Matrix.IDENTITY_MATRIX;
-	}
-
-	protected static final int[] EMPTY_STATE_SET = new int[0];
-
-	protected static final int[] ENABLED_STATE_SET = new int[] {R.attr.state_enabled};
-
-	protected static final int[] PRESSED_ENABLED_STATE_SET = new int[] {R.attr.state_pressed, R.attr.state_enabled};
-
-	protected static final int[] SELECTED_STATE_SET = new int[] {R.attr.state_selected};
-
-	/**
-	 * Utility to return a default size. Uses the supplied size if the
-	 * MeasureSpec imposed no constraints. Will get larger if allowed
-	 * by the MeasureSpec.
-	 *
-	 * @param size Default size for this view
-	 * @param measureSpec Constraints imposed by the parent
-	 * @return The size this view should be.
-	 */
-	public static int getDefaultSize(int size, int measureSpec) {
-		int result = size;
-		int specMode = MeasureSpec.getMode(measureSpec);
-		int specSize = MeasureSpec.getSize(measureSpec);
-		switch (specMode) {
-			case MeasureSpec.UNSPECIFIED:
-				result = size;
-				break;
-			case MeasureSpec.AT_MOST:
-			case MeasureSpec.EXACTLY:
-				result = specSize;
-				break;
+	// the toolkit gave this node a size: a root takes it whole, a child keeps Java's position
+	private void layoutInternal(int width, int height) {
+		if (!(parent instanceof View)) {
+			if (getMeasuredWidth() != width || getMeasuredHeight() != height || isLayoutRequested())
+				measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+			layoutFrame(0, 0, width, height);
+			if (decor_window != null)
+				decor_window.atlLaidOut();
+		} else if (isLayoutRequested() || (mPrivateFlags3 & PFLAG3_IS_LAID_OUT) == 0
+				|| mRight - mLeft != width || mBottom - mTop != height) {
+			layoutFrame(mLeft, mTop, mLeft + width, mTop + height);
 		}
-		return result;
 	}
 
-	public static class BaseSavedState extends AbsSavedState {
-	}
+	// a ViewGroup's hook after its onLayout: children nobody laid out keep their frames
+	void layoutPendingChildren() {}
 
-
-	public static View inflate(Context context, int resource, ViewGroup root) {
-		LayoutInflater factory = LayoutInflater.from(context);
-		return factory.inflate(resource, root);
-	}
-
-	public void saveHierarchyState(SparseArray<Parcelable> array) {}
-
-	public void setDuplicateParentStateEnabled(boolean enabled) {}
-
-	public boolean performClick() {
-		return callOnClick();
-	}
-
-	public void playSoundEffect(int soundConstant) {}
-
-	public void computeScroll() {}
-
-	public void jumpDrawablesToCurrentState() {}
-
-	private OnFocusChangeListener on_focus_change_listener;
-	public void setOnFocusChangeListener(View.OnFocusChangeListener l) {
-		on_focus_change_listener = l;
-	}
-
-	public boolean hasWindowFocus() { return true; }
-
-	public void setSaveEnabled(boolean enabled) {}
-
-	public boolean willNotDraw() { return false; }
-
-	public void setOnCreateContextMenuListener(View.OnCreateContextMenuListener l) {}
-
-	protected void onAnimationStart() {}
-
-	protected void onAnimationEnd() {}
-
-	public void startAnimation(Animation animation) {
-		if (animation == null)
+	// the toolkit's offset of a scroll node; Java's own offset echoing back changes nothing
+	private void atlScrolled(int x, int y) {
+		if (x == mScrollX && y == mScrollY)
 			return;
-		onAnimationStart();
-		animation.start();
-		onAnimationEnd();
+		int oldX = mScrollX;
+		int oldY = mScrollY;
+		mScrollX = x;
+		mScrollY = y;
+		scrollChanged(oldX, oldY);
 	}
 
-	public void getDrawingRect(Rect rect) {
-		rect.left = getScrollX();
-		rect.top = getScrollY();
-		rect.right = getScrollX() + getWidth();
-		rect.bottom = getScrollY() + getHeight();
+	/** @hide animated: only the toolkit moves, and atlScrolled reports each offset it reaches */
+	protected final void atlScrollTo(int x, int y, boolean animated) {
+		// a view in no window has nothing to animate: Java scrolls it at once
+		if (animated && mAttachInfo != null)
+			native_scrollTo(widget, x, y, true);
+		else
+			scrollTo(x, y);
 	}
 
-	public Display getDisplay() {
-		return new Display();
+	private void scrollChanged(int oldX, int oldY) {
+		onScrollChanged(mScrollX, mScrollY, oldX, oldY);
+		if (mAttachInfo != null) {
+			mAttachInfo.mTreeObserver.dispatchOnScrollChanged();
+			if (mAttachInfo.mWindow != null)
+				mAttachInfo.mWindow.updateExclusion();
+		}
+		invalidate();
 	}
 
-	private int importantForAccessibility;
-	public void setImportantForAccessibility(int importantForAccessibility) {
-		this.importantForAccessibility = importantForAccessibility;
-	}
-	public int getImportantForAccessibility() {
-		return importantForAccessibility;
-	}
-
-	public boolean getFitsSystemWindows() {
-		return fitsSystemWindows;
+	// records' draw of this node: the canvas handle lives for this call only
+	private void atlDraw(long canvasHandle) {
+		ATLCanvas canvas = new ATLCanvas(canvasHandle, getWidth(), getHeight());
+		try {
+			draw(canvas);
+		} finally {
+			canvas.handle = 0;
+		}
 	}
 
-	private OnApplyWindowInsetsListener onApplyWindowInsetsListener;
-	public void setOnApplyWindowInsetsListener(View.OnApplyWindowInsetsListener l) {
-		onApplyWindowInsetsListener = l;
+	// GTK's frame clock: a native widget inside may have changed
+	private void propagateInvalidation() {
+		mPrivateFlags |= PFLAG_INVALIDATED;
+		mPrivateFlags &= ~PFLAG_DRAWING_CACHE_VALID;
 	}
 
-	public WindowInsets dispatchApplyWindowInsets(WindowInsets insets) {
-		if (onApplyWindowInsetsListener != null)
-			return onApplyWindowInsetsListener.onApplyWindowInsets(this, insets);
-		return onApplyWindowInsets(insets);
+	/** @hide */
+	public void atlToolkitRefocus() {
+		if (isFocused())
+			native_setFocused(widget, true);
 	}
 
-	protected boolean fitSystemWindows(Rect insets) {
-		if (!fitsSystemWindows)
-			return false;
-		setPadding(insets.left, insets.top, insets.right, insets.bottom);
-		return true;
+	public void internalSetDefaultMeasureSpec(int widthMeasureSpec, int heightMeasureSpec) {
+		setMeasuredDimension(getDefaultSize(getSuggestedMinimumWidth(), widthMeasureSpec),
+				getDefaultSize(getSuggestedMinimumHeight(), heightMeasureSpec));
 	}
 
-	public final boolean isFocusable() {
-		return focusable == FOCUSABLE || (focusable == FOCUSABLE_AUTO && clickable);
-	}
-	public boolean isClickable() { return clickable; }
-	public boolean isLongClickable() { return longClickable; }
-
-	public int getLayoutDirection() { return LAYOUT_DIRECTION_LTR; }
-
-	public void setBackground(Drawable background) {
-		setBackgroundDrawable(background);
+	/** @hide size within the spec, at least minimum */
+	protected static int atlAtLeast(int size, int minimum, int measureSpec) {
+		return resolveSize(Math.max(size, minimum), measureSpec);
 	}
 
-	private float elevation;
-	public void setElevation(float elevation) {
-		this.elevation = elevation;
-	}
-	public float getElevation() {
-		return elevation;
-	}
+	public void setGravity(int gravity) {}
 
-	public boolean isLaidOut() { return true; }
-
-	public void postOnAnimation(Runnable action) {
-		postDelayed(action, 1000 / 60);
-	}
-
-	public void postOnAnimationDelayed(Runnable action, long delayMillis) {
-		if (delayMillis < 1000 / 60)
-			delayMillis = 1000 / 60;
-		postDelayed(action, delayMillis);
+	/** @hide */
+	public String getIdName() {
+		if (id == NO_ID || mResources == null)
+			return "";
+		try {
+			return mResources.getResourceName(id);
+		} catch (Resources.NotFoundException e) {
+			return "0x" + Integer.toHexString(id);
+		}
 	}
 
-	public void setHorizontalScrollBarEnabled(boolean enabled) {}
-
-	public void setVerticalScrollBarEnabled(boolean enabled) {}
-
-	public void postInvalidateOnAnimation() {
-		postInvalidate();
+	/** @hide the GTK inspector's: this class and its superclasses, most derived first */
+	public String getAllSuperClasses() {
+		StringBuilder names = new StringBuilder();
+		for (Class<?> cls = getClass(); cls != null; cls = cls.getSuperclass()) {
+			if (names.length() > 0)
+				names.append(", ");
+			names.append(cls.getCanonicalName());
+		}
+		return names.toString();
 	}
 
-	// left to right only: getLayoutDirection is always LTR
-	public void setPaddingRelative(int start, int top, int end, int bottom) {
-		setPadding(start, top, end, bottom);
+	public ViewGroup.LayoutParams getLayoutParams() {
+		return layout_params;
 	}
 
-	boolean attachedToWindow;
-	// kept from attach to detach: a view detached from its parent first (detachViewFromParent) has no root
-	private Window attachedWindow;
-	public boolean isAttachedToWindow() {
-		return attachedToWindow;
+	public void setLayoutParams(ViewGroup.LayoutParams params) {
+		if (params == null)
+			throw new NullPointerException("Layout parameters cannot be null");
+		layout_params = params;
+		resolveLayoutParams();
+		if (parent instanceof ViewGroup)
+			((ViewGroup) parent).onSetLayoutParams(this, params);
+		sendLayoutParams();
+		requestLayout();
 	}
 
-	// called on roots only; ViewGroup passes it on
+	void sendLayoutParams() {
+		final ViewGroup.LayoutParams params = layout_params;
+		if (params == null)
+			return;
+		if (params instanceof ViewGroup.MarginLayoutParams) {
+			final ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) params;
+			native_setLayoutParams(widget, params.width, params.height, params.gravity, params.weight,
+					margins.leftMargin, margins.topMargin, margins.rightMargin, margins.bottomMargin);
+		} else {
+			native_setLayoutParams(widget, params.width, params.height, params.gravity, params.weight, 0, 0, 0, 0);
+		}
+	}
+
+	// ---- attach
+
+	private Window atlWindow() {
+		if (mAttachInfo != null)
+			return mAttachInfo.mWindow;
+		View view = this;
+		while (view.parent instanceof View)
+			view = (View) view.parent;
+		return view.decor_window;
+	}
+
+	// a second attach or detach does nothing: activity.c, Window, Dialog and Spinner all call these
 	public void dispatchAttachedToWindow() {
-		if (attachedToWindow)
+		if (mAttachInfo != null)
 			return;
+		AttachInfo info = parent instanceof View ? ((View) parent).mAttachInfo : null;
+		if (info == null)
+			info = new AttachInfo(this);
+		mAttachInfo = info;
 		attachedToWindow = true;
-		attachedWindow = getRootView().decor_window;
-		ViewTreeObserver floating = floating_observer;
-		floating_observer = null;
-		if (floating != null) {
-			ViewTreeObserver observer = getViewTreeObserver();
-			if (observer != floating)
-				observer.merge(floating);
+		mWindowAttachCount++;
+		mPrivateFlags |= PFLAG_DRAWABLE_STATE_DIRTY;
+		if (mFloatingTreeObserver != null) {
+			info.mTreeObserver.merge(mFloatingTreeObserver);
+			mFloatingTreeObserver = null;
 		}
-		if (keepScreenOn)
-			windowKeepsScreenOn(true);
-		if (attachedWindow != null && !systemGestureExclusionRects.isEmpty())
-			attachedWindow.exclusionViewChanged(this, true);
+		if ((mPrivateFlags & PFLAG_SCROLL_CONTAINER) != 0) {
+			info.mScrollContainers.add(this);
+			mPrivateFlags |= PFLAG_SCROLL_CONTAINER_ADDED;
+		}
 		onAttachedToWindow();
-		if (onAttachStateChangeListeners != null) {
-			for (OnAttachStateChangeListener listener : onAttachStateChangeListeners)
+
+		ListenerInfo li = mListenerInfo;
+		final CopyOnWriteArrayList<OnAttachStateChangeListener> listeners =
+				li != null ? li.mOnAttachStateChangeListeners : null;
+		if (listeners != null && listeners.size() > 0) {
+			for (OnAttachStateChangeListener listener : listeners)
 				listener.onViewAttachedToWindow(this);
 		}
-		int windowVisibility = getWindowVisibility(); // AOSP's
-		if (windowVisibility != GONE)
-			onWindowVisibilityChanged(windowVisibility);
+
+		int vis = info.mWindowVisibility;
+		if (vis != GONE) {
+			onWindowVisibilityChanged(vis);
+			if (isShown())
+				onVisibilityAggregated(vis == VISIBLE);
+		}
+		onVisibilityChanged(this, getVisibility());
+		if ((mPrivateFlags & PFLAG_DRAWABLE_STATE_DIRTY) != 0)
+			refreshDrawableState();
+
+		if (info.mWindow != null) {
+			if ((mViewFlags & KEEP_SCREEN_ON) != 0)
+				info.mWindow.viewKeepsScreenOn(true);
+			if (!getSystemGestureExclusionRects().isEmpty())
+				info.mWindow.exclusionViewChanged(this, true);
+		}
 	}
 
-	// isAttachedToWindow stays true in onDetachedFromWindow, as on Android
 	public void dispatchDetachedFromWindow() {
-		if (!attachedToWindow)
+		AttachInfo info = mAttachInfo;
+		if (info == null)
 			return;
-		if (getWindowVisibility() != GONE) // AOSP's: a view that leaves a shown window hears it go
+		int vis = info.mWindowVisibility;
+		if (vis != GONE) {
 			onWindowVisibilityChanged(GONE);
+			if (isShown())
+				onVisibilityAggregated(false);
+		}
+		if (info.mWindow != null) {
+			if ((mViewFlags & KEEP_SCREEN_ON) != 0)
+				info.mWindow.viewKeepsScreenOn(false);
+			if (!getSystemGestureExclusionRects().isEmpty())
+				info.mWindow.exclusionViewChanged(this, false);
+		}
+
 		onDetachedFromWindow();
+		mPrivateFlags &= ~PFLAG_CANCEL_NEXT_UP_EVENT;
+		mPrivateFlags3 &= ~PFLAG3_IS_LAID_OUT;
+		mPrivateFlags3 &= ~PFLAG3_TEMPORARY_DETACH;
 		removeUnsetPressCallback();
 		removeLongPressCallback();
 		removePerformClickCallback();
-		if (onAttachStateChangeListeners != null) {
-			for (OnAttachStateChangeListener listener : onAttachStateChangeListeners)
+		stopNestedScroll();
+		jumpDrawablesToCurrentState();
+		mCurrentAnimation = null;
+
+		ListenerInfo li = mListenerInfo;
+		final CopyOnWriteArrayList<OnAttachStateChangeListener> listeners =
+				li != null ? li.mOnAttachStateChangeListeners : null;
+		if (listeners != null && listeners.size() > 0) {
+			for (OnAttachStateChangeListener listener : listeners)
 				listener.onViewDetachedFromWindow(this);
 		}
-		if (keepScreenOn)
-			windowKeepsScreenOn(false);
-		if (attachedWindow != null && !systemGestureExclusionRects.isEmpty())
-			attachedWindow.exclusionViewChanged(this, false);
+
+		if ((mPrivateFlags & PFLAG_SCROLL_CONTAINER_ADDED) != 0) {
+			info.mScrollContainers.remove(this);
+			mPrivateFlags &= ~PFLAG_SCROLL_CONTAINER_ADDED;
+		}
+		mAttachInfo = null;
 		attachedToWindow = false;
-		attachedWindow = null;
 	}
 
-	public void requestApplyInsets() {
-		if (attachedWindow != null)
-			attachedWindow.requestInsets();
+	public void dispatchWindowFocusChanged(boolean hasFocus) {
+		if (mAttachInfo != null && mAttachInfo.mRootView == this)
+			mAttachInfo.mHasWindowFocus = hasFocus;
+		onWindowFocusChanged(hasFocus);
 	}
 
-	private List<Rect> systemGestureExclusionRects = Collections.emptyList();
-	public void setSystemGestureExclusionRects(List<Rect> rects) {
-		boolean had = !systemGestureExclusionRects.isEmpty();
-		ArrayList<Rect> copy = new ArrayList<Rect>(rects.size());
-		for (Rect rect : rects)
-			copy.add(new Rect(rect));
-		systemGestureExclusionRects = copy;
-		if (attachedWindow != null && (had || !copy.isEmpty()))
-			attachedWindow.exclusionViewChanged(this, !copy.isEmpty());
+	public void onVisibilityAggregated(boolean isVisible) {
+		final Drawable dr = mBackground;
+		if (dr != null && isVisible != dr.isVisible())
+			dr.setVisible(isVisible, false);
+		final Drawable fg = mForegroundInfo != null ? mForegroundInfo.mDrawable : null;
+		if (fg != null && isVisible != fg.isVisible())
+			fg.setVisible(isVisible, false);
 	}
 
-	public List<Rect> getSystemGestureExclusionRects() {
-		return Collections.unmodifiableList(systemGestureExclusionRects);
+	public ViewTreeObserver getViewTreeObserver() {
+		if (mAttachInfo != null)
+			return mAttachInfo.mTreeObserver;
+		if (mFloatingTreeObserver == null)
+			mFloatingTreeObserver = new ViewTreeObserver(null);
+		return mFloatingTreeObserver;
+	}
+
+	public KeyEvent.DispatcherState getKeyDispatcherState() {
+		return mAttachInfo != null ? mAttachInfo.mKeyDispatchState : null;
+	}
+
+	public boolean isInTouchMode() {
+		return ATLInput.isInTouchMode(mContext);
+	}
+
+	public final boolean requestFocusFromTouch() {
+		if (isInTouchMode())
+			ATLInput.ensureTouchMode(false, getRootView());
+		return requestFocus(View.FOCUS_DOWN);
+	}
+
+	public boolean isInLayout() {
+		return false;
+	}
+
+	public boolean hasWindowFocus() {
+		return mAttachInfo != null && mAttachInfo.mHasWindowFocus;
+	}
+
+	public int getWindowVisibility() {
+		return mAttachInfo != null ? mAttachInfo.mWindowVisibility : GONE;
+	}
+
+	public IBinder getWindowToken() {
+		Window window = mAttachInfo != null ? mAttachInfo.mWindow : null;
+		return window != null ? window.token : null;
+	}
+
+	public IBinder getApplicationWindowToken() {
+		Window window = mAttachInfo != null ? mAttachInfo.mWindow : null;
+		while (window != null && window.atlPanelParent() != null)
+			window = window.atlPanelParent();
+		return window != null ? window.token : null;
+	}
+
+	public Display getDisplay() {
+		if (mAttachInfo == null)
+			return null;
+		return ((WindowManager) mContext.getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay();
+	}
+
+	public WindowId getWindowId() {
+		return mAttachInfo != null ? mAttachInfo.mWindowId : null;
 	}
 
 	public View getRootView() {
+		if (mAttachInfo != null)
+			return mAttachInfo.mRootView;
 		View view = this;
-		while (view.parent instanceof View) {
-			view = (View)view.parent;
-		}
+		while (view.parent instanceof View)
+			view = (View) view.parent;
 		return view;
 	}
 
-	public boolean isShown() { return true; }
-
-	/* Copyright (C) 2006 The Android Open Source Project */
-	public int getWindowVisibility() {
-		if (!attachedToWindow)
-			return GONE;
-		return attachedWindow == null || attachedWindow.atlVisible() ? VISIBLE : GONE;
-	}
-
-	public void dispatchWindowVisibilityChanged(int visibility) {
-		onWindowVisibilityChanged(visibility);
-	}
-
-	protected void onWindowVisibilityChanged(int visibility) {}
-
-	public float getAlpha() { return alpha; }
-
-
-	public int getMinimumHeight() { return minHeight; }
-	public int getMinimumWidth() { return minWidth; }
-
-	public boolean isNestedScrollingEnabled() { return false; }
-
-	public void setClipToOutline(boolean clipToOutline) {}
-
-	public boolean hasTransientState() { return false; }
-
-	public final void cancelPendingInputEvents() {}
-
-	public ViewOutlineProvider getOutlineProvider() { return new ViewOutlineProvider(); }
-	public void setOutlineProvider(ViewOutlineProvider provider) {}
-
-	public void setStateListAnimator(StateListAnimator stateListAnimator) {
-		if (stateListAnimator != null && stateListAnimator.enabledAnimator != null) {
-			stateListAnimator.enabledAnimator.setTarget(this);
-			stateListAnimator.enabledAnimator.start();
-		}
-	}
-
-	private static final AtomicInteger nextGeneratedId = new AtomicInteger(1);
-	/**
-     * Generate a value suitable for use in {@link #setId(int)}.
-     * This value will not collide with ID values generated at build time by aapt for R.id.
-     *
-     * @return a generated ID value
-     */
-	public static int generateViewId() {
-		for (;;) {
-			final int result = nextGeneratedId.get();
-			// aapt-generated IDs have the high byte nonzero; clamp to the range under that.
-			int newValue = result + 1;
-			if (newValue > 0x00FFFFFF)
-				newValue = 1; // Roll over to 1, not 0.
-			if (nextGeneratedId.compareAndSet(result, newValue)) {
-				return result;
-			}
-		}
-	}
-
-	public boolean isLayoutDirectionResolved() { return true; }
-
-	public boolean canResolveLayoutDirection() { return true; }
-
-	public boolean isPaddingRelative() { return false; }
-
-	public void setForeground(Drawable foreground) {}
-
-	public int getForegroundGravity() { return mForegroundGravity; }
-
-	public void setForegroundGravity(int gravity) { mForegroundGravity = gravity; }
-
-	public boolean canScrollVertically(int value) { return false; }
-
-	public boolean isInTouchMode() { return ATLInput.isInTouchMode(getContext()); }
-
-	public void stopNestedScroll() {}
-
-	public long getDrawingTime() {
-		return System.currentTimeMillis();
-	}
-
-	private boolean keepScreenOn = false;
-	public void setKeepScreenOn(boolean screenOn) {
-		if (isAttachedToWindow() && keepScreenOn != screenOn)
-			windowKeepsScreenOn(screenOn);
-		keepScreenOn = screenOn;
-	}
-
-	private void windowKeepsScreenOn(boolean keeps) {
-		if (attachedWindow != null)
-			attachedWindow.viewKeepsScreenOn(keeps);
-	}
-
-	public boolean getKeepScreenOn() {
-		return keepScreenOn;
-	}
-
-	protected void onAttachedToWindow() {}
-	protected void onDetachedFromWindow() {}
-
-	public void setLayerType(int layerType, Paint paint) {}
-
-	public float getZ() {
-		return elevation;
-	}
-
-	protected void onSizeChanged(int w, int h, int oldw, int oldh) {}
-
-	public void setBackgroundTintList(ColorStateList tint) {}
-
-	protected int computeHorizontalScrollRange() {
-		return getWidth();
-	}
-
-	protected int computeHorizontalScrollExtent() {
-		return getWidth();
-	}
-
-	protected int computeVerticalScrollRange() {
-		return getHeight();
-	}
-
-	protected int computeVerticalScrollExtent() {
-		return getHeight();
-	}
-
-	public void setAccessibilityLiveRegion(int mode) {}
-
-	public void invalidateOutline() {}
-
-	public int getMeasuredWidthAndState() {
-		return measuredWidth;
-	}
-
-	public void forceLayout() {
-		if (Looper.myLooper() == getContext().getMainLooper()) {
-			requestLayout();
-		} else {
-			getHandler().post(new Runnable() {
-				@Override
-				public void run() {
-					requestLayout();
-				}
-			});
-		}
-	}
-
-	private java.util.concurrent.CopyOnWriteArrayList<OnAttachStateChangeListener> onAttachStateChangeListeners;
-	public void removeOnAttachStateChangeListener(OnAttachStateChangeListener listener) {
-		if (onAttachStateChangeListeners != null)
-			onAttachStateChangeListeners.remove(listener);
-	}
-
-
-	public boolean canScrollHorizontally(int direction) { return false; }
-
-	public boolean getGlobalVisibleRect(Rect visibleRect) {
-		return getGlobalVisibleRect(visibleRect, null);
-	}
-
-	public boolean onCheckIsTextEditor() { return false; }
-
-	public boolean hasOnClickListeners() { return on_click_listener != null; }
-
-	private int textAlignment = TEXT_ALIGNMENT_GRAVITY;
-	// the ui slot's UI_TEXT_ALIGN_*
-	private static final int ALIGN_START = 0;
-	private static final int ALIGN_CENTER = 1;
-	private static final int ALIGN_END = 2;
-
-	public void setTextAlignment(int textAlignment) {
-		this.textAlignment = textAlignment;
-		int alignment = ALIGN_START; // also GRAVITY's, as ATL's TextView ignores its gravity
-		switch (getTextAlignment()) {
-			case TEXT_ALIGNMENT_CENTER:
-				alignment = ALIGN_CENTER;
-				break;
-			case TEXT_ALIGNMENT_TEXT_END:
-			case TEXT_ALIGNMENT_VIEW_END:
-				alignment = ALIGN_END;
-				break;
-		}
-		native_setTextAlignment(widget, alignment);
-	}
-
-	public void setHapticFeedbackEnabled(boolean hapticFeedbackEnabled) {
-		this.hapticFeedbackEnabled = hapticFeedbackEnabled;
-	}
-
-	public boolean isHapticFeedbackEnabled() {
-		return hapticFeedbackEnabled;
-	}
-
-	public StateListAnimator getStateListAnimator() { return null; }
-
-	public void requestFitSystemWindows() {}
-
-	public boolean isPressed() { return pressed; }
-
-	public native void getWindowVisibleDisplayFrame(Rect rect);
-
-	public void setRotation(float rotation) {}
-	public void setRotationX(float deg) {}
-	public void setRotationY(float deg) {}
-
-	public float getRotationX() { return 0.f; }
-	public float getRotationY() { return 0.f; }
-
-	public void setScaleX(float scaleX) {}
-	public void setScaleY(float scaleY) {}
-
-	public float getScaleX() { return 1.f; }
-	public float getScaleY() { return 1.f; }
-
-	public void setPivotX(float pivot_x) {}
-	public void setPivotY(float pivot_y) {}
-
-	public float getPivotX() { return 0.f; }
-	public float getPivotY() { return 0.f; }
-
-	public float getTranslationZ() { return 0.f; }
-
-	public void setTranslationZ(float translationZ) {}
-
-	public int getWindowSystemUiVisibility() {
-		Window window = getRootView().decor_window;
-		return window != null ? window.atlSystemUi() : 0;
-	}
-
-	public void setScrollIndicators(int indicators, int mask) {}
-
-	public void setLayoutDirection(int layoutDirection) {}
-
-	public ColorStateList getBackgroundTintList() { return null; }
-
-	public PorterDuff.Mode getBackgroundTintMode() { return null; }
-
-	public String getTransitionName() { return null; }
-
-	public WindowId getWindowId() { return null; }
-
-	public boolean isInLayout() {
-		return false; // FIXME
-	}
-
-	public void setTextDirection(int textDirection) {}
-
-	public Drawable getForeground() { return null; }
-
-	public void setScrollbarFadingEnabled(boolean fadeEnabled) {}
-
-	public void setScrollBarStyle(int style) {}
-
-	public void setVerticalScrollbarPosition(int position) {}
-
-	public void setNestedScrollingEnabled(boolean enabled) {}
-
-	public void setTouchDelegate(TouchDelegate touchDelegate) {}
-
-	public void setOnDragListener(OnDragListener onDragListener) {}
-
-	public void setTransitionName(String transitionName) {}
-
-	public Animation getAnimation() { return null; }
-
-	public ViewOverlay getOverlay() {
-		return new ViewOverlay();
-	}
-
-
-	// resolved: INHERIT takes the parent's
-	public int getTextAlignment() {
-		if (textAlignment != TEXT_ALIGNMENT_INHERIT)
-			return textAlignment;
-		return getParent() instanceof View ? ((View)getParent()).getTextAlignment() : TEXT_ALIGNMENT_GRAVITY;
-	}
-
-	public View findViewWithTag(Object tag) {
-		if (Objects.equals(tag, this.tag))
-			return this;
-		else
-			return null;
-	}
-
-	public void setTooltipText(CharSequence tooltip) {}
-
-	public int getImportantForAutofill() { return 0; }
-
-	public void setImportantForAutofill(int flag) {}
-
-	public void setDefaultFocusHighlightEnabled(boolean enabled) {}
-
-	public void setHorizontalFadingEdgeEnabled(boolean horizontalFadingEdgeEnabled) {}
-
-	public Handler getHandler() {
-		if (handler == null)
-			handler = new Handler(getContext().getMainLooper());
-		return handler;
+	public WindowInsetsController getWindowInsetsController() {
+		Window window = atlWindow();
+		return window != null ? window.getInsetsController() : null;
 	}
 
 	public boolean isHardwareAccelerated() {
 		return false;
 	}
 
-	public void setClipBounds(Rect clipBounds) {}
+	// ---- posts
 
-	public boolean getClipToOutline() { return false; }
-
-	public void setLeft(int left) {
-		layout(left, top, right, bottom);
+	public Handler getHandler() {
+		return mAttachInfo != null ? mAttachInfo.mHandler : null;
 	}
 
-	public void setTop(int top) {
-		layout(left, top, right, bottom);
+	public boolean post(Runnable action) {
+		return postDelayed(action, 0);
 	}
 
-	public void setRight(int right) {
-		layout(left, top, right, bottom);
+	// a view in no window runs its posts on the main thread as they come, not on attach as AOSP's
+	// does: ATL's touch and click paths rely on it for views no window holds
+	public boolean postDelayed(Runnable action, long delayMillis) {
+		if (mAttachInfo != null)
+			return mAttachInfo.mHandler.postDelayed(action, delayMillis);
+		if (detachedHandler == null)
+			detachedHandler = new Handler(mContext.getMainLooper());
+		return detachedHandler.postDelayed(action, delayMillis);
 	}
 
-	public void setBottom(int bottom) {
-		layout(left, top, right, bottom);
+	public void postOnAnimation(Runnable action) {
+		postDelayed(action, 0);
 	}
 
-	public void setCameraDistance(float distance) {}
-
-	public boolean requestRectangleOnScreen(Rect rectangle) {
-		return requestRectangleOnScreen(rectangle, false);
+	public void postOnAnimationDelayed(Runnable action, long delayMillis) {
+		postDelayed(action, delayMillis);
 	}
 
-	/* Copyright (C) 2006 The Android Open Source Project */
-	public boolean requestRectangleOnScreen(Rect rectangle, boolean immediate) {
-		if (parent == null) {
-			return false;
+	public boolean removeCallbacks(Runnable action) {
+		if (action != null) {
+			if (mAttachInfo != null)
+				mAttachInfo.mHandler.removeCallbacks(action);
+			if (detachedHandler != null)
+				detachedHandler.removeCallbacks(action);
 		}
-
-		View child = this;
-
-		RectF position = new RectF();
-		position.set(rectangle);
-
-		ViewParent parent = this.parent;
-		boolean scrolled = false;
-		while (parent != null) {
-			rectangle.set((int)position.left, (int)position.top, (int)position.right, (int)position.bottom);
-
-			scrolled |= parent.requestChildRectangleOnScreen(child, rectangle, immediate);
-
-			if (!(parent instanceof View)) {
-				break;
-			}
-
-			// move it from child's content coordinate space to parent's content coordinate space
-			position.offset(child.left - child.getScrollX(), child.top - child.getScrollY());
-
-			child = (View)parent;
-			parent = child.getParent();
-		}
-
-		return scrolled;
-	}
-
-	public WindowInsets getRootWindowInsets() {
-		return attachedWindow != null ? attachedWindow.rootInsets : null;
-	}
-
-	public PointerIcon getPointerIcon() { return null; }
-
-	public void setPointerIcon(PointerIcon pointerIcon) {}
-
-	// the token of the window a popup's panel chain is attached to: AOSP's mPanelParentWindowToken
-	public IBinder getApplicationWindowToken() {
-		Window window = attachedWindow;
-		while (window != null && window.atlPanelParent() != null)
-			window = window.atlPanelParent();
-		return window != null ? window.token : null;
-	}
-
-	public int getVerticalFadingEdgeLength() { return 0; }
-	public int getVerticalScrollbarWidth() { return 0; }
-
-	public void saveAttributeDataForStyleable(Context ctxt, int[] styleable, AttributeSet attrs, TypedArray t, int defStyleAttr, int defStyleRes) {}
-
-	public final View requireViewById(int id) {
-		View view = findViewById(id);
-		if (view == null)
-			throw new IllegalArgumentException("ID does not reference a View inside this View");
-		return view;
-	}
-	public float getTransitionAlpha() {
-		return 1.0f;
-	}
-
-	public void onWindowFocusChanged(boolean hasFocus) {}
-
-	public void setAnimation(Animation animation) {}
-
-	public boolean performAccessibilityAction(int action, Bundle arguments) { return false; }
-
-	public boolean isDirty() { return false; }
-
-	public float getX() {
-		return getLeft() + getTranslationX();
-	}
-	public float getY() {
-		return getTop() + getTranslationY();
-	}
-
-	public boolean getGlobalVisibleRect(Rect visibleRect, Point globalOffset) {
-		int[] location = new int[2];
-		getLocationInWindow(location);
-		visibleRect.set(location[0], location[1], location[0] + getWidth(), location[1] + getHeight());
-		if (globalOffset != null)
-			globalOffset.set(location[0], location[1]);
-		for (ViewParent parent = this.parent; parent instanceof View; parent = ((View)parent).parent) {
-			View view = (View)parent;
-			view.getLocationInWindow(location);
-			if (!visibleRect.intersect(location[0], location[1], location[0] + view.getWidth(), location[1] + view.getHeight()))
-				return false;
-		}
-		return !visibleRect.isEmpty();
-	}
-
-	public void restoreHierarchyState(SparseArray<Parcelable> container) {}
-
-	public boolean isHovered() { return false; }
-
-	public void scrollBy(int x, int y) {
-		scrollTo(scrollX + x, scrollY + y);
-	}
-
-	public void setAccessibilityPaneTitle(CharSequence paneTitle) {}
-
-	public void setAccessibilityHeading(boolean heading) {}
-
-	public WindowInsets computeSystemWindowInsets(WindowInsets insets, Rect contentInsets) {
-		Insets system = insets.getSystemWindowInsets();
-		contentInsets.set(system.left, system.top, system.right, system.bottom);
-		return insets.consumeSystemWindowInsets();
-	}
-
-	public boolean isDuplicateParentStateEnabled() { return false; }
-
-	public void setBackgroundTintMode(PorterDuff.Mode tintMode) {}
-
-	public void setNextFocusLeftId(int id) { nextFocusLeftId = id; }
-
-	public void setNextFocusRightId(int id) { nextFocusRightId = id; }
-
-	public void setNextFocusDownId(int id) { nextFocusDownId = id; }
-
-	public void setNextFocusUpId(int id) { nextFocusUpId = id; }
-
-	public int getNextFocusLeftId() { return nextFocusLeftId; }
-
-	public int getNextFocusRightId() { return nextFocusRightId; }
-
-	public int getNextFocusDownId() { return nextFocusDownId; }
-
-	public int getNextFocusUpId() { return nextFocusUpId; }
-
-	public void setHasTransientState(boolean hasTransientState) {}
-
-	protected void onConfigurationChanged(Configuration newConfig) {}
-
-	/* Copyright (C) 2006 The Android Open Source Project */
-	public void dispatchConfigurationChanged(Configuration newConfig) {
-		onConfigurationChanged(newConfig);
-	}
-
-	public boolean isDrawingCacheEnabled() { return false; }
-
-	public void setDrawingCacheEnabled(boolean enabled) {}
-
-	public void buildDrawingCache(boolean autoScale) {}
-
-	public Bitmap getDrawingCache() { return null; }
-
-	public void announceForAccessibility(CharSequence text) {}
-
-	public WindowInsetsController getWindowInsetsController() {
-		Window window = getRootView().decor_window;
-		return window != null ? window.getInsetsController() : null;
-	}
-
-	public final boolean isKeyboardNavigationCluster() { return keyboardNavigationCluster; }
-
-	public void setKeyboardNavigationCluster(boolean isCluster) { keyboardNavigationCluster = isCluster; }
-
-	public AutofillId getAutofillId() { return new AutofillId(); }
-
-	public AccessibilityDelegate getAccessibilityDelegate() { return null; }
-
-	public void setScrollX(int value) {
-		scrollTo(value, scrollY);
-	}
-	public void setScrollY(int value) {
-		scrollTo(scrollX, value);
-	}
-
-	protected boolean dispatchHoverEvent(MotionEvent event) { return false; }
-
-	public ActionMode startActionMode(ActionMode.Callback callback, int type) { return null; }
-
-	public InputConnection onCreateInputConnection(EditorInfo outAttrs) { return null; }
-
-	public ActionMode startActionMode(ActionMode.Callback callback) { return null; }
-
-	public void getFocusedRect(Rect r) {
-		getDrawingRect(r);
-	}
-
-	/**
-	* An implementation of OnClickListener that attempts to lazily load a
-	* named click handling method from a parent or ancestor context.
-	* See AOSP commit d13f0e21bf8059779c9330a5993907ec88c8e781
-	* Copyright (C) 2006 The Android Open Source Project
-	*/
-	private static class DeclaredOnClickListener implements OnClickListener {
-		private final View mHostView;
-		private final String mMethodName;
-		private Method mResolvedMethod;
-		private Context mResolvedContext;
-		public DeclaredOnClickListener(@NonNull View hostView, @NonNull String methodName) {
-			mHostView = hostView;
-			mMethodName = methodName;
-		}
-		@Override
-		public void onClick(@NonNull View v) {
-			if (mResolvedMethod == null)
-				resolveMethod(mHostView.getContext(), mMethodName);
-			try {
-				mResolvedMethod.invoke(mResolvedContext, v);
-			} catch (IllegalAccessException e) {
-				throw new IllegalStateException(
-				    "Could not execute non-public method for android:onClick", e);
-			} catch (InvocationTargetException e) {
-				throw new IllegalStateException(
-				    "Could not execute method for android:onClick", e);
-			}
-		}
-
-		@NonNull
-		private void resolveMethod(@Nullable Context context, @NonNull String name) {
-			while (context != null) {
-				try {
-					if (!context.isRestricted()) {
-						final Method method = context.getClass().getMethod(mMethodName, View.class);
-						if (method != null) {
-							mResolvedMethod = method;
-							mResolvedContext = context;
-							return;
-						}
-					}
-				} catch (NoSuchMethodException e) {
-					// Failed to find method, keep searching up the hierarchy.
-				}
-				if (context instanceof ContextWrapper) {
-					context = ((ContextWrapper)context).getBaseContext();
-				} else {
-					// Can't search up the hierarchy, null out and fail.
-					context = null;
-				}
-			}
-
-			final int id = mHostView.getId();
-			final String idText = id == NO_ID ? "" : " with id '" + mHostView.getResources().getResourceEntryName(id) + "'";
-			throw new IllegalStateException("Could not find method " + mMethodName
-			                                + "(View) in a parent or ancestor Context for android:onClick "
-			                                + "attribute defined on view " + mHostView.getClass() + idText);
-		}
-	}
-	public void setForceDarkAllowed(boolean forceDark) {}
-	public void setWindowInsetsAnimationCallback(WindowInsetsAnimation.Callback callback) {}
-	public void setViewTranslationCallback(ViewTranslationCallback callback) {}
-	public void clearViewTranslationCallback() {}
-	public void transformMatrixToGlobal(Matrix matrix) {}
-	public boolean isShowingLayoutBounds() {
 		return true;
 	}
 
-	public boolean callOnClick() {
-		if (on_click_listener != null) {
-			on_click_listener.onClick(this);
-			return true;
-		} else {
-			return false;
+	@Override
+	public void scheduleDrawable(Drawable who, Runnable what, long when) {
+		if (verifyDrawable(who) && what != null)
+			postDelayed(what, when - SystemClock.uptimeMillis());
+	}
+
+	@Override
+	public void unscheduleDrawable(Drawable who, Runnable what) {
+		if (verifyDrawable(who) && what != null)
+			removeCallbacks(what);
+	}
+
+	public void unscheduleDrawable(Drawable who) {}
+
+	public void cancelPendingInputEvents() {}
+
+	public void onCancelPendingInputEvents() {}
+
+	// ---- invalidation
+
+	public void invalidate() {
+		invalidate(true);
+	}
+
+	public void invalidate(boolean invalidateCache) {
+		mPrivateFlags |= PFLAG_DIRTY | PFLAG_INVALIDATED;
+		if (invalidateCache)
+			mPrivateFlags &= ~PFLAG_DRAWING_CACHE_VALID;
+		nativeInvalidate(widget);
+	}
+
+	public void invalidate(Rect dirty) {
+		invalidate(true);
+	}
+
+	public void invalidate(int l, int t, int r, int b) {
+		invalidate(true);
+	}
+
+	void invalidateViewProperty(boolean invalidateParent, boolean forceRedraw) {
+		invalidate(false);
+	}
+
+	protected void invalidateParentCaches() {}
+
+	protected void invalidateParentIfNeeded() {}
+
+	private final Runnable invalidator = new Runnable() {
+		@Override
+		public void run() {
+			invalidate();
 		}
+	};
+
+	public void postInvalidate() {
+		postInvalidateDelayed(0);
+	}
+
+	public void postInvalidate(int left, int top, int right, int bottom) {
+		postInvalidateDelayed(0);
+	}
+
+	public void postInvalidateDelayed(long delayMilliseconds) {
+		if (mAttachInfo != null)
+			mAttachInfo.mHandler.postDelayed(invalidator, delayMilliseconds);
+	}
+
+	public void postInvalidateDelayed(long delayMilliseconds, int left, int top, int right, int bottom) {
+		postInvalidateDelayed(delayMilliseconds);
+	}
+
+	public void postInvalidateOnAnimation() {
+		postInvalidateDelayed(0);
+	}
+
+	public void postInvalidateOnAnimation(int left, int top, int right, int bottom) {
+		postInvalidateDelayed(0);
+	}
+
+	// ---- draw
+
+	public void draw(Canvas canvas) {
+		final int saveCount = canvas.getSaveCount();
+		try {
+			drawLayers(canvas);
+		} catch (IllegalArgumentException e) {
+			// some apps' views throw this while drawing (Android would crash): log it and go on with the frame
+			Log.w(VIEW_LOG_TAG, "draw of " + this + " failed", e);
+			canvas.restoreToCount(saveCount);
+		}
+	}
+
+	// AOSP's order: background, content, children, foreground. On a toolkit pass (an ATLCanvas) the
+	// toolkit may already show the background and content: Java draws only what it declines.
+	private void drawLayers(Canvas canvas) {
+		mPrivateFlags = (mPrivateFlags & ~PFLAG_DIRTY_MASK) | PFLAG_DRAWN;
+		final long handle = canvas instanceof ATLCanvas ? canvas.atlHandle() : 0;
+		final boolean toolkit = canvas instanceof ATLCanvas;
+		if (!toolkit || !native_drawBackground(widget, handle))
+			drawBackground(canvas, toolkit);
+		if (toolkit && !native_drawContent(widget, handle))
+			atlDrawContent(canvas);
+		onDraw(canvas);
+		dispatchDraw(canvas);
+		onDrawForeground(canvas);
+	}
+
+	/** @hide a toolkit node's own content, when the toolkit doesn't draw it */
+	protected void atlDrawContent(Canvas canvas) {}
+
+	private void drawBackground(Canvas canvas, boolean toolkit) {
+		final Drawable background = mBackground;
+		// a toolkit shows a ColorDrawable background itself (native_setBackgroundColor)
+		if (background == null || (toolkit && background instanceof ColorDrawable))
+			return;
+		if (mBackgroundSizeChanged) {
+			background.setBounds(0, 0, mRight - mLeft, mBottom - mTop);
+			mBackgroundSizeChanged = false;
+		}
+		if ((mScrollX | mScrollY) == 0) {
+			background.draw(canvas);
+		} else {
+			canvas.translate(mScrollX, mScrollY);
+			background.draw(canvas);
+			canvas.translate(-mScrollX, -mScrollY);
+		}
+	}
+
+	public long getDrawingTime() {
+		return SystemClock.uptimeMillis();
+	}
+
+	public void buildDrawingCache() {}
+
+	public void buildDrawingCache(boolean autoScale) {}
+
+	public Bitmap getDrawingCache() {
+		return null;
+	}
+
+	public Bitmap getDrawingCache(boolean autoScale) {
+		return null;
 	}
 
 	public void destroyDrawingCache() {}
 
-	public void setHovered(boolean isHovered) {}
-
-	public void setVerticalFadingEdgeEnabled(boolean verticalFadingEdgeEnabled) {}
-
-	public void setFadingEdgeLength(int length) {}
-
-	public int getAccessibilityLiveRegion() { return 0; }
-
-	public void setLabelFor(int id) {}
-
-
-	public WindowInsets onApplyWindowInsets(WindowInsets insets) {
-		Insets system = insets.getSystemWindowInsets();
-		if (fitSystemWindows(new Rect(system.left, system.top, system.right, system.bottom)))
-			return insets.consumeSystemWindowInsets();
-		return insets;
+	public void setDrawingCacheEnabled(boolean enabled) {
+		mDrawingCacheEnabled = enabled;
 	}
 
-	public void setAccessibilityTraversalBefore(int id) {}
+	public boolean isDrawingCacheEnabled() {
+		return mDrawingCacheEnabled;
+	}
 
-	public int getLayerType() { return 0; /* LAYER_TYPE_NONE */ }
+	public ViewOverlay getOverlay() {
+		if (mOverlay == null)
+			mOverlay = new ViewOverlay();
+		return mOverlay;
+	}
 
-	public boolean isAccessibilityFocused() { return false; }
+	public void setLayerType(int layerType, Paint paint) {
+		mLayerType = layerType;
+	}
+
+	public int getLayerType() {
+		return mLayerType;
+	}
+
+	public void setForceDarkAllowed(boolean allow) {}
+
+	public boolean isShowingLayoutBounds() {
+		return false;
+	}
+
+	public void setOutlineProvider(ViewOutlineProvider provider) {
+		mOutlineProvider = provider;
+	}
+
+	public ViewOutlineProvider getOutlineProvider() {
+		return mOutlineProvider;
+	}
+
+	public void invalidateOutline() {}
+
+	private void rebuildOutline() {}
+
+	public void setClipToOutline(boolean clipToOutline) {
+		mClipToOutline = clipToOutline;
+	}
+
+	public final boolean getClipToOutline() {
+		return mClipToOutline;
+	}
+
+	public void setClipBounds(Rect clipBounds) {
+		mClipBounds = clipBounds != null ? new Rect(clipBounds) : null;
+		invalidate();
+	}
+
+	public Rect getClipBounds() {
+		return mClipBounds != null ? new Rect(mClipBounds) : null;
+	}
+
+	public void setStateListAnimator(StateListAnimator stateListAnimator) {
+		mStateListAnimator = stateListAnimator;
+	}
+
+	public StateListAnimator getStateListAnimator() {
+		return mStateListAnimator;
+	}
+
+	public void setPointerIcon(PointerIcon pointerIcon) {
+		mPointerIcon = pointerIcon;
+	}
+
+	public PointerIcon getPointerIcon() {
+		return mPointerIcon;
+	}
+
+	public void setTooltipText(CharSequence tooltipText) {
+		mTooltipText = tooltipText;
+	}
+
+	public CharSequence getTooltipText() {
+		return mTooltipText;
+	}
+
+	public void setDefaultFocusHighlightEnabled(boolean defaultFocusHighlightEnabled) {
+		mDefaultFocusHighlightEnabled = defaultFocusHighlightEnabled;
+	}
+
+	// ---- animation
+
+	public ViewPropertyAnimator animate() {
+		return new ViewPropertyAnimator(this);
+	}
+
+	public void startAnimation(Animation animation) {
+		animation.setStartTime(Animation.START_ON_FIRST_FRAME);
+		setAnimation(animation);
+		invalidate();
+		removeCallbacks(animationClock);
+		post(animationClock);
+	}
+
+	// no toolkit draws a View animation; its clock still runs, so its listeners hear start and end
+	private final Runnable animationClock = new Runnable() {
+		private final Transformation transformation = new Transformation();
+
+		@Override
+		public void run() {
+			final Animation animation = mCurrentAnimation;
+			if (animation == null)
+				return;
+			if (!animation.isInitialized()) {
+				final View group = parent instanceof View ? (View) parent : View.this;
+				animation.initialize(getWidth(), getHeight(), group.getWidth(), group.getHeight());
+				onAnimationStart();
+			}
+			if (animation.getTransformation(AnimationUtils.currentAnimationTimeMillis(), transformation)) {
+				postDelayed(this, 16);
+			} else if (mCurrentAnimation == animation) {
+				if (!animation.getFillAfter())
+					mCurrentAnimation = null;
+				onAnimationEnd();
+			}
+		}
+	};
+
+	public void clearAnimation() {
+		if (mCurrentAnimation != null)
+			mCurrentAnimation.detach();
+		mCurrentAnimation = null;
+	}
+
+	public void setAnimation(Animation animation) {
+		mCurrentAnimation = animation;
+	}
+
+	public Animation getAnimation() {
+		return mCurrentAnimation;
+	}
+
+	protected void onAnimationStart() {}
+
+	protected void onAnimationEnd() {}
+
+	// ---- transforms: kept here; the toolkits place a node at its frame plus its translation
+
+	public float getTranslationX() {
+		return translationX;
+	}
+
+	public void setTranslationX(float translationX) {
+		if (this.translationX != translationX) {
+			this.translationX = translationX;
+			transformChanged(true);
+		}
+	}
+
+	public float getTranslationY() {
+		return translationY;
+	}
+
+	public void setTranslationY(float translationY) {
+		if (this.translationY != translationY) {
+			this.translationY = translationY;
+			transformChanged(true);
+		}
+	}
+
+	public float getTranslationZ() {
+		return translationZ;
+	}
+
+	public void setTranslationZ(float translationZ) {
+		if (this.translationZ != translationZ) {
+			this.translationZ = translationZ;
+			invalidate();
+		}
+	}
+
+	public float getElevation() {
+		return elevation;
+	}
+
+	public void setElevation(float elevation) {
+		if (this.elevation != elevation) {
+			this.elevation = elevation;
+			invalidate();
+		}
+	}
+
+	public float getZ() {
+		return elevation + translationZ;
+	}
+
+	public void setZ(float z) {
+		setTranslationZ(z - elevation);
+	}
+
+	public float getX() {
+		return mLeft + translationX;
+	}
+
+	public void setX(float x) {
+		setTranslationX(x - mLeft);
+	}
+
+	public float getY() {
+		return mTop + translationY;
+	}
+
+	public void setY(float y) {
+		setTranslationY(y - mTop);
+	}
+
+	public float getRotation() {
+		return rotation;
+	}
+
+	public void setRotation(float rotation) {
+		if (this.rotation != rotation) {
+			this.rotation = rotation;
+			transformChanged(false);
+		}
+	}
+
+	public float getRotationX() {
+		return rotationX;
+	}
+
+	public void setRotationX(float rotationX) {
+		if (this.rotationX != rotationX) {
+			this.rotationX = rotationX;
+			transformChanged(false);
+		}
+	}
+
+	public float getRotationY() {
+		return rotationY;
+	}
+
+	public void setRotationY(float rotationY) {
+		if (this.rotationY != rotationY) {
+			this.rotationY = rotationY;
+			transformChanged(false);
+		}
+	}
+
+	public float getScaleX() {
+		return scaleX;
+	}
+
+	public void setScaleX(float scaleX) {
+		if (sThrowOnInvalidFloatProperties && (Float.isNaN(scaleX) || Float.isInfinite(scaleX)))
+			throw new IllegalArgumentException("Cannot set 'scaleX' to " + scaleX);
+		if (this.scaleX != scaleX) {
+			this.scaleX = scaleX;
+			transformChanged(false);
+		}
+	}
+
+	public float getScaleY() {
+		return scaleY;
+	}
+
+	public void setScaleY(float scaleY) {
+		if (sThrowOnInvalidFloatProperties && (Float.isNaN(scaleY) || Float.isInfinite(scaleY)))
+			throw new IllegalArgumentException("Cannot set 'scaleY' to " + scaleY);
+		if (this.scaleY != scaleY) {
+			this.scaleY = scaleY;
+			transformChanged(false);
+		}
+	}
+
+	public float getPivotX() {
+		return pivotSet ? pivotX : (mRight - mLeft) / 2f;
+	}
+
+	public void setPivotX(float pivotX) {
+		this.pivotX = pivotX;
+		if (!pivotSet)
+			pivotY = getPivotY();
+		pivotSet = true;
+		transformChanged(false);
+	}
+
+	public float getPivotY() {
+		return pivotSet ? pivotY : (mBottom - mTop) / 2f;
+	}
+
+	public void setPivotY(float pivotY) {
+		if (!pivotSet)
+			pivotX = getPivotX();
+		this.pivotY = pivotY;
+		pivotSet = true;
+		transformChanged(false);
+	}
+
+	public float getCameraDistance() {
+		if (cameraDistance == 0 && mResources != null)
+			return 8 * mResources.getDisplayMetrics().densityDpi;
+		return cameraDistance;
+	}
+
+	public void setCameraDistance(float distance) {
+		cameraDistance = Math.abs(distance);
+		invalidate();
+	}
+
+	public float getAlpha() {
+		return alpha;
+	}
+
+	public void setAlpha(float alpha) {
+		if (this.alpha != alpha) {
+			this.alpha = alpha;
+			visibilityChanged();
+			invalidate();
+		}
+	}
+
+	public float getTransitionAlpha() {
+		return transitionAlpha;
+	}
+
+	public void setTransitionAlpha(float alpha) {
+		if (transitionAlpha != alpha) {
+			transitionAlpha = alpha;
+			visibilityChanged();
+			invalidate();
+		}
+	}
+
+	// visibility, alpha and the enabled state all reach the toolkit in one call
+	void visibilityChanged() {
+		native_setVisibility(widget, getVisibility(), alpha * transitionAlpha, isEnabled());
+	}
+
+	// a translation moves the node now; rotation, scale and pivot only change the matrix
+	private void transformChanged(boolean moved) {
+		matrix = null;
+		inverseMatrix = null;
+		if (moved)
+			frameMoved();
+		else
+			invalidate();
+	}
+
+	// a move without layout(): the toolkit node goes where the frame and translation say
+	private void frameMoved() {
+		if (parent instanceof View && (mPrivateFlags3 & PFLAG3_IS_LAID_OUT) != 0)
+			native_layout(widget, mLeft, mTop, mRight, mBottom, false);
+		invalidate();
+	}
+
+	private boolean isDescendantOf(View ancestor) {
+		View view = this;
+		while (view != ancestor) {
+			if (!(view.parent instanceof View))
+				return false;
+			view = (View) view.parent;
+		}
+		return true;
+	}
+
+	final boolean debugDraw() {
+		return isShowingLayoutBounds();
+	}
+
+	public Matrix getMatrix() {
+		if (matrix == null) {
+			matrix = new Matrix();
+			if (!hasIdentityMatrix()) {
+				final float px = getPivotX();
+				final float py = getPivotY();
+				matrix.setScale(scaleX, scaleY, px, py);
+				matrix.postRotate(rotation, px, py);
+				matrix.postTranslate(translationX, translationY);
+			}
+		}
+		return matrix;
+	}
 
 	public final boolean hasIdentityMatrix() {
-		Matrix matrix = getMatrix();
-		return translationX == 0 && translationY == 0 && (matrix == Matrix.IDENTITY_MATRIX || matrix.isIdentity());
+		return translationX == 0 && translationY == 0 && rotation == 0 && scaleX == 1 && scaleY == 1;
 	}
 
-	// the inverse of the translation and getMatrix(), as AOSP's render node applies them
 	public final Matrix getInverseMatrix() {
-		Matrix matrix = new Matrix(getMatrix());
-		matrix.postTranslate(translationX, translationY);
-		Matrix inverse = new Matrix();
-		matrix.invert(inverse);
-		return inverse;
+		if (inverseMatrix == null) {
+			inverseMatrix = new Matrix();
+			getMatrix().invert(inverseMatrix);
+		}
+		return inverseMatrix;
 	}
 
-	public float getCameraDistance() { return 0; }
+	public void transformMatrixToGlobal(Matrix matrix) {
+		if (parent instanceof View) {
+			final View view = (View) parent;
+			view.transformMatrixToGlobal(matrix);
+			matrix.preTranslate(-view.mScrollX, -view.mScrollY);
+		}
+		matrix.preTranslate(mLeft, mTop);
+		if (!hasIdentityMatrix())
+			matrix.preConcat(getMatrix());
+	}
 
-	public OnFocusChangeListener getOnFocusChangeListener() { return on_focus_change_listener; }
+	// ---- locations
 
-	public int getTextDirection() { return 0; /* TEXT_DIRECTION_INHERIT */ }
+	// in the root's coordinates, before the keyboard's pan
+	void atlLocationInRoot(int[] outLocation) {
+		float[] position = {0, 0};
+		if (!hasIdentityMatrix())
+			getMatrix().mapPoints(position);
+		position[0] += mLeft;
+		position[1] += mTop;
+		ViewParent viewParent = parent;
+		while (viewParent instanceof View) {
+			final View view = (View) viewParent;
+			position[0] -= view.mScrollX;
+			position[1] -= view.mScrollY;
+			if (!view.hasIdentityMatrix())
+				view.getMatrix().mapPoints(position);
+			position[0] += view.mLeft;
+			position[1] += view.mTop;
+			viewParent = view.parent;
+		}
+		outLocation[0] = Math.round(position[0]);
+		outLocation[1] = Math.round(position[1]);
+	}
 
-	public TouchDelegate getTouchDelegate() { return null; }
+	public void getLocationInWindow(int[] outLocation) {
+		if (outLocation == null || outLocation.length < 2)
+			throw new IllegalArgumentException("outLocation must be an array of two integers");
+		atlLocationInRoot(outLocation);
+		Window window = atlWindow();
+		if (window != null)
+			outLocation[1] -= window.atlPan();
+	}
+
+	public void getLocationOnScreen(int[] outLocation) {
+		getLocationInWindow(outLocation);
+		Window window = atlWindow();
+		if (window != null) {
+			outLocation[0] += window.atlFrameLeft();
+			outLocation[1] += window.atlFrameTop();
+		}
+	}
+
+	/** @hide */
+	public int[] getLocationOnScreen() {
+		int[] location = new int[2];
+		getLocationOnScreen(location);
+		return location;
+	}
+
+	/** @hide the display's whole frame */
+	public void getWindowDisplayFrame(Rect outRect) {
+		DisplayMetrics metrics = mResources.getDisplayMetrics();
+		outRect.set(0, 0, metrics.widthPixels, metrics.heightPixels);
+	}
+
+	public boolean getGlobalVisibleRect(Rect r, Point globalOffset) {
+		int width = mRight - mLeft;
+		int height = mBottom - mTop;
+		if (width <= 0 || height <= 0)
+			return false;
+		r.set(0, 0, width, height);
+		if (globalOffset != null)
+			globalOffset.set(-mScrollX, -mScrollY);
+		return !(parent instanceof ViewGroup) || ((ViewGroup) parent).getChildVisibleRect(this, r, globalOffset);
+	}
+
+	public final boolean getGlobalVisibleRect(Rect r) {
+		return getGlobalVisibleRect(r, null);
+	}
+
+	// ---- window state the Window owns
+
+	public void setKeepScreenOn(boolean keepScreenOn) {
+		setFlags(keepScreenOn ? KEEP_SCREEN_ON : 0, KEEP_SCREEN_ON);
+	}
+
+	public boolean getKeepScreenOn() {
+		return (mViewFlags & KEEP_SCREEN_ON) != 0;
+	}
+
+	public void setSystemGestureExclusionRects(List<Rect> rects) {
+		if (rects.isEmpty() && mListenerInfo == null)
+			return;
+		final ListenerInfo info = getListenerInfo();
+		final boolean had = info.mSystemGestureExclusionRects != null && !info.mSystemGestureExclusionRects.isEmpty();
+		info.mSystemGestureExclusionRects = rects.isEmpty() ? null : new ArrayList<Rect>(rects);
+		Window window = mAttachInfo != null ? mAttachInfo.mWindow : null;
+		if (window != null && (had || !rects.isEmpty()))
+			window.exclusionViewChanged(this, !rects.isEmpty());
+	}
+
+	public List<Rect> getSystemGestureExclusionRects() {
+		final ListenerInfo info = mListenerInfo;
+		if (info != null && info.mSystemGestureExclusionRects != null)
+			return info.mSystemGestureExclusionRects;
+		return Collections.emptyList();
+	}
+
+	public void setSystemUiVisibility(int visibility) {
+		if (visibility != mSystemUiVisibility) {
+			mSystemUiVisibility = visibility;
+			Window window = atlWindow();
+			if (window != null)
+				window.setViewSystemUi(visibility);
+		}
+	}
+
+	public int getSystemUiVisibility() {
+		return mSystemUiVisibility;
+	}
+
+	public int getWindowSystemUiVisibility() {
+		Window window = atlWindow();
+		return window != null ? window.atlSystemUi() : 0;
+	}
+
+	public void setOnSystemUiVisibilityChangeListener(OnSystemUiVisibilityChangeListener l) {
+		getListenerInfo().mOnSystemUiVisibilityChangeListener = l;
+	}
+
+	public void dispatchSystemUiVisibilityChanged(int visibility) {
+		ListenerInfo li = mListenerInfo;
+		if (li != null && li.mOnSystemUiVisibilityChangeListener != null)
+			li.mOnSystemUiVisibilityChangeListener.onSystemUiVisibilityChange(visibility & PUBLIC_STATUS_BAR_VISIBILITY_MASK);
+	}
+
+	public boolean performHapticFeedback(int feedbackConstant) {
+		return performHapticFeedback(feedbackConstant, 0);
+	}
+
+	// AOSP's static sAlwaysAssignFocus and sCanFocusZeroSized: every app shares the VM, so ask per view
+	private boolean targetsBeforeP() {
+		return mContext != null && mContext.getApplicationInfo().targetSdkVersion < Build.VERSION_CODES.P;
+	}
+
+	// AOSP's: a view in a window asks the window manager, here SystemVibrator, which needs no VIBRATE
+	public boolean performHapticFeedback(int feedbackConstant, int flags) {
+		if (mAttachInfo == null || mContext == null)
+			return false;
+		if ((flags & HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING) == 0 && !isHapticFeedbackEnabled())
+			return false;
+		Object vibrator = mContext.getSystemService(Context.VIBRATOR_SERVICE);
+		return vibrator instanceof SystemVibrator && ((SystemVibrator) vibrator).performHapticFeedback(mContext,
+				feedbackConstant, (flags & HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING) != 0);
+	}
+
+	public void playSoundEffect(int soundConstant) {}
+
+	// ---- insets
+
+	public WindowInsets getRootWindowInsets() {
+		Window window = mAttachInfo != null ? mAttachInfo.mWindow : null;
+		return window != null ? window.rootInsets : null;
+	}
+
+	public void requestApplyInsets() {
+		Window window = atlWindow();
+		if (window != null)
+			window.requestInsets();
+	}
+
+	@Deprecated
+	public void requestFitSystemWindows() {
+		requestApplyInsets();
+	}
+
+	public WindowInsets dispatchApplyWindowInsets(WindowInsets insets) {
+		try {
+			mPrivateFlags3 |= PFLAG3_APPLYING_INSETS;
+			if (mListenerInfo != null && mListenerInfo.mOnApplyWindowInsetsListener != null)
+				return mListenerInfo.mOnApplyWindowInsetsListener.onApplyWindowInsets(this, insets);
+			return onApplyWindowInsets(insets);
+		} finally {
+			mPrivateFlags3 &= ~PFLAG3_APPLYING_INSETS;
+		}
+	}
+
+	public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+		Rect rect = systemWindowRect(insets);
+		boolean consumed = (mPrivateFlags3 & PFLAG3_FITTING_SYSTEM_WINDOWS) == 0
+				? fitSystemWindows(rect) : fitSystemWindowsInt(rect);
+		return consumed ? insets.consumeSystemWindowInsets() : insets;
+	}
+
+	private static Rect systemWindowRect(WindowInsets insets) {
+		return new Rect(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+				insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+	}
+
+	@Deprecated
+	protected boolean fitSystemWindows(Rect insets) {
+		if ((mPrivateFlags3 & PFLAG3_APPLYING_INSETS) != 0)
+			return fitSystemWindowsInt(insets);
+		if (insets == null)
+			return false;
+		try {
+			mPrivateFlags3 |= PFLAG3_FITTING_SYSTEM_WINDOWS;
+			WindowInsets windowInsets = new WindowInsets.Builder().setSystemWindowInsets(Insets.of(insets)).build();
+			return dispatchApplyWindowInsets(windowInsets).isConsumed();
+		} finally {
+			mPrivateFlags3 &= ~PFLAG3_FITTING_SYSTEM_WINDOWS;
+		}
+	}
+
+	private boolean fitSystemWindowsInt(Rect insets) {
+		if ((mViewFlags & FITS_SYSTEM_WINDOWS) != FITS_SYSTEM_WINDOWS)
+			return false;
+		mUserPaddingStart = UNDEFINED_PADDING;
+		mUserPaddingEnd = UNDEFINED_PADDING;
+		Rect localInsets = new Rect();
+		WindowInsets inner = computeSystemWindowInsets(
+				new WindowInsets.Builder().setSystemWindowInsets(Insets.of(insets)).build(), localInsets);
+		insets.set(systemWindowRect(inner));
+		mUserPaddingLeftInitial = localInsets.left;
+		mUserPaddingRightInitial = localInsets.right;
+		internalSetPadding(localInsets.left, localInsets.top, localInsets.right, localInsets.bottom);
+		return !inner.hasSystemWindowInsets();
+	}
+
+	public WindowInsets computeSystemWindowInsets(WindowInsets in, Rect outLocalInsets) {
+		outLocalInsets.set(systemWindowRect(in));
+		return in.consumeSystemWindowInsets();
+	}
+
+	public void setWindowInsetsAnimationCallback(WindowInsetsAnimation.Callback callback) {
+		mWindowInsetsAnimationCallback = callback;
+	}
+
+	// ---- accessibility and autofill: ATL has no such service, so these keep state only
+
+	public void setAccessibilityDelegate(AccessibilityDelegate delegate) {
+		mAccessibilityDelegate = delegate;
+	}
+
+	public AccessibilityDelegate getAccessibilityDelegate() {
+		return mAccessibilityDelegate;
+	}
+
+	public void sendAccessibilityEvent(int eventType) {
+		if (mAccessibilityDelegate != null)
+			mAccessibilityDelegate.sendAccessibilityEvent(this, eventType);
+	}
+
+	public void announceForAccessibility(CharSequence text) {}
+
+	public boolean performAccessibilityAction(int action, Bundle arguments) {
+		return false;
+	}
+
+	public boolean isAccessibilityFocused() {
+		return false;
+	}
+
+	public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {}
+
+	public AccessibilityNodeInfo createAccessibilityNodeInfo() {
+		return null;
+	}
+
+	public AccessibilityNodeProvider getAccessibilityNodeProvider() {
+		return null;
+	}
+
+	public CharSequence getAccessibilityClassName() {
+		return View.class.getName();
+	}
+
+	public void notifyViewAccessibilityStateChangedIfNeeded(int changeType) {}
+
+	public void notifySubtreeAccessibilityStateChangedIfNeeded() {}
+
+	public int getImportantForAccessibility() {
+		return mImportantForAccessibility;
+	}
+
+	public void setImportantForAccessibility(int mode) {
+		mImportantForAccessibility = mode;
+	}
+
+	public boolean isImportantForAccessibility() {
+		return mImportantForAccessibility != IMPORTANT_FOR_ACCESSIBILITY_NO
+				&& mImportantForAccessibility != IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS;
+	}
+
+	public void setAccessibilityLiveRegion(int mode) {
+		mAccessibilityLiveRegion = mode;
+	}
+
+	public int getAccessibilityLiveRegion() {
+		return mAccessibilityLiveRegion;
+	}
+
+	public void setAccessibilityPaneTitle(CharSequence accessibilityPaneTitle) {
+		mAccessibilityPaneTitle = accessibilityPaneTitle;
+	}
+
+	public CharSequence getAccessibilityPaneTitle() {
+		return mAccessibilityPaneTitle;
+	}
+
+	public void setAccessibilityHeading(boolean isHeading) {
+		mAccessibilityHeading = isHeading;
+	}
+
+	public boolean isAccessibilityHeading() {
+		return mAccessibilityHeading;
+	}
+
+	public void setAccessibilityTraversalBefore(int beforeId) {
+		mAccessibilityTraversalBeforeId = beforeId;
+	}
+
+	public int getAccessibilityTraversalBefore() {
+		return mAccessibilityTraversalBeforeId;
+	}
+
+	public void setLabelFor(int id) {
+		mLabelForId = id;
+	}
+
+	public int getLabelFor() {
+		return mLabelForId;
+	}
+
+	public AutofillId getAutofillId() {
+		return mAutofillId;
+	}
+
+	public void setImportantForAutofill(int mode) {
+		mImportantForAutofill = mode;
+	}
+
+	public int getImportantForAutofill() {
+		return mImportantForAutofill;
+	}
+
+	public void saveAttributeDataForStyleable(Context context, int[] styleable, AttributeSet attrs,
+			TypedArray t, int defStyleAttr, int defStyleRes) {}
+
+	public void setViewTranslationCallback(ViewTranslationCallback callback) {
+		mViewTranslationCallback = callback;
+	}
+
+	public void clearViewTranslationCallback() {
+		mViewTranslationCallback = null;
+	}
+
+	// ---- scroll bars and fading edges: the toolkits draw no Java scroll bars
+
+	private void initScrollCache() {
+		if (mScrollCache == null)
+			mScrollCache = new ScrollabilityCache(ViewConfiguration.get(mContext));
+	}
+
+	protected void initializeScrollbars(TypedArray a) {}
+
+	private void initializeScrollbarsInternal(TypedArray a) {}
+
+	protected boolean awakenScrollBars() {
+		return false;
+	}
+
+	protected boolean awakenScrollBars(int startDelay) {
+		return false;
+	}
+
+	protected boolean awakenScrollBars(int startDelay, boolean invalidate) {
+		return false;
+	}
+
+	public void setVerticalScrollBarEnabled(boolean verticalScrollBarEnabled) {
+		if (isVerticalScrollBarEnabled() != verticalScrollBarEnabled) {
+			mViewFlags ^= SCROLLBARS_VERTICAL;
+			computeOpaqueFlags();
+			resolvePadding();
+		}
+	}
+
+	public boolean isVerticalScrollBarEnabled() {
+		return (mViewFlags & SCROLLBARS_VERTICAL) == SCROLLBARS_VERTICAL;
+	}
+
+	public void setHorizontalScrollBarEnabled(boolean horizontalScrollBarEnabled) {
+		if (isHorizontalScrollBarEnabled() != horizontalScrollBarEnabled) {
+			mViewFlags ^= SCROLLBARS_HORIZONTAL;
+			computeOpaqueFlags();
+			resolvePadding();
+		}
+	}
+
+	public boolean isHorizontalScrollBarEnabled() {
+		return (mViewFlags & SCROLLBARS_HORIZONTAL) == SCROLLBARS_HORIZONTAL;
+	}
+
+	public void setScrollbarFadingEnabled(boolean fadeScrollbars) {}
+
+	public boolean isScrollbarFadingEnabled() {
+		return true;
+	}
+
+	public void setScrollBarStyle(int style) {
+		if (style != (mViewFlags & SCROLLBARS_STYLE_MASK)) {
+			mViewFlags = (mViewFlags & ~SCROLLBARS_STYLE_MASK) | (style & SCROLLBARS_STYLE_MASK);
+			computeOpaqueFlags();
+			resolvePadding();
+		}
+	}
+
+	public int getScrollBarStyle() {
+		return mViewFlags & SCROLLBARS_STYLE_MASK;
+	}
+
+	public void setVerticalScrollbarPosition(int position) {
+		mVerticalScrollbarPosition = position;
+	}
+
+	public int getVerticalScrollbarPosition() {
+		return mVerticalScrollbarPosition;
+	}
+
+	public void setScrollIndicators(int indicators) {
+		setScrollIndicators(indicators, SCROLL_INDICATORS_PFLAG3_MASK >>> SCROLL_INDICATORS_TO_PFLAGS3_LSHIFT);
+	}
+
+	public void setScrollIndicators(int indicators, int mask) {
+		mask <<= SCROLL_INDICATORS_TO_PFLAGS3_LSHIFT;
+		mask &= SCROLL_INDICATORS_PFLAG3_MASK;
+		indicators <<= SCROLL_INDICATORS_TO_PFLAGS3_LSHIFT;
+		indicators &= mask;
+		mPrivateFlags3 = (mPrivateFlags3 & ~mask) | indicators;
+	}
+
+	public int getScrollIndicators() {
+		return (mPrivateFlags3 & SCROLL_INDICATORS_PFLAG3_MASK) >>> SCROLL_INDICATORS_TO_PFLAGS3_LSHIFT;
+	}
+
+	public int getVerticalScrollbarWidth() {
+		return 0;
+	}
+
+	protected int getHorizontalScrollbarHeight() {
+		return 0;
+	}
+
+	private void onDrawScrollIndicators(Canvas c) {}
+
+	protected final void onDrawScrollBars(Canvas canvas) {}
+
+	public void setHorizontalFadingEdgeEnabled(boolean horizontalFadingEdgeEnabled) {
+		if (isHorizontalFadingEdgeEnabled() != horizontalFadingEdgeEnabled) {
+			if (horizontalFadingEdgeEnabled)
+				initScrollCache();
+			mViewFlags ^= FADING_EDGE_HORIZONTAL;
+		}
+	}
+
+	public boolean isHorizontalFadingEdgeEnabled() {
+		return (mViewFlags & FADING_EDGE_HORIZONTAL) == FADING_EDGE_HORIZONTAL;
+	}
+
+	public void setVerticalFadingEdgeEnabled(boolean verticalFadingEdgeEnabled) {
+		if (isVerticalFadingEdgeEnabled() != verticalFadingEdgeEnabled) {
+			if (verticalFadingEdgeEnabled)
+				initScrollCache();
+			mViewFlags ^= FADING_EDGE_VERTICAL;
+		}
+	}
+
+	public boolean isVerticalFadingEdgeEnabled() {
+		return (mViewFlags & FADING_EDGE_VERTICAL) == FADING_EDGE_VERTICAL;
+	}
+
+	public void setFadingEdgeLength(int length) {
+		initScrollCache();
+		mScrollCache.fadingEdgeLength = length;
+	}
+
+	public int getVerticalFadingEdgeLength() {
+		if (isVerticalFadingEdgeEnabled()) {
+			ScrollabilityCache cache = mScrollCache;
+			if (cache != null)
+				return cache.fadingEdgeLength;
+		}
+		return 0;
+	}
+
+	public int getHorizontalFadingEdgeLength() {
+		if (isHorizontalFadingEdgeEnabled()) {
+			ScrollabilityCache cache = mScrollCache;
+			if (cache != null)
+				return cache.fadingEdgeLength;
+		}
+		return 0;
+	}
+
+	// ---- saved state: ATL saves no view hierarchy
+
+	public void saveHierarchyState(SparseArray<Parcelable> container) {}
+
+	public void restoreHierarchyState(SparseArray<Parcelable> container) {}
+
+	public ActionMode startActionMode(ActionMode.Callback callback) {
+		return startActionMode(callback, ActionMode.TYPE_PRIMARY);
+	}
+
+	public ActionMode startActionMode(ActionMode.Callback callback, int type) {
+		return null;
+	}
 }
+
+// getWindowId's answer: it stands for an attached tree
+class WindowId {}

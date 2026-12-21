@@ -5,6 +5,9 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
+import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -304,5 +307,111 @@ public class TouchTest extends android.test.InstrumentationTestCase {
 			}
 		});
 		assertNull(String.valueOf(thrown[0]), thrown[0]);
+	}
+
+	// an invisible view takes no touch; the sibling beneath it gets the DOWN
+	public void testInvisibleChildTakesNoTouch() {
+		final FrameLayout root = new FrameLayout(context);
+		onMain(new Runnable() {
+			public void run() {
+				Probe bottom = new Probe("bottom", true);
+				Probe top = new Probe("top", true);
+				top.setVisibility(View.INVISIBLE);
+				root.addView(bottom);
+				root.addView(top);
+				root.layout(0, 0, 100, 100);
+				bottom.layout(0, 0, 100, 100);
+				top.layout(0, 0, 100, 100);
+			}
+		});
+		dispatch(root, Input.touch(MotionEvent.ACTION_DOWN, 5, 5), Input.touch(MotionEvent.ACTION_UP, 5, 5));
+		assertLog("bottom DOWN 5,5", "bottom UP 5,5");
+	}
+
+	// a Button made not clickable consumes nothing: the touch goes on to the view beneath
+	public void testNonClickableButtonLetsTheTouchThrough() {
+		final FrameLayout root = new FrameLayout(context);
+		onMain(new Runnable() {
+			public void run() {
+				Probe bottom = new Probe("bottom", true);
+				Button button = new Button(context);
+				button.setClickable(false);
+				button.setLongClickable(false);
+				root.addView(bottom);
+				root.addView(button);
+				root.layout(0, 0, 100, 100);
+				bottom.layout(0, 0, 100, 100);
+				button.layout(0, 0, 100, 100);
+			}
+		});
+		dispatch(root, Input.touch(MotionEvent.ACTION_DOWN, 5, 5), Input.touch(MotionEvent.ACTION_UP, 5, 5));
+		assertLog("bottom DOWN 5,5", "bottom UP 5,5");
+	}
+
+	public void testLongPressCallsPerformLongClick() {
+		final FrameLayout root = new FrameLayout(context);
+		final int[] longClicks = new int[1];
+		final int[] clicks = new int[1];
+		onMain(new Runnable() {
+			public void run() {
+				View view = new View(context);
+				view.setOnLongClickListener(new View.OnLongClickListener() {
+					public boolean onLongClick(View v) {
+						longClicks[0]++;
+						return true;
+					}
+				});
+				view.setOnClickListener(new View.OnClickListener() {
+					public void onClick(View v) {
+						clicks[0]++;
+					}
+				});
+				root.addView(view);
+				root.layout(0, 0, 100, 100);
+				view.layout(0, 0, 100, 100);
+			}
+		});
+		dispatch(root, Input.touch(MotionEvent.ACTION_DOWN, 10, 10));
+		Input.settle(getInstrumentation(), ViewConfiguration.getLongPressTimeout() + 300);
+		dispatch(root, Input.touch(MotionEvent.ACTION_UP, 10, 10));
+		Input.settle(getInstrumentation(), 50);
+		assertEquals("long click", 1, longClicks[0]);
+		assertEquals("no click after a handled long press", 0, clicks[0]);
+	}
+
+	public void testTappedCheckBoxHasTheCheckedState() {
+		final FrameLayout root = new FrameLayout(context);
+		final CheckBox[] box = new CheckBox[1];
+		onMain(new Runnable() {
+			public void run() {
+				box[0] = new CheckBox(context);
+				root.addView(box[0]);
+				root.layout(0, 0, 100, 100);
+				box[0].layout(0, 0, 100, 100);
+			}
+		});
+		dispatch(root, Input.touch(MotionEvent.ACTION_DOWN, 10, 10), Input.touch(MotionEvent.ACTION_UP, 10, 10));
+		Input.settle(getInstrumentation(), 100);
+		final boolean[] state = new boolean[2];
+		onMain(new Runnable() {
+			public void run() {
+				state[0] = box[0].isChecked();
+				for (int s : box[0].getDrawableState())
+					if (s == android.R.attr.state_checked)
+						state[1] = true;
+			}
+		});
+		assertTrue("checked", state[0]);
+		assertTrue("state_checked", state[1]);
+	}
+
+	public void testOffsetLocationMovesEveryPointer() {
+		MotionEvent event = Input.touches(MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT),
+		                                  new int[] {0, 1}, new float[] {10, 20, 30, 40});
+		event.offsetLocation(5, -5);
+		assertEquals(15f, event.getX(0));
+		assertEquals(15f, event.getY(0));
+		assertEquals(35f, event.getX(1));
+		assertEquals(35f, event.getY(1));
 	}
 }
