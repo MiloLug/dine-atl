@@ -4,7 +4,16 @@
 	<!-- PermissionTest's granted one: a normal permission is granted when requested -->
 	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
 	<application android:label="framework basics">
-		<activity android:name=".WindowActivity"/>
+		<activity android:name=".WindowActivity">
+			<!-- ApplicationTest: the desktop entry's schemes; no intent sends this action -->
+			<intent-filter>
+				<action android:name="dev.dine.framework.basics.SCHEMES"/>
+				<data android:scheme="dine-basics"/>
+				<data android:scheme="https"/>
+				<data android:scheme="http"/>
+				<data android:scheme="dine-basics-two"/>
+			</intent-filter>
+		</activity>
 		<activity android:name=".PermissionActivity"/>
 		<activity android:name=".BareActivity" android:theme="@android:style/Theme.Material.NoActionBar"/>
 		<activity android:name=".TopActivity"/>

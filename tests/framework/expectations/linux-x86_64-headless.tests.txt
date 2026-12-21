@@ -15,6 +15,14 @@ dev.dine.framework.basics.AppStateTest#testPreferencesAreTheApps
 dev.dine.framework.basics.AppStateTest#testReceiversAreTheApps
 dev.dine.framework.basics.AppStateTest#testSessionsAreTheApps
 dev.dine.framework.basics.AppThreadTest#testThreadsJoinTheAppsGroup
+dev.dine.framework.basics.ApplicationTest#testACallbackMayUnregisterItselfWhileCalled
+dev.dine.framework.basics.ApplicationTest#testAnIconGivesItsOwnPath
+dev.dine.framework.basics.ApplicationTest#testAnUnresolvedIconCountsAsNoIcon
+dev.dine.framework.basics.ApplicationTest#testAnXmlIconHasNoPathButAPaintable
+dev.dine.framework.basics.ApplicationTest#testLabelOrder
+dev.dine.framework.basics.ApplicationTest#testNoIconGivesTheDefaultIconPath
+dev.dine.framework.basics.ApplicationTest#testProcessNameIsThePackageName
+dev.dine.framework.basics.ApplicationTest#testSupportedMimeTypesLeaveOutTheWeb
 dev.dine.framework.basics.AsyncTaskTest#testPoolThreadsAreTheApps
 dev.dine.framework.basics.AttachTest#testAttachViewToParentAddsAViewThatWasNotDetached
 dev.dine.framework.basics.AttachTest#testDetachedChildLeavesTheWindow
