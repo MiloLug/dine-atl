@@ -4,8 +4,6 @@ import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.database.Cursor;
 import android.net.Uri;
-import android.os.ParcelFileDescriptor;
-import java.io.FileNotFoundException;
 
 /** Types content URIs by path, for intents that carry no type of their own. */
 public class TypedProvider extends ContentProvider {
@@ -28,12 +26,6 @@ public class TypedProvider extends ContentProvider {
 		if (BROKEN.equals(uri))
 			throw new IllegalArgumentException("no type for " + uri);
 		return null;
-	}
-
-	// ATL's ContentProvider declares openFile abstract
-	@Override
-	public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-		throw new FileNotFoundException(uri.toString());
 	}
 
 	@Override

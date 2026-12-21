@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- same authority, another account type: SyncTest's requests must not pick it -->
+<sync-adapter xmlns:android="http://schemas.android.com/apk/res/android"
+	android:contentAuthority="dev.dine.framework.intents.call"
+	android:accountType="dev.dine.framework.intents.other"
+	android:userVisible="false"
+	android:supportsUploading="false"/>

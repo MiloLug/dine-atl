@@ -42,5 +42,19 @@
 			</intent-filter>
 		</receiver>
 		<provider android:name=".TypedProvider" android:authorities="dev.dine.framework.intents.typed" android:exported="false"/>
+		<provider android:name=".CallProvider" android:authorities="dev.dine.framework.intents.call" android:exported="false"/>
+		<!-- listed before the right one, so a requestSync that takes the first adapter fails SyncTest -->
+		<service android:name=".SyncService$Other" android:exported="true">
+			<intent-filter>
+				<action android:name="android.content.SyncAdapter"/>
+			</intent-filter>
+			<meta-data android:name="android.content.SyncAdapter" android:resource="@xml/syncadapter_other"/>
+		</service>
+		<service android:name=".SyncService" android:exported="true">
+			<intent-filter>
+				<action android:name="android.content.SyncAdapter"/>
+			</intent-filter>
+			<meta-data android:name="android.content.SyncAdapter" android:resource="@xml/syncadapter"/>
+		</service>
 	</application>
 </manifest>

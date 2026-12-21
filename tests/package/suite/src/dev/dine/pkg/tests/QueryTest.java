@@ -13,6 +13,7 @@ import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Process;
 import java.io.File;
+import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.List;
 
@@ -112,7 +113,13 @@ public class QueryTest extends android.test.InstrumentationTestCase {
 		PackageInfo gms = pm().getPackageInfo("com.google.android.gms", PackageManager.GET_SIGNATURES | PackageManager.GET_META_DATA);
 		assertTrue((gms.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0);
 		assertEquals(250932030, gms.versionCode);
-		assertTrue(gms.signatures.length > 0);
+		// Google's release certificate alone: client libraries compare its SHA-256
+		assertEquals(1, gms.signatures.length);
+		byte[] sha = MessageDigest.getInstance("SHA-256").digest(gms.signatures[0].toByteArray());
+		StringBuilder hex = new StringBuilder();
+		for (byte b : sha)
+			hex.append(String.format("%02x", b));
+		assertEquals("f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83", hex.toString());
 		assertTrue(gms.applicationInfo.uid >= 10000);
 	}
 

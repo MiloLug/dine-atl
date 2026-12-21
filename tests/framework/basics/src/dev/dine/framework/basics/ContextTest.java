@@ -14,6 +14,7 @@ import android.os.IBinder;
 import android.os.Message;
 import android.os.Messenger;
 import java.io.File;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -108,6 +109,23 @@ public class ContextTest extends android.test.InstrumentationTestCase {
 		assertNotNull(binder);
 		assertSame(binder, second.binders.poll(5, TimeUnit.SECONDS));
 		assertEquals(Arrays.asList("create", "bind"), new ArrayList<>(EchoService.calls));
+	}
+
+	// unbindService releases nothing (:=general-todo::ATL-281=:), so holding the connection would leak it
+	public void testABoundServiceDoesNotKeepItsConnection() throws Exception {
+		WeakReference<Connection> connection = bindAndForget();
+		for (long end = System.currentTimeMillis() + 10_000; connection.get() != null && System.currentTimeMillis() < end;) {
+			Runtime.getRuntime().gc();
+			Thread.sleep(50);
+		}
+		assertNull("the bound service keeps its connection", connection.get());
+	}
+
+	private WeakReference<Connection> bindAndForget() throws Exception {
+		Connection connection = new Connection();
+		assertTrue(context.bindService(new Intent(ECHO).setPackage(PKG), connection, Context.BIND_AUTO_CREATE));
+		assertNotNull(connection.binders.poll(5, TimeUnit.SECONDS));
+		return new WeakReference<>(connection);
 	}
 
 	// the GCM bridge: Cloud Messaging intents go to the host even when the app has the service

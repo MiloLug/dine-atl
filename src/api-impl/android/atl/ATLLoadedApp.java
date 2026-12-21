@@ -499,6 +499,10 @@ public final class ATLLoadedApp {
 		int last_start_id;
 		final ArrayList<Intent> bound_intents = new ArrayList<>();
 		final ArrayList<IBinder> binders = new ArrayList<>();
+		// requestSync's binds, one entry each: unbindService ends the service when none is left and it isn't kept
+		final ArrayList<ServiceConnection> connections = new ArrayList<>();
+		// by a start, or by an app's bind, which nothing releases (:=general-todo::ATL-281=:)
+		boolean kept;
 
 		RunningService(Service service) {
 			this.service = service;
@@ -562,6 +566,15 @@ public final class ATLLoadedApp {
 
 	/** The service runs later, on the process app's main looper. */
 	public ComponentName startOrBindService(Intent intent, ServiceConnection connection, ATLLoadedApp processApp) {
+		return startOrBind(intent, connection, processApp, false);
+	}
+
+	/** A bind in this app whose failures are logged, not thrown on the main looper (requestSync). */
+	public ComponentName bindServiceLoggingFailures(Intent intent, ServiceConnection connection) {
+		return startOrBind(intent, connection, this, true);
+	}
+
+	private ComponentName startOrBind(Intent intent, ServiceConnection connection, ATLLoadedApp processApp, boolean logFailures) {
 		String className = serviceClass(intent);
 		Looper looper = processApp.main_looper;
 		if (className == null || looper == null)
@@ -574,19 +587,60 @@ public final class ATLLoadedApp {
 				if (running == null)
 					return;
 				if (connection != null) {
-					connection.onServiceConnected(name, running.bind(delivered));
+					IBinder binder = running.bind(delivered);
+					synchronized (running_services) {
+						if (logFailures)
+							running.connections.add(connection);
+						else
+							running.kept = true;
+					}
+					connection.onServiceConnected(name, binder);
 				} else {
 					int startId;
 					synchronized (running_services) {
+						running.kept = true;
 						startId = ++running.last_start_id;
 					}
 					running.service.onStartCommand(delivered, 0, startId);
 				}
 			} catch (ReflectiveOperationException e) {
-				throw new RuntimeException("Unable to start service " + name.toShortString(), e);
+				if (!logFailures)
+					throw new RuntimeException("Unable to start service " + name.toShortString(), e);
+				Log.e(TAG, "Unable to bind service " + name.toShortString(), e);
+			} catch (RuntimeException | LinkageError e) {
+				if (!logFailures)
+					throw e;
+				Log.e(TAG, "Unable to bind service " + name.toShortString(), e);
 			}
 		});
 		return name;
+	}
+
+	/**
+	 * Drops one {@link #bindServiceLoggingFailures} bind of {@code connection}, on the main looper; a service
+	 * left with none that isn't kept gets onDestroy (Service has no onUnbind).
+	 */
+	public void unbindService(ServiceConnection connection) {
+		Looper looper = main_looper;
+		if (looper == null)
+			return;
+		new Handler(looper).post(() -> {
+			RunningService ended = null;
+			synchronized (running_services) {
+				for (Map.Entry<String, RunningService> entry : running_services.entrySet()) {
+					RunningService running = entry.getValue();
+					if (!running.connections.remove(connection))
+						continue;
+					if (running.connections.isEmpty() && !running.kept) {
+						running_services.remove(entry.getKey());
+						ended = running;
+					}
+					break;
+				}
+			}
+			if (ended != null)
+				ended.service.onDestroy();
+		});
 	}
 
 	/** onDestroy on the calling thread, bound or not (:=general-todo::ATL-287=:). */

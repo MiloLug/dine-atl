@@ -19,10 +19,6 @@
     "expect": "fail",
     "reason": "headless measures in fixed metrics, which have no ink"
   },
-  "dev.dine.framework.intents.PatternMatcherTest#testConstructor": {
-    "expect": "fail",
-    "reason": "a Parcel read past its end throws; AOSP's answers 0 (ATL-209)"
-  },
   "dev.dine.framework.media.MediaCodecTest#testADequeuedInputBufferIsCleared": {
     "expect": "fail",
     "reason": "MediaCodec's natives are built only with ui=gtk (ATL-302)"
