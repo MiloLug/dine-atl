@@ -3964,6 +3964,10 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 	}
 
 	protected void onDraw(Canvas canvas) {
+		// a toolkit node's content, drawn here so a subclass can clip it, draw under it or leave it out
+		final boolean toolkit = canvas instanceof ATLCanvas;
+		if (!toolkit || !native_drawContent(widget, canvas.atlHandle()))
+			atlDrawContent(canvas);
 	}
 
 	void assignParent(ViewParent parent) {
@@ -6697,7 +6701,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 
 	protected native long native_constructor(Context context, AttributeSet attrs);
 	protected native void native_destructor(long widget);
-	public native void native_setLayoutParams(long widget, int width, int height, int gravity, float weight, int leftMargin, int topMargin, int rightMargin, int bottomMargin);
+	public native void native_setLayoutParams(long widget, int width, int height, int leftMargin, int topMargin, int rightMargin, int bottomMargin);
 	protected native void native_measure(long widget, int widthMeasureSpec, int heightMeasureSpec);
 	protected native void native_layout(long widget, int left, int top, int right, int bottom, boolean relayout);
 	protected native void native_requestLayout(long widget);
@@ -6842,10 +6846,10 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 			return;
 		if (params instanceof ViewGroup.MarginLayoutParams) {
 			final ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) params;
-			native_setLayoutParams(widget, params.width, params.height, params.gravity, params.weight,
+			native_setLayoutParams(widget, params.width, params.height,
 					margins.leftMargin, margins.topMargin, margins.rightMargin, margins.bottomMargin);
 		} else {
-			native_setLayoutParams(widget, params.width, params.height, params.gravity, params.weight, 0, 0, 0, 0);
+			native_setLayoutParams(widget, params.width, params.height, 0, 0, 0, 0);
 		}
 	}
 
@@ -7178,14 +7182,12 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 		final boolean toolkit = canvas instanceof ATLCanvas;
 		if (!toolkit || !native_drawBackground(widget, handle))
 			drawBackground(canvas, toolkit);
-		if (toolkit && !native_drawContent(widget, handle))
-			atlDrawContent(canvas);
 		onDraw(canvas);
 		dispatchDraw(canvas);
 		onDrawForeground(canvas);
 	}
 
-	/** @hide a toolkit node's own content, when the toolkit doesn't draw it */
+	/** @hide a toolkit node's own content: drawn here when the toolkit doesn't, or on another canvas */
 	protected void atlDrawContent(Canvas canvas) {}
 
 	private void drawBackground(Canvas canvas, boolean toolkit) {

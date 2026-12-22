@@ -491,12 +491,6 @@ extern "C" {
 #define android_widget_EditText_ID_NULL 0L
 #undef android_widget_EditText_SOURCE_MOUSE
 #define android_widget_EditText_SOURCE_MOUSE 8194L
-#undef android_widget_EditText_CHANGE_WATCHER_PRIORITY
-#define android_widget_EditText_CHANGE_WATCHER_PRIORITY 100L
-#undef android_widget_EditText_LINES
-#define android_widget_EditText_LINES 1L
-#undef android_widget_EditText_PIXELS
-#define android_widget_EditText_PIXELS 2L
 #undef android_widget_EditText_RUN_INTS
 #define android_widget_EditText_RUN_INTS 7L
 #undef android_widget_EditText_RUN_FLOATS
@@ -527,6 +521,26 @@ extern "C" {
 #define android_widget_EditText_ELLIPSIZE_MIDDLE 2L
 #undef android_widget_EditText_ELLIPSIZE_END
 #define android_widget_EditText_ELLIPSIZE_END 3L
+#undef android_widget_EditText_LINES
+#define android_widget_EditText_LINES 1L
+#undef android_widget_EditText_PIXELS
+#define android_widget_EditText_PIXELS 2L
+#undef android_widget_EditText_DEFAULT_COLOR
+#define android_widget_EditText_DEFAULT_COLOR -16777216L
+#undef android_widget_EditText_CHANGE_WATCHER_PRIORITY
+#define android_widget_EditText_CHANGE_WATCHER_PRIORITY 100L
+#undef android_widget_EditText_LEFT
+#define android_widget_EditText_LEFT 0L
+#undef android_widget_EditText_TOP
+#define android_widget_EditText_TOP 1L
+#undef android_widget_EditText_RIGHT
+#define android_widget_EditText_RIGHT 2L
+#undef android_widget_EditText_BOTTOM
+#define android_widget_EditText_BOTTOM 3L
+#undef android_widget_EditText_START
+#define android_widget_EditText_START 4L
+#undef android_widget_EditText_END
+#define android_widget_EditText_END 5L
 #undef android_widget_EditText_KEYBOARD_TEXT
 #define android_widget_EditText_KEYBOARD_TEXT 0L
 #undef android_widget_EditText_KEYBOARD_NUMBER

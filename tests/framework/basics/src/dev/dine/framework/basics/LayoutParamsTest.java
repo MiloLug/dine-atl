@@ -32,6 +32,17 @@ public class LayoutParamsTest extends android.test.InstrumentationTestCase {
 		protected void onLayout(boolean changed, int l, int t, int r, int b) {}
 	}
 
+	// gravity and weight belong to the groups that lay them out, as on Android
+	public void testTheBaseParamsHaveNoGravityOrWeight() {
+		for (Class<?> params : new Class<?>[] {ViewGroup.LayoutParams.class, ViewGroup.MarginLayoutParams.class})
+			for (String name : new String[] {"gravity", "weight"})
+				try {
+					params.getField(name);
+					fail(params.getSimpleName() + " has " + name);
+				} catch (NoSuchFieldException e) {
+				}
+	}
+
 	public void testCopyConstructorCopiesTheSize() {
 		ViewGroup.LayoutParams copy = new ViewGroup.LayoutParams(new ViewGroup.LayoutParams(40, 30));
 		assertEquals(40, copy.width);

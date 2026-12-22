@@ -60,13 +60,11 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1destructor(JNIEnv *env, jo
 		fprintf(stderr, "View: node %p of a thread of no app is leaked\n", (void *)view);
 }
 
-JNIEXPORT void JNICALL Java_android_view_View_native_1setLayoutParams(JNIEnv *env, jobject this, jlong widget, jint width, jint height, jint gravity, jfloat weight, jint left, jint top, jint right, jint bottom)
+JNIEXPORT void JNICALL Java_android_view_View_native_1setLayoutParams(JNIEnv *env, jobject this, jlong widget, jint width, jint height, jint left, jint top, jint right, jint bottom)
 {
 	struct ui_layout_params params = {
 		.width = width,
 		.height = height,
-		.gravity = gravity,
-		.weight = weight,
 		.margin_left = left,
 		.margin_top = top,
 		.margin_right = right,

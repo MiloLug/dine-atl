@@ -65,6 +65,7 @@ dev.dine.framework.basics.KeyboardConfigTest#testResourcesSelectByKeyboard
 dev.dine.framework.basics.KeyboardConfigTest#testResourcesSelectByKeysHidden
 dev.dine.framework.basics.LayoutParamsTest#testCopyConstructorCopiesTheSize
 dev.dine.framework.basics.LayoutParamsTest#testForeignParamsBecomeTheGroupsOwn
+dev.dine.framework.basics.LayoutParamsTest#testTheBaseParamsHaveNoGravityOrWeight
 dev.dine.framework.basics.LayoutTest#testAMoveRunsOnLayout
 dev.dine.framework.basics.LayoutTest#testLayoutFromALayoutChangeListener
 dev.dine.framework.basics.LayoutTest#testLayoutOfAChildFromTheParentsListener
@@ -104,9 +105,12 @@ dev.dine.framework.basics.TransitionTest#testAListenerNeedNotImplementEveryMetho
 dev.dine.framework.basics.TransitionTest#testASetPassesItsDurationDown
 dev.dine.framework.basics.TransitionTest#testASetReadsItsAttributes
 dev.dine.framework.basics.TransitionTest#testAutoFadesOutMovesThenFadesIn
+dev.dine.framework.basics.WidgetsTest#testImageViewAdjustsItsBoundsToItsMaximum
+dev.dine.framework.basics.WidgetsTest#testImageViewDrawsItsImageIntoABitmap
 dev.dine.framework.basics.WidgetsTest#testImageViewGivesAStatefulDrawableItsState
 dev.dine.framework.basics.WidgetsTest#testImageViewKeepsFilterAndTint
 dev.dine.framework.basics.WidgetsTest#testImageViewResizesToItsImage
+dev.dine.framework.basics.WidgetsTest#testImageViewSubclassDecidesWhatOnDrawShows
 dev.dine.framework.basics.WidgetsTest#testImageViewTakesADrawable
 dev.dine.framework.basics.WidgetsTest#testProgressBarKeepsIndeterminate
 dev.dine.framework.basics.WindowInsetsTest#testConsumeAndReplace
@@ -136,6 +140,7 @@ dev.dine.framework.controls.CompoundTest#testRadioGroupKeepsOneCheckedAndTheApps
 dev.dine.framework.controls.CompoundTest#testSetCheckedInTheListenerDoesNotRecurse
 dev.dine.framework.controls.CompoundTest#testToggleButtonShowsItsOnAndOffText
 dev.dine.framework.controls.ConstructorTest#testThreeAndFourArgumentConstructorsExist
+dev.dine.framework.controls.GalleryTest#testShowsAndMovesTheSelection
 dev.dine.framework.controls.SubclassConstructorTest#testConstructThroughTheThreeArgumentSuper
 dev.dine.framework.device.ConnectivityTest#testACapabilitiesChange
 dev.dine.framework.device.ConnectivityTest#testADisconnectLosesTheNetwork
@@ -402,6 +407,7 @@ dev.dine.framework.graphics.DrawablePaddingTest#testStackedLayersTakeTheLargest
 dev.dine.framework.graphics.DrawablePaddingTest#testUnpaddedLayersReportNone
 dev.dine.framework.graphics.DrawablePaddingTest#testVariableSelectorFollowsItsChild
 dev.dine.framework.graphics.DrawableStateTest#testAnimationCopyKeepsItsFrames
+dev.dine.framework.graphics.DrawableStateTest#testCompoundDrawablesFollowTheTextViewsState
 dev.dine.framework.graphics.DrawableStateTest#testLayerWithAStatelessChildMutates
 dev.dine.framework.graphics.DrawableStateTest#testSelectorChildrenAreOwn
 dev.dine.framework.graphics.DrawableStateTest#testSelectorLoadsSelectApart
@@ -571,6 +577,8 @@ dev.dine.framework.input.KeyTest#testNumpadEnterFallsBackToEnter
 dev.dine.framework.input.KeyTest#testTabLeavesTouchModeThenMovesFocus
 dev.dine.framework.input.ListScrollTest#testGridViewMovesItsRows
 dev.dine.framework.input.ListScrollTest#testListViewMovesItsRows
+dev.dine.framework.input.ListScrollTest#testListViewSelectsTheRow
+dev.dine.framework.input.ListScrollTest#testNestedScrollingChildKeepsTheDrag
 dev.dine.framework.input.ObserverTest#testFloatingObserverKeepsItsListeners
 dev.dine.framework.input.ScrollTest#testScrollChangeListener
 dev.dine.framework.input.ScrollTest#testScrollToClampsToTheChild
@@ -937,12 +945,15 @@ dev.dine.framework.text.SingleLineTest#testTextWithNoNewlineIsKept
 dev.dine.framework.text.SpanTest#testDrawState
 dev.dine.framework.text.SpanTest#testMeasureState
 dev.dine.framework.text.SpanTest#testSuperscriptShiftsUp
+dev.dine.framework.text.TextViewTest#testATextFieldStaysFocusableWithoutAMovementMethod
 dev.dine.framework.text.TextViewTest#testAllCapsRequestsALayoutAndIsAllCaps
 dev.dine.framework.text.TextViewTest#testAppendResizes
 dev.dine.framework.text.TextViewTest#testBufferTypeStays
 dev.dine.framework.text.TextViewTest#testColorStateListFollowsTheDrawableState
+dev.dine.framework.text.TextViewTest#testCompoundDrawablesAndTheirPaddingCountInThePadding
 dev.dine.framework.text.TextViewTest#testEllipsizeAttribute
 dev.dine.framework.text.TextViewTest#testEllipsizeIsKeptAndRead
+dev.dine.framework.text.TextViewTest#testGravityDefaultAttributeAndSetter
 dev.dine.framework.text.TextViewTest#testHint
 dev.dine.framework.text.TextViewTest#testHintColorFollowsTheDrawableState
 dev.dine.framework.text.TextViewTest#testHintRequestsALayoutAndTakesItsSize
@@ -951,6 +962,7 @@ dev.dine.framework.text.TextViewTest#testLabelTakesDigitsAsThePaintDoes
 dev.dine.framework.text.TextViewTest#testLabelTakesPx
 dev.dine.framework.text.TextViewTest#testLayoutFollowsAnEdit
 dev.dine.framework.text.TextViewTest#testLayoutFollowsSetText
+dev.dine.framework.text.TextViewTest#testLayoutFollowsTextAlignment
 dev.dine.framework.text.TextViewTest#testLayoutFollowsTextSize
 dev.dine.framework.text.TextViewTest#testLayoutFollowsWidth
 dev.dine.framework.text.TextViewTest#testLayoutIsKept
@@ -961,6 +973,7 @@ dev.dine.framework.text.TextViewTest#testLineCountFollowsText
 dev.dine.framework.text.TextViewTest#testLineCountIgnoresMaxLines
 dev.dine.framework.text.TextViewTest#testLineCountInsidePadding
 dev.dine.framework.text.TextViewTest#testLinkColorComesFromTheTheme
+dev.dine.framework.text.TextViewTest#testMultilineInputTypeKeepsMaxLines
 dev.dine.framework.text.TextViewTest#testNoTextColorAnswersTheDefault
 dev.dine.framework.text.TextViewTest#testNormalTextIsACopy
 dev.dine.framework.text.TextViewTest#testPaintMeasuresAsLabelOnEveryThread
@@ -971,8 +984,10 @@ dev.dine.framework.text.TextViewTest#testSetErrorStoresTheError
 dev.dine.framework.text.TextViewTest#testSpanTakesPx
 dev.dine.framework.text.TextViewTest#testSpannableTextIsTheViewsOwn
 dev.dine.framework.text.TextViewTest#testSubclassHooksRun
+dev.dine.framework.text.TextViewTest#testTakingTheMovementMethodAwayLetsClicksThrough
 dev.dine.framework.text.TextViewTest#testTextChangedListenersHearSetTextAndAppend
 dev.dine.framework.text.TextViewTest#testTextSizeRequestsALayoutAndGrows
+dev.dine.framework.text.TextViewTest#testTintingKeepsTheCompoundDrawableSizes
 dev.dine.framework.text.TextViewTest#testTypefaceRequestsALayout
 dev.dine.framework.text.TextViewTest#testWatcherSeesTheNewLayout
 dev.dine.framework.windows.AlertContentTest#testAdapterList

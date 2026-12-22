@@ -20,5 +20,6 @@
 		<activity android:name=".ScrolledActivity"/>
 		<activity android:name=".PanActivity"/>
 		<activity android:name=".ScrollerActivity"/>
+		<activity android:name=".GravityActivity"/>
 	</application>
 </manifest>

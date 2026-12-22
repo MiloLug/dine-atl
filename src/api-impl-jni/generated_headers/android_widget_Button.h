@@ -491,12 +491,6 @@ extern "C" {
 #define android_widget_Button_ID_NULL 0L
 #undef android_widget_Button_SOURCE_MOUSE
 #define android_widget_Button_SOURCE_MOUSE 8194L
-#undef android_widget_Button_CHANGE_WATCHER_PRIORITY
-#define android_widget_Button_CHANGE_WATCHER_PRIORITY 100L
-#undef android_widget_Button_LINES
-#define android_widget_Button_LINES 1L
-#undef android_widget_Button_PIXELS
-#define android_widget_Button_PIXELS 2L
 #undef android_widget_Button_RUN_INTS
 #define android_widget_Button_RUN_INTS 7L
 #undef android_widget_Button_RUN_FLOATS
@@ -527,6 +521,26 @@ extern "C" {
 #define android_widget_Button_ELLIPSIZE_MIDDLE 2L
 #undef android_widget_Button_ELLIPSIZE_END
 #define android_widget_Button_ELLIPSIZE_END 3L
+#undef android_widget_Button_LINES
+#define android_widget_Button_LINES 1L
+#undef android_widget_Button_PIXELS
+#define android_widget_Button_PIXELS 2L
+#undef android_widget_Button_DEFAULT_COLOR
+#define android_widget_Button_DEFAULT_COLOR -16777216L
+#undef android_widget_Button_CHANGE_WATCHER_PRIORITY
+#define android_widget_Button_CHANGE_WATCHER_PRIORITY 100L
+#undef android_widget_Button_LEFT
+#define android_widget_Button_LEFT 0L
+#undef android_widget_Button_TOP
+#define android_widget_Button_TOP 1L
+#undef android_widget_Button_RIGHT
+#define android_widget_Button_RIGHT 2L
+#undef android_widget_Button_BOTTOM
+#define android_widget_Button_BOTTOM 3L
+#undef android_widget_Button_START
+#define android_widget_Button_START 4L
+#undef android_widget_Button_END
+#define android_widget_Button_END 5L
 #undef android_widget_Button_KIND_PUSH
 #define android_widget_Button_KIND_PUSH 0L
 #undef android_widget_Button_KIND_TOGGLE

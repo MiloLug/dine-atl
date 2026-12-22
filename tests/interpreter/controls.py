@@ -1,7 +1,7 @@
 """The widgets APK's ControlsActivity (apks/widgets/) through touches and keys at controls found
 by their text in the first layout's dump, the ImageButton by its class. All caps upper-case the shown
 text ("push" as "PUSH") and Html's bold stays a text run over "BOLD"; a size span and a superscript
-change their runs once, and a span set after setText is a run. A tap clicks a Button, the disabled
+change their runs once, a span set after setText is a run, and a monospace view's runs keep its family. A tap clicks a Button, the disabled
 "locked" takes no click, a CheckBox and a Switch toggle, a RadioButton checks and unchecks the group's
 other one but never itself, a ToggleButton shows its on text, the ImageButton clicks, Tab then Enter
 clicks the focused first button, ESC is Back on the task root. The toggled text and the states reach
@@ -50,6 +50,11 @@ def first(ctx) -> str | None:
         return f"twice up runs: {twice.runs}"
     if later.runs != "textruns: 0-5 bold;":
         return f"later runs: {later.runs}"
+    if t.find(text="late hint").color != "#ff654321":
+        return f"the toolkit's color of a hint colored late: {t.find(text='late hint').color}"
+    mono = t.find(text="mono bold")
+    if mono.runs != "textruns: 0-5 family 2; 5-9 bold family 2;":
+        return f"mono bold runs: {mono.runs}"
     return None
 
 

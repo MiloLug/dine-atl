@@ -1,6 +1,7 @@
 package dev.dine.framework.input;
 
 import android.content.Context;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AbsListView;
@@ -65,6 +66,87 @@ public class ListScrollTest extends android.test.InstrumentationTestCase {
 		int exactly100 = View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY);
 		list.measure(exactly100, exactly100);
 		list.layout(0, 0, 100, 100);
+	}
+
+	// out of touch mode a focused list shows its selection as the row's state
+	public void testListViewSelectsTheRow() {
+		final Context context = getInstrumentation().getTargetContext();
+		final InputActivity activity = (InputActivity)getInstrumentation().startActivitySync(
+				new android.content.Intent(context, InputActivity.class));
+		getInstrumentation().setInTouchMode(false);
+		final ListView[] list = new ListView[1];
+		onMain(new Runnable() {
+			public void run() {
+				list[0] = new ListView(activity);
+				list[0].setAdapter(new Rows(activity));
+				activity.root.addView(list[0], new FrameLayout.LayoutParams(100, 100));
+				list[0].requestFocus();
+				list[0].setSelection(2);
+			}
+		});
+		Input.settle(getInstrumentation(), 300);
+		final StringBuilder selected = new StringBuilder();
+		onMain(new Runnable() {
+			public void run() {
+				for (int i = 0; i < list[0].getChildCount(); i++)
+					for (int state : list[0].getChildAt(i).getDrawableState())
+						if (state == android.R.attr.state_selected)
+							selected.append(list[0].getFirstVisiblePosition() + i).append(' ');
+			}
+		});
+		getInstrumentation().setInTouchMode(true);
+		assertEquals("2 ", selected.toString());
+	}
+
+	// a list that accepted a child's nested scroll leaves the drag to the child
+	public void testNestedScrollingChildKeepsTheDrag() {
+		final Context context = getInstrumentation().getTargetContext();
+		final InputActivity activity = (InputActivity)getInstrumentation().startActivitySync(
+				new android.content.Intent(context, InputActivity.class));
+		final ListView[] list = new ListView[1];
+		onMain(new Runnable() {
+			public void run() {
+				list[0] = new ListView(activity);
+				list[0].setAdapter(new Rows(activity));
+				activity.root.addView(list[0], new FrameLayout.LayoutParams(100, 100));
+			}
+		});
+		Input.settle(getInstrumentation(), 300);
+		final int[] got = new int[3];
+		onMain(new Runnable() {
+			public void run() {
+				final View child = list[0].getChildAt(0);
+				Runnable accept = new Runnable() {
+					public void run() {
+						list[0].onNestedScrollAccepted(child, child, View.SCROLL_AXIS_VERTICAL);
+					}
+				};
+				got[0] = drag(accept);
+				// the child above never stopped: the next gesture is the list's again
+				got[1] = drag(null);
+				got[2] = drag(new Runnable() {
+					public void run() {
+						list[0].onNestedScrollAccepted(child, child, View.SCROLL_AXIS_VERTICAL);
+						list[0].onStopNestedScroll(child);
+					}
+				});
+			}
+
+			// a child accepts after it got the DOWN
+			private int drag(Runnable afterDown) {
+				int before = list[0].getFirstVisiblePosition() * 20 - list[0].getChildAt(0).getTop();
+				for (float[] event : new float[][] {{MotionEvent.ACTION_DOWN, 90}, {MotionEvent.ACTION_MOVE, 40},
+						{MotionEvent.ACTION_MOVE, 20}, {MotionEvent.ACTION_CANCEL, 20}}) {
+					list[0].dispatchTouchEvent(Input.touch((int)event[0], 50, event[1]));
+					if (event[0] == MotionEvent.ACTION_DOWN && afterDown != null)
+						afterDown.run();
+				}
+				return list[0].getFirstVisiblePosition() * 20 - list[0].getChildAt(0).getTop() - before;
+			}
+		});
+		assertEquals("a nested scroll's drag moved the list by " + got[0], 0, got[0]);
+		assertTrue("a drag after an unstopped nested scroll moved the list by " + got[1], got[1] > 0);
+		assertTrue("a drag after a stopped nested scroll moved the list by " + got[2], got[2] > 0);
 	}
 
 	public void testListViewMovesItsRows() {

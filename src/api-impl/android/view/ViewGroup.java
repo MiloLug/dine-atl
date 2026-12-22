@@ -17,8 +17,7 @@
 /*
  * AOSP's ViewGroup.java from android-security-10.0.0_r75, without its documentation,
  * accessibility, autofill, drag and drop, hover targets, layout animations and transient views;
- * modified for ATL: the children's toolkit nodes follow mChildren, and LayoutParams carry ATL's
- * gravity and weight.
+ * modified for ATL: the children's toolkit nodes follow mChildren.
  */
 
 package android.view;
@@ -2978,20 +2977,11 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
 
 		public int height;
 
-		// ATL's: the toolkit gets them with the size (native_setLayoutParams); -1: no gravity
-		public int gravity = -1;
-		public float weight;
-
-		private static final int[] GRAVITY_ATTRS = {android.R.attr.layout_gravity};
-
 		public LayoutParams(Context c, AttributeSet attrs) {
 			TypedArray a = c.obtainStyledAttributes(attrs, R.styleable.ViewGroup_Layout);
 			setBaseAttributes(a,
 					R.styleable.ViewGroup_Layout_layout_width,
 					R.styleable.ViewGroup_Layout_layout_height);
-			a.recycle();
-			a = c.obtainStyledAttributes(attrs, GRAVITY_ATTRS);
-			gravity = a.getInt(0, -1);
 			a.recycle();
 		}
 
@@ -3000,17 +2990,9 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
 			this.height = height;
 		}
 
-		public LayoutParams(int width, int height, float weight) {
-			this.width = width;
-			this.height = height;
-			this.weight = weight;
-		}
-
 		public LayoutParams(LayoutParams source) {
 			this.width = source.width;
 			this.height = source.height;
-			this.gravity = source.gravity;
-			this.weight = source.weight;
 		}
 
 		public LayoutParams() {
@@ -3160,16 +3142,9 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
 			mMarginFlags |= RIGHT_MARGIN_UNDEFINED_MASK;
 		}
 
-		public MarginLayoutParams(int width, int height, float weight) {
-			this(width, height);
-			this.weight = weight;
-		}
-
 		public MarginLayoutParams(MarginLayoutParams source) {
 			this.width = source.width;
 			this.height = source.height;
-			this.gravity = source.gravity;
-			this.weight = source.weight;
 
 			this.leftMargin = source.leftMargin;
 			this.topMargin = source.topMargin;

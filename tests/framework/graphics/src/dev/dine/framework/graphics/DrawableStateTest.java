@@ -87,4 +87,56 @@ public class DrawableStateTest extends android.test.InstrumentationTestCase {
 		});
 		assertSame(child, layer[0].getDrawable(0));
 	}
+
+	private static class Stateful extends ColorDrawable {
+		@Override
+		public boolean isStateful() {
+			return true;
+		}
+
+		@Override
+		protected boolean onStateChange(int[] state) {
+			return true;
+		}
+	}
+
+	private static boolean has(Drawable drawable, int attr) {
+		for (int state : drawable.getState())
+			if (state == attr)
+				return true;
+		return false;
+	}
+
+	public void testCompoundDrawablesFollowTheTextViewsState() {
+		final Stateful[] drawables = {new Stateful(), new Stateful(), new Stateful(), new Stateful()};
+		final StringBuilder got = new StringBuilder();
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				android.widget.TextView text = new android.widget.TextView(getInstrumentation().getTargetContext());
+				text.setCompoundDrawables(drawables[0], drawables[1], drawables[2], drawables[3]);
+				note("set");
+				text.setSelected(true);
+				note("selected");
+				text.setActivated(true);
+				note("activated");
+				text.setEnabled(false);
+				note("disabled");
+			}
+
+			private void note(String step) {
+				got.append(step);
+				for (Drawable drawable : drawables) {
+					got.append(' ');
+					if (has(drawable, android.R.attr.state_enabled))
+						got.append('e');
+					if (has(drawable, android.R.attr.state_selected))
+						got.append('s');
+					if (has(drawable, android.R.attr.state_activated))
+						got.append('a');
+				}
+				got.append(';');
+			}
+		});
+		assertEquals("set e e e e;selected es es es es;activated esa esa esa esa;disabled sa sa sa sa;", got.toString());
+	}
 }

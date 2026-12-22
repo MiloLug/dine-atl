@@ -1,6 +1,7 @@
 package dev.dine.widgets;
 
 import android.app.Activity;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
@@ -154,6 +155,21 @@ public class ControlsActivity extends Activity {
 		later.setText("later", TextView.BufferType.SPANNABLE);
 		((Spannable)later.getText()).setSpan(new StyleSpan(Typeface.BOLD), 0, 5, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
 		column.addView(later);
+
+		// the view's own family stays on a run that sets another thing
+		TextView mono = new TextView(this);
+		mono.setTypeface(Typeface.MONOSPACE);
+		SpannableString code = new SpannableString("mono bold");
+		code.setSpan(new StyleSpan(Typeface.BOLD), 5, 9, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+		mono.setText(code);
+		column.addView(mono);
+
+		// a hint shown with no colour of its own takes the one set later
+		TextView late = new TextView(this);
+		late.setHintTextColor((ColorStateList)null);
+		late.setHint("late hint");
+		late.setHintTextColor(0xff654321);
+		column.addView(late);
 
 		setContentView(column);
 	}

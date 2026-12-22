@@ -36,11 +36,9 @@ struct ui_view_traits {
 	bool draws, scrolls, generic_motion, hovers;
 };
 
-/* Sizes are px, -1 MATCH_PARENT, -2 WRAP_CONTENT; gravity -1 when unset. */
+/* Sizes are px, -1 MATCH_PARENT, -2 WRAP_CONTENT. */
 struct ui_layout_params {
 	int width, height;
-	int gravity;
-	float weight;
 	int margin_left, margin_top, margin_right, margin_bottom;
 };
 

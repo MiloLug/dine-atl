@@ -673,4 +673,158 @@ public class TextViewTest extends android.test.InstrumentationTestCase {
 		});
 		assertEquals("x", String.valueOf(got[0]));
 	}
+
+	public void testGravityDefaultAttributeAndSetter() {
+		final int[] got = new int[4];
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				TextView view = new TextView(context());
+				// until something sets one it answers CENTER, where the toolkit puts a label's text
+				got[0] = view.getGravity();
+				view.setGravity(android.view.Gravity.CENTER);
+				got[1] = view.getGravity();
+				view.setGravity(android.view.Gravity.BOTTOM);
+				got[2] = view.getGravity();
+				// android:gravity from a passed default style
+				got[3] = new TextView(context(), null, android.R.attr.editTextStyle).getGravity();
+			}
+		});
+		int start = android.view.Gravity.START, top = android.view.Gravity.TOP;
+		assertEquals(android.view.Gravity.CENTER, got[0]);
+		assertEquals(android.view.Gravity.CENTER, got[1]);
+		assertEquals(android.view.Gravity.BOTTOM | start, got[2]);
+		assertEquals(android.view.Gravity.CENTER_VERTICAL | start, got[3]);
+	}
+
+	public void testCompoundDrawablesAndTheirPaddingCountInThePadding() {
+		final int[] got = new int[8];
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				TextView view = new TextView(context());
+				view.setPadding(1, 2, 3, 4);
+				view.setCompoundDrawablesWithIntrinsicBounds(sized(10, 20), sized(30, 40), sized(50, 60), sized(70, 80));
+				view.setCompoundDrawablePadding(5);
+				got[0] = view.getCompoundPaddingLeft();
+				got[1] = view.getCompoundPaddingTop();
+				got[2] = view.getCompoundPaddingRight();
+				got[3] = view.getCompoundPaddingBottom();
+				got[4] = view.getTotalPaddingLeft();
+				got[5] = view.getTotalPaddingRight();
+				got[6] = view.getCompoundDrawablePadding();
+				got[7] = view.getCompoundDrawables()[1].getBounds().width();
+			}
+		});
+		assertEquals("[16, 47, 58, 89, 16, 58, 5, 30]", Arrays.toString(got));
+	}
+
+	private static android.graphics.drawable.Drawable sized(final int width, final int height) {
+		return new android.graphics.drawable.ColorDrawable(0xff00ff00) {
+			@Override
+			public int getIntrinsicWidth() {
+				return width;
+			}
+
+			@Override
+			public int getIntrinsicHeight() {
+				return height;
+			}
+		};
+	}
+
+	// AOSP changes the line mode only when the input type changes it
+	public void testMultilineInputTypeKeepsMaxLines() {
+		final int[] got = new int[2];
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				TextView view = new TextView(context());
+				view.setMaxLines(3);
+				view.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+				got[0] = view.getMaxLines();
+				view.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+				got[1] = view.getMaxLines();
+			}
+		});
+		assertEquals("[3, 1]", Arrays.toString(got));
+	}
+
+	public void testTakingTheMovementMethodAwayLetsClicksThrough() {
+		final boolean[] got = new boolean[6];
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				TextView view = new TextView(context());
+				view.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+				got[0] = view.isClickable();
+				got[1] = view.isLongClickable();
+				got[2] = view.isFocusable();
+				view.setMovementMethod(null);
+				got[3] = view.isClickable();
+				got[4] = view.isLongClickable();
+				got[5] = view.isFocusable();
+			}
+		});
+		assertEquals("[true, true, true, false, false, false]", Arrays.toString(got));
+	}
+
+	public void testATextFieldStaysFocusableWithoutAMovementMethod() {
+		final boolean[] got = new boolean[3];
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				android.widget.EditText view = new android.widget.EditText(context());
+				view.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+				view.setMovementMethod(null);
+				got[0] = view.isClickable();
+				got[1] = view.isLongClickable();
+				got[2] = view.isFocusable();
+			}
+		});
+		assertEquals("[true, true, true]", Arrays.toString(got));
+	}
+
+	public void testLayoutFollowsTextAlignment() {
+		final float[] got = new float[3];
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				TextView view = new TextView(context());
+				view.setText("ab");
+				int width = android.view.View.MeasureSpec.makeMeasureSpec(400, android.view.View.MeasureSpec.EXACTLY);
+				view.measure(width, width);
+				view.layout(0, 0, 400, 400);
+				got[0] = view.getLayout().getLineLeft(0);
+				view.setTextAlignment(android.view.View.TEXT_ALIGNMENT_CENTER);
+				got[1] = view.getLayout().getLineLeft(0);
+
+				// the parent resolves an inherited alignment without telling the child
+				android.widget.FrameLayout parent = new android.widget.FrameLayout(context());
+				TextView child = new TextView(context());
+				child.setText("ab");
+				child.setTextAlignment(android.view.View.TEXT_ALIGNMENT_INHERIT);
+				parent.addView(child, new android.widget.FrameLayout.LayoutParams(400, 400));
+				parent.measure(width, width);
+				parent.layout(0, 0, 400, 400);
+				child.getLayout();
+				parent.setTextAlignment(android.view.View.TEXT_ALIGNMENT_CENTER);
+				got[2] = child.getLayout().getLineLeft(0);
+			}
+		});
+		assertEquals(0f, got[0]);
+		assertTrue("centred line starts at " + got[1], got[1] > 100);
+		assertTrue("inherited centred line starts at " + got[2], got[2] > 100);
+	}
+
+	// sizes are the bounds at set time (AOSP); gtk's snapshot changes a drawable's bounds later
+	public void testTintingKeepsTheCompoundDrawableSizes() {
+		final int[] got = new int[2];
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				TextView view = new TextView(context());
+				android.graphics.drawable.Drawable icon = sized(24, 24);
+				view.setCompoundDrawablesWithIntrinsicBounds(icon, null, null, null);
+				got[0] = view.getCompoundPaddingLeft();
+				icon.setBounds(0, 0, 48, 48);
+				view.setCompoundDrawableTintList(ColorStateList.valueOf(0xffff0000));
+				got[1] = view.getCompoundPaddingLeft();
+			}
+		});
+		assertEquals("[24, 24]", Arrays.toString(got));
+	}
 }

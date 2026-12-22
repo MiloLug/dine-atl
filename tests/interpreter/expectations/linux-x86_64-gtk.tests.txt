@@ -38,5 +38,6 @@ text:long-alert
 views:main
 views:relayout
 views:state
+widgets:gravity
 windows:keyboard-dialog
 windows:self

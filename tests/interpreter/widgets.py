@@ -7,7 +7,8 @@ from "one" scrolls (headless stands in for the toolkit's pan: the row's touch is
 row's gesture exclusion follows the scroll and then the translation T gives it; a drag far past the
 end stops at Java's end, padding included; ESC is Back on the task root. Those rows check the cli
 host's exact values, headless only; `fullscreen` is the phone's (Dine's frame lines). The `scroller` rows
-run ScrollerActivity's two Scroller animations from computeScroll, one of a view that draws nothing."""
+run ScrollerActivity's two Scroller animations from computeScroll, one of a view that draws nothing.
+`gravity` (gtk) checks where GravityActivity's XML `layout_gravity` puts each child."""
 
 import re
 
@@ -84,7 +85,21 @@ def drag_up(row: str, *by: int) -> list:
             touch("up", 0, at(row, dy=-by[-1], tree="first"))]
 
 
+def placed(ctx) -> str | None:
+    """Where layout_gravity puts each 50x20 child of its 300x100 group, the groups stacked from the
+    window's top."""
+    t = ctx.trees["first"]
+    want = {"frame br": (250, 80), "frame c": (125, 40), "row b": (0, 180), "row c": (50, 140), "column r": (250, 200)}
+    try:
+        got = {name: (n.x, n.y) for name in want for n in [t.find(text=name)]}
+    except LookupError as e:
+        return str(e)
+    return None if got == want else f"layout_gravity placed {got}"
+
+
 SCENARIOS = [
+    Scenario("gravity", Start(WIDGETS, "dev/dine/widgets/GravityActivity", env={"ATL_DUMP_VIEWTREE": "1"}),
+             targets=("gtk",), steps=[tree(name="first", check=placed)]),
     Scenario("main", MAIN, lines=LINES, steps=[
         tree(name="first", check=rows),
         insets(20, 10, 20, 10, 0, 10, 0, 10, 0, 0, 0, 10),
