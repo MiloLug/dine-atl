@@ -2,69 +2,67 @@
 #define SLOTS_SYSTEM_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 
-/* system slot: what the OS keeps or runs on an app's behalf. The clipboard and the wallpaper are
- * the same for every app; the keystore's and push's calls name the app's package. Changes come back
- * through upcall.h's system part. Every call takes any thread. */
+/* system slot: what the host keeps for its apps: the clipboard, secrets, the wallpaper, push. Any
+ * thread may make any call, UIKit's included. Changes come back through upcall.h's system part. */
 
-/* One item of the host clipboard: UTF-8, malloc'd; NULL fields are absent. */
+/* One clipboard item, UTF-8; NULL for a kind it lacks. */
 struct system_clip {
-	char *text, *html, *uri;
+	char *text;
+	char *html;
+	char *uri;
 };
-
 static inline void system_clip_free(struct system_clip *clip)
 {
 	free(clip->text);
 	free(clip->html);
 	free(clip->uri);
-	*clip = (struct system_clip){0};
 }
 
-/* The host clipboard's change count: it grows whenever anyone, Dine included, copies or clears. */
+/* The host's one clipboard, shared by every app. The count rises at each change to it, Dine's own
+ * writes included; it and the kinds never prompt the person. */
 uint64_t system_clipboard_count(void);
-/* What the host clipboard holds, without reading it (no paste prompt on iOS). */
 void system_clipboard_kinds(bool *text, bool *html, bool *uri);
-/* The host clipboard's item; false, with out empty, when it holds none of the three or the person
- * refused. May wait for the person (ios: the paste prompt for another app's copy). */
+/* A copy of the item for the caller to free; false, all NULL, when there is none or the person
+ * refused. May block on iOS's paste prompt: hold no lock another thread needs. */
 bool system_clipboard_read(struct system_clip *out);
-/* Replaces the host clipboard with clip, or empties it when all three fields are NULL: the count
- * after the write. This write never shows up later as another change. */
+/* Replaces the item, or empties the clipboard with all NULL; clip stays the caller's. Returns the
+ * count of this write, which the backend doesn't raise again for it. */
 uint64_t system_clipboard_write(const struct system_clip *clip);
 
-/* The keystore: opaque blobs per package and alias. false and SYSTEM_KEYSTORE_FAILED: the host's
- * store refused or failed, its reason logged. */
+/* A store of byte blobs by package and alias. A false or FAILED is the host's store failing, which
+ * the backend logs. */
 enum system_keystore_found {
 	SYSTEM_KEYSTORE_ABSENT,
 	SYSTEM_KEYSTORE_FOUND,
 	SYSTEM_KEYSTORE_FAILED,
 };
-
-/* Stores blob under alias in place of what alias held, created now. */
+/* Replaces what the alias held; its creation time becomes now. */
 bool system_keystore_put(const char *pkg, const char *alias, const void *blob, size_t len);
-/* FOUND: *blob malloc'd; *created_ms its creation time in ms since the epoch, -1 when the host
- * doesn't know it. */
+/* The outputs are set only when FOUND: a blob to free, never NULL, and its creation time in ms
+ * since 1970, -1 when the host keeps none. */
 enum system_keystore_found system_keystore_get(const char *pkg, const char *alias, void **blob, size_t *len,
                                                int64_t *created_ms);
-/* true: alias holds nothing now, whether it held something before or not. */
+/* True when the alias holds nothing afterwards, so also when it held nothing before. */
 bool system_keystore_delete(const char *pkg, const char *alias);
-/* The package's aliases, in no order: *aliases and each of them malloc'd. */
+/* The package's aliases in no order; the caller frees each and the array. */
 bool system_keystore_aliases(const char *pkg, char ***aliases, size_t *n);
-/* Deletes every blob of pkg. */
+/* Deletes all the package's blobs. */
 bool system_keystore_clear(const char *pkg);
 
-/* Whether apps may set the host's wallpaper. */
+/* Whether an app may set the host's wallpaper. */
 bool system_wallpaper_allowed(void);
-/* Sets the host's wallpaper to the PNG; the data is the caller's again on return. */
+/* The bytes are the caller's: a backend that finishes later copies them. */
 void system_wallpaper_set_png(const void *png, size_t len);
 
-/* UnifiedPush: a distributor on the host gives an app's registrations endpoints and brings their
- * messages (atl_upcall_push_endpoint, atl_upcall_push_message). */
+/* Whether the host has UnifiedPush. */
 bool system_push_available(void);
-/* The distributor reaches pkg from now on. Once per package and process. */
+/* Lets the host's distributor reach the package; once per package and process. */
 void system_push_export(const char *pkg);
-/* Asks the distributor for an endpoint for pkg's registration token. */
+/* Asks for an endpoint for the token; it comes through atl_upcall_push_endpoint, or never. */
 void system_push_register(const char *pkg, const char *token);
 
 #endif

@@ -19,7 +19,8 @@ import java.util.function.BooleanSupplier;
 
 /**
  * Every install and uninstall: the CLI's, a run by APK path, and an app's (PackageInstaller sessions,
- * ACTION_INSTALL_PACKAGE). It is the registry's only writer.
+ * ACTION_INSTALL_PACKAGE). It is the only writer of the registry's packages; ATLAccountStore keeps
+ * accounts in the same database.
  */
 public final class ATLInstaller {
 	private static final String TAG = "ATLInstaller";
@@ -207,6 +208,7 @@ public final class ATLInstaller {
 						new File(registry.dataDir(name), "lib").mkdirs();
 						if (old == null || old.generated) {
 							registry.deletePermissions(name);
+							ATLAccountStore.deletePackage(registry, name);
 							clearKeys(name);
 						}
 						registry.db.setTransactionSuccessful();
@@ -353,6 +355,7 @@ public final class ATLInstaller {
 		ATLRegistry registry = ATLRegistry.get();
 		File apps = new File(registry.apps, name);
 		File data = registry.dataDir(name);
+		Runnable accountNotices = ATLAccounts.uninstallNotices(name);
 		File trash = null;
 		long serial = -1;
 		Result result = null;
@@ -373,6 +376,7 @@ public final class ATLInstaller {
 						if (result == null) {
 							registry.deleteRow(name);
 							registry.deletePermissions(name);
+							ATLAccountStore.deletePackage(registry, name);
 							if (ATLGStub.PACKAGES.contains(name)) {
 								long now = System.currentTimeMillis();
 								registry.putRow(ATLGStub.makePackage(name), old.uid, null, true, false, null, now, now, serial);
@@ -405,6 +409,7 @@ public final class ATLInstaller {
 		}
 		ATLRegistry.deleteTree(trash);
 		clearKeys(name);
+		accountNotices.run();
 		Slog.i(TAG, "uninstalled " + name);
 		return result;
 	}

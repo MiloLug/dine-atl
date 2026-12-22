@@ -43,7 +43,8 @@ DINE_PREFIX=[dir] android-translation-layer [path to apk]
 Everything an install keeps sits in the prefix:
  - `registry.sqlite`: one row per installed package, which every app's `PackageManager` reads. It
 starts with stand-ins for `com.google.android.gms`, `gsf` and `vending`; installing a package of
-the same name (microG) replaces one.
+the same name (microG) replaces one. It also holds `AccountManager`'s accounts, with passwords and
+tokens in plain text.
  - `apps/[package]/`: the installed apks, byte for byte.
  - `data/[package]/`: the app's data. We pass this directory to the app where AOSP would pass
 `/data/data/[package]`, and extract native libs in `lib/`. We also pass it where AOSP would pass

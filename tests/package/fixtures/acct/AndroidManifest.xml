@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.pkg.acct">
+	<uses-sdk android:minSdkVersion="21" android:targetSdkVersion="27"/>
+	<application android:label="package acct">
+		<service android:name=".Authenticator" android:exported="true">
+			<intent-filter>
+				<action android:name="android.accounts.AccountAuthenticator"/>
+			</intent-filter>
+			<meta-data android:name="android.accounts.AccountAuthenticator" android:resource="@xml/authenticator"/>
+		</service>
+	</application>
+</manifest>

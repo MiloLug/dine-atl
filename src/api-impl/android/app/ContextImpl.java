@@ -175,6 +175,8 @@ public final class ContextImpl extends Context {
 		switch (name) {
 			case CLIPBOARD_SERVICE:
 				return processApp.clipboardManager();
+			case ACCOUNT_SERVICE:
+				return processApp.accountManager();
 			case SENSOR_SERVICE:
 				return processApp.sensorManager();
 			case CONNECTIVITY_SERVICE:

@@ -8,7 +8,9 @@ check runs in a prefix of its own (`DINE_PREFIX`).
   `FIXTURES` names each variant (version code, renamed package, signing key, strings replaced in the
   manifest). `ext` has no launcher activity and requests the feature `dine.test.extension`; `driver`
   is an installer app; `plain` is `app` with its own provider authority, `provdup` is `app` renamed
-  with `app`'s authority kept.
+  with `app`'s authority kept; `acct`, `acctpeer` (its certificate) and
+  `acctrival` (another) declare one account type, `acct-v2` moves its XML to another resource id,
+  and `acct-v3` declares no type.
 - `keys/`: two test keystores (`a.p12`, `b.p12`, password `dine-test`), our own; a fixture with a
   key in `FIXTURES` is v1-signed with it, since ATL reads no v2 or v3 signature block; the others
   are unsigned for ATL (a test needs that).

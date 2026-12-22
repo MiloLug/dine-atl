@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
 		};
 		Runnable push = () -> new Push(this, handler, done).run();
 		Runnable wallpaper = () -> new Wallpaper(this, push).run();
-		new Clipboard(this, handler, () -> new Keystore(wallpaper).run()).run();
+		Runnable accounts = () -> new Accounts(this, wallpaper).run();
+		new Clipboard(this, handler, () -> new Keystore(accounts).run()).run();
 	}
 }

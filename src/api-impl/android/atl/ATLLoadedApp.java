@@ -2,6 +2,7 @@
  * android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md. */
 package android.atl;
 
+import android.accounts.AccountManager;
 import android.app.Activity;
 import android.app.Application;
 import android.app.ContextImpl;
@@ -106,6 +107,8 @@ public final class ATLLoadedApp {
 	private volatile SystemVibrator vibrator;
 	private volatile ConnectivityManager connectivity_manager;
 	private volatile ClipboardManager clipboard_manager;
+	private volatile AccountManager account_manager;
+	private final ATLAccounts accounts = new ATLAccounts(this);
 	private volatile PackageManager package_manager;
 	private volatile Resources.Theme default_theme;
 	private final Object application_lock = new Object();
@@ -240,6 +243,23 @@ public final class ATLLoadedApp {
 			synchronized (lock) {
 				if ((manager = clipboard_manager) == null)
 					clipboard_manager = manager = new ClipboardManager(this);
+			}
+		}
+		return manager;
+	}
+
+	ATLAccounts accounts() {
+		return accounts;
+	}
+
+	public AccountManager accountManager() {
+		AccountManager manager = account_manager;
+		if (manager == null) {
+			synchronized (lock) {
+				// not on getApplication's context: the application may be attaching
+				if ((manager = account_manager) == null)
+					account_manager = manager = new AccountManager(
+					    new ContextImpl(default_resources, this, this, pkg.applicationInfo.theme), accounts);
 			}
 		}
 		return manager;

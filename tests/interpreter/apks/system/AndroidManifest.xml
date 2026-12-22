@@ -10,6 +10,12 @@
 			</intent-filter>
 		</activity>
 		<activity android:name=".ByHandActivity"/>
+		<service android:name=".Authenticator" android:exported="true">
+			<intent-filter>
+				<action android:name="android.accounts.AccountAuthenticator"/>
+			</intent-filter>
+			<meta-data android:name="android.accounts.AccountAuthenticator" android:resource="@xml/authenticator"/>
+		</service>
 		<receiver android:name=".PushReceiver" android:exported="true">
 			<intent-filter>
 				<action android:name="org.unifiedpush.android.connector.MESSAGE"/>

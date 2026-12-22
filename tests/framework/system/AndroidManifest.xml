@@ -3,5 +3,17 @@
 	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
 	<application android:label="framework system">
 		<activity android:name=".FocusActivity"/>
+		<service android:name=".AuthenticatorService" android:exported="true">
+			<intent-filter>
+				<action android:name="android.accounts.AccountAuthenticator"/>
+			</intent-filter>
+			<meta-data android:name="android.accounts.AccountAuthenticator" android:resource="@xml/authenticator"/>
+		</service>
+		<service android:name=".AuthenticatorService$CustomTokens" android:exported="true">
+			<intent-filter>
+				<action android:name="android.accounts.AccountAuthenticator"/>
+			</intent-filter>
+			<meta-data android:name="android.accounts.AccountAuthenticator" android:resource="@xml/authenticator_custom_tokens"/>
+		</service>
 	</application>
 </manifest>

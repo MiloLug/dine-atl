@@ -4,6 +4,7 @@ before it reads, so on the phone no read shows iOS's paste prompt; its host part
 host clipboard on every target. What only a person can check (pasting into and from other apps)
 `ByHandActivity` (the "system by hand" tile) shows. The keystore section generates keys in the
 host's store, AndroidKeyStore's ciphers and MACs taking them, Bouncy Castle a plain key. The
+accounts section adds, reads and removes an account of the APK's own type. The
 wallpaper section sets the test wallpaper only, the push section registers only where no
 distributor is listed: no row touches the machine's wallpaper or a real distributor."""
 
@@ -55,6 +56,15 @@ KEYSTORE = logged(
     "^system: keystore plain-key BC$",
 )
 
+ACCOUNTS = logged(
+    r"^system: accounts first-list ms \d+$",
+    r"^system: accounts first-remove ms \d+$",
+    "^system: accounts add true again false$",
+    "^system: accounts list 1 same true$",
+    "^system: accounts password same true token same true$",
+    "^system: accounts remove true left 0$",
+)
+
 WALLPAPER = logged(
     "^system: wallpaper service true true$",
     "^system: wallpaper test allowed true$",
@@ -82,6 +92,7 @@ SCENARIOS = [
         logged("^system done$"),
         CLIPBOARD,
         KEYSTORE,
+        ACCOUNTS,
         WALLPAPER,
         PUSH,
         only("headless", NO_HOST),
@@ -111,6 +122,7 @@ SCENARIOS = [
         ends(0),
         CLIPBOARD,
         KEYSTORE,
+        ACCOUNTS,
         WALLPAPER,
         PUSH,
         NO_HOST,
