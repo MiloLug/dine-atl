@@ -6,7 +6,8 @@ microphone prompt never shows; none has no microphone and gtk's host denies it
 res/raw wav and ogg and plays them at volume 0. headless answers as the `none`
 backend, whose clock plays in real time; gtk's output goes to the test sink in real time
 (ATL_TEST_MEDIA_SINK), silent, and its volume is the PC's, which the APK only reads. On the phone
-the output is the engine's, silent: the tracks play at volume 0. What this can't show, a tone
+the output is the engine's, silent: the tracks play at volume 0. The speech
+rows run SpeechActivity: the test sink's speech, a host without any, the phone's voices at volume 0. What this can't show, a tone
 heard, `ByHandActivity` (its Start tone and Stop tone buttons) shows a person."""
 
 import re
@@ -82,6 +83,25 @@ SOUNDS = ("^media: sound load 1 2$", "^media: sound loaded wav 0 ogg 0$", "^medi
 FOCUS = ("^media: focus request a 1$", "^media: focus request b 1$", "^media: focus a heard -3 on-main true$",
          "^media: focus abandon b 1$", "^media: focus a heard 1 on-main true$", "^media: focus done$")
 
+SPEECH = Start(START.apk, "dev/dine/media/SpeechActivity", env={"ATL_TEST_MEDIA_SINK": "realtime"})
+
+
+def speech(cut: str, started: bool = False):
+    """The utterances' events in order, on the main thread; cut: what became of the one stopped from its
+    onStart; started: the minute behind it may have started by the time of the stop."""
+    wanted = ["init 0", "language 1 voice true voices true",
+              *(f"{event} {id}" for id in ("one", "blank", "dots", "silence") for event in ("start", "done")),
+              "start cut", "stop call 0", *([cut] if cut else []), "stopped minute false", "start last", "done last", "over"]
+
+    def grade(ctx) -> str | None:
+        got = [m[1] for m in ctx.matches(r"^media: speech (.*)$")]
+        if started and "start minute" in got:
+            got.remove("start minute")
+            got = ["stopped minute false" if line == "stopped minute true" else line for line in got]
+        return None if got == wanted else f"the speech lines are {got}, wanted {wanted}"
+    return grade
+
+
 SCENARIOS = [
     Scenario("main", Start(START.apk, START.activity, env={"ATL_DIALOG_ANSWERS": "Allow"}), targets=("headless",), serial=True, steps=[
         ends(0),
@@ -141,6 +161,20 @@ SCENARIOS = [
     Scenario("focus-gtk", Start(START.apk, "dev/dine/media/FocusActivity"), targets=("gtk",), serial=True, steps=[
         ends(0),
         logged(*FOCUS),
+    ]),
+    # the test sink ends each text at once, so the stop finds the minute behind it, started or not
+    Scenario("speech", SPEECH, targets=("headless",), serial=True, steps=[ends(0), check(speech("done cut", started=True))]),
+    Scenario("speech-gtk", SPEECH, targets=("gtk",), serial=True, steps=[ends(0), check(speech("done cut", started=True))]),
+    # the none backend; the harness's gtk has no speech-dispatcher
+    Scenario("speech-none", Start(START.apk, "dev/dine/media/SpeechActivity"), targets=("headless", "gtk"), serial=True, steps=[
+        ends(0),
+        logged("^media: speech init -1$"),
+    ]),
+    # the phone's own voices, at volume 0
+    Scenario("speech-ios", Start(START.apk, "dev/dine/media/SpeechActivity"), targets=("ios",), steps=[
+        wait("media: speech over", "nav: container dismissed exit"),
+        ends(0),
+        check(speech("stopped cut true")),
     ]),
     # no focus request: a GAIN would pause the phone's music
     # Deny: iOS's own microphone prompt never shows

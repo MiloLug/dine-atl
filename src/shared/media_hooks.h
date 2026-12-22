@@ -76,6 +76,17 @@ enum media_session_take atl_media_session_try(enum media_session_policy policy, 
 /* atl_media_session_try's answers from now on: an enum media_session_take (NONE after an end with
  * should_resume), -1 the backend's (setMediaActivation). */
 void atl_test_media_activation(int answer);
+/* A speech opened while the sink is on is the sink's: silent, with the voices en-US, en-GB and
+ * de-DE. What it says starts at once and ends at atl_test_media_speech_end, under the real-time sink at once. */
+struct media_speech *atl_media_speech_open(void *owner, struct media_speech_voice **voices, int *n_voices);
+bool atl_media_speech_say(struct media_speech *speech, uint64_t utterance, const char *text, const struct media_speech_params *params);
+void atl_media_speech_stop(struct media_speech *speech);
+bool atl_media_speech_alive(struct media_speech *speech);
+void atl_media_speech_close(struct media_speech *speech);
+/* Ends what owner's sink speech says, done or failed; false: it says nothing (endSpeech). */
+bool atl_test_media_speech_end(void *owner, bool ok);
+/* The last it was given: "voice rate pitch volume text", for the caller to free; NULL: none (lastSpeech). */
+char *atl_test_media_speech_last(void *owner);
 /* The backend's: asks the machine's output device for passes of frames, of its own again with 0,
  * and returns the frames of a pass it runs now; 0 where the backend has no say
  * (setMediaDevicePass). */
@@ -113,6 +124,11 @@ static inline void atl_media_in_wait(struct media_in *in, int max_ms) { media_in
 static inline void atl_media_in_start(struct media_in *in) { media_in_start(in); }
 static inline void atl_media_in_stop(struct media_in *in) { media_in_stop(in); }
 static inline void atl_media_in_close(struct media_in *in) { media_in_close(in); }
+static inline struct media_speech *atl_media_speech_open(void *owner, struct media_speech_voice **voices, int *n_voices) { return media_speech_open(owner, voices, n_voices); }
+static inline bool atl_media_speech_say(struct media_speech *speech, uint64_t utterance, const char *text, const struct media_speech_params *params) { return media_speech_say(speech, utterance, text, params); }
+static inline void atl_media_speech_stop(struct media_speech *speech) { media_speech_stop(speech); }
+static inline bool atl_media_speech_alive(struct media_speech *speech) { return media_speech_alive(speech); }
+static inline void atl_media_speech_close(struct media_speech *speech) { media_speech_close(speech); }
 #endif
 
 static inline float atl_media_volume_get(void) { return media_volume_get(); }

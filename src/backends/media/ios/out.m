@@ -333,6 +333,7 @@ void media_ios_engine_stop(void)
 {
 	[engine stop];
 	media_ios_capture_stop();
+	media_ios_speech_hold();
 }
 
 void media_ios_reactivate(void)
@@ -340,6 +341,7 @@ void media_ios_reactivate(void)
 	activate();
 	restart();
 	media_ios_capture_restart();
+	media_ios_speech_resume();
 }
 
 static void setup(void *context)

@@ -255,6 +255,12 @@ public final class ATLTestHooks {
 	/* Asks the machine's output device for passes of frames, of its own again with 0: the
 	 * frames of a pass it runs now, 0 where the backend has no say. */
 	public static native int setMediaDevicePass(int frames);
+	/* Ends what the calling thread's app says on the stepped test sink, done or failed; false: it
+	 * says nothing. */
+	public static native boolean endSpeech(boolean ok);
+	/* The last the test sink's speech got from the calling thread's app: "voice rate pitch volume
+	 * text"; null: nothing. */
+	public static native String lastSpeech();
 	private static native void takeMediaSinkNative();
 	private static native void releaseMediaSinkNative();
 	/* An interruption of the host begins, its entry holding gain (AudioManager's AUDIOFOCUS_GAIN_*;

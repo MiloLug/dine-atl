@@ -106,6 +106,7 @@ static void began(void)
 	if (interrupted)
 		return;
 	interrupted = true;
+	media_ios_speech_hold();
 	atl_upcall_media_interruption(true, false);
 }
 

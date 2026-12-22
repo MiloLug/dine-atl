@@ -63,6 +63,8 @@ lists:main
 looper:main
 media:focus
 media:main
+media:speech
+media:speech-none
 nav:back-start
 nav:back-start-b
 nav:finish-root

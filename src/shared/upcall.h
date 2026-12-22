@@ -114,6 +114,14 @@ void atl_upcall_media_sound_loaded(uint64_t token, bool ok);
 /* The host interrupted Dine's sound (began), or the interruption ended; should_resume: the host
  * lets Dine's sound come back. */
 void atl_upcall_media_interruption(bool began, bool should_resume);
+/* What became of an utterance of media_speech_say, on the speech media_speech_open got owner for:
+ * STARTED at most once, then DONE or FAILED once. Every backend calls it with no lock of its own held. */
+enum media_speech_event {
+	MEDIA_SPEECH_STARTED,
+	MEDIA_SPEECH_DONE,
+	MEDIA_SPEECH_FAILED,
+};
+void atl_upcall_media_speech(void *owner, uint64_t utterance, enum media_speech_event event);
 #ifdef ATL_TEST_HOOKS
 /* Frames an output device's render pass took from the streams, apart from frames a clock credits.
  * One atomic add: render threads call it. */

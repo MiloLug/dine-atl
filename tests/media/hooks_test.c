@@ -5,7 +5,8 @@
  * the real-time sink ATL_TEST_MEDIA_SINK=realtime started the process with; the rendered count. Sink
  * sounds, the file's size in frames, loaded at the next step, and their voices on the sink's clock:
  * loops, rate, pause, a loop count changed while playing. The test microphone: input opened after a
- * take captures only fed samples, while started, as far as its buffer has room, in its encoding. */
+ * take captures only fed samples, while started, as far as its buffer has room, in its encoding.
+ * Speech opened after a take: silent, ended when told, each owner's apart. */
 
 #include <pthread.h>
 #include <stdatomic.h>
@@ -483,6 +484,85 @@ static void microphone(void)
 	check(machine_ins == 0 && machine_in_calls == 3, "the machine's input stays the machine's");
 }
 
+static int machine_speeches, speech_starts, speech_dones, speech_fails;
+static uint64_t last_utterance;
+
+void atl_upcall_media_speech(void *owner, uint64_t utterance, enum media_speech_event event)
+{
+	last_utterance = utterance;
+	*(event == MEDIA_SPEECH_STARTED ? &speech_starts : event == MEDIA_SPEECH_DONE ? &speech_dones : &speech_fails) += 1;
+}
+
+struct media_speech *media_speech_open(void *owner, struct media_speech_voice **voices, int *n_voices)
+{
+	machine_speeches++;
+	return NULL;
+}
+
+bool media_speech_say(struct media_speech *speech, uint64_t utterance, const char *text, const struct media_speech_params *params)
+{
+	machine_speeches++;
+	return false;
+}
+
+void media_speech_stop(struct media_speech *speech)
+{
+	machine_speeches++;
+}
+
+bool media_speech_alive(struct media_speech *speech)
+{
+	machine_speeches++;
+	return false;
+}
+
+void media_speech_close(struct media_speech *speech)
+{
+	machine_speeches++;
+}
+
+static struct media_speech *open_speech(void *owner)
+{
+	struct media_speech_voice *voices = NULL;
+	int n = 0;
+	struct media_speech *speech = atl_media_speech_open(owner, &voices, &n);
+	check(speech && n == 3 && !strcmp(voices[2].language, "de-DE"), "the sink's speech and its voices");
+	for (int i = 0; i < n; i++) {
+		free(voices[i].id);
+		free(voices[i].language);
+	}
+	free(voices);
+	return speech;
+}
+
+static void speech(void)
+{
+	struct media_speech_voice *voices;
+	int n;
+	check(!atl_media_speech_open(&n, &voices, &n) && machine_speeches == 1, "the machine's speech before a take");
+	atl_test_media_take_sink();
+	int one, other;
+	struct media_speech *speech = open_speech(&one), *second = open_speech(&other);
+	atl_test_media_release_sink();
+	struct media_speech_params params = {"v", 150, 50, 0.25f};
+	check(!atl_test_media_speech_end(&one, true) && !atl_test_media_speech_last(&one), "it says nothing yet");
+	check(atl_media_speech_say(speech, 5, "a text", &params) && speech_starts == 1 && !speech_dones, "says, and starts at once");
+	char *last = atl_test_media_speech_last(&one);
+	check(last && !strcmp(last, "v 150 50 0.25 a text"), "what it was given");
+	free(last);
+	check(!atl_test_media_speech_end(&other, true), "another owner's says nothing");
+	check(atl_test_media_speech_end(&one, true) && speech_dones == 1 && last_utterance == 5, "ends when told");
+	atl_media_speech_say(speech, 6, "a text", &params);
+	check(atl_test_media_speech_end(&one, false) && speech_fails == 1 && last_utterance == 6, "or fails");
+	atl_media_speech_say(speech, 7, "a text", &params);
+	atl_media_speech_stop(speech);
+	check(!atl_test_media_speech_end(&one, true), "a stopped one is over");
+	check(atl_media_speech_alive(speech), "alive");
+	atl_media_speech_close(speech);
+	atl_media_speech_close(second);
+	check(machine_speeches == 1, "none of it reached the machine");
+}
+
 // in a child: ATL_TEST_MEDIA_SINK is read once per process
 static int realtime(void)
 {
@@ -526,6 +606,7 @@ int main(void)
 	stepped();
 	sounds();
 	microphone();
+	speech();
 	check(atl_test_media_session() == -1, "no session before the first");
 	atl_media_session_set(MEDIA_SESSION_DUCK, true);
 	check(atl_test_media_session() == 6 && backend_session == 6, "the session goes to the backend and stays readable");

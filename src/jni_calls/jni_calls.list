@@ -241,6 +241,10 @@ android.os.Parcel
   writeParcelable
   readParcelable
 android.os.Parcelable
+# android.speech
+android.speech.tts.TextToSpeech
+  hostInit
+  hostEvent
 # android.util
 android.util.AttributeSet
   getAttributeValue(String, String)

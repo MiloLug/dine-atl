@@ -17,14 +17,18 @@ dispatch_queue_t media_ios_queue(void);
 bool media_ios_voices_playing(void);
 /* out.m's: starts the engine for a voice that plays or resumed; it runs while voices play. */
 void media_ios_voices_started(void);
-/* out.m's, on the session queue: the engines stop, streams go on the clock; the session activates
- * again, the engines start for what plays and what captures. */
+/* out.m's, on the session queue: the engines and speech stop, streams go on the clock; the session activates
+ * again, the engines start for what plays and what captures, speech goes on. */
 void media_ios_engine_stop(void);
 void media_ios_reactivate(void);
 /* in.m's, on the session queue: the capture engine stops; it starts again for the capturing
  * streams once the session records. */
 void media_ios_capture_stop(void);
 void media_ios_capture_restart(void);
+/* speech.m's, on the session queue: what is said is cut off for an interruption or a change of the
+ * session; it is said again from its start once the session is active. */
+void media_ios_speech_hold(void);
+void media_ios_speech_resume(void);
 /* session.m's, on the session queue: the category of the policy a set or a try gave, then the
  * activation. */
 void media_ios_activate(void);

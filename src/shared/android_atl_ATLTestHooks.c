@@ -11,6 +11,7 @@
 #include "src/shared/bitmap.h"
 #include "src/shared/device_hooks.h"
 #include "src/shared/media_hooks.h"
+#include "src/shared/speech_service.h"
 #include "src/shared/sensor_service.h"
 #include "src/shared/upcall.h"
 #ifdef ATL_LIBANDROID
@@ -363,6 +364,19 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setMediaSinkLatency(JNIEnv 
 JNIEXPORT jlong JNICALL Java_android_atl_ATLTestHooks_renderedFrames(JNIEnv *env, jclass class)
 {
 	return (jlong)atl_test_media_rendered_frames();
+}
+
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLTestHooks_endSpeech(JNIEnv *env, jclass class, jboolean ok)
+{
+	return atl_test_media_speech_end(*atl_app_speech(atl_app_current()), ok);
+}
+
+JNIEXPORT jstring JNICALL Java_android_atl_ATLTestHooks_lastSpeech(JNIEnv *env, jclass class)
+{
+	char *last = atl_test_media_speech_last(*atl_app_speech(atl_app_current()));
+	jstring string = last ? utf8_to_jstring(env, last) : NULL;
+	free(last);
+	return string;
 }
 
 JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_setMediaDevicePass(JNIEnv *env, jclass class, jint frames)

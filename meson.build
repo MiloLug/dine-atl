@@ -209,6 +209,7 @@ shared_sources = files(
   'src/shared/android_net_ConnectivityManager.c',
   'src/shared/android_opengl_GLES20.c',
   'src/shared/android_os_SystemVibrator.c',
+  'src/shared/android_speech_tts_TextToSpeech.c',
   'src/shared/android_text_Layout.c',
   'src/shared/android_view_View.c',
   'src/shared/android_view_ViewGroup.c',
@@ -244,6 +245,7 @@ shared_sources = files(
   'src/shared/region.c',
   'src/shared/sensor_service.c',
   'src/shared/shader.c',
+  'src/shared/speech_service.c',
   'src/shared/startup.c',
   'src/shared/text.c',
   'src/shared/upcall.c',
@@ -386,13 +388,15 @@ else
 endif
 
 if media == 'desktop-linux'
+  speechd = dependency('speech-dispatcher')
   backends += {'media': [files(
     'src/backends/media/desktop-linux/in.c',
     'src/backends/media/desktop-linux/out.c',
     'src/backends/media/desktop-linux/sound.c',
+    'src/backends/media/desktop-linux/speech.c',
     'src/backends/media/desktop-linux/stub.c',
     'src/backends/media/desktop-linux/volume.c',
-  ), [dependency('alsa'), gtk, libm, threads]]}
+  ), [dependency('alsa'), gtk, libm, speechd, threads]]}
 elif media == 'ios'
   # sound.m includes stb_vorbis.c for its declarations only; this compiles its code
   backends += {'media': [files(
@@ -400,6 +404,7 @@ elif media == 'ios'
     'src/backends/media/ios/out.m',
     'src/backends/media/ios/session.m',
     'src/backends/media/ios/sound.m',
+    'src/backends/media/ios/speech.m',
     'src/backends/media/ios/volume.m',
   ), [subproject('stb').get_variable('stb_vorbis_dep')]]}
 else
@@ -408,6 +413,7 @@ else
     'src/backends/media/none/out.c',
     'src/backends/media/none/session.c',
     'src/backends/media/none/sound.c',
+    'src/backends/media/none/speech.c',
   ), []]}
 endif
 
@@ -746,12 +752,19 @@ if not apple
         'src/backends/media/none/out.c',
         'src/backends/media/none/session.c',
         'src/backends/media/none/sound.c',
+        'src/backends/media/none/speech.c',
       ],
       'deps': [threads],
     },
     'media-service': {
       'test': 'tests/media/service_test.c',
       'with': ['src/shared/media_service.c', 'src/shared/media_clock.c'],
+      'args': [no_hooks],
+      'deps': [threads],
+    },
+    'media-speech': {
+      'test': 'tests/media/speech_test.c',
+      'with': ['src/shared/speech_service.c'],
       'args': [no_hooks],
       'deps': [threads],
     },
@@ -839,6 +852,15 @@ if not apple
         'bus': 'tests/device/portal-bus.conf',
       },
     }
+  endif
+
+  if media == 'desktop-linux'
+    native_tests += {'media-desktop-speech': {
+      'test': 'tests/media/desktop_speech_test.c',
+      'with': ['src/backends/media/desktop-linux/speech.c'],
+      'args': ['-DSPEECH_OPEN_MS=1500'],
+      'deps': [libm, speechd, threads],
+    }}
   endif
 
   if ui == 'gtk'

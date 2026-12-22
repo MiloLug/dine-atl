@@ -92,19 +92,28 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
 
 - `media-none`: the media slot's `none` backend (a silent output that plays at its rate on the
   monotonic clock, holds while paused and after a stop's play-out, drops on a flush; no
-  microphone; sounds loaded with their upcall inside the load, voices ended at once; AOSP's
+  microphone; sounds loaded with their upcall inside the load, voices ended at once; no speech; AOSP's
   default music volume) and each call's line printed once; source `tests/media/none_test.c`.
 - `media-hooks`: the media slot's test hooks in front of a fake backend (the machine's output until
   a take, then the test sink's stepped streams: a stop's play-out, pause, flush, a starved
   stream's lost steps, a wait a step ends; each stream on the side it opened on; a release back to
   the machine, or to the real-time sink `ATL_TEST_MEDIA_SINK=realtime` started; the rendered
-  count); source `tests/media/hooks_test.c`.
+  count; the sink's speech: silent, ended when told, each owner's apart); source `tests/media/hooks_test.c`.
 - `media-service`: the shared media service on a fake backend that plays stepped frames and logs
   what it is written (AudioTrack.cpp's blocking write: it waits only while started, and a pause, a
   stop, a release or the app's end returns it; writers taking turns; a static track's feeder,
   its loops, place and stop; gain and duck; flush; recorders; sounds and voices; an app's end
   racing a blocked writer), no call on a closed stream and none overlapping on one stream; source
   `tests/media/service_test.c`.
+- `media-speech`: the shared speech service on a fake backend and loop: one client's flush and stop
+  leave another's utterances, QUEUE_DESTROY drops the app's, start, done, stop and error reach the
+  app's looper in order, blank texts and silences end by themselves, a backend that died is opened
+  again, an app's end closes its speech and frees every object, waiting at most its bound for a
+  backend that hangs; source `tests/media/speech_test.c`.
+- `media-desktop-speech` (gtk): the `desktop-linux` speech against a fake speech-dispatcher on a
+  loopback port, silent: a daemon that never answers, one without a voice, the voices without
+  their variants, what a message sets first, a stop's late events, a daemon that leaves; source
+  `tests/media/desktop_speech_test.c`.
 
 A row is a meson test (`meson.build`'s `test(...)`), graded on meson's result.
 `expectations/linux-x86_64-{headless,gtk}.json`: rows expected to fail; `.tests.txt` beside each:

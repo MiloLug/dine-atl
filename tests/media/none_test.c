@@ -1,7 +1,7 @@
 /* The none media backend: every answer (a silent output that plays at its rate on the monotonic
  * clock, heard as played, holds while paused and after a stop's play-out, drops on a flush; no
- * microphone; sounds loaded with their upcall inside the load, voices ended at once; AOSP's
- * default music volume), and each call's line printed once per process. */
+ * microphone; sounds loaded with their upcall inside the load, voices ended at once; no speech;
+ * AOSP's default music volume), and each call's line printed once per process. */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -158,6 +158,14 @@ static void call_all(void)
 		media_voice_stop(voice);
 		media_sound_unload(sound);
 
+		struct media_speech_voice *voices = NULL;
+		int n_voices = 0;
+		check(!media_speech_open(NULL, &voices, &n_voices), "no speech");
+		check(!media_speech_say(NULL, 1, "text", NULL), "nothing said");
+		media_speech_stop(NULL);
+		check(!media_speech_alive(NULL), "nothing alive");
+		media_speech_close(NULL);
+
 		media_session_set(MEDIA_SESSION_TAKE, true);
 		check(media_session_try(MEDIA_SESSION_TAKE, false) == MEDIA_SESSION_KEPT, "no host gives way");
 		check(media_volume_get() == 5.0f / 15, "AOSP's default music volume, 5 of 15");
@@ -196,6 +204,11 @@ static const char *const LINES[] = {
 	"media: none voice loops",
 	"media: none voice stop",
 	"media: none sound unload",
+	"media: none speech open",
+	"media: none speech say",
+	"media: none speech stop",
+	"media: none speech alive",
+	"media: none speech close",
 	"media: none session set",
 	"media: none session try",
 	"media: none volume get",

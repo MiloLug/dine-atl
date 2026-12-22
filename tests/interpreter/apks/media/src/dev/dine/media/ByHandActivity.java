@@ -12,8 +12,10 @@ import android.media.MediaRecorder;
 import android.media.SoundPool;
 import android.os.Bundle;
 import android.os.Handler;
+import android.speech.tts.TextToSpeech;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import java.util.Locale;
 
 /* For the checks a person makes by ear or by hand (no row starts it): "Start tone" plays a 440 Hz
  * sine through a stream AudioTrack until "Stop tone", so the route can change or an interruption
@@ -21,13 +23,15 @@ import android.widget.LinearLayout;
  * buttons play the SoundPool section's wav and ogg once, the ogg looped until "Stop sounds", and a
  * burst of 20 short wav plays; the focus buttons request GAIN or MAY_DUCK and abandon it, the
  * listener logging what it hears; "Record 1 s" asks for RECORD_AUDIO and logs a second's frames
- * and their peak. Lines start "media: by-hand ". */
+ * and their peak; the speech buttons speak through one TextToSpeech, a burst of two in turn, and
+ * "Stop speech" cuts it off. Lines start "media: by-hand ". */
 public class ByHandActivity extends Activity {
 	private static final int RATE = 48000;
 	// the tone's thread; a stop clears it, so a quick restart can't keep the old one playing
 	private volatile Thread player;
 	private SoundPool pool;
 	private int wav, ogg, looping;
+	private TextToSpeech speech;
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
@@ -79,6 +83,12 @@ public class ByHandActivity extends Activity {
 		button(layout, "Request duck", () -> MainActivity.log("by-hand focus request " + audio.requestAudioFocus(listener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)));
 		button(layout, "Abandon focus", () -> MainActivity.log("by-hand focus abandon " + audio.abandonAudioFocus(listener)));
 		button(layout, "Record 1 s", () -> requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 1));
+		speech = new TextToSpeech(this, status -> MainActivity.log("by-hand speech init " + status));
+		button(layout, "Speak", () -> speak(Locale.US, 1, 1, "This is the first sentence.", "And this is the second one."));
+		button(layout, "Speak fast and high", () -> speak(Locale.US, 2, 1.5f, "This is twice as fast, and higher."));
+		button(layout, "Speak German", () -> speak(Locale.GERMANY, 1, 1, "Guten Tag, das ist ein Satz auf Deutsch."));
+		button(layout, "Speak long", () -> speak(Locale.US, 1, 1, "One, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve, thirteen, fourteen, fifteen, sixteen, seventeen, eighteen, nineteen, twenty."));
+		button(layout, "Stop speech", () -> MainActivity.log("by-hand speech stop " + speech.stop()));
 		setContentView(layout);
 	}
 
@@ -88,6 +98,14 @@ public class ByHandActivity extends Activity {
 			new Thread(this::record).start();
 		else
 			MainActivity.log("by-hand record denied");
+	}
+
+	private void speak(Locale language, float rate, float pitch, String... texts) {
+		MainActivity.log("by-hand speech language " + speech.setLanguage(language));
+		speech.setSpeechRate(rate);
+		speech.setPitch(pitch);
+		for (String text : texts)
+			speech.speak(text, TextToSpeech.QUEUE_ADD, null, null);
 	}
 
 	private void record() {
@@ -126,6 +144,7 @@ public class ByHandActivity extends Activity {
 	protected void onDestroy() {
 		player = null;
 		pool.release();
+		speech.shutdown();
 		super.onDestroy();
 	}
 

@@ -391,6 +391,22 @@ JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_setMediaDevicePass
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    endSpeech
+ * Signature: (Z)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLTestHooks_endSpeech
+  (JNIEnv *, jclass, jboolean);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    lastSpeech
+ * Signature: ()Ljava/lang/String;
+ */
+JNIEXPORT jstring JNICALL Java_android_atl_ATLTestHooks_lastSpeech
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    takeMediaSinkNative
  * Signature: ()V
  */

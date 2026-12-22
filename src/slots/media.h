@@ -121,6 +121,33 @@ enum media_session_take {
  * `policy` needs, as a host app's play would do. Waits for that activation only. */
 enum media_session_take media_session_try(enum media_session_policy policy, bool recording);
 
+/* Speech: the host's synthesizer, which plays what it says itself, under the session. One speech per
+ * app; several take turns. A speech's calls never overlap. */
+struct media_speech;
+struct media_speech_voice {
+	char *id;
+	char *language; // BCP 47
+	int quality;    // Voice.QUALITY_*
+	bool preferred; // the host's own choice among its language's voices
+};
+struct media_speech_params {
+	const char *voice; // a media_speech_voice id
+	int rate, pitch;   // percent of the voice's own
+	float volume;      // 0 to 1
+};
+/* Connects, for at most 5 s, and gives the voices as malloc'd strings in a malloc'd array, the
+ * caller's to free. NULL: the host can't speak. Events come through atl_upcall_media_speech(owner). */
+struct media_speech *media_speech_open(void *owner, struct media_speech_voice **voices, int *n_voices);
+/* Says text, which holds more than white space, once the one before ended or was stopped. False:
+ * it isn't said, and no event comes. */
+bool media_speech_say(struct media_speech *speech, uint64_t utterance, const char *text, const struct media_speech_params *params);
+/* Cuts off what it says. An event of that utterance may still come. */
+void media_speech_stop(struct media_speech *speech);
+/* False once the host's side is gone: no event comes any more. */
+bool media_speech_alive(struct media_speech *speech);
+/* Cuts off what it says and frees the speech; no event comes once it returned. */
+void media_speech_close(struct media_speech *speech);
+
 /* The output's level, 0 to 1. */
 float media_volume_get(void);
 /* Sets it, where the host lets apps. */

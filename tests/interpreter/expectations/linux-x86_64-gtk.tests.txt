@@ -28,6 +28,8 @@ input:outside-touch
 input:popup-outside
 media:focus-gtk
 media:main-gtk
+media:speech-gtk
+media:speech-none
 settings:main
 settings:notifications
 settings:slider

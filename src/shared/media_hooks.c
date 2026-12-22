@@ -1,3 +1,6 @@
+// for asprintf
+#define _GNU_SOURCE
+
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -668,4 +671,145 @@ enum media_session_take atl_media_session_try(enum media_session_policy policy, 
 void atl_test_media_activation(int answer)
 {
 	atomic_store(&activation, answer);
+}
+
+struct sink_speech {
+	struct sink_speech *next; // under lock, as the rest
+	void *owner;
+	bool stepped;
+	uint64_t utterance; // 0: it says nothing
+	char *last;
+};
+
+static struct sink_speech *sink_speeches;
+
+// under lock
+static struct sink_speech *test_speech(struct media_speech *speech)
+{
+	for (struct sink_speech *s = sink_speeches; s; s = s->next) {
+		if (s == (struct sink_speech *)speech)
+			return s;
+	}
+	return NULL;
+}
+
+// under lock
+static struct sink_speech *speech_of(void *owner)
+{
+	for (struct sink_speech *s = sink_speeches; s; s = s->next) {
+		if (s->owner == owner)
+			return s;
+	}
+	return NULL;
+}
+
+struct media_speech *atl_media_speech_open(void *owner, struct media_speech_voice **voices, int *n_voices)
+{
+	enum sink now = sink_now();
+	if (now == OFF)
+		return media_speech_open(owner, voices, n_voices);
+	static const char *const LANGUAGES[] = {"en-US", "en-GB", "de-DE"};
+	int n = sizeof(LANGUAGES) / sizeof(*LANGUAGES);
+	struct sink_speech *test = calloc(1, sizeof(*test));
+	struct media_speech_voice *list = calloc(n, sizeof(*list));
+	if (!test || !list)
+		abort();
+	for (int i = 0; i < n; i++) {
+		if (asprintf(&list[i].id, "test-%s", LANGUAGES[i]) < 0 || !(list[i].language = strdup(LANGUAGES[i])))
+			abort();
+		list[i].quality = 300; // Voice.QUALITY_NORMAL
+		list[i].preferred = true;
+	}
+	*voices = list;
+	*n_voices = n;
+	test->owner = owner;
+	test->stepped = now == STEPPED;
+	pthread_mutex_lock(&lock);
+	test->next = sink_speeches;
+	sink_speeches = test;
+	pthread_mutex_unlock(&lock);
+	return (struct media_speech *)test;
+}
+
+bool atl_media_speech_say(struct media_speech *speech, uint64_t utterance, const char *text, const struct media_speech_params *params)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_speech *test = test_speech(speech);
+	bool stepped = test && test->stepped;
+	void *owner = test ? test->owner : NULL;
+	if (test) {
+		free(test->last);
+		if (asprintf(&test->last, "%s %d %d %.2f %s", params->voice, params->rate, params->pitch, params->volume, text) < 0)
+			abort();
+		test->utterance = stepped ? utterance : 0;
+	}
+	pthread_mutex_unlock(&lock);
+	if (!test)
+		return media_speech_say(speech, utterance, text, params);
+	atl_upcall_media_speech(owner, utterance, MEDIA_SPEECH_STARTED);
+	if (!stepped)
+		atl_upcall_media_speech(owner, utterance, MEDIA_SPEECH_DONE);
+	return true;
+}
+
+void atl_media_speech_stop(struct media_speech *speech)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_speech *test = test_speech(speech);
+	if (test)
+		test->utterance = 0;
+	pthread_mutex_unlock(&lock);
+	if (!test)
+		media_speech_stop(speech);
+}
+
+bool atl_media_speech_alive(struct media_speech *speech)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_speech *test = test_speech(speech);
+	pthread_mutex_unlock(&lock);
+	return test || media_speech_alive(speech);
+}
+
+void atl_media_speech_close(struct media_speech *speech)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_speech *test = NULL;
+	for (struct sink_speech **at = &sink_speeches; *at; at = &(*at)->next) {
+		if (*at == (struct sink_speech *)speech) {
+			test = *at;
+			*at = test->next;
+			break;
+		}
+	}
+	pthread_mutex_unlock(&lock);
+	if (!test) {
+		media_speech_close(speech);
+		return;
+	}
+	free(test->last);
+	free(test);
+}
+
+bool atl_test_media_speech_end(void *owner, bool ok)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_speech *test = speech_of(owner);
+	uint64_t utterance = test ? test->utterance : 0;
+	if (test)
+		test->utterance = 0;
+	pthread_mutex_unlock(&lock);
+	// outside lock: the upcall takes the service's
+	if (utterance)
+		atl_upcall_media_speech(owner, utterance, ok ? MEDIA_SPEECH_DONE : MEDIA_SPEECH_FAILED);
+	return utterance != 0;
+}
+
+char *atl_test_media_speech_last(void *owner)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_speech *test = speech_of(owner);
+	char *last = test && test->last ? strdup(test->last) : NULL;
+	pthread_mutex_unlock(&lock);
+	return last;
 }

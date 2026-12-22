@@ -11,5 +11,6 @@
 		</activity>
 		<activity android:name=".ByHandActivity"/>
 		<activity android:name=".FocusActivity"/>
+		<activity android:name=".SpeechActivity"/>
 	</application>
 </manifest>
