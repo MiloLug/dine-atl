@@ -4,5 +4,7 @@
 	<application android:label="framework controls">
 		<activity android:name=".ControlsActivity"/>
 		<activity android:name=".RowsActivity"/>
+		<activity android:name=".SettingsActivity" android:theme="@style/Marked"/>
+		<activity android:name=".SettingsFragmentActivity"/>
 	</application>
 </manifest>

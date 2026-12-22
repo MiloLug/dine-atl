@@ -95,6 +95,7 @@ public class Activity extends ContextThemeWrapper
 	private boolean created;
 	private boolean mCalled;
 	private boolean mResumed;
+	private int themeResId;
 	private boolean mStopped;
 	private boolean mChangingConfigurations;
 
@@ -338,6 +339,23 @@ public class Activity extends ContextThemeWrapper
 		checkCalled("onPostResume");
 		callbacksLast(false, callback -> callback.onActivityPostResumed(this));
 		ATLPermissions.review(this);
+	}
+
+	/** @hide */
+	public final boolean isResumed() {
+		return mResumed;
+	}
+
+	@Override
+	public void setTheme(int resid) {
+		if (resid != 0) // getTheme() asks for 0 when the app set none
+			themeResId = resid;
+		super.setTheme(resid);
+	}
+
+	@Override
+	public int getThemeResId() {
+		return themeResId != 0 ? themeResId : super.getThemeResId();
 	}
 
 	private void atlPerformPause() {

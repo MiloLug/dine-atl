@@ -5,6 +5,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.view.View;
 import android.widget.Button;
+import android.widget.TextView;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
@@ -132,5 +133,26 @@ public class AlertButtonTest extends android.test.InstrumentationTestCase {
 		assertEquals("[]", log.toString());
 		assertTrue(state[0]);
 		assertTrue(state[1]);
+	}
+
+	public void testNullTextHidesAButtonAndClearsTheMessage() {
+		final Object[] state = new Object[4];
+		onMain(new Runnable() {
+			public void run() {
+				Button yes = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
+				TextView message = (TextView)dialog.findViewById(android.R.id.message);
+				dialog.setMessage("shown message");
+				state[0] = message.getText().toString();
+				dialog.setMessage(null);
+				state[1] = message.getText().toString();
+				state[2] = yes.getVisibility();
+				dialog.setButton(DialogInterface.BUTTON_POSITIVE, null, (DialogInterface.OnClickListener)null);
+				state[3] = dialog.getButton(DialogInterface.BUTTON_POSITIVE).getVisibility();
+			}
+		});
+		assertEquals("shown message", state[0]);
+		assertEquals("", state[1]);
+		assertEquals(View.VISIBLE, state[2]);
+		assertEquals(View.GONE, state[3]);
 	}
 }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+	<CheckBoxPreference android:key="sync" android:title="Sync" android:defaultValue="false"/>
+	<ListPreference android:key="size" android:title="Size" android:dependency="sync" android:dialogTitle="Pick a size"
+		android:entries="@array/sizes" android:entryValues="@array/size_values" android:defaultValue="m"/>
+	<EditTextPreference android:key="name" android:title="Name" android:defaultValue="nobody"/>
+	<PreferenceScreen android:key="more" android:title="More">
+		<CheckBoxPreference android:key="nested" android:title="Nested"/>
+	</PreferenceScreen>
+</PreferenceScreen>

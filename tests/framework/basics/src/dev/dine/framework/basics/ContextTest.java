@@ -1,5 +1,7 @@
 package dev.dine.framework.basics;
 
+import android.app.Notification;
+import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -190,6 +192,19 @@ public class ContextTest extends android.test.InstrumentationTestCase {
 
 	public void testAudioManagerByClass() throws Exception {
 		assertTrue(context.getSystemService(AudioManager.class) instanceof AudioManager);
+	}
+
+	public void testNotificationManagerByClass() throws Exception {
+		assertTrue(context.getSystemService(NotificationManager.class) instanceof NotificationManager);
+	}
+
+	// an expected failure on gtk, which has notifications: the first assertion keeps the rest off the real desktop
+	public void testWithNoDesktopNotificationsAreOff() throws Exception {
+		NotificationManager manager = (NotificationManager)context.getSystemService(NotificationManager.class);
+		assertFalse(manager.areNotificationsEnabled());
+		manager.notify("tag", 1, new Notification());
+		manager.cancel("tag", 1);
+		manager.cancelAll();
 	}
 
 	public void testANullOverrideThrows() {

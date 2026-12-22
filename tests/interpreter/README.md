@@ -4,7 +4,8 @@ dine-atl's test APKs as scenarios: each one starts an APK, sends the system verb
 checks the lines ATL prints. The engine is the superproject's `tests/harness/` (`interpreter.py`
 runs the suite, `scenario.py` holds the format); grading follows `tests/harness/README.md`
 "Baselines". The test APKs' sources are in `apks/`, the goldens in `goldens/`; `private-bus.conf` is
-`windows:keyboard-dialog`'s D-Bus config.
+the D-Bus config of rows that need a bus of their own. `desktop/fake_notifications.c`, which the gtk build
+compiles, is the notification server of `settings:notifications`: no row may post to the user's desktop.
 
 ```sh
 tools/dine test interpreter [--gtk | --ios] [-f REGEX] [--update-expectations] [--update-goldens]

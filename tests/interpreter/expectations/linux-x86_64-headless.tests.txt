@@ -82,6 +82,7 @@ permissions:legacy-host-again
 permissions:legacy-location
 permissions:legacy-review
 permissions:legacy-splash
+settings:main
 shell:main
 shell:service
 system:main

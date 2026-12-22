@@ -21,5 +21,8 @@
 		<activity android:name=".PanActivity"/>
 		<activity android:name=".ScrollerActivity"/>
 		<activity android:name=".GravityActivity"/>
+		<activity android:name=".SettingsActivity"/>
+		<activity android:name=".SliderActivity"/>
+		<activity android:name=".NotifyActivity"/>
 	</application>
 </manifest>

@@ -28,6 +28,9 @@ input:outside-touch
 input:popup-outside
 media:focus-gtk
 media:main-gtk
+settings:main
+settings:notifications
+settings:slider
 shell:main
 shell:service-gtk
 system:main

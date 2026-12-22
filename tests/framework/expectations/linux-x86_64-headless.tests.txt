@@ -46,9 +46,11 @@ dev.dine.framework.basics.ContextTest#testAtlsLibrariesComeFirst
 dev.dine.framework.basics.ContextTest#testAudioManagerByClass
 dev.dine.framework.basics.ContextTest#testClearTopTakesTheInstance
 dev.dine.framework.basics.ContextTest#testGcmStartsGoToTheHost
+dev.dine.framework.basics.ContextTest#testNotificationManagerByClass
 dev.dine.framework.basics.ContextTest#testOnBindOncePerIntent
 dev.dine.framework.basics.ContextTest#testTheGcmReplyHearsTheRegistration
 dev.dine.framework.basics.ContextTest#testTheLongRegistrationsHear
+dev.dine.framework.basics.ContextTest#testWithNoDesktopNotificationsAreOff
 dev.dine.framework.basics.DisplayTest#testGetOrientationIsTheRotation
 dev.dine.framework.basics.DrawClipTest#testCanvasHasTheViewsSize
 dev.dine.framework.basics.DrawClipTest#testEachDrawStartsAtTheViewsSize
@@ -132,6 +134,7 @@ dev.dine.framework.basics.WindowTest#testContentViewOnMainThread
 dev.dine.framework.controls.AlertButtonTest#testButtonsCarryTheLabels
 dev.dine.framework.controls.AlertButtonTest#testClickRunsTheListenerAndDismisses
 dev.dine.framework.controls.AlertButtonTest#testDisabledOrGoneButtonIgnoresResults
+dev.dine.framework.controls.AlertButtonTest#testNullTextHidesAButtonAndClearsTheMessage
 dev.dine.framework.controls.AlertButtonTest#testOwnClickListenerKeepsItOpen
 dev.dine.framework.controls.ButtonTest#testAllCapsKeepsTheText
 dev.dine.framework.controls.ButtonTest#testButtonsKeepTheirText
@@ -151,6 +154,17 @@ dev.dine.framework.controls.CompoundTest#testToggleButtonShowsItsOnAndOffText
 dev.dine.framework.controls.ConstructorTest#testThreeAndFourArgumentConstructorsExist
 dev.dine.framework.controls.GalleryTest#testShowsAndMovesTheSelection
 dev.dine.framework.controls.ListActivityTest#testARowClickReachesOnListItemClick
+dev.dine.framework.controls.PreferenceTest#testAClickTogglesAndSavesACheckBox
+dev.dine.framework.controls.PreferenceTest#testADependencyDisablesItsDependent
+dev.dine.framework.controls.PreferenceTest#testAFragmentInAPlainActivity
+dev.dine.framework.controls.PreferenceTest#testAListsChoiceIsSaved
+dev.dine.framework.controls.PreferenceTest#testANestedScreenTakesTheManifestsTheme
+dev.dine.framework.controls.PreferenceTest#testANestedScreenTakesTheThemeSetLater
+dev.dine.framework.controls.PreferenceTest#testAnEditedTextIsSavedOnOkOnly
+dev.dine.framework.controls.PreferenceTest#testAnOpenDialogComesBackAfterARecreate
+dev.dine.framework.controls.PreferenceTest#testDefaultValuesAreSetOnce
+dev.dine.framework.controls.PreferenceTest#testStatesSurviveAParcel
+dev.dine.framework.controls.PreferenceTest#testTheXmlsRowsShow
 dev.dine.framework.controls.SubclassConstructorTest#testConstructThroughTheThreeArgumentSuper
 dev.dine.framework.device.ConnectivityTest#testACapabilitiesChange
 dev.dine.framework.device.ConnectivityTest#testADisconnectLosesTheNetwork
@@ -706,6 +720,7 @@ dev.dine.framework.media.AudioTrackTest#testStates
 dev.dine.framework.media.AudioTrackTest#testStaticLoop
 dev.dine.framework.media.AudioTrackTest#testTimestamp
 dev.dine.framework.media.AudioTrackTest#testWriteCodes
+dev.dine.framework.media.FocusTest#testAPackageContextRequestsForTheRunningApp
 dev.dine.framework.media.FocusTest#testAbandonDropsWaitingCallbacks
 dev.dine.framework.media.FocusTest#testDelayedDuringInterruption
 dev.dine.framework.media.FocusTest#testDelayedRequestTakesOver
@@ -733,6 +748,9 @@ dev.dine.framework.media.MediaSessionTest#testActive
 dev.dine.framework.media.MediaSessionTest#testCallbackHasEveryMethodWithAnEmptyDefault
 dev.dine.framework.media.MediaSessionTest#testQueueItem
 dev.dine.framework.media.MediaSessionTest#testRating
+dev.dine.framework.media.RingtoneTest#testDefaultUris
+dev.dine.framework.media.RingtoneTest#testTheRingerIsOn
+dev.dine.framework.media.RingtoneTest#testTitlesAndSilence
 dev.dine.framework.media.SoundPoolTest#testBuilder
 dev.dine.framework.media.SoundPoolTest#testListenerLooper
 dev.dine.framework.media.SoundPoolTest#testLoads

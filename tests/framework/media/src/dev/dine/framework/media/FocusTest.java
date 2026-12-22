@@ -140,6 +140,17 @@ public class FocusTest extends android.test.InstrumentationTestCase {
 		assertEquals(TAKE, ATLTestHooks.mediaSession());
 	}
 
+	// a package context's manager is this app's: an app ducks its own sound
+	public void testAPackageContextRequestsForTheRunningApp() throws Exception {
+		Context other = getInstrumentation().getTargetContext().createPackageContext("android", 0);
+		Listener a = new Listener(), b = new Listener();
+		request(AudioManager.AUDIOFOCUS_GAIN, a);
+		AudioManager theirs = (AudioManager)other.getSystemService(Context.AUDIO_SERVICE);
+		theirs.requestAudioFocus(b, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+		a.hears(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK);
+		theirs.abandonAudioFocus(b);
+	}
+
 	public void testFrameworkDucks() throws Exception {
 		Listener a = new Listener();
 		request(AudioManager.AUDIOFOCUS_GAIN, a);

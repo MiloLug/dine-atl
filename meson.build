@@ -841,6 +841,11 @@ if not apple
     }
   endif
 
+  if ui == 'gtk'
+    # the interpreter suite's desktop for the settings:notifications row
+    executable('fake_notifications', 'tests/interpreter/desktop/fake_notifications.c', dependencies: gio)
+  endif
+
   foreach name, row : native_tests
     exe = executable(name.underscorify() + '_test', row['test'], row['with'],
       c_args: row.get('args', []),

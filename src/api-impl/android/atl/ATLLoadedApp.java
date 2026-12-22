@@ -88,7 +88,8 @@ public final class ATLLoadedApp {
 	public final InputMethodManager input_method = new InputMethodManager();
 	public volatile Activity focused_activity;
 	private final ArrayList<Activity> activities = new ArrayList<>(); // guarded by itself
-	public int mpris_notification_id = -1;
+	public final Set<Integer> posted_notifications = new HashSet<>(); // guarded by itself, as the player's id
+	public Integer mpris_notification_id; // null: no player shown
 	public boolean touch_mode = true;
 	public final Set<Integer> keys_falling_back = new HashSet<>();
 	public boolean keyboard_took_back;

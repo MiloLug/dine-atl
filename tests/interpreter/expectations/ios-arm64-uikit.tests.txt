@@ -26,6 +26,7 @@ media:main-ios
 nav:immersive-ios
 nav:insets-loop-ios
 nav:main-ios
+settings:main-ios
 shell:main-ios
 shell:picker-ios
 shell:sheet-ios
