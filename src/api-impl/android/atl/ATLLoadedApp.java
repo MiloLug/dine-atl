@@ -87,6 +87,7 @@ public final class ATLLoadedApp {
 	public final HashMap<String, Constructor<? extends View>> view_constructors = new HashMap<>();
 	public final InputMethodManager input_method = new InputMethodManager();
 	public volatile Activity focused_activity;
+	private final ArrayList<Activity> activities = new ArrayList<>(); // guarded by itself
 	public int mpris_notification_id = -1;
 	public boolean touch_mode = true;
 	public final Set<Integer> keys_falling_back = new HashSet<>();
@@ -362,6 +363,25 @@ public final class ATLLoadedApp {
 			}
 		}
 		return theme;
+	}
+
+	/** Of this process app: the created ones that aren't destroyed, oldest first. */
+	public Activity[] activities() {
+		synchronized (activities) {
+			return activities.toArray(new Activity[0]);
+		}
+	}
+
+	public void activityCreated(Activity activity) {
+		synchronized (activities) {
+			activities.add(activity);
+		}
+	}
+
+	public void activityDestroyed(Activity activity) {
+		synchronized (activities) {
+			activities.remove(activity);
+		}
 	}
 
 	private ActivityInfo activityInfo(String className) {

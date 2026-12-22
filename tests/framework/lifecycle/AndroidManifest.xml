@@ -9,5 +9,8 @@
 			</intent-filter>
 		</activity>
 		<activity android:name=".ShadowingActivity"/>
+		<activity android:name=".HostActivity"/>
+		<activity android:name=".AnswerActivity"/>
+		<activity android:name=".NoSuperActivity"/>
 	</application>
 </manifest>

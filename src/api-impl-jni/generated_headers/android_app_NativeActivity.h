@@ -89,6 +89,18 @@ extern "C" {
 #define android_app_NativeActivity_RESULT_CANCELED 0L
 #undef android_app_NativeActivity_RESULT_OK
 #define android_app_NativeActivity_RESULT_OK -1L
+#undef android_app_NativeActivity_RESULT_FIRST_USER
+#define android_app_NativeActivity_RESULT_FIRST_USER 1L
+#undef android_app_NativeActivity_DEFAULT_KEYS_DISABLE
+#define android_app_NativeActivity_DEFAULT_KEYS_DISABLE 0L
+#undef android_app_NativeActivity_DEFAULT_KEYS_DIALER
+#define android_app_NativeActivity_DEFAULT_KEYS_DIALER 1L
+#undef android_app_NativeActivity_DEFAULT_KEYS_SHORTCUT
+#define android_app_NativeActivity_DEFAULT_KEYS_SHORTCUT 2L
+#undef android_app_NativeActivity_DEFAULT_KEYS_SEARCH_LOCAL
+#define android_app_NativeActivity_DEFAULT_KEYS_SEARCH_LOCAL 3L
+#undef android_app_NativeActivity_DEFAULT_KEYS_SEARCH_GLOBAL
+#define android_app_NativeActivity_DEFAULT_KEYS_SEARCH_GLOBAL 4L
 /*
  * Class:     android_app_NativeActivity
  * Method:    loadNativeCode

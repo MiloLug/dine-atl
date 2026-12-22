@@ -89,21 +89,33 @@ extern "C" {
 #define android_app_Activity_RESULT_CANCELED 0L
 #undef android_app_Activity_RESULT_OK
 #define android_app_Activity_RESULT_OK -1L
+#undef android_app_Activity_RESULT_FIRST_USER
+#define android_app_Activity_RESULT_FIRST_USER 1L
+#undef android_app_Activity_DEFAULT_KEYS_DISABLE
+#define android_app_Activity_DEFAULT_KEYS_DISABLE 0L
+#undef android_app_Activity_DEFAULT_KEYS_DIALER
+#define android_app_Activity_DEFAULT_KEYS_DIALER 1L
+#undef android_app_Activity_DEFAULT_KEYS_SHORTCUT
+#define android_app_Activity_DEFAULT_KEYS_SHORTCUT 2L
+#undef android_app_Activity_DEFAULT_KEYS_SEARCH_LOCAL
+#define android_app_Activity_DEFAULT_KEYS_SEARCH_LOCAL 3L
+#undef android_app_Activity_DEFAULT_KEYS_SEARCH_GLOBAL
+#define android_app_Activity_DEFAULT_KEYS_SEARCH_GLOBAL 4L
 /*
  * Class:     android_app_Activity
- * Method:    isTaskRoot
- * Signature: ()Z
+ * Method:    nativeStartActivity
+ * Signature: (Landroid/app/Activity;)V
  */
-JNIEXPORT jboolean JNICALL Java_android_app_Activity_isTaskRoot
-  (JNIEnv *, jobject);
+JNIEXPORT void JNICALL Java_android_app_Activity_nativeStartActivity
+  (JNIEnv *, jclass, jobject);
 
 /*
  * Class:     android_app_Activity
- * Method:    nativeMoveTaskToBack
- * Signature: ()Z
+ * Method:    nativeResumeActivity
+ * Signature: (Landroid/content/Context;Ljava/lang/Class;Landroid/content/Intent;)Z
  */
-JNIEXPORT jboolean JNICALL Java_android_app_Activity_nativeMoveTaskToBack
-  (JNIEnv *, jobject);
+JNIEXPORT jboolean JNICALL Java_android_app_Activity_nativeResumeActivity
+  (JNIEnv *, jclass, jobject, jclass, jobject);
 
 /*
  * Class:     android_app_Activity
@@ -123,19 +135,11 @@ JNIEXPORT void JNICALL Java_android_app_Activity_nativeEndIfEmpty
 
 /*
  * Class:     android_app_Activity
- * Method:    nativeStartActivity
- * Signature: (Landroid/app/Activity;)V
+ * Method:    nativeMoveTaskToBack
+ * Signature: ()Z
  */
-JNIEXPORT void JNICALL Java_android_app_Activity_nativeStartActivity
-  (JNIEnv *, jclass, jobject);
-
-/*
- * Class:     android_app_Activity
- * Method:    nativeResumeActivity
- * Signature: (Landroid/content/Context;Ljava/lang/Class;Landroid/content/Intent;)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_app_Activity_nativeResumeActivity
-  (JNIEnv *, jclass, jobject, jclass, jobject);
+JNIEXPORT jboolean JNICALL Java_android_app_Activity_nativeMoveTaskToBack
+  (JNIEnv *, jobject);
 
 /*
  * Class:     android_app_Activity
@@ -143,6 +147,14 @@ JNIEXPORT jboolean JNICALL Java_android_app_Activity_nativeResumeActivity
  * Signature: ()Z
  */
 JNIEXPORT jboolean JNICALL Java_android_app_Activity_isInMultiWindowMode
+  (JNIEnv *, jobject);
+
+/*
+ * Class:     android_app_Activity
+ * Method:    isTaskRoot
+ * Signature: ()Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_app_Activity_isTaskRoot
   (JNIEnv *, jobject);
 
 #ifdef __cplusplus

@@ -143,4 +143,33 @@ public class LifecycleCallbacksTest extends android.test.InstrumentationTestCase
 			application.unregisterActivityLifecycleCallbacks(recorder);
 		}
 	}
+
+	// every callback of the interface, by name: the pre and post ones are default methods
+	public void testEveryCallbackFromStartToDestroy() throws InterruptedException {
+		final List<String> calls = java.util.Collections.synchronizedList(new ArrayList<String>());
+		final CountDownLatch destroyed = new CountDownLatch(1);
+		Application application = (Application)getInstrumentation().getTargetContext().getApplicationContext();
+		Application.ActivityLifecycleCallbacks recorder = (Application.ActivityLifecycleCallbacks)java.lang.reflect.Proxy.newProxyInstance(
+		    getClass().getClassLoader(), new Class<?>[] {Application.ActivityLifecycleCallbacks.class}, (proxy, method, args) -> {
+			    if (method.getName().equals("equals"))
+				    return proxy == args[0];
+			    if (args == null || !(args[0] instanceof TopActivity))
+				    return null;
+			    calls.add(method.getName().substring("onActivity".length()));
+			    if (method.getName().equals("onActivityPostDestroyed"))
+				    destroyed.countDown();
+			    return null;
+		    });
+		application.registerActivityLifecycleCallbacks(recorder);
+		try {
+			Activity started = getInstrumentation().startActivitySync(new Intent(getInstrumentation().getTargetContext(), TopActivity.class));
+			getInstrumentation().waitForIdleSync();
+			getInstrumentation().runOnMainSync(started::finish);
+			assertTrue("not destroyed " + calls, destroyed.await(10, TimeUnit.SECONDS));
+			assertEquals("[PreCreated, Created, PostCreated, PreStarted, Started, PostStarted, PreResumed, Resumed, PostResumed, " +
+			    "PrePaused, Paused, PostPaused, PreStopped, Stopped, PostStopped, PreDestroyed, Destroyed, PostDestroyed]", calls.toString());
+		} finally {
+			application.unregisterActivityLifecycleCallbacks(recorder);
+		}
+	}
 }

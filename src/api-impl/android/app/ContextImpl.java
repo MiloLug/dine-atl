@@ -45,6 +45,7 @@ import android.view.LayoutInflater;
 import android.view.WindowManagerImpl;
 import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.CaptioningManager;
+import com.android.internal.policy.PhoneLayoutInflater;
 import java.util.HashMap;
 
 public final class ContextImpl extends Context {
@@ -206,7 +207,7 @@ public final class ContextImpl extends Context {
 			case WINDOW_SERVICE:
 				return new WindowManagerImpl(this, null);
 			case LAYOUT_INFLATER_SERVICE:
-				return new LayoutInflater(this);
+				return new PhoneLayoutInflater(this);
 			case JOB_SCHEDULER_SERVICE:
 				return new JobScheduler(this);
 			case KEYGUARD_SERVICE:
@@ -423,9 +424,12 @@ public final class ContextImpl extends Context {
 		String className = resolved.targetActivity != null ? resolved.targetActivity : resolved.name;
 		new Handler(context.getMainLooper()).post(() -> {
 			try {
-				if (caller == null && (started.getFlags() & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0 &&
-				    Activity.nativeResumeActivity(context, app.loadClass(className).asSubclass(Activity.class), started))
-					return;
+				if (caller == null && (started.getFlags() & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0) {
+					Class<? extends Activity> target = app.loadClass(className).asSubclass(Activity.class);
+					Activity.atlStateNotSaved(processApp, target);
+					if (Activity.nativeResumeActivity(context, target, started))
+						return;
+				}
 				Activity activity = Activity.internalCreateActivity(app, processApp, className, nativeWindow, started);
 				if (caller != null)
 					activity.atlResultTo(caller, requestCode);

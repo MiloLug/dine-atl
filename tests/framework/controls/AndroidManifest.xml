@@ -3,5 +3,6 @@
 	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
 	<application android:label="framework controls">
 		<activity android:name=".ControlsActivity"/>
+		<activity android:name=".RowsActivity"/>
 	</application>
 </manifest>

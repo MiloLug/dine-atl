@@ -325,7 +325,7 @@ class ATLActionBar extends ActionBar {
 			saved_tab_position = tab != null ? tab.getPosition() : Tab.INVALID_POSITION;
 			return;
 		}
-		FragmentTransaction ft = activity.getFragmentManager().beginTransaction();
+		FragmentTransaction ft = activity.getFragmentManager().beginTransaction().disallowAddToBackStack();
 		if (selected_tab == tab) {
 			if (selected_tab != null)
 				selected_tab.listener.onTabReselected(selected_tab, ft);
@@ -336,7 +336,8 @@ class ATLActionBar extends ActionBar {
 			if (selected_tab != null)
 				selected_tab.listener.onTabSelected(selected_tab, ft);
 		}
-		ft.commit();
+		if (!ft.isEmpty())
+			ft.commit();
 	}
 
 	@Override
