@@ -86,6 +86,8 @@ public final class ATLLoadedApp {
 	public final Map<Integer, JobInfo> pending_jobs = new ConcurrentHashMap<>();
 	public final IdentityHashMap<Class<? extends JobService>, JobService> job_services = new IdentityHashMap<>();
 	public final HashMap<String, Constructor<? extends View>> view_constructors = new HashMap<>();
+	/** Another app's main thread writes it through a package context. */
+	public final Map<String, Constructor> preference_constructors = new ConcurrentHashMap<>();
 	public final InputMethodManager input_method = new InputMethodManager();
 	public volatile Activity focused_activity;
 	private final ArrayList<Activity> activities = new ArrayList<>(); // guarded by itself

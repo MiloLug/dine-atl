@@ -104,12 +104,6 @@ public class ImageView extends View {
     private int mBaseline = -1;
     private boolean mBaselineAlignBottom = false;
 
-    private static boolean sCompatDone;
-
-    private static boolean sCompatAdjustViewBounds;
-
-    private static boolean sCompatDrawableVisibilityDispatch;
-
     private static final ScaleType[] sScaleTypeArray = {
         ScaleType.MATRIX,
         ScaleType.FIT_XY,
@@ -218,13 +212,12 @@ public class ImageView extends View {
     private void initImageView() {
         mMatrix = new Matrix();
         mScaleType = ScaleType.FIT_CENTER;
+    }
 
-        if (!sCompatDone) {
-            final int targetSdkVersion = mContext.getApplicationInfo().targetSdkVersion;
-            sCompatAdjustViewBounds = targetSdkVersion <= Build.VERSION_CODES.JELLY_BEAN_MR1;
-            sCompatDrawableVisibilityDispatch = targetSdkVersion < Build.VERSION_CODES.N;
-            sCompatDone = true;
-        }
+    // AOSP's static sCompatAdjustViewBounds and sCompatDrawableVisibilityDispatch: every app shares
+    // the VM, so ask per view
+    private boolean targetsBefore(int version) {
+        return mContext != null && mContext.getApplicationInfo().targetSdkVersion < version;
     }
 
     @Override
@@ -651,7 +644,7 @@ public class ImageView extends View {
             sameDrawable = mDrawable == d;
             mDrawable.setCallback(null);
             unscheduleDrawable(mDrawable);
-            if (!sCompatDrawableVisibilityDispatch && !sameDrawable && isAttachedToWindow()) {
+            if (!targetsBefore(Build.VERSION_CODES.N) && !sameDrawable && isAttachedToWindow()) {
                 mDrawable.setVisible(false, false);
             }
         }
@@ -664,8 +657,8 @@ public class ImageView extends View {
             if (d.isStateful()) {
                 d.setState(getDrawableState());
             }
-            if (!sameDrawable || sCompatDrawableVisibilityDispatch) {
-                final boolean visible = sCompatDrawableVisibilityDispatch
+            if (!sameDrawable || targetsBefore(Build.VERSION_CODES.N)) {
+                final boolean visible = targetsBefore(Build.VERSION_CODES.N)
                         ? getVisibility() == VISIBLE
                         : isAttachedToWindow() && getWindowVisibility() == VISIBLE && isShown();
                 d.setVisible(visible, true);
@@ -795,7 +788,7 @@ public class ImageView extends View {
                                 pleft + pright;
 
                         // Allow the width to outgrow its original estimate if height is fixed.
-                        if (!resizeHeight && !sCompatAdjustViewBounds) {
+                        if (!resizeHeight && !targetsBefore(Build.VERSION_CODES.JELLY_BEAN_MR2)) {
                             widthSize = resolveAdjustedSize(newWidth, mMaxWidth, widthMeasureSpec);
                         }
 
@@ -811,7 +804,7 @@ public class ImageView extends View {
                                 ptop + pbottom;
 
                         // Allow the height to outgrow its original estimate if width is fixed.
-                        if (!resizeWidth && !sCompatAdjustViewBounds) {
+                        if (!resizeWidth && !targetsBefore(Build.VERSION_CODES.JELLY_BEAN_MR2)) {
                             heightSize = resolveAdjustedSize(newHeight, mMaxHeight,
                                     heightMeasureSpec);
                         }
@@ -1152,7 +1145,7 @@ public class ImageView extends View {
     public void onVisibilityAggregated(boolean isVisible) {
         super.onVisibilityAggregated(isVisible);
         // Only do this for new apps post-Nougat
-        if (mDrawable != null && !sCompatDrawableVisibilityDispatch) {
+        if (mDrawable != null && !targetsBefore(Build.VERSION_CODES.N)) {
             mDrawable.setVisible(isVisible, false);
         }
     }
@@ -1161,7 +1154,7 @@ public class ImageView extends View {
     public void setVisibility(int visibility) {
         super.setVisibility(visibility);
         // Only do this for old apps pre-Nougat; new apps use onVisibilityAggregated
-        if (mDrawable != null && sCompatDrawableVisibilityDispatch) {
+        if (mDrawable != null && targetsBefore(Build.VERSION_CODES.N)) {
             mDrawable.setVisible(visibility == VISIBLE, false);
         }
     }
@@ -1170,7 +1163,7 @@ public class ImageView extends View {
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         // Only do this for old apps pre-Nougat; new apps use onVisibilityAggregated
-        if (mDrawable != null && sCompatDrawableVisibilityDispatch) {
+        if (mDrawable != null && targetsBefore(Build.VERSION_CODES.N)) {
             mDrawable.setVisible(getVisibility() == VISIBLE, false);
         }
     }
@@ -1179,7 +1172,7 @@ public class ImageView extends View {
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         // Only do this for old apps pre-Nougat; new apps use onVisibilityAggregated
-        if (mDrawable != null && sCompatDrawableVisibilityDispatch) {
+        if (mDrawable != null && targetsBefore(Build.VERSION_CODES.N)) {
             mDrawable.setVisible(false, false);
         }
     }

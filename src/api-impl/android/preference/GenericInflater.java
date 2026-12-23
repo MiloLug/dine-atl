@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  * From core/java/android/preference/GenericInflater.java at android-security-10.0.0_r75, modified
- * for ATL: annotations ATL lacks dropped.
+ * for ATL: annotations ATL lacks dropped, the constructor cache kept per app.
  */
 
 package android.preference;
@@ -32,7 +32,7 @@ import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.IOException;
 import java.lang.reflect.Constructor;
-import java.util.HashMap;
+import java.util.Map;
 
 // TODO: fix generics
 /**
@@ -65,7 +65,7 @@ abstract class GenericInflater<T, P extends GenericInflater.Parent> {
     private static final Class[] mConstructorSignature = new Class[] {
             Context.class, AttributeSet.class};
 
-    private static final HashMap sConstructorMap = new HashMap();
+    private final Map<String, Constructor> mConstructorMap;
 
     private String mDefaultPackage;
 
@@ -117,6 +117,7 @@ abstract class GenericInflater<T, P extends GenericInflater.Parent> {
      */
     protected GenericInflater(Context context) {
         mContext = context;
+        mConstructorMap = context.get_atl_loaded_app().preference_constructors;
     }
 
     /**
@@ -129,6 +130,7 @@ abstract class GenericInflater<T, P extends GenericInflater.Parent> {
      */
     protected GenericInflater(GenericInflater<T,P> original, Context newContext) {
         mContext = newContext;
+        mConstructorMap = newContext.get_atl_loaded_app().preference_constructors;
         mFactory = original.mFactory;
     }
     
@@ -376,7 +378,7 @@ abstract class GenericInflater<T, P extends GenericInflater.Parent> {
      */
     public final T createItem(String name, String prefix, AttributeSet attrs)
             throws ClassNotFoundException, InflateException {
-        Constructor constructor = (Constructor) sConstructorMap.get(name);
+        Constructor constructor = mConstructorMap.get(name);
 
         try {
             if (null == constructor) {
@@ -386,7 +388,7 @@ abstract class GenericInflater<T, P extends GenericInflater.Parent> {
                         prefix != null ? (prefix + name) : name);
                 constructor = clazz.getConstructor(mConstructorSignature);
                 constructor.setAccessible(true);
-                sConstructorMap.put(name, constructor);
+                mConstructorMap.put(name, constructor);
             }
 
             Object[] args = mConstructorArgs;

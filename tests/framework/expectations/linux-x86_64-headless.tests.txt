@@ -11,6 +11,7 @@ dev.dine.framework.basics.AnimationTest#testAViewsAnimationStartsAndEnds
 dev.dine.framework.basics.AnimationTest#testAnEndlessAnimationEndsOnCancel
 dev.dine.framework.basics.AnimationTest#testAnEndlessAnimationOfNoDurationOnlyStarts
 dev.dine.framework.basics.AnimationTest#testEachRepeatIsHeard
+dev.dine.framework.basics.AppStateTest#testPreferenceClassesAreTheApps
 dev.dine.framework.basics.AppStateTest#testPreferencesAreTheApps
 dev.dine.framework.basics.AppStateTest#testReceiversAreTheApps
 dev.dine.framework.basics.AppStateTest#testSessionsAreTheApps
@@ -279,6 +280,7 @@ dev.dine.framework.devicenoperm.VibratorTest#testCancelThrows
 dev.dine.framework.devicenoperm.VibratorTest#testHapticFeedbackNeedsNoVibrate
 dev.dine.framework.devicenoperm.VibratorTest#testNoNormalPermissionIsGrantedUnrequested
 dev.dine.framework.devicenoperm.VibratorTest#testVibrateThrows
+dev.dine.framework.graphics.AppStateTest#testPreferenceClassesAreTheApps
 dev.dine.framework.graphics.AppStateTest#testPreferencesAreTheApps
 dev.dine.framework.graphics.AppStateTest#testReceiversAreTheApps
 dev.dine.framework.graphics.AppStateTest#testSessionsAreTheApps
@@ -440,6 +442,9 @@ dev.dine.framework.graphics.IconTest#testABitmapIconLoadsThatBitmap
 dev.dine.framework.graphics.IconTest#testAContextResourceIconLoads
 dev.dine.framework.graphics.IconTest#testANullBitmapThrows
 dev.dine.framework.graphics.IconTest#testAResourceIconLoads
+dev.dine.framework.graphics.ImageTargetTest#testADetachedImageIsHiddenFromN
+dev.dine.framework.graphics.ImageTargetTest#testAdjustedBoundsFollowTheViewsTarget
+dev.dine.framework.graphics.ImageTargetTest#testVisibilityFollowsTheViewsTarget
 dev.dine.framework.graphics.InkBoundsTest#testBoundsAreInk
 dev.dine.framework.graphics.MatrixTest#testCopyKeepsValues
 dev.dine.framework.graphics.MatrixTest#testMapPointsPerspective
@@ -797,6 +802,7 @@ dev.dine.framework.permissions.StepSensorsTest#testAHostDenialWhileRegisteredWit
 dev.dine.framework.permissions.StepSensorsTest#testAResetWithholdsAtOnce
 dev.dine.framework.permissions.StepSensorsTest#testTheHostsDenialRefuses
 dev.dine.framework.permissions.StepSensorsTest#testTheStepSensorsNeedActivityRecognition
+dev.dine.framework.permissionslegacy.ImageTargetTest#testADetachedImageIsVisibleBeforeN
 dev.dine.framework.permissionslegacy.ReviewTest#testTheReviewAsksTheMicrophone
 dev.dine.framework.permissionslegacy.StepSensorsTest#testADenialWithholdsAgain
 dev.dine.framework.permissionslegacy.StepSensorsTest#testWithheldUntilTheGrant
