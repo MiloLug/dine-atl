@@ -12,6 +12,7 @@ import android.media.MediaRecorder;
 import android.media.SoundPool;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.speech.tts.TextToSpeech;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -155,9 +156,13 @@ public class ByHandActivity extends Activity {
 		                                  AudioTrack.MODE_STREAM);
 		track.play();
 		long wrote = 0;
-		for (long at = 0; player == Thread.currentThread(); at += samples.length) {
-			for (int i = 0; i < samples.length; i++)
-				samples[i] = (short)(8000 * Math.sin(2 * Math.PI * 440 * (at + i) / RATE));
+		boolean last = false;
+		for (long at = 0; !last; at += samples.length) {
+			last = player != Thread.currentThread();
+			for (int i = 0; i < samples.length; i++) {
+				double fade = last ? 1 - (double)i / samples.length : 1;
+				samples[i] = (short)(8000 * fade * Math.sin(2 * Math.PI * 440 * (at + i) / RATE));
+			}
 			int n = track.write(samples, 0, samples.length);
 			if (n < 0)
 				break;
@@ -165,6 +170,8 @@ public class ByHandActivity extends Activity {
 		}
 		MainActivity.log("by-hand tone wrote " + wrote);
 		track.stop();
+		// a release cuts what still waits to play, the fade
+		SystemClock.sleep(500);
 		track.release();
 	}
 }

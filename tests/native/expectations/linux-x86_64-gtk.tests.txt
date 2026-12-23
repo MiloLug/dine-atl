@@ -14,12 +14,14 @@ libandroid-looper
 libandroid-sensor
 libandroid-trace
 loop
+media-desktop-sound
 media-desktop-speech
 media-focus
 media-hooks
 media-none
 media-service
 media-speech
+media-voices
 pointers
 shell-fd-path
 shell-hooks

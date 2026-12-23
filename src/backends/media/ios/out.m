@@ -7,9 +7,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "src/backends/media/ios/setup.h"
 #include "src/shared/media_hooks.h"
+#include "src/shared/media_voices.h"
 #include "src/shared/upcall.h"
 #include "src/slots/media.h"
 
@@ -23,6 +25,7 @@
 // comes soon after skips the engine's start, about 100 ms
 #define IDLE_STOP_NS (2 * NS)
 #define WAIT_FLOOR_NS 1000000LL
+#define FADE_NS (5 * 1000000LL)
 // the most frames the engine's output asks for in one pass, at the device's rate (while locked)
 #define MAX_PASS 4096
 
@@ -52,6 +55,7 @@ struct media_out {
 	// the first frame of the last pass that played any and that pass's host time, a seqlock
 	atomic_uint anchor_seq;
 	_Atomic uint64_t anchor_frame, anchor_host;
+	float fade; // the render block's
 	// on the session queue
 	struct media_out *next;
 	void *node; // AVAudioSourceNode, retained
@@ -83,6 +87,27 @@ static unsigned idles;         // on queue
 static struct media_out *streams; // on queue
 static atomic_int device_rate, device_frames;
 static _Atomic int64_t latency_ns; // from a pass's host time to its first frame heard
+
+static atomic_bool fading_out;
+
+void media_ios_fade(float *gain, float *left, float *right, unsigned frames, int rate)
+{
+	float to = atomic_load_explicit(&fading_out, memory_order_relaxed) ? 0 : 1;
+	float at = *gain;
+	if (at == 1 && to == 1)
+		return;
+	float step = (float)NS / FADE_NS / rate;
+	for (unsigned i = 0; i < frames; i++) {
+		if (at < to)
+			at = fminf(at + step, to);
+		else if (at > to)
+			at = fmaxf(at - step, to);
+		left[i] *= at;
+		if (right)
+			right[i] *= at;
+	}
+	*gain = at;
+}
 
 static int64_t ns_of(uint64_t ticks)
 {
@@ -173,6 +198,7 @@ static void render(struct media_out *out, const AudioTimeStamp *timestamp, AVAud
 	memset(left + n, 0, (frames - n) * sizeof(float));
 	if (right)
 		memset(right + n, 0, (frames - n) * sizeof(float));
+	media_ios_fade(&out->fade, left, right, frames, out->rate);
 	*silence = n == 0;
 }
 
@@ -254,6 +280,7 @@ static void start_engine(void)
 		for (struct media_out *out = streams; out; out = out->next)
 			attach(out);
 	}
+	atomic_store(&fading_out, false);
 	if (![engine startAndReturnError:&error]) {
 		NSLog(@"media: ios engine didn't start: %@", error);
 		return;
@@ -276,7 +303,7 @@ static void start_engine(void)
 // on queue
 static bool wanted(void)
 {
-	return streams || media_ios_voices_playing();
+	return streams || media_voices_playing();
 }
 
 // on queue
@@ -294,7 +321,7 @@ static void schedule_idle_stop(void)
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, IDLE_STOP_NS), queue, ^{
 		if (idle != idles || streams)
 			return;
-		if (media_ios_voices_playing())
+		if (media_voices_playing())
 			schedule_idle_stop();
 		else
 			[engine stop];
@@ -331,6 +358,13 @@ dispatch_queue_t media_ios_queue(void)
 
 void media_ios_engine_stop(void)
 {
+	if (engine.isRunning) {
+		// a pass that was under way, the rest of one, the fade, and what the device still plays
+		int rate = atomic_load(&device_rate);
+		int64_t wait = (rate > 0 ? 2 * NS * atomic_load(&device_frames) / rate : 0) + FADE_NS + atomic_load(&latency_ns);
+		atomic_store(&fading_out, true);
+		usleep((useconds_t)((wait < NS / 10 ? wait : NS / 10) / 1000));
+	}
 	[engine stop];
 	media_ios_capture_stop();
 	media_ios_speech_hold();
@@ -392,7 +426,7 @@ struct media_out *media_out_open(int rate, int channels, enum media_encoding enc
 	out->ring = malloc(out->capacity * 2 * sizeof(float));
 	if (!out->ring)
 		abort();
-	out->left = out->right = 1;
+	out->left = out->right = out->fade = 1;
 	out->rendered_ns = now_ns(); // the engine gets STALL_NS to start before the clock plays the stream
 	@autoreleasepool {
 		DineOutBox *box = [DineOutBox new];

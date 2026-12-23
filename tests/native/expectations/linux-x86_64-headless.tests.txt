@@ -15,6 +15,7 @@ media-hooks
 media-none
 media-service
 media-speech
+media-voices
 pointers
 shell-fd-path
 shell-hooks

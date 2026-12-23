@@ -389,6 +389,7 @@ endif
 
 if media == 'desktop-linux'
   speechd = dependency('speech-dispatcher')
+  gst_app = dependency('gstreamer-app-1.0')
   backends += {'media': [files(
     'src/backends/media/desktop-linux/in.c',
     'src/backends/media/desktop-linux/out.c',
@@ -396,7 +397,8 @@ if media == 'desktop-linux'
     'src/backends/media/desktop-linux/speech.c',
     'src/backends/media/desktop-linux/stub.c',
     'src/backends/media/desktop-linux/volume.c',
-  ), [dependency('alsa'), gtk, libm, speechd, threads]]}
+    'src/shared/media_voices.c',
+  ), [dependency('alsa'), gst_app, libm, speechd, threads]]}
 elif media == 'ios'
   # sound.m includes stb_vorbis.c for its declarations only; this compiles its code
   backends += {'media': [files(
@@ -406,6 +408,7 @@ elif media == 'ios'
     'src/backends/media/ios/sound.m',
     'src/backends/media/ios/speech.m',
     'src/backends/media/ios/volume.m',
+    'src/shared/media_voices.c',
   ), [subproject('stb').get_variable('stb_vorbis_dep')]]}
 else
   backends += {'media': [files(
@@ -768,6 +771,11 @@ if not apple
       'args': [no_hooks],
       'deps': [threads],
     },
+    'media-voices': {
+      'test': 'tests/media/voices_test.c',
+      'with': ['src/shared/media_voices.c'],
+      'deps': [libm],
+    },
     'pointers': {
       'test': 'tests/loop/pointers_test.c',
       'with': ['src/shared/pointers.c'],
@@ -855,12 +863,24 @@ if not apple
   endif
 
   if media == 'desktop-linux'
-    native_tests += {'media-desktop-speech': {
-      'test': 'tests/media/desktop_speech_test.c',
-      'with': ['src/backends/media/desktop-linux/speech.c'],
-      'args': ['-DSPEECH_OPEN_MS=1500'],
-      'deps': [libm, speechd, threads],
-    }}
+    native_tests += {
+      'media-desktop-sound': {
+        'test': 'tests/media/desktop_sound_test.c',
+        'with': ['src/backends/media/desktop-linux/sound.c', 'src/shared/media_voices.c'],
+        'args': [
+          '-DDECODE_STALL_MS=500',
+          '-DSOUND_IDLE_MS=300',
+          '-DBLIP_OGG="' + meson.current_source_dir() / 'tests/interpreter/apks/media/res/raw/blip_ogg.ogg' + '"',
+        ],
+        'deps': [gst_app, libm, threads],
+      },
+      'media-desktop-speech': {
+        'test': 'tests/media/desktop_speech_test.c',
+        'with': ['src/backends/media/desktop-linux/speech.c'],
+        'args': ['-DSPEECH_OPEN_MS=1500'],
+        'deps': [libm, speechd, threads],
+      },
+    }
   endif
 
   if ui == 'gtk'

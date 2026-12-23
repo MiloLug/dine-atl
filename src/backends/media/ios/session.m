@@ -12,6 +12,7 @@ static bool interrupted;
 // after an end without should_resume under TAKE or DUCK: ATLAudioFocus's MIX comes next, and the
 // held category mustn't activate before it
 static bool awaiting_mix;
+static bool away; // Dine is in the background
 
 // how much Dine's sound stops the other apps': less of it lets them back only at a deactivation
 static int strength(enum media_session_policy of)
@@ -63,7 +64,8 @@ static void apply(enum media_session_policy to, bool to_recording)
 	if (to == policy && to_recording == recording) {
 		if (awaiting_mix && !interrupted) {
 			awaiting_mix = false;
-			media_ios_reactivate();
+			if (!away)
+				media_ios_reactivate();
 		}
 		return;
 	}
@@ -72,8 +74,8 @@ static void apply(enum media_session_policy to, bool to_recording)
 	recording = to_recording;
 	NSLog(@"media: ios session policy %d recording %d interrupted %d", policy, recording, interrupted);
 	awaiting_mix = false;
-	if (interrupted)
-		return; // the end activates it
+	if (interrupted || away)
+		return; // the end or Dine's return activates it
 	// the category changes on an inactive session: a stronger one stops the others' sound at its
 	// activation, a weaker one lets them know at the deactivation
 	media_ios_engine_stop();
@@ -97,7 +99,7 @@ void media_session_set(enum media_session_policy to, bool to_recording)
 
 bool media_ios_engine_held(void)
 {
-	return interrupted || awaiting_mix;
+	return interrupted || awaiting_mix || away;
 }
 
 // on the session queue
@@ -118,7 +120,7 @@ static void ended(bool should_resume)
 		return;
 	interrupted = false;
 	awaiting_mix = !should_resume && policy != MEDIA_SESSION_MIX;
-	if (!awaiting_mix)
+	if (!awaiting_mix && !away)
 		media_ios_reactivate();
 	atl_upcall_media_interruption(false, should_resume);
 }
@@ -132,6 +134,10 @@ enum media_session_take media_session_try(enum media_session_policy to, bool to_
 		dispatch_sync(queue, ^{
 			if (!interrupted)
 				return;
+			if (away) {
+				took = MEDIA_SESSION_KEPT;
+				return;
+			}
 			NSError *error;
 			if (!activate_as(to, to_recording, &error)) {
 				refused("a focus request's", error);
@@ -147,12 +153,35 @@ enum media_session_take media_session_try(enum media_session_policy to, bool to_
 			took = MEDIA_SESSION_TAKEN;
 			// the requester waits for the activation only; a new interruption may come first
 			dispatch_async(queue, ^{
-				if (!interrupted)
+				if (!interrupted && !away)
 					media_ios_reactivate();
 			});
 		});
 	}
 	return took;
+}
+
+// on UIKit's thread. A session still active when iOS suspends Dine comes back by itself before Dine
+// runs, and stops the sound another app started meanwhile
+static void leave(void)
+{
+	UIApplication *app = UIApplication.sharedApplication;
+	__block UIBackgroundTaskIdentifier task = [app beginBackgroundTaskWithExpirationHandler:^{
+		[app endBackgroundTask:task];
+		task = UIBackgroundTaskInvalid;
+	}];
+	dispatch_async(media_ios_queue(), ^{
+		away = true;
+		media_ios_engine_stop();
+		NSError *error;
+		// an interrupted one is left as it is: iOS recommends its resumption
+		if (!interrupted && ![AVAudioSession.sharedInstance setActive:NO error:&error])
+			NSLog(@"media: ios session didn't deactivate in the background: %@", error);
+		dispatch_async(dispatch_get_main_queue(), ^{
+			[app endBackgroundTask:task];
+			task = UIBackgroundTaskInvalid;
+		});
+	});
 }
 
 void media_ios_observe_session(void)
@@ -191,11 +220,34 @@ void media_ios_observe_session(void)
 			});
 		}];
 	}
-	// iOS doesn't end every interruption it begins: back in front, Dine activates and sees
+	[center addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+		leave();
+	}];
+	// the first sound may come in the background
+	dispatch_async(dispatch_get_main_queue(), ^{
+		if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground)
+			leave();
+	});
+	// iOS doesn't end every interruption it begins: back in front, Dine activates and sees. Another
+	// app that took over while Dine was suspended interrupted nothing: the loss is found here
 	[center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
 		dispatch_async(queue, ^{
-			if (!interrupted)
+			bool returned = away;
+			away = false;
+			if (!interrupted) {
+				if (!returned || awaiting_mix)
+					return;
+				bool taken = AVAudioSession.sharedInstance.secondaryAudioShouldBeSilencedHint;
+				NSLog(@"media: ios session back in front, policy %d, another app plays %d", policy, taken);
+				if (policy != MEDIA_SESSION_TAKE || !taken) {
+					media_ios_reactivate();
+					return;
+				}
+				// the host has no end to send for it
+				began();
+				ended(false);
 				return;
+			}
 			NSError *error;
 			if (!activate_as(MEDIA_SESSION_MIX, recording, &error)) {
 				refused("Dine in front, the mixing", error);

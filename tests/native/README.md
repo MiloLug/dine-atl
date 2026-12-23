@@ -110,6 +110,14 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   app's looper in order, blank texts and silences end by themselves, a backend that died is opened
   again, an app's end closes its speech and frees every object, waiting at most its bound for a
   backend that hangs; source `tests/media/speech_test.c`.
+- `media-voices`: the voice mixer gtk and the phone share, on sounds of known samples (left and right
+  gain, rate, a file's own rate, loops with no gap, the last frame, pause and resume, voices summed,
+  mono and surround, 128 voices, a sound unloaded under a voice, the 1 MB cap's numbers, failed
+  loads); source `tests/media/voices_test.c`.
+- `media-desktop-sound` (gtk): the `desktop-linux` sounds on a fake output stream, silent:
+  GStreamer's decode of a wav and an ogg to the last frame, the 1 MB cap, refused files, one stream
+  for every voice that closes once idle, voices that end on time with no device; source
+  `tests/media/desktop_sound_test.c`.
 - `media-desktop-speech` (gtk): the `desktop-linux` speech against a fake speech-dispatcher on a
   loopback port, silent: a daemon that never answers, one without a voice, the voices without
   their variants, what a message sets first, a stop's late events, a daemon that leaves; source

@@ -1,237 +1,212 @@
-#include <fcntl.h>
-#include <gtk/gtk.h>
-#include <stdatomic.h>
+#include <gst/app/gstappsink.h>
+#include <gst/audio/audio-format.h>
+#include <gst/gst.h>
+#include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
-#include <unistd.h>
+#include <string.h>
+#include <time.h>
 
-#include "src/shared/upcall.h"
+#include "src/shared/media_voices.h"
 #include "src/slots/media.h"
 
-/* GtkMediaFile streams the file for each voice: no rate, one gain (the louder side's), no 1 MB cap.
- * GTK calls run queued on its main context, in order, never waited for: a caller may hold the
- * service's voice lock. */
+#define PASS_FRAMES (MEDIA_VOICES_RATE / 100)
+#define PASS_NS (1000000000LL / 100)
+// the stream runs on, silent, this long after the last voice: a new one starts with a gap and, on
+// WSL, a crackle
+#ifndef SOUND_IDLE_MS
+#define SOUND_IDLE_MS 10000
+#endif
+// a decode that gives no frame for this long is over: wavparse pushes empty buffers without end for a
+// file cut before its data
+#ifndef DECODE_STALL_MS
+#define DECODE_STALL_MS 5000
+#endif
+// with no device, the next try to open it
+#define REOPEN_MS 1000
+#define DECODE_POLL_MS 50
 
-struct media_sound {
-	// the file's, open: it may be deleted once the load returns
-	int fd;
-	char *path; // /proc/self/fd/<fd>
-	uint64_t token;
-	int refs; // main context: the load's until its end or the unload, the voices'
-	bool loading;
-};
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t started = PTHREAD_COND_INITIALIZER;
 
-struct media_voice {
-	struct media_sound *sound;
-	atomic_bool active;
-	// main context
-	GtkMediaStream *stream;
-	int loops;
-};
-
-enum op_kind { LOAD, UNLOAD, PLAY, STOP, PAUSE, RESUME, GAIN, LOOPS };
-
-struct op {
-	enum op_kind kind;
-	struct media_sound *sound;
-	struct media_voice *voice;
-	float gain;
-	int loops;
-};
-
-static void sound_drop(struct media_sound *sound)
+static int64_t now_ms(void)
 {
-	if (--sound->refs)
-		return;
-	if (sound->fd >= 0)
-		close(sound->fd);
-	g_free(sound->path);
-	free(sound);
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return now.tv_sec * 1000LL + now.tv_nsec / 1000000;
 }
 
-static void load_ended(GtkMediaStream *stream, struct media_sound *sound, bool ok)
+// one stream for every voice, until SOUND_IDLE_MS without any
+static void play_voices(void)
 {
-	if (!sound->loading)
-		return;
-	sound->loading = false;
-	g_signal_handlers_disconnect_by_data(stream, sound);
-	g_object_unref(stream);
-	atl_upcall_media_sound_loaded(sound->token, ok);
-	sound_drop(sound);
-}
-
-static void on_load_prepared(GObject *object, GParamSpec *pspec, gpointer data)
-{
-	GtkMediaStream *stream = GTK_MEDIA_STREAM(object);
-	load_ended(stream, data, !gtk_media_stream_get_error(stream) && gtk_media_stream_has_audio(stream));
-}
-
-static void on_load_error(GObject *object, GParamSpec *pspec, gpointer data)
-{
-	load_ended(GTK_MEDIA_STREAM(object), data, false);
-}
-
-static void voice_end(struct media_voice *voice)
-{
-	atomic_store(&voice->active, false);
-	if (voice->stream) {
-		g_signal_handlers_disconnect_by_data(voice->stream, voice);
-		gtk_media_stream_pause(voice->stream);
-		g_object_unref(voice->stream);
-		voice->stream = NULL;
-	}
-}
-
-static void on_voice_ended(GObject *object, GParamSpec *pspec, gpointer data)
-{
-	struct media_voice *voice = data;
-	GtkMediaStream *stream = GTK_MEDIA_STREAM(object);
-	if (!gtk_media_stream_get_ended(stream))
-		return;
-	if (voice->loops > 0) {
-		voice->loops--;
-		gtk_media_stream_seek(stream, 0);
-		gtk_media_stream_play(stream);
-		return;
-	}
-	voice_end(voice);
-}
-
-static void on_voice_error(GObject *object, GParamSpec *pspec, gpointer data)
-{
-	voice_end(data);
-}
-
-static gboolean run(gpointer data)
-{
-	struct op *op = data;
-	struct media_voice *voice = op->voice;
-	switch (op->kind) {
-		case LOAD: {
-			GtkMediaStream *stream = gtk_media_file_new_for_filename(op->sound->path);
-			g_signal_connect(stream, "notify::prepared", G_CALLBACK(on_load_prepared), op->sound);
-			g_signal_connect(stream, "notify::error", G_CALLBACK(on_load_error), op->sound);
-			// GTK with no media backend sets the error as it makes the stream
-			if (gtk_media_stream_get_error(stream))
-				on_load_error(G_OBJECT(stream), NULL, op->sound);
-			break;
+	float mix[2 * PASS_FRAMES];
+	struct media_out *out = NULL;
+	int64_t open_at = now_ms();
+	for (int64_t last = now_ms(); now_ms() - last < SOUND_IDLE_MS;) {
+		if (!out && now_ms() >= open_at) {
+			out = media_out_open(MEDIA_VOICES_RATE, 2, MEDIA_ENCODING_PCM_FLOAT, PASS_FRAMES);
+			if (out)
+				media_out_start(out);
+			open_at = now_ms() + REOPEN_MS;
 		}
-		case UNLOAD:
-			sound_drop(op->sound);
-			break;
-		case PLAY:
-			voice->sound->refs++;
-			voice->stream = gtk_media_file_new_for_filename(voice->sound->path);
-			gtk_media_stream_set_volume(voice->stream, op->gain);
-			gtk_media_stream_set_loop(voice->stream, voice->loops < 0);
-			g_signal_connect(voice->stream, "notify::ended", G_CALLBACK(on_voice_ended), voice);
-			g_signal_connect(voice->stream, "notify::error", G_CALLBACK(on_voice_error), voice);
-			if (gtk_media_stream_get_error(voice->stream))
-				voice_end(voice);
-			else
-				gtk_media_stream_play(voice->stream);
-			break;
-		case STOP:
-			voice_end(voice);
-			sound_drop(voice->sound);
-			free(voice);
-			break;
-		case PAUSE:
-			if (voice->stream)
-				gtk_media_stream_pause(voice->stream);
-			break;
-		case RESUME:
-			if (voice->stream)
-				gtk_media_stream_play(voice->stream);
-			break;
-		case GAIN:
-			if (voice->stream)
-				gtk_media_stream_set_volume(voice->stream, op->gain);
-			break;
-		case LOOPS:
-			voice->loops = op->loops;
-			if (voice->stream)
-				gtk_media_stream_set_loop(voice->stream, op->loops < 0);
-			break;
+		if (media_voices_mix(mix, mix + 1, 2, PASS_FRAMES))
+			last = now_ms();
+		if (!out) {
+			// no device: the voices still end on time
+			nanosleep(&(struct timespec){0, PASS_NS}, NULL);
+			continue;
+		}
+		for (int wrote = 0; wrote < PASS_FRAMES;) {
+			wrote += media_out_write(out, mix + 2 * wrote, PASS_FRAMES - wrote);
+			if (wrote < PASS_FRAMES)
+				media_out_wait(out, 10);
+		}
 	}
-	free(op);
-	return G_SOURCE_REMOVE;
+	if (out)
+		media_out_close(out);
 }
 
-static void queue(enum op_kind kind, struct media_sound *sound, struct media_voice *voice, float gain, int loops)
+static void *player(void *arg)
 {
-	struct op *op = malloc(sizeof(*op));
-	if (!op)
+	for (;;) {
+		pthread_mutex_lock(&lock);
+		while (!media_voices_playing())
+			pthread_cond_wait(&started, &lock);
+		pthread_mutex_unlock(&lock);
+		play_voices();
+	}
+	return NULL;
+}
+
+static void start_player(void)
+{
+	pthread_t thread;
+	if (pthread_create(&thread, NULL, player, NULL))
 		abort();
-	*op = (struct op){kind, sound, voice, gain, loops};
-	g_idle_add_full(G_PRIORITY_DEFAULT, run, op, NULL);
+	pthread_detach(thread);
 }
 
-struct media_sound *media_sound_load(const char *path, uint64_t token)
+void media_voices_started(void)
 {
-	struct media_sound *sound = calloc(1, sizeof(*sound));
-	if (!sound)
+	static pthread_once_t once = PTHREAD_ONCE_INIT;
+	pthread_once(&once, start_player);
+	pthread_mutex_lock(&lock);
+	pthread_cond_signal(&started);
+	pthread_mutex_unlock(&lock);
+}
+
+struct load {
+	void (*run)(void *data);
+	void *data;
+};
+
+static void run_load(gpointer data, gpointer user_data)
+{
+	struct load *load = data;
+	load->run(load->data);
+	free(load);
+}
+
+void media_voices_queue(void (*run)(void *data), void *data)
+{
+	static gsize pool;
+	if (g_once_init_enter(&pool))
+		g_once_init_leave(&pool, (gsize)g_thread_pool_new(run_load, NULL, 1, FALSE, NULL));
+	struct load *load = malloc(sizeof(*load));
+	if (!load)
 		abort();
-	sound->fd = open(path, O_RDONLY | O_CLOEXEC);
-	sound->path = g_strdup_printf("/proc/self/fd/%d", sound->fd);
-	sound->token = token;
-	sound->refs = 2; // the load's and the unload's
-	sound->loading = true;
-	queue(LOAD, sound, NULL, 0, 0);
-	return sound;
+	*load = (struct load){run, data};
+	g_thread_pool_push((GThreadPool *)pool, load, NULL);
 }
 
-void media_sound_unload(struct media_sound *sound)
+// adds sample's frames to pcm, whose shape the first one sets; false: SoundPool doesn't take it
+static bool append(struct media_pcm *pcm, GstSample *sample)
 {
-	queue(UNLOAD, sound, NULL, 0, 0);
+	GstStructure *shape = gst_caps_get_structure(gst_sample_get_caps(sample), 0);
+	int rate, channels;
+	if (!gst_structure_get_int(shape, "rate", &rate) || !gst_structure_get_int(shape, "channels", &channels))
+		return false;
+	if (!pcm->samples) {
+		if (!media_voices_fit(rate, channels))
+			return false;
+		pcm->rate = rate;
+		pcm->channels = channels;
+		pcm->samples = malloc(media_voices_cap(channels) * channels * sizeof(float));
+		if (!pcm->samples)
+			return false;
+	}
+	GstMapInfo map;
+	if (rate != pcm->rate || channels != pcm->channels || !gst_buffer_map(gst_sample_get_buffer(sample), &map, GST_MAP_READ))
+		return false;
+	size_t frame_bytes = channels * sizeof(float);
+	uint64_t frames = map.size / frame_bytes, room = media_voices_cap(channels) - pcm->frames;
+	if (frames > room)
+		frames = room;
+	memcpy(pcm->samples + pcm->frames * channels, map.data, frames * frame_bytes);
+	pcm->frames += frames;
+	gst_buffer_unmap(gst_sample_get_buffer(sample), &map);
+	return true;
 }
 
-static float gain_of(float left, float right)
+static bool failed(GstElement *pipeline)
 {
-	return left > right ? left : right;
+	GstBus *bus = gst_element_get_bus(pipeline);
+	GstMessage *message = gst_bus_pop_filtered(bus, GST_MESSAGE_ERROR);
+	gst_object_unref(bus);
+	if (!message)
+		return false;
+	GError *error;
+	gst_message_parse_error(message, &error, NULL);
+	fprintf(stderr, "media: desktop-linux sound decode: %s\n", error->message);
+	g_error_free(error);
+	gst_message_unref(message);
+	return true;
 }
 
-struct media_voice *media_voice_play(struct media_sound *sound, float left, float right, int loops, float rate)
+bool media_voices_decode(int fd, struct media_pcm *pcm)
 {
-	struct media_voice *voice = calloc(1, sizeof(*voice));
-	if (!voice)
-		abort();
-	voice->sound = sound;
-	voice->loops = loops;
-	atomic_store(&voice->active, true);
-	queue(PLAY, NULL, voice, gain_of(left, right), 0);
-	return voice;
-}
-
-void media_voice_stop(struct media_voice *voice)
-{
-	queue(STOP, NULL, voice, 0, 0);
-}
-
-void media_voice_pause(struct media_voice *voice)
-{
-	queue(PAUSE, NULL, voice, 0, 0);
-}
-
-void media_voice_resume(struct media_voice *voice)
-{
-	queue(RESUME, NULL, voice, 0, 0);
-}
-
-void media_voice_gain(struct media_voice *voice, float left, float right)
-{
-	queue(GAIN, NULL, voice, gain_of(left, right), 0);
-}
-
-void media_voice_rate(struct media_voice *voice, float rate)
-{
-}
-
-void media_voice_loops(struct media_voice *voice, int loops)
-{
-	queue(LOOPS, NULL, voice, 0, loops);
-}
-
-bool media_voice_active(struct media_voice *voice)
-{
-	return atomic_load(&voice->active);
+	*pcm = (struct media_pcm){0};
+	GError *error = NULL;
+	GstElement *pipeline = NULL;
+	if (gst_init_check(NULL, NULL, &error))
+		pipeline = gst_parse_launch("filesrc name=file ! decodebin caps=audio/x-raw expose-all-streams=false ! audioconvert"
+		                            " ! appsink name=pcm sync=false max-buffers=8 caps=audio/x-raw,layout=interleaved,format=" GST_AUDIO_NE(F32),
+		                            &error);
+	if (error) {
+		fprintf(stderr, "media: desktop-linux GStreamer: %s\n", error->message);
+		g_error_free(error);
+		if (pipeline)
+			gst_object_unref(pipeline);
+		return false;
+	}
+	GstElement *file = gst_bin_get_by_name(GST_BIN(pipeline), "file");
+	GstElement *sink = gst_bin_get_by_name(GST_BIN(pipeline), "pcm");
+	char path[32];
+	snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
+	g_object_set(file, "location", path, NULL);
+	bool going = gst_element_set_state(pipeline, GST_STATE_PLAYING) != GST_STATE_CHANGE_FAILURE;
+	uint64_t frames = 0;
+	int64_t grew = now_ms();
+	while (going && now_ms() - grew < DECODE_STALL_MS && (!pcm->samples || pcm->frames < media_voices_cap(pcm->channels))) {
+		GstSample *sample = gst_app_sink_try_pull_sample(GST_APP_SINK(sink), DECODE_POLL_MS * GST_MSECOND);
+		if (sample) {
+			going = append(pcm, sample);
+			gst_sample_unref(sample);
+			if (pcm->frames > frames) {
+				frames = pcm->frames;
+				grew = now_ms();
+			}
+		} else {
+			going = !failed(pipeline) && !gst_app_sink_is_eos(GST_APP_SINK(sink));
+		}
+	}
+	gst_element_set_state(pipeline, GST_STATE_NULL);
+	gst_object_unref(file);
+	gst_object_unref(sink);
+	gst_object_unref(pipeline);
+	// a file that breaks off plays up to there
+	if (pcm->frames > 0)
+		return true;
+	free(pcm->samples);
+	return false;
 }
