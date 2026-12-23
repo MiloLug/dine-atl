@@ -26,6 +26,9 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   that every wait meanwhile shares, each wait done once, oldest first, an answer inside the request,
   an app's end releasing its waits, a wait made after it released at once); source
   `tests/device/access_test.c`.
+- `device-desktop-access` (gtk): the `desktop-linux` host access: location and the microphone each by its
+  own environment variable, motion granted, a request's one upcall, of its kind; source
+  `tests/device/desktop_access_test.c`.
 - `device-connectivity`: the shared connectivity service (each watch signalled at every network
   change; an app's end releasing its own watches once, with no signal after; a watch made after its
   app's end released at once); source `tests/device/connectivity_test.c`.
@@ -99,6 +102,9 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   stream's lost steps, a wait a step ends; each stream on the side it opened on; a release back to
   the machine, or to the real-time sink `ATL_TEST_MEDIA_SINK=realtime` started; the rendered
   count; the sink's speech: silent, ended when told, each owner's apart); source `tests/media/hooks_test.c`.
+- `media-focus`: the host's interruptions on their way to the focus stack, on a fake loop (events in
+  order, a delivery to each joined app's loop, a doubled start and a stray end dropped, only the net
+  change kept while no app joined, none to an ended app); source `tests/media/focus_test.c`.
 - `media-service`: the shared media service on a fake backend that plays stepped frames and logs
   what it is written (AudioTrack.cpp's blocking write: it waits only while started, and a pause, a
   stop, a release or the app's end returns it; writers taking turns; a static track's feeder,
