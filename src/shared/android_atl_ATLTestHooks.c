@@ -351,6 +351,11 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_feedMicrophone(JNIEnv *env,
 	free(copy);
 }
 
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_openMediaStreams(JNIEnv *env, jclass class)
+{
+	return atl_test_media_open_streams();
+}
+
 JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_playingMediaVoices(JNIEnv *env, jclass class)
 {
 	return atl_test_media_playing_voices();

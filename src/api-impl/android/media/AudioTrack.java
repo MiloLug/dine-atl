@@ -10,6 +10,7 @@ import android.atl.ATLLoadedApp;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 import java.nio.NioUtils;
 import java.util.ArrayList;
@@ -63,8 +64,9 @@ public class AudioTrack {
 	private static final int POLL_MIN_MS = 2;
 	private static final int POLL_MAX_MS = 20;
 
-	// under the class: the VM's tracks playing (AOSP's started players), of apps that didn't end
-	private static final ArrayList<AudioTrack> playing = new ArrayList<>();
+	// under the class: the VM's tracks playing (AOSP's started players), of apps that didn't end;
+	// weak, so one its app dropped is collected and its finalizer ends the native track
+	private static final ArrayList<WeakReference<AudioTrack>> playing = new ArrayList<>();
 	private static final ArrayList<ATLLoadedApp> ended_apps = new ArrayList<>();
 
 	// the native track, the states, the position's and the events' fields; a call that may wait
@@ -83,7 +85,8 @@ public class AudioTrack {
 	private int mUpdatePeriod;
 	private int mNewPosition;
 	private NativePositionEventHandlerDelegate mEventHandlerDelegate;
-	private final Runnable mPoll = this::poll;
+	private final WeakReference<AudioTrack> mSelf = new WeakReference<>(this);
+	private final Runnable mPoll = new Poll(mSelf);
 
 	private int mState = STATE_UNINITIALIZED;
 	private int mPlayState = PLAYSTATE_STOPPED;
@@ -1101,16 +1104,17 @@ public class AudioTrack {
 	private void setNativeState_l(int state) {
 		mNativeState = state;
 		synchronized (AudioTrack.class) {
-			playing.remove(this);
+			playing.remove(mSelf);
 			if (state == NATIVE_ACTIVE && !ended_apps.contains(mApp))
-				playing.add(this);
+				playing.add(mSelf);
 		}
 	}
 
 	static boolean anyPlaying() {
 		synchronized (AudioTrack.class) {
-			for (AudioTrack track : playing) {
-				if (track.mStreamType == AudioManager.STREAM_MUSIC)
+			for (WeakReference<AudioTrack> ref : playing) {
+				AudioTrack track = ref.get();
+				if (track != null && track.mStreamType == AudioManager.STREAM_MUSIC)
 					return true;
 			}
 			return false;
@@ -1120,8 +1124,9 @@ public class AudioTrack {
 	/** @hide Whether a track of app's that plays speech plays: framework ducking would garble it. */
 	public static boolean atlPlaysSpeech(ATLLoadedApp app) {
 		synchronized (AudioTrack.class) {
-			for (AudioTrack track : playing) {
-				if (track.mApp == app && track.mAttributes.getContentType() == AudioAttributes.CONTENT_TYPE_SPEECH)
+			for (WeakReference<AudioTrack> ref : playing) {
+				AudioTrack track = ref.get();
+				if (track != null && track.mApp == app && track.mAttributes.getContentType() == AudioAttributes.CONTENT_TYPE_SPEECH)
 					return true;
 			}
 			return false;
@@ -1132,7 +1137,26 @@ public class AudioTrack {
 	public static void atlAppEnded(ATLLoadedApp app) {
 		synchronized (AudioTrack.class) {
 			ended_apps.add(app);
-			playing.removeIf(track -> track.mApp == app);
+			playing.removeIf(ref -> {
+				AudioTrack track = ref.get();
+				return track == null || track.mApp == app;
+			});
+		}
+	}
+
+	// weak: a Looper's queue holds it while a marker or a period is due
+	private static final class Poll implements Runnable {
+		private final WeakReference<AudioTrack> track;
+
+		Poll(WeakReference<AudioTrack> track) {
+			this.track = track;
+		}
+
+		@Override
+		public void run() {
+			AudioTrack polled = track.get();
+			if (polled != null)
+				polled.poll();
 		}
 	}
 

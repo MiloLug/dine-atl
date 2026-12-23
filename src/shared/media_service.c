@@ -170,9 +170,11 @@ static void handle_unlock(struct handle *h, bool is_track)
 		h->stream = NULL;
 	}
 	bool gone = h->refs == 0 && h->users == 0;
+	// unless gone, another thread's drop may free h once it's unlocked
+	void (*close_stream)(void *) = h->close_stream;
 	pthread_mutex_unlock(&h->lock);
 	if (stream)
-		h->close_stream(stream);
+		close_stream(stream);
 	if (gone)
 		handle_free(h, is_track);
 }

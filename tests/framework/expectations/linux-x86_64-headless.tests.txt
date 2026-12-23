@@ -704,6 +704,7 @@ dev.dine.framework.media.AudioManagerTest#testSessionIds
 dev.dine.framework.media.AudioManagerTest#testStreamVolumes
 dev.dine.framework.media.AudioRecordTest#testABlockingReadReturnsAtTheStop
 dev.dine.framework.media.AudioRecordTest#testADeniedHostNoRecord
+dev.dine.framework.media.AudioRecordTest#testAReleaseBeforeTheStartsTurn
 dev.dine.framework.media.AudioRecordTest#testBadArguments
 dev.dine.framework.media.AudioRecordTest#testByteBuffers
 dev.dine.framework.media.AudioRecordTest#testEightBitsAndFloats
@@ -714,6 +715,9 @@ dev.dine.framework.media.AudioRecordTest#testReleaseEndsTheRecording
 dev.dine.framework.media.AudioRecordTest#testTheBuildersDefaults
 dev.dine.framework.media.AudioRecordTest#testTheStartChecksThePermission
 dev.dine.framework.media.AudioRecordTest#testTwoRecordsShareTheSession
+dev.dine.framework.media.AudioTrackTest#testADroppedPlayingTrackEnds
+dev.dine.framework.media.AudioTrackTest#testADroppedTrackWithAMarkerDueEnds
+dev.dine.framework.media.AudioTrackTest#testAReferencedTrackPlaysOnThroughACollection
 dev.dine.framework.media.AudioTrackTest#testBlockingWriteWaits
 dev.dine.framework.media.AudioTrackTest#testBuilder
 dev.dine.framework.media.AudioTrackTest#testHeadPosition
@@ -727,6 +731,7 @@ dev.dine.framework.media.AudioTrackTest#testTimestamp
 dev.dine.framework.media.AudioTrackTest#testWriteCodes
 dev.dine.framework.media.FocusTest#testAPackageContextRequestsForTheRunningApp
 dev.dine.framework.media.FocusTest#testAbandonDropsWaitingCallbacks
+dev.dine.framework.media.FocusTest#testAnEndedAppGetsNoFocus
 dev.dine.framework.media.FocusTest#testDelayedDuringInterruption
 dev.dine.framework.media.FocusTest#testDelayedRequestTakesOver
 dev.dine.framework.media.FocusTest#testDuckWithinTheApp

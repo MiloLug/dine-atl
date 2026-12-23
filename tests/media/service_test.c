@@ -55,6 +55,27 @@ struct media_out {
 static struct media_out *last_out;
 static int opens;
 
+static struct media_track *held;  // dropped at the release's unlock, before the stream closes
+static bool flushed; // by that release: its next unlock is the handle's
+
+int __real_pthread_mutex_unlock(pthread_mutex_t *mutex);
+
+int __wrap_pthread_mutex_unlock(pthread_mutex_t *mutex)
+{
+	int result = __real_pthread_mutex_unlock(mutex);
+	if (flushed) {
+		flushed = false;
+		media_service_track_drop(held);
+	}
+	return result;
+}
+
+// the fake's streams, tracks and sounds stay allocated on purpose
+const char *__asan_default_options(void)
+{
+	return "detect_leaks=0";
+}
+
 static void enter(struct media_out *out)
 {
 	if (atomic_fetch_add(&out->busy, 1))
@@ -156,6 +177,7 @@ void media_out_flush(struct media_out *out)
 	if (!out->closed)
 		media_clock_flush(out->clock);
 	leave(out);
+	flushed = held != NULL;
 }
 
 void media_out_gain(struct media_out *out, float left, float right)
@@ -620,6 +642,18 @@ static void release_and_end_race_a_writer(void)
 	media_service_track_release(other);
 }
 
+// a write that just finished drops the last hold between the release's unlock and its close
+static void a_drop_overtakes_the_release(void)
+{
+	struct media_track *track = media_service_track_open(APP(13), 48000, 1, MEDIA_ENCODING_PCM_16, 100, false);
+	struct media_out *out = last_out;
+	media_service_track_hold(track);
+	held = track;
+	media_service_track_release(track);
+	held = NULL;
+	check(out->closes == 1, "the release closes the stream of a handle a drop just freed");
+}
+
 static short frames100[100];
 
 // a static track of 100 frames 0..99 at 2500 Hz: its stream holds 100 frames
@@ -895,6 +929,7 @@ int main(void)
 	blocking_writes();
 	writers_take_turns();
 	release_and_end_race_a_writer();
+	a_drop_overtakes_the_release();
 	static_tracks();
 	gain_and_duck();
 	recorders();

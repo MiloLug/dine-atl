@@ -57,6 +57,8 @@ void atl_test_media_step(int frames);
 /* Each started test microphone stream captures count samples, frames of its channels, as many as
  * it has room for (feedMicrophone). Any thread. */
 void atl_test_media_microphone(const int16_t *samples, int count);
+/* The sink's output streams not closed yet (openMediaStreams). */
+int atl_test_media_open_streams(void);
 /* The sink's voices that play: not paused, ended or stopped (playingMediaVoices). */
 int atl_test_media_playing_voices(void);
 /* The test sink holds frames as a device's queue from now on: its timestamps trail played by

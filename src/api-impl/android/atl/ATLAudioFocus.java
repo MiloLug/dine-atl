@@ -53,7 +53,7 @@ public final class ATLAudioFocus {
 	private static final List<Client> registered = new ArrayList<>(); // AudioManager's listener map
 	private static final List<ATLLoadedApp> joined = new ArrayList<>();
 	private static final List<Recording> recordings = new ArrayList<>();
-	private static final List<ATLLoadedApp> ended = new ArrayList<>(); // their AudioRecords record no more
+	private static final List<ATLLoadedApp> ended = new ArrayList<>(); // their threads left behind record and take focus no more
 	private static int session = SESSION_MIX;
 	private static boolean session_recording;
 
@@ -405,6 +405,8 @@ public final class ATLAudioFocus {
 		final int flags = afr.getFlags();
 		final Client client = new Client(app, listener);
 		synchronized (ATLAudioFocus.class) {
+			if (ended.contains(app))
+				return AudioManager.AUDIOFOCUS_REQUEST_FAILED;
 			if (find(client) == null)
 				registered.add(client);
 			join(app);

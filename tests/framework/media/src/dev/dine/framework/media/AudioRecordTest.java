@@ -224,6 +224,33 @@ public class AudioRecordTest extends android.test.InstrumentationTestCase {
 		assertEquals(AudioRecord.ERROR_INVALID_OPERATION, record.read(new short[2], 0, 2));
 	}
 
+	// the release comes between the start's look at the state and its turn on the lock
+	public void testAReleaseBeforeTheStartsTurn() throws Exception {
+		AudioRecord record = record(AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 1024);
+		java.lang.reflect.Field field = AudioRecord.class.getDeclaredField("mRecordingStateLock");
+		field.setAccessible(true);
+		int sets = ATLTestHooks.mediaSessionSets();
+		Throwable[] thrown = new Throwable[1];
+		Thread starter = new Thread(() -> {
+			try {
+				record.startRecording();
+			} catch (Throwable t) {
+				thrown[0] = t;
+			}
+		});
+		synchronized (field.get(record)) {
+			starter.start();
+			for (int i = 0; i < 500 && starter.getState() != Thread.State.BLOCKED; i++)
+				Thread.sleep(10);
+			assertEquals(Thread.State.BLOCKED, starter.getState());
+			record.release();
+		}
+		starter.join();
+		assertEquals("no recording begins", sets, ATLTestHooks.mediaSessionSets());
+		assertTrue("the start throws: " + thrown[0], thrown[0] instanceof IllegalStateException);
+		assertEquals(AudioRecord.RECORDSTATE_STOPPED, record.getRecordingState());
+	}
+
 	public void testTwoRecordsShareTheSession() {
 		AudioRecord first = recording(AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 1024);
 		AudioRecord second = recording(AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 1024);

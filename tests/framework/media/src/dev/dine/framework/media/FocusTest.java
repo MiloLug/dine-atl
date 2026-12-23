@@ -1,5 +1,7 @@
 package dev.dine.framework.media;
 
+import android.atl.ATLAudioFocus;
+import android.atl.ATLLoadedApp;
 import android.atl.ATLTestHooks;
 import android.content.Context;
 import android.media.AudioAttributes;
@@ -394,6 +396,23 @@ public class FocusTest extends android.test.InstrumentationTestCase {
 		a.hears(AudioManager.AUDIOFOCUS_LOSS);
 		assertSame(Looper.getMainLooper().getThread(), a.on);
 		assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, made[0].abandonAudioFocus(a));
+	}
+
+	// a thread an ended app left behind asks: its entry would have no end to drop it
+	public void testAnEndedAppGetsNoFocus() throws Exception {
+		Listener a = new Listener(), late = new Listener();
+		request(AudioManager.AUDIOFOCUS_GAIN, a);
+		ATLLoadedApp gone = ATLLoadedApp.load(ATLLoadedApp.ofCurrentThreadOrThrow().pkg);
+		java.lang.reflect.Method ended = ATLAudioFocus.class.getDeclaredMethod("appEnded", ATLLoadedApp.class);
+		ended.setAccessible(true);
+		ended.invoke(null, gone);
+		try {
+			assertEquals(AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+			             ATLAudioFocus.request(gone, builder(AudioManager.AUDIOFOCUS_GAIN, late).build(), handler, 29));
+			a.hearsNothing();
+		} finally {
+			ATLAudioFocus.abandon(gone, late);
+		}
 	}
 
 	public void testRequestAgain() throws Exception {

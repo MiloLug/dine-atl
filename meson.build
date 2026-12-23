@@ -762,7 +762,8 @@ if not apple
     'media-service': {
       'test': 'tests/media/service_test.c',
       'with': ['src/shared/media_service.c', 'src/shared/media_clock.c'],
-      'args': [no_hooks],
+      'args': [no_hooks, '-fsanitize=address'],
+      'link_args': ['-fsanitize=address', '-Wl,--wrap=pthread_mutex_unlock'],
       'deps': [threads],
     },
     'media-speech': {
@@ -891,6 +892,7 @@ if not apple
   foreach name, row : native_tests
     exe = executable(name.underscorify() + '_test', row['test'], row['with'],
       c_args: row.get('args', []),
+      link_args: row.get('link_args', []),
       dependencies: row.get('deps', []),
     )
     if 'bus' in row

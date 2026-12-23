@@ -417,4 +417,67 @@ public class AudioTrackTest extends android.test.InstrumentationTestCase {
 		track.release();
 		assertFalse(audio.isMusicActive());
 	}
+
+	// made and played on a thread that ends, so no stack holds it
+	private void playAndDrop(java.util.function.Supplier<AudioTrack> make) throws InterruptedException {
+		Thread maker = new Thread(() -> make.get().play());
+		maker.start();
+		maker.join();
+	}
+
+	private static void collectUntilStreams(int open) throws InterruptedException {
+		for (int i = 0; i < 100 && ATLTestHooks.openMediaStreams() > open; i++) {
+			Runtime.getRuntime().gc();
+			System.runFinalization();
+			Thread.sleep(20);
+		}
+		assertEquals(open, ATLTestHooks.openMediaStreams());
+	}
+
+	public void testADroppedPlayingTrackEnds() throws InterruptedException {
+		AudioManager audio = (AudioManager)getInstrumentation().getTargetContext().getSystemService(android.content.Context.AUDIO_SERVICE);
+		int open = ATLTestHooks.openMediaStreams();
+		playAndDrop(() -> {
+			AudioTrack track = new AudioTrack(AudioManager.STREAM_MUSIC, RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, 960,
+			                                  AudioTrack.MODE_STATIC);
+			track.write(new short[480], 0, 480);
+			track.setLoopPoints(0, 480, -1);
+			return track;
+		});
+		assertEquals(open + 1, ATLTestHooks.openMediaStreams());
+		collectUntilStreams(open);
+		assertFalse(audio.isMusicActive());
+	}
+
+	public void testADroppedTrackWithAMarkerDueEnds() throws InterruptedException {
+		thread = new HandlerThread("listener");
+		thread.start();
+		int open = ATLTestHooks.openMediaStreams();
+		playAndDrop(() -> {
+			AudioTrack track = new AudioTrack(AudioManager.STREAM_MUSIC, RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, 9600,
+			                                  AudioTrack.MODE_STREAM);
+			track.setPlaybackPositionUpdateListener(new Heard(), new Handler(thread.getLooper()));
+			track.setNotificationMarkerPosition(1000);
+			return track;
+		});
+		collectUntilStreams(open);
+	}
+
+	public void testAReferencedTrackPlaysOnThroughACollection() throws InterruptedException {
+		thread = new HandlerThread("listener");
+		thread.start();
+		Heard heard = new Heard();
+		AudioTrack track = stereo(4800);
+		track.setPlaybackPositionUpdateListener(heard, new Handler(thread.getLooper()));
+		track.setNotificationMarkerPosition(1000);
+		track.write(new short[4800 * 2], 0, 4800 * 2);
+		track.play();
+		for (int i = 0; i < 5; i++) {
+			Runtime.getRuntime().gc();
+			System.runFinalization();
+		}
+		ATLTestHooks.stepMediaClock(1200);
+		assertEquals("marker ", heard.await("marker "));
+		assertEquals(1200, track.getPlaybackHeadPosition());
+	}
 }

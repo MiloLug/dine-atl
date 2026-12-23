@@ -298,16 +298,19 @@ public class AudioRecord {
 	}
 
 	public void release() {
-		try {
-			stop();
-		} catch (IllegalStateException ise) {
-			// don't raise an exception, we're releasing the resources.
-		}
 		long recorder;
-		synchronized (mLock) {
-			recorder = mNativeRecorder;
-			mNativeRecorder = 0;
-			mState = STATE_UNINITIALIZED;
+		// a start comes wholly before, and is stopped, or finds no recorder
+		synchronized (mRecordingStateLock) {
+			try {
+				stop();
+			} catch (IllegalStateException ise) {
+				// don't raise an exception, we're releasing the resources.
+			}
+			synchronized (mLock) {
+				recorder = mNativeRecorder;
+				mNativeRecorder = 0;
+				mState = STATE_UNINITIALIZED;
+			}
 		}
 		if (recorder != 0)
 			native_release(recorder);
@@ -422,6 +425,8 @@ public class AudioRecord {
 			throw new IllegalStateException("startRecording() called on an uninitialized AudioRecord.");
 		}
 		synchronized (mRecordingStateLock) {
+			if (mNativeRecorder == 0)
+				throw new IllegalStateException("startRecording() called on a released AudioRecord.");
 			// AudioPolicyService::startInput's recordingAllowed: the start fails, the record stays stopped
 			if (mApp == null || mApp.checkPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
 				Log.e(TAG, "startRecording() requires " + Manifest.permission.RECORD_AUDIO);
@@ -429,10 +434,7 @@ public class AudioRecord {
 			}
 			// the session records before the input starts: iOS's capture needs its category
 			ATLAudioFocus.recording(mApp, mRecording, true);
-			synchronized (mLock) {
-				if (mNativeRecorder != 0)
-					native_start(mNativeRecorder);
-			}
+			native_start(mNativeRecorder);
 			mRecordingState = RECORDSTATE_RECORDING;
 		}
 	}

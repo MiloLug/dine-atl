@@ -359,6 +359,14 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_feedMicrophone
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    openMediaStreams
+ * Signature: ()I
+ */
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_openMediaStreams
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    playingMediaVoices
  * Signature: ()I
  */

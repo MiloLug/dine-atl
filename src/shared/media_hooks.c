@@ -610,6 +610,14 @@ void atl_test_media_step(int frames)
 	pthread_mutex_unlock(&lock);
 }
 
+int atl_test_media_open_streams(void)
+{
+	pthread_mutex_lock(&lock);
+	int open = n_streams;
+	pthread_mutex_unlock(&lock);
+	return open;
+}
+
 int atl_test_media_playing_voices(void)
 {
 	int playing = 0;

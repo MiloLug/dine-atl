@@ -245,6 +245,8 @@ public final class ATLTestHooks {
 	/* Each recording AudioRecord of the test microphone captures samples, frames of its channels,
 	 * as many as its buffer has room for; a float one gets each sample / 32768. */
 	public static native void feedMicrophone(short[] samples);
+	/* The test sink's output streams not closed yet. */
+	public static native int openMediaStreams();
 	/* The test sink's voices playing now: not paused, not ended, not stopped. */
 	public static native int playingMediaVoices();
 	/* The test sink holds frames as a device's queue until releaseMediaSink: its streams'
