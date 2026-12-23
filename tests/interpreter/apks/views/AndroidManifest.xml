@@ -13,5 +13,6 @@
 		<activity android:name=".RootsActivity"/>
 		<activity android:name=".StateActivity"/>
 		<activity android:name=".RelayoutActivity"/>
+		<activity android:name=".ReparentActivity"/>
 	</application>
 </manifest>

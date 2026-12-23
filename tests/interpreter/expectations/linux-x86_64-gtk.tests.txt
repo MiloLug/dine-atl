@@ -42,6 +42,7 @@ text:key-behind-text
 text:long-alert
 views:main
 views:relayout
+views:reparent
 views:state
 widgets:gravity
 windows:keyboard-dialog

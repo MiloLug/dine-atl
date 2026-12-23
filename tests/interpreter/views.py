@@ -3,12 +3,13 @@ crashes): MainActivity removes, re-adds and collects views, a dialog and drawabl
 On headless the first layout's tree and the view, dialog and drawable frees are checked, and the -c
 rows dump the tree after a laid-out view's removal, a translation alone, a dialog dismissed from
 another's measure, and a view in each state the dump words. On gtk: the dialog's free and the gsk
-drawables', a nine-patch and a StateListDrawable among them, and a layout() from a layout listener.
+drawables', a nine-patch and a StateListDrawable among them, a layout() from a layout listener, and
+the toolkit's sensitivity of views taken out of a hidden parent.
 On both, the colours of pressed, selected and activated views' selectors."""
 
 import re
 
-from scenario import Scenario, Start, check, dump, ends, golden, logged, only, source, wait
+from scenario import Scenario, Start, check, dump, ends, golden, logged, only, replied, source, state, wait
 
 VIEWS = source("views")
 PERTURB = {"MALLOC_PERTURB_": "85"}
@@ -64,6 +65,15 @@ SCENARIOS = [
     Scenario("relayout", Start(VIEWS, "dev/dine/views/RelayoutActivity", env=PERTURB), targets=("gtk",), steps=[
         wait("^views relayout layouts "),
         logged("^views relayout 10,20,50,60$", r"^views relayout layouts (\d+) \1$"),
+    ]),
+    # a view out of a hidden parent is enabled again wherever it goes; a disabled view and a hidden
+    # parent's child stay insensitive, which GTK draws dimmed
+    Scenario("reparent", Start(VIEWS, "dev/dine/views/ReparentActivity", env=PERTURB), targets=("gtk",), steps=[
+        wait("^views reparented$"),
+        *(s for label, on in (("scrolled", True), ("scrolled off", False), ("grouped", True), ("moved", True),
+                              ("off", False), ("enabled later", True), ("window", True), ("popup", True),
+                              ("under hidden", False))
+          for s in (state(label), replied(sensitive=on))),
     ]),
     # c was laid out before its free: a later layout pass walks the records without it. forbid: a line naming a
     # native the frees call

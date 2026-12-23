@@ -53,6 +53,12 @@ static void detach(GtkWidget *wrapper)
 		gtk_viewport_set_child(GTK_VIEWPORT(parent), NULL);
 	else if (parent)
 		gtk_widget_unparent(wrapper);
+	/* GTK leaves a hidden parent's insensitivity on the wrapper and all under it, in any later parent
+	 * too, until the wrapper's own sensitivity changes */
+	if (gtk_widget_get_sensitive(wrapper) && !gtk_widget_is_sensitive(wrapper)) {
+		gtk_widget_set_sensitive(wrapper, FALSE);
+		gtk_widget_set_sensitive(wrapper, TRUE);
+	}
 }
 
 /* GTK places a wrapper only in a parent Java doesn't lay out; in one Java does, a margin would move
