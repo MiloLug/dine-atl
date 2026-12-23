@@ -116,6 +116,9 @@ If you want to contribute, and find the codebase overwhelming, don't hesitate to
 Code written by Lia Va for this fork is under the MIT license (`LICENSE-MIT.txt`), except code
 ported or moved from upstream ATL, which keeps ATL's license until it is reviewed.
 
+The MIT license also covers Lia Va's edits inside files under another license; the file as a
+whole keeps its license.
+
 Code by others keeps the license its header or folder states:
 
 - upstream ATL code: the GNU GPL version 3 (`LICENSE.txt`);
