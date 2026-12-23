@@ -23,8 +23,9 @@ import java.util.Set;
 
 /**
  * The package registry: one SQLite database in the prefix that every app's PackageManager reads and
- * only ATLInstaller writes (notes/multi-app-support/design.md "Registry"). A row holds a package's
- * install settings and its parsed manifest as PackageCodec bytes; paths are relative to the prefix.
+ * ATLInstaller writes; ATLAccountStore keeps its tables there too (notes/multi-app-support/design.md
+ * "Registry"). A row holds a package's install settings and its parsed manifest as PackageCodec
+ * bytes; paths are relative to the prefix.
  */
 public final class ATLRegistry {
 	private static final String TAG = "ATLRegistry";

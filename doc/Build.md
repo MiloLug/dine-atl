@@ -9,6 +9,8 @@ sudo apt install libasound2-dev libavcodec-dev libcap-dev  libdrm-dev libglib2.0
 sudo dnf install java-17-openjdk-devel 'pkgconfig(gtk4)' 'pkgconfig(libbsd)' 'pkgconfig(libportal)' 'pkgconfig(speech-dispatcher)' 'pkgconfig(sqlite3)' 'pkgconfig(libwebp)' 'pkgconfig(liblz4)' 'pkgconfig(openxr)' 'pkgconfig(webkitgtk-6.0)' 'pkgconfig(libsecret-1)'
 ```
 
+Speech in the desktop build needs an existing `XDG_RUNTIME_DIR` at run time: without one speech-dispatcher can't start on demand and `TextToSpeech`'s init answers `ERROR`.
+
 ### Alpine Edge
 
 Alpine has ATL already packaged in their testing repository. This means that if you are running Alpine edge --- either as your host OS or in a container --- you can install ATL or its development dependencies through `apk`.
