@@ -228,12 +228,16 @@ struct media_sample {
 	int64_t time_us; // when it is shown or heard; 0 for one from before the start
 	bool sync;       // decodes without the ones before it
 };
-/* The next sample in decode order. H.264's and HEVC's units have start codes, AAC no ADTS header. False:
- * the end, or a part that can't be read. */
-bool media_track_read(struct media_track *track, struct media_sample *sample);
+enum media_track_result {
+	MEDIA_TRACK_SAMPLE,
+	MEDIA_TRACK_END,   // or a part that can't be read
+	MEDIA_TRACK_LATER, // the host doesn't let it read now; the place is kept for the next call
+};
+/* The next sample in decode order. H.264's and HEVC's units have start codes, AAC no ADTS header. */
+enum media_track_result media_track_read(struct media_track *track, struct media_sample *sample);
 void media_track_close(struct media_track *track);
-/* From any thread, beside another call: one that waits for the host to read again ends as at the
- * track's end, and later ones don't wait. */
+/* From any thread, beside another call: one that waits for the host to read again ends with
+ * MEDIA_TRACK_LATER, and later ones don't wait. */
 void media_extractor_cancel(struct media_extractor *extractor);
 /* After its tracks' close. */
 void media_extractor_close(struct media_extractor *extractor);

@@ -2,6 +2,7 @@
  * at android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md. */
 package android.media;
 
+import android.atl.ATLLoadedApp;
 import android.atl.ATLMediaCodec;
 import android.os.Bundle;
 import android.os.Handler;
@@ -13,6 +14,12 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.function.IntSupplier;
 
 /**
  * The buffer queues of a decoder: the media slot's for audio (ATLMediaCodec), FFmpeg's natives for
@@ -101,6 +108,9 @@ public final class MediaCodec {
 		void send(Callback callback);
 	}
 
+	private static final Set<MediaCodec> live = Collections.newSetFromMap(new WeakHashMap<>()); // under itself
+
+	private final ATLLoadedApp app = ATLLoadedApp.ofCurrentThread();
 	private final MediaCodecInfo codec_info;
 	private final boolean video;
 	private final Handler own_handler; // on the creating thread's Looper, else the main one
@@ -135,6 +145,25 @@ public final class MediaCodec {
 		video = info.getSupportedTypes()[0].startsWith("video/");
 		Looper looper = Looper.myLooper() != null ? Looper.myLooper() : Looper.getMainLooper();
 		own_handler = looper != null ? new Handler(looper) : null;
+		synchronized (live) {
+			live.add(this);
+		}
+	}
+
+	/** @hide From C, once app's decoders are closed: a dequeue call that waits throws, as each later one. */
+	public static void atlAppEnded(ATLLoadedApp app) {
+		List<MediaCodec> codecs = new ArrayList<>();
+		synchronized (live) {
+			for (MediaCodec codec : live)
+				if (codec.app == app)
+					codecs.add(codec);
+		}
+		for (MediaCodec codec : codecs) {
+			synchronized (codec.lock) {
+				codec.error = new CodecException(UNKNOWN_ERROR, 0, codec.codec_info.getName() + ": the app ended");
+				codec.lock.notifyAll();
+			}
+		}
 	}
 
 	public static MediaCodec createByCodecName(String name) throws IOException {
@@ -501,29 +530,31 @@ public final class MediaCodec {
 		output_buffers[output.index].limit(output.info.offset + output.info.size).position(output.info.offset);
 	}
 
-	// false: deadline, System.nanoTime()'s, passed; timeout_us < 0: none
-	private boolean await(long timeout_us, long deadline) {
+	// poll's first answer but INFO_TRY_AGAIN_LATER, which it gives itself after timeout_us; < 0: never
+	private int await(long timeout_us, IntSupplier poll) {
+		long deadline = System.nanoTime() + Math.min(timeout_us, Long.MAX_VALUE / 4000) * 1000;
 		boolean interrupted = false;
-		try {
-			long left = deadline - System.nanoTime();
-			if (timeout_us >= 0 && left <= 0)
-				return false;
-			if (timeout_us < 0)
-				lock.wait();
-			else
-				lock.wait(left / 1000000, (int)(left % 1000000));
-		} catch (InterruptedException e) {
-			interrupted = true;
+		synchronized (lock) {
+			try {
+				for (;;) {
+					int answer = poll.getAsInt();
+					long left = deadline - System.nanoTime();
+					if (answer != INFO_TRY_AGAIN_LATER || (timeout_us >= 0 && left <= 0))
+						return answer;
+					try {
+						if (timeout_us < 0)
+							lock.wait();
+						else
+							lock.wait(left / 1000000, (int)(left % 1000000));
+					} catch (InterruptedException e) {
+						interrupted = true; // AOSP's wait takes no interrupt
+					}
+				}
+			} finally {
+				if (interrupted)
+					Thread.currentThread().interrupt();
+			}
 		}
-		if (interrupted) {
-			Thread.currentThread().interrupt();
-			return false;
-		}
-		return true;
-	}
-
-	private static long deadline(long timeout_us) {
-		return System.nanoTime() + Math.min(timeout_us, Long.MAX_VALUE / 4000) * 1000;
 	}
 
 	public ByteBuffer[] getInputBuffers() {
@@ -562,16 +593,11 @@ public final class MediaCodec {
 
 	/** timeoutUs: how long it waits for a buffer; 0: not, negative: until one comes. */
 	public int dequeueInputBuffer(long timeoutUs) {
-		long deadline = deadline(timeoutUs);
-		synchronized (lock) {
-			do {
-				checkDequeues();
-				Integer index = free_inputs.poll();
-				if (index != null)
-					return holdInput(index);
-			} while (await(timeoutUs, deadline));
-			return INFO_TRY_AGAIN_LATER;
-		}
+		return await(timeoutUs, () -> {
+			checkDequeues();
+			Integer index = free_inputs.poll();
+			return index != null ? holdInput(index) : INFO_TRY_AGAIN_LATER;
+		});
 	}
 
 	public void queueInputBuffer(int index, int offset, int size, long presentationTimeUs, int flags) {
@@ -591,24 +617,20 @@ public final class MediaCodec {
 
 	/** timeoutUs as dequeueInputBuffer's. */
 	public int dequeueOutputBuffer(BufferInfo info, long timeoutUs) {
-		long deadline = deadline(timeoutUs);
-		synchronized (lock) {
-			do {
-				checkDequeues();
-				Output output = ready.peek();
-				if (output != null && output.format != told_format) {
-					told_format = output.format;
-					return INFO_OUTPUT_FORMAT_CHANGED;
-				}
-				if (output != null) {
-					ready.poll();
-					holdOutput(output);
-					info.set(output.info.offset, output.info.size, output.info.presentationTimeUs, output.info.flags);
-					return output.index;
-				}
-			} while (await(timeoutUs, deadline));
-			return INFO_TRY_AGAIN_LATER;
-		}
+		return await(timeoutUs, () -> {
+			checkDequeues();
+			Output output = ready.peek();
+			if (output == null)
+				return INFO_TRY_AGAIN_LATER;
+			if (output.format != told_format) {
+				told_format = output.format;
+				return INFO_OUTPUT_FORMAT_CHANGED;
+			}
+			ready.poll();
+			holdOutput(output);
+			info.set(output.info.offset, output.info.size, output.info.presentationTimeUs, output.info.flags);
+			return output.index;
+		});
 	}
 
 	public void releaseOutputBuffer(int index, boolean render) {

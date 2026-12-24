@@ -12,7 +12,6 @@ import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.ShortBuffer;
@@ -82,6 +81,7 @@ public class CodecActivity extends Activity {
 			extractRaw("wav-24", R.raw.blip_wav24, 68, 3);
 			count("ogg", R.raw.blip_ogg);
 			count("silent", R.raw.clip_silent);
+			startsOtherwise();
 			describe("m4a", R.raw.tone_m4a);
 			describe("tags-mp3", R.raw.tags_mp3);
 			describe("tags-m4a", R.raw.tags_m4a);
@@ -217,14 +217,78 @@ public class CodecActivity extends Activity {
 		}
 	}
 
-	/* As a file, since the APK has a .flac compressed. */
-	private void describe(String type, int resource) throws IOException {
-		this.type = type;
-		File file = new File(getCacheDir(), type);
-		file.delete();
-		try (InputStream in = getResources().openRawResource(resource)) {
-			Files.copy(in, file.toPath());
+	/* Files whose type doesn't show in the usual place: QuickTime's without an ftyp atom, FLAC and AAC behind an ID3 tag. */
+	private void startsOtherwise() throws IOException {
+		byte[] mov = MainActivity.bytes(this, R.raw.tone_mov);
+		for (String atom : new String[] {"free", "skip", "wide", "mdat", "moov"})
+			samples("first-" + atom, startingWith(mov, atom));
+		byte[] flac = tagged(MainActivity.bytes(this, R.raw.tags_flac));
+		samples("id3-flac", flac);
+		describe("id3-flac", flac);
+		ByteArrayOutputStream aac = new ByteArrayOutputStream();
+		for (byte[] packet : adts(read(R.raw.packets_aac), 4, 2).packets)
+			aac.write(packet);
+		samples("id3-aac", tagged(aac.toByteArray()));
+	}
+
+	/* tone_mov.mov is wide, 8 bytes, mdat, 10510, and moov, whose stco has mdat's one chunk at 11421. */
+	private static byte[] startingWith(byte[] mov, String atom) {
+		ByteBuffer out = ByteBuffer.wrap(mov.clone());
+		int chunk = 11421;
+		if (atom.equals("moov")) {
+			out.put(mov, 10518, mov.length - 10518).put(mov, 0, 10518);
+			chunk -= 10518;
+			out.putInt(chunk, mov.length - 10518 + 16);
+		} else if (atom.equals("mdat")) {
+			out.put(mov, 8, mov.length - 8).putInt(chunk - 8, 8);
+			return Arrays.copyOf(out.array(), mov.length - 8);
+		} else {
+			out.position(4);
+			out.put(atom.getBytes(StandardCharsets.US_ASCII));
 		}
+		return out.array();
+	}
+
+	/* An ID3v2.4 tag with a title in front. */
+	private static byte[] tagged(byte[] file) {
+		return ByteBuffer.allocate(file.length + 33)
+		    .put("ID3".getBytes(StandardCharsets.US_ASCII)).put(new byte[] {4, 0, 0, 0, 0, 0, 23})
+		    .put("TIT2".getBytes(StandardCharsets.US_ASCII)).put(new byte[] {0, 0, 0, 13, 0, 0, 3})
+		    .put("Another tone".getBytes(StandardCharsets.US_ASCII)).put(file).array();
+	}
+
+	private void samples(String type, byte[] bytes) throws IOException {
+		this.type = type;
+		File file = file(bytes);
+		MediaExtractor extractor = new MediaExtractor();
+		try {
+			extractor.setDataSource(file.getPath());
+			extractor.selectTrack(0);
+			int count = 1;
+			while (extractor.advance())
+				count++;
+			log("samples " + count + " type " + extractor.getTrackFormat(0).getString(MediaFormat.KEY_MIME));
+		} catch (IOException e) {
+			log("IOException");
+		}
+		extractor.release();
+		file.delete();
+	}
+
+	private File file(byte[] bytes) throws IOException {
+		File file = new File(getCacheDir(), type);
+		Files.write(file.toPath(), bytes);
+		return file;
+	}
+
+	private void describe(String type, int resource) throws IOException {
+		describe(type, MainActivity.bytes(this, resource));
+	}
+
+	/* As a file, since the APK has a .flac compressed. */
+	private void describe(String type, byte[] bytes) throws IOException {
+		this.type = type;
+		File file = file(bytes);
 		MediaMetadataRetriever retriever = new MediaMetadataRetriever();
 		try {
 			retriever.setDataSource(file.getPath());

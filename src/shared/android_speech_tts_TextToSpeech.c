@@ -62,7 +62,11 @@ JNIEXPORT jboolean JNICALL Java_android_speech_tts_TextToSpeech_nativeIsSpeaking
 
 static void set_string(JNIEnv *env, jobjectArray array, int i, const char *utf8)
 {
+	if ((*env)->ExceptionCheck(env)) // an OutOfMemoryError
+		return;
 	jstring string = utf8_to_jstring(env, utf8);
+	if (!string)
+		return;
 	(*env)->SetObjectArrayElement(env, array, i, string);
 	(*env)->DeleteLocalRef(env, string);
 }

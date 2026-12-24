@@ -7,15 +7,24 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.concurrent.CountDownLatch;
 
-/* One file over http://127.0.0.1: with range requests, or live, a stream without a length that closes at its end. */
+/* One file over http://127.0.0.1: with range requests, or live, a stream without a length that closes at its end.
+ * It may keep its answers back for a while. */
 class FileServer {
 	private final ServerSocket socket;
 	private final byte[] file;
 	private final String type;
 	private final boolean live;
+	private final CountDownLatch answers;
 
 	FileServer(byte[] file, String type, boolean live) throws IOException {
+		this(file, type, live, new CountDownLatch(0));
+	}
+
+	/* Silent until answers is counted down. */
+	FileServer(byte[] file, String type, boolean live, CountDownLatch answers) throws IOException {
+		this.answers = answers;
 		this.file = file;
 		this.type = type;
 		this.live = live;
@@ -68,6 +77,7 @@ class FileServer {
 						to = Math.min(to, Integer.parseInt(ends[1]));
 					part = true;
 				}
+				answers.await();
 				OutputStream out = open.getOutputStream();
 				if (live) {
 					out.write(("HTTP/1.1 200 OK\r\nContent-Type: " + type + "\r\nConnection: close\r\n\r\n").getBytes());
@@ -81,7 +91,7 @@ class FileServer {
 					out.write(file, from, to - from + 1);
 				out.flush();
 			}
-		} catch (IOException e) {
+		} catch (IOException | InterruptedException e) {
 			// the player hung up
 		}
 	}

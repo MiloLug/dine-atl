@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <sys/types.h>
 
 /* Every entry point calls it; the first call makes the session queue and activates the session
  * (an inactive session's outputVolume and IO buffer go stale). */
@@ -37,12 +38,13 @@ void media_ios_speech_resume(void);
  * starts meanwhile; it plays on unless media_ios_engine_held. */
 void media_ios_players_hold(void);
 void media_ios_players_resume(void);
-/* sound.m's: the AudioFileTypeID that a file's first 8 bytes tell, 0: none known. */
-uint32_t media_ios_file_type(const unsigned char *magic);
+/* sound.m's: the AudioFileTypeID that a file's first bytes tell, 0: none known; start, unless NULL: where
+ * they are, behind the ID3 tags that MP3, AAC and FLAC files may begin with. */
+uint32_t media_ios_file_type(int fd, off_t *start);
 #ifdef __OBJC__
 /* sound.m's: the same as AVURLAssetOverrideMIMETypeKey wants it, nil: none known. */
 @class NSString;
-NSString *media_ios_mime(const unsigned char *magic);
+NSString *media_ios_mime(uint32_t type);
 /* extractor.m's: the file it reads, until its close. */
 @class AVURLAsset;
 struct media_extractor;

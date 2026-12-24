@@ -22,7 +22,7 @@ JNIEXPORT jintArray JNICALL Java_android_atl_ATLAudioFocus_nativeTakeHostEvents(
 	int n;
 	int *events = media_focus_take(&n);
 	jintArray array = (*env)->NewIntArray(env, n);
-	if (n)
+	if (array && n)
 		(*env)->SetIntArrayRegion(env, array, 0, n, events);
 	free(events);
 	return array;
@@ -60,6 +60,10 @@ void media_java_app_end(struct atl_app *app)
 		return; // Java never saw it; a null app in ATLAudioFocus names the host
 	JNIEnv *env = get_jni_env();
 	jc_AudioTrack_atlAppEnded(env, app->record);
+	exit_on_exception(env);
+	jc_MediaCodec_atlAppEnded(env, app->record);
+	exit_on_exception(env);
+	jc_Ringtone_atlAppEnded(env, app->record);
 	exit_on_exception(env);
 	jc_ATLMediaSource_appEnded(env, app->record);
 	exit_on_exception(env);

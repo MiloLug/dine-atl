@@ -171,6 +171,13 @@ public class Ringtone {
 		}
 	}
 
+	/** @hide From C, once app's players ended: no completion comes to take its ringtones out. */
+	public static void atlAppEnded(ATLLoadedApp app) {
+		synchronized (app.playing_ringtones) {
+			app.playing_ringtones.clear();
+		}
+	}
+
 	public boolean isPlaying() {
 		return mLocalPlayer != null && mLocalPlayer.isPlaying();
 	}

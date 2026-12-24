@@ -61,7 +61,8 @@ static void let_go(struct extractor *extractor)
 	pthread_mutex_unlock(&extractor->lock);
 }
 
-// the selected track whose next sample is the earliest, of two the one selected first; NULL at the end of all
+// the selected track whose next sample is the earliest, of two the one selected first; NULL at the end of all, and
+// while one can't read: no other's sample goes ahead of its
 static struct track *current(struct extractor *extractor)
 {
 	struct track *first = NULL;
@@ -70,7 +71,10 @@ static struct track *current(struct extractor *extractor)
 		if (!track->media)
 			continue;
 		if (!track->there && !track->ended) {
-			track->there = media_track_read(track->media, &track->sample);
+			enum media_track_result result = media_track_read(track->media, &track->sample);
+			if (result == MEDIA_TRACK_LATER)
+				return NULL;
+			track->there = result == MEDIA_TRACK_SAMPLE;
 			track->ended = !track->there;
 		}
 		if (!track->there)
@@ -117,7 +121,33 @@ JNIEXPORT jint JNICALL Java_android_media_MediaExtractor_native_1count(JNIEnv *e
 	return n;
 }
 
-// numbers: MediaExtractor.FORMAT_*; the answer: the MIME type, the language, csd-0 to csd-2
+// the MIME type, the language, csd-0 to csd-2; NULL: an OutOfMemoryError is pending
+static jobjectArray format_objects(JNIEnv *env, const struct media_track_format *format)
+{
+	jobjectArray objects = (*env)->NewObjectArray(env, 2 + MEDIA_TRACK_CSD, jc_class(env, JC_CLASS_Object), NULL);
+	jstring mime = objects ? _JSTRING(format->mime) : NULL;
+	if (!mime)
+		return NULL;
+	(*env)->SetObjectArrayElement(env, objects, 0, mime);
+	if (format->language) {
+		jstring language = utf8_to_jstring(env, format->language);
+		if (!language)
+			return NULL;
+		(*env)->SetObjectArrayElement(env, objects, 1, language);
+	}
+	for (int i = 0; i < MEDIA_TRACK_CSD; i++) {
+		if (!format->csd[i].size)
+			continue;
+		jbyteArray csd = (*env)->NewByteArray(env, format->csd[i].size);
+		if (!csd)
+			return NULL;
+		(*env)->SetByteArrayRegion(env, csd, 0, format->csd[i].size, format->csd[i].data);
+		(*env)->SetObjectArrayElement(env, objects, 2 + i, csd);
+	}
+	return objects;
+}
+
+// numbers: MediaExtractor.FORMAT_*; the answer: format_objects'
 JNIEXPORT jobjectArray JNICALL Java_android_media_MediaExtractor_native_1format(JNIEnv *env, jclass class, jlong handle, jint index, jlongArray numbers)
 {
 	struct extractor *extractor = hold(handle);
@@ -134,17 +164,7 @@ JNIEXPORT jobjectArray JNICALL Java_android_media_MediaExtractor_native_1format(
 			[android_media_MediaExtractor_FORMAT_FRAME_RATE] = format->frame_rate,
 		};
 		(*env)->SetLongArrayRegion(env, numbers, 0, android_media_MediaExtractor_FORMAT_NUMBERS, values);
-		answer = (*env)->NewObjectArray(env, 2 + MEDIA_TRACK_CSD, jc_class(env, JC_CLASS_Object), NULL);
-		(*env)->SetObjectArrayElement(env, answer, 0, _JSTRING(format->mime));
-		if (format->language)
-			(*env)->SetObjectArrayElement(env, answer, 1, utf8_to_jstring(env, format->language));
-		for (int i = 0; i < MEDIA_TRACK_CSD; i++) {
-			if (!format->csd[i].size)
-				continue;
-			jbyteArray csd = (*env)->NewByteArray(env, format->csd[i].size);
-			(*env)->SetByteArrayRegion(env, csd, 0, format->csd[i].size, format->csd[i].data);
-			(*env)->SetObjectArrayElement(env, answer, 2 + i, csd);
-		}
+		answer = format_objects(env, format);
 	}
 	let_go(extractor);
 	return answer;
@@ -193,7 +213,7 @@ JNIEXPORT jboolean JNICALL Java_android_media_MediaExtractor_native_1advance(JNI
 	return track != NULL;
 }
 
-// into the direct buffer, or into array; the size, -1 at the end, -2 when it has no room
+// into the direct buffer, or into array; the size, -1 at the end or while the host refuses, -2 when it has no room
 JNIEXPORT jint JNICALL Java_android_media_MediaExtractor_native_1read(JNIEnv *env, jclass class, jlong handle, jobject buffer, jbyteArray array,
                                                                       jint offset, jint room)
 {
@@ -213,7 +233,7 @@ JNIEXPORT jint JNICALL Java_android_media_MediaExtractor_native_1read(JNIEnv *en
 	return size;
 }
 
-// sample: MediaExtractor.SAMPLE_*; false at the end
+// sample: MediaExtractor.SAMPLE_*; false at the end or while the host refuses
 JNIEXPORT jboolean JNICALL Java_android_media_MediaExtractor_native_1sample(JNIEnv *env, jclass class, jlong handle, jlongArray sample)
 {
 	struct extractor *extractor = hold(handle);

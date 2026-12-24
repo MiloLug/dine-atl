@@ -170,7 +170,27 @@ public class MediaMetadataRetrieverTest extends android.test.InstrumentationTest
 			assertEquals("source " + i, "Dine tone", retriever.extractMetadata(METADATA_KEY_TITLE));
 			assertEquals("1045", retriever.extractMetadata(METADATA_KEY_DURATION));
 		}
+		retriever.release();
 		assertEquals("its copies are gone", 0, copied());
+	}
+
+	// as AOSP keeps one: an app may hand the same object to a player next
+	public void testADataSourceStaysOpenUntilTheNextSource() throws Exception {
+		Data refused = new Data(new byte[5000]);
+		assertThrows(RuntimeException.class, () -> retriever.setDataSource(refused));
+		assertTrue("one that failed is let go", refused.closed);
+		if (!reads())
+			return;
+		Data first = new Data(bytes(R.raw.tone_m4a)), second = new Data(bytes(R.raw.tags_mp3));
+		retriever.setDataSource(first);
+		assertFalse(first.closed);
+		retriever.setDataSource(second);
+		assertTrue(first.closed);
+		assertFalse(second.closed);
+		assertEquals("2019", retriever.extractMetadata(METADATA_KEY_YEAR));
+		assertFalse(second.closed);
+		retriever.release();
+		assertTrue(second.closed);
 	}
 
 	public void testRefusedSources() throws Exception {
@@ -195,6 +215,7 @@ public class MediaMetadataRetrieverTest extends android.test.InstrumentationTest
 
 	private static final class Data extends MediaDataSource {
 		private final byte[] bytes;
+		volatile boolean closed;
 
 		Data(byte[] bytes) {
 			this.bytes = bytes;
@@ -215,6 +236,8 @@ public class MediaMetadataRetrieverTest extends android.test.InstrumentationTest
 		}
 
 		@Override
-		public void close() {}
+		public void close() {
+			closed = true;
+		}
 	}
 }

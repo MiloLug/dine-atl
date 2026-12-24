@@ -59,9 +59,13 @@ static bool decode_vorbis(int fd, float **pcm, uint64_t *count, int *channels, i
 	return ok;
 }
 
-// the file comes as a descriptor: the type from its first bytes
-AudioFileTypeID media_ios_file_type(const unsigned char *magic)
+static AudioFileTypeID type_of(const unsigned char *magic)
 {
+	// an MP4 file begins with ftyp, a QuickTime one with any of these
+	static const char *const atoms[] = {"ftyp", "moov", "mdat", "wide", "free", "skip"};
+	for (int i = 0; i < sizeof(atoms) / sizeof(*atoms); i++)
+		if (!memcmp(magic + 4, atoms[i], 4))
+			return kAudioFileM4AType;
 	if (!memcmp(magic, "RIFF", 4))
 		return kAudioFileWAVEType;
 	if (!memcmp(magic, "FORM", 4))
@@ -70,20 +74,33 @@ AudioFileTypeID media_ios_file_type(const unsigned char *magic)
 		return kAudioFileCAFType;
 	if (!memcmp(magic, "fLaC", 4))
 		return kAudioFileFLACType;
-	if (!memcmp(magic + 4, "ftyp", 4))
-		return kAudioFileM4AType;
 	if (!memcmp(magic, "#!AMR", 5))
 		return kAudioFileAMRType;
 	if (magic[0] == 0xff && (magic[1] & 0xf6) == 0xf0)
 		return kAudioFileAAC_ADTSType;
-	if (!memcmp(magic, "ID3", 3) || (magic[0] == 0xff && (magic[1] & 0xe0) == 0xe0))
+	if (magic[0] == 0xff && (magic[1] & 0xe0) == 0xe0)
 		return kAudioFileMP3Type;
 	return 0;
 }
 
-NSString *media_ios_mime(const unsigned char *magic)
+AudioFileTypeID media_ios_file_type(int fd, off_t *start)
 {
-	switch (media_ios_file_type(magic)) {
+	unsigned char magic[10] = {0};
+	off_t at = 0;
+	while (pread(fd, magic, sizeof(magic), at) == sizeof(magic) && !memcmp(magic, "ID3", 3)) {
+		at += 10 + (magic[5] & 0x10 ? 10 : 0); // the header, and a footer
+		at += (magic[6] & 0x7f) << 21 | (magic[7] & 0x7f) << 14 | (magic[8] & 0x7f) << 7 | (magic[9] & 0x7f);
+		memset(magic, 0, sizeof(magic));
+	}
+	if (start)
+		*start = at;
+	AudioFileTypeID type = type_of(magic);
+	return at && type != kAudioFileFLACType && type != kAudioFileAAC_ADTSType ? kAudioFileMP3Type : type;
+}
+
+NSString *media_ios_mime(AudioFileTypeID type)
+{
+	switch (type) {
 	case kAudioFileWAVEType:
 		return @"audio/wav";
 	case kAudioFileAIFFType:
@@ -93,7 +110,7 @@ NSString *media_ios_mime(const unsigned char *magic)
 	case kAudioFileFLACType:
 		return @"audio/flac";
 	case kAudioFileM4AType:
-		return @"video/mp4"; // of its sound too
+		return @"video/mp4"; // of its sound and a QuickTime file too
 	case kAudioFileAMRType:
 		return @"audio/amr";
 	case kAudioFileAAC_ADTSType:
@@ -169,13 +186,13 @@ static bool decode_file(int fd, AudioFileTypeID type, float **pcm, uint64_t *cou
 
 bool media_voices_decode(int fd, struct media_pcm *pcm)
 {
-	unsigned char magic[8] = {0};
+	char magic[4];
 	ssize_t got = pread(fd, magic, sizeof(magic), 0);
 	if (got < 0)
 		return false;
 	return got >= 4 && !memcmp(magic, "OggS", 4)
 	           ? decode_vorbis(fd, &pcm->samples, &pcm->frames, &pcm->channels, &pcm->rate)
-	           : decode_file(fd, media_ios_file_type(magic), &pcm->samples, &pcm->frames, &pcm->channels, &pcm->rate);
+	           : decode_file(fd, media_ios_file_type(fd, NULL), &pcm->samples, &pcm->frames, &pcm->channels, &pcm->rate);
 }
 
 // the render thread's

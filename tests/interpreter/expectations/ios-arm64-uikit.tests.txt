@@ -22,12 +22,15 @@ keyboard:resize-ios
 lists:main-ios
 lists:scroll
 looper:main-ios
+media:away-ios
 media:codec-ios
+media:extractor-gives-up-ios
 media:extractor-interrupted-ios
 media:extractor-waits-ios
 media:main-ios
 media:player-ios
 media:player-loop-ios
+media:player-paused-ios
 media:speech-ios
 nav:immersive-ios
 nav:insets-loop-ios

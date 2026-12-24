@@ -26,8 +26,10 @@ JNIEXPORT jobjectArray JNICALL Java_android_atl_ATLMediaCodec_types(JNIEnv *env,
 	const struct media_codec_type *types;
 	int n = media_codec_types(&types);
 	jobjectArray array = (*env)->NewObjectArray(env, 2 * n, jc_class(env, JC_CLASS_String), NULL);
-	for (int i = 0; i < 2 * n; i++) {
+	for (int i = 0; array && i < 2 * n; i++) {
 		jstring string = _JSTRING(i % 2 ? types[i / 2].mime : types[i / 2].name);
+		if (!string)
+			return NULL;
 		(*env)->SetObjectArrayElement(env, array, i, string);
 		(*env)->DeleteLocalRef(env, string);
 	}
@@ -53,13 +55,18 @@ JNIEXPORT jlong JNICALL Java_android_atl_ATLMediaCodec_nativeOpen(JNIEnv *env, j
 	codec->media = media;
 	pthread_mutex_init(&codec->lock, NULL);
 	pthread_mutex_lock(&lock);
-	if (media_service_app_ended(codec->app)) {
-		media_codec_close(media);
-		codec->media = NULL;
+	bool ended = media_service_app_ended(codec->app);
+	if (!ended) {
+		codec->next = codecs;
+		codecs = codec;
 	}
-	codec->next = codecs;
-	codecs = codec;
 	pthread_mutex_unlock(&lock);
+	if (ended) {
+		media_codec_close(media);
+		pthread_mutex_destroy(&codec->lock);
+		free(codec);
+		return 0;
+	}
 	return _INTPTR(codec);
 }
 

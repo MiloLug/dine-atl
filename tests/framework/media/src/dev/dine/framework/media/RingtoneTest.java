@@ -11,6 +11,8 @@ import android.net.Uri;
 import android.provider.Settings;
 import java.io.File;
 import java.nio.file.Files;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 public class RingtoneTest extends android.test.InstrumentationTestCase {
 	private Context context;
@@ -109,6 +111,28 @@ public class RingtoneTest extends android.test.InstrumentationTestCase {
 			step(50);
 			waitForEnd(ringtone);
 			ringtone.stop();
+		});
+	}
+
+	public void testItsAppsEnd() throws Exception {
+		onSink(() -> {
+			ATLLoadedApp other = ATLTestHooks.newApp(ATLLoadedApp.ofCurrentThread().pkg);
+			FutureTask<Ringtone> made = new FutureTask<>(() -> {
+				Ringtone ringtone = RingtoneManager.getRingtone(context, Uri.fromFile(file));
+				ringtone.play();
+				return ringtone;
+			});
+			new Thread(other.group, made).start();
+			Ringtone theirs = made.get(5, TimeUnit.SECONDS), ours = ringtone();
+			play(ours);
+			assertTrue(theirs.isPlaying());
+			assertTrue(other.playing_ringtones.contains(theirs));
+			ATLTestHooks.endApp(other);
+			assertFalse(theirs.isPlaying());
+			assertTrue("else the app's record holds it", other.playing_ringtones.isEmpty());
+			assertTrue(ours.isPlaying());
+			assertTrue(ATLLoadedApp.ofCurrentThread().playing_ringtones.contains(ours));
+			ours.stop();
 		});
 	}
 

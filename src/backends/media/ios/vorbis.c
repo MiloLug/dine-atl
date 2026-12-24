@@ -185,7 +185,7 @@ static void *main_of(void *data)
 			v->total = total;
 			media_out_gain(out, v->left, v->right);
 			pthread_mutex_unlock(&v->lock);
-			atl_upcall_media_player(v->token, MEDIA_PLAYER_PREPARED, (int)(total * 1000 / rate), 0);
+			atl_upcall_media_player(v->token, MEDIA_PLAYER_PREPARED, (int)(total * 1000 / rate), 1);
 			play(v, decoder);
 		}
 		stb_vorbis_close(decoder);

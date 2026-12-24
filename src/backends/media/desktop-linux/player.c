@@ -652,7 +652,7 @@ static void prepared(struct media_player *p)
 	}
 	p->retune = p->speed != 1;
 	p->prepared = true;
-	atl_upcall_media_player(p->token, MEDIA_PLAYER_PREPARED, (int)p->duration_ms, 0);
+	atl_upcall_media_player(p->token, MEDIA_PLAYER_PREPARED, (int)p->duration_ms, !p->seekable);
 }
 
 static GstSeekFlags seek_flags(enum media_player_seek_mode mode)

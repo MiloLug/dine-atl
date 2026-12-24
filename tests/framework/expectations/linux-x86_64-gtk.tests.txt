@@ -789,6 +789,7 @@ dev.dine.framework.media.MediaExtractorTest#testTheAppsCloseRunsWithoutALock
 dev.dine.framework.media.MediaExtractorTest#testTheToneThroughACodec
 dev.dine.framework.media.MediaExtractorTest#testTwoTracksInOrder
 dev.dine.framework.media.MediaExtractorTest#testVideoSamples
+dev.dine.framework.media.MediaMetadataRetrieverTest#testADataSourceStaysOpenUntilTheNextSource
 dev.dine.framework.media.MediaMetadataRetrieverTest#testRefusedSources
 dev.dine.framework.media.MediaMetadataRetrieverTest#testSources
 dev.dine.framework.media.MediaMetadataRetrieverTest#testTags
@@ -827,6 +828,7 @@ dev.dine.framework.media.MediaSessionTest#testRating
 dev.dine.framework.media.RingtoneTest#testAFileThatIsNotThere
 dev.dine.framework.media.RingtoneTest#testAttributes
 dev.dine.framework.media.RingtoneTest#testDefaultUris
+dev.dine.framework.media.RingtoneTest#testItsAppsEnd
 dev.dine.framework.media.RingtoneTest#testLoopingAndVolume
 dev.dine.framework.media.RingtoneTest#testPlays
 dev.dine.framework.media.RingtoneTest#testTheRingerIsOn

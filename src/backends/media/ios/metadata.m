@@ -62,13 +62,13 @@ static NSData *block_picture(const uint8_t *block, size_t size)
 }
 
 /* AVFoundation's items leave a FLAC file's picture out. */
-static NSData *flac_picture(const char *path)
+static NSData *flac_picture(const char *path, off_t start)
 {
 	NSData *file = [NSData dataWithContentsOfFile:@(path) options:NSDataReadingMappedIfSafe error:nil];
 	const uint8_t *bytes = file.bytes;
 	size_t size = file.length;
 	bool last = false;
-	for (size_t at = 4; !last && at + 4 <= size;) {
+	for (size_t at = start + 4; !last && at + 4 <= size;) {
 		uint32_t header = big_endian(bytes + at);
 		size_t length = header & 0xffffff;
 		last = header >> 31;
@@ -221,7 +221,7 @@ static void read_other_tags(struct metadata *metadata, NSArray<AVMetadataItem *>
 		found->year = keep(metadata, [date substringToIndex:MIN(date.length, 4)].UTF8String);
 }
 
-static void read_tags(struct metadata *metadata, NSArray<AVMetadataItem *> *items, const char *path, bool flac)
+static void read_tags(struct metadata *metadata, NSArray<AVMetadataItem *> *items, const char *path, bool flac, off_t start)
 {
 	struct media_metadata *found = &metadata->found;
 	found->title = text(metadata, items, @[AVMetadataCommonIdentifierTitle]);
@@ -237,7 +237,7 @@ static void read_tags(struct metadata *metadata, NSArray<AVMetadataItem *> *item
 	} else {
 		read_other_tags(metadata, items);
 	}
-	set_picture(metadata, flac ? flac_picture(path) : item(items, @[AVMetadataCommonIdentifierArtwork]).dataValue);
+	set_picture(metadata, flac ? flac_picture(path, start) : item(items, @[AVMetadataCommonIdentifierArtwork]).dataValue);
 }
 
 static void read_tracks(struct media_metadata *found, AVURLAsset *asset)
@@ -260,9 +260,9 @@ static void read_tracks(struct media_metadata *found, AVURLAsset *asset)
 		found->bit_rate = lrintf(tracks.firstObject.estimatedDataRate);
 }
 
-static const char *mime_of(const unsigned char *magic, bool video)
+static const char *mime_of(uint32_t type, bool video)
 {
-	NSString *mime = media_ios_mime(magic);
+	NSString *mime = media_ios_mime(type);
 	if ([mime isEqualToString:@"video/mp4"])
 		return video ? "video/mp4" : "audio/mp4";
 	if ([mime isEqualToString:@"audio/wav"])
@@ -274,13 +274,15 @@ static const char *mime_of(const unsigned char *magic, bool video)
 
 struct media_metadata *media_metadata_open(const char *path)
 {
-	unsigned char magic[8] = {0};
+	char magic[4] = {0};
 	FILE *file = fopen(path, "rb");
 	if (!file) {
 		perror("media: ios metadata open");
 		return NULL;
 	}
 	fread(magic, 1, sizeof(magic), file);
+	off_t start;
+	uint32_t type = media_ios_file_type(fileno(file), &start);
 	fclose(file);
 	if (!memcmp(magic, "OggS", 4))
 		return open_vorbis(path);
@@ -303,8 +305,8 @@ struct media_metadata *media_metadata_open(const char *path)
 		                     }];
 		dispatch_semaphore_wait(loaded, DISPATCH_TIME_FOREVER);
 		read_tracks(found, asset);
-		read_tags(metadata, asset.metadata, path, !memcmp(magic, "fLaC", 4));
-		found->mime = keep(metadata, mime_of(magic, found->video));
+		read_tags(metadata, asset.metadata, path, type == kAudioFileFLACType, start);
+		found->mime = keep(metadata, mime_of(type, found->video));
 		media_extractor_close(extractor);
 		return found;
 	}

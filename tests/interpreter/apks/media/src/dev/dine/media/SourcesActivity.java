@@ -3,13 +3,12 @@ package dev.dine.media;
 import android.app.Activity;
 import android.content.res.AssetFileDescriptor;
 import android.media.MediaPlayer;
+import android.media.PlaybackParams;
 import android.os.Bundle;
 import android.os.SystemClock;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
@@ -34,17 +33,19 @@ public class SourcesActivity extends Activity {
 			resource("m4a", R.raw.tone_m4a);
 			resource("mp3", R.raw.tone_mp3);
 			resource("ogg", R.raw.blip_ogg);
-			FileServer server = new FileServer(bytes(R.raw.tone_m4a), "audio/mp4", false);
+			FileServer server = new FileServer(MainActivity.bytes(this, R.raw.tone_m4a), "audio/mp4", false);
 			open("http");
 			player.setDataSource(server.url());
 			play();
 			server.close();
-			server = new FileServer(bytes(R.raw.tone_mp3), "audio/mpeg", true);
+			server = new FileServer(MainActivity.bytes(this, R.raw.tone_mp3), "audio/mpeg", true);
 			open("live");
 			player.setDataSource(server.url());
+			player.setPlaybackParams(new PlaybackParams().setSpeed(1.5f));
 			player.prepareAsync();
 			String prepared = event();
 			int duration = player.getDuration();
+			log("speed " + player.getPlaybackParams().getSpeed());
 			player.start();
 			log(prepared + " duration " + duration + " then " + event() + " playing " + player.isPlaying());
 			player.release();
@@ -57,11 +58,33 @@ public class SourcesActivity extends Activity {
 			open("webm");
 			player.setDataSource(file.getPath());
 			play();
+			releaseMany();
 		} catch (IOException | InterruptedException e) {
 			throw new RuntimeException(e);
 		}
 		MainActivity.log("sources done");
 		runOnUiThread(this::finish);
+	}
+
+	/* Released at every stage of a start, for a crash that a state change on its way to a closed player would be. */
+	private void releaseMany() throws IOException {
+		FileServer server = new FileServer(MainActivity.bytes(this, R.raw.tone_m4a), "audio/mp4", false);
+		for (int i = 0; i < 120; i++) {
+			open("many");
+			if (i % 2 == 0) {
+				player.setDataSource(server.url());
+			} else {
+				try (AssetFileDescriptor afd = getResources().openRawResourceFd(R.raw.tone_m4a)) {
+					player.setDataSource(afd);
+				}
+			}
+			player.setOnPreparedListener(MediaPlayer::start);
+			player.prepareAsync();
+			SystemClock.sleep(i);
+			player.release();
+		}
+		server.close();
+		log("released");
 	}
 
 	private void open(String source) {
@@ -80,16 +103,6 @@ public class SourcesActivity extends Activity {
 			player.setDataSource(afd);
 		}
 		play();
-	}
-
-	private byte[] bytes(int resource) throws IOException {
-		ByteArrayOutputStream out = new ByteArrayOutputStream();
-		try (InputStream in = getResources().openRawResource(resource)) {
-			byte[] part = new byte[8192];
-			for (int n; (n = in.read(part)) > 0;)
-				out.write(part, 0, n);
-		}
-		return out.toByteArray();
 	}
 
 	private void log(String line) {

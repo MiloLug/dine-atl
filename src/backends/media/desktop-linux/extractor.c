@@ -643,13 +643,13 @@ static void as_pcm_16(struct bytes *sample, const uint8_t *data, size_t size, in
 	}
 }
 
-bool media_track_read(struct media_track *track, struct media_sample *sample)
+enum media_track_result media_track_read(struct media_track *track, struct media_sample *sample)
 {
 	if (!track->ended && !track->held)
 		track->ended = !next_packet(track);
 	track->held = false;
 	if (track->ended)
-		return false;
+		return MEDIA_TRACK_END;
 	const struct stream *stream = track->stream;
 	const AVPacket *packet = track->packet;
 	enum AVCodecID id = known[stream->type].id;
@@ -669,11 +669,11 @@ bool media_track_read(struct media_track *track, struct media_sample *sample)
 			sample->data = packet->data + header;
 			sample->size -= header;
 		}
-		return true;
+		return MEDIA_TRACK_SAMPLE;
 	}
 	sample->data = track->sample.data;
 	sample->size = track->sample.size;
-	return true;
+	return MEDIA_TRACK_SAMPLE;
 }
 
 /* The metadata. */

@@ -83,6 +83,7 @@ public class MediaMetadataRetriever implements AutoCloseable {
 	private boolean mReleased;
 	private String[] mMetadata; // by METADATA_KEY_*; null: no source
 	private byte[] mPicture;
+	private ATLMediaSource mSource; // an app's MediaDataSource is closed with it: not before the next source or the release
 
 	public MediaMetadataRetriever() {
 	}
@@ -91,24 +92,36 @@ public class MediaMetadataRetriever implements AutoCloseable {
 		ATLMediaSource open() throws IOException;
 	}
 
-	private synchronized void setSource(Source source) {
-		checkRetriever();
-		mMetadata = null;
-		mPicture = null;
-		ATLMediaSource opened = null;
+	private void setSource(Source source) {
+		ATLMediaSource opened = null, unused = null;
 		try {
-			opened = source.open();
-			byte[][] picture = new byte[1][];
-			mMetadata = native_read(opened.open(), picture);
-			mPicture = picture[0];
+			synchronized (this) {
+				checkRetriever();
+				unused = mSource;
+				mSource = null;
+				mMetadata = null;
+				mPicture = null;
+				opened = source.open();
+				byte[][] picture = new byte[1][];
+				mMetadata = native_read(opened.open(), picture);
+				if (mMetadata == null)
+					throw new RuntimeException(SOURCE_FAILED);
+				mPicture = picture[0];
+				mSource = opened;
+				opened = null;
+			}
 		} catch (IOException e) {
 			throw new RuntimeException(SOURCE_FAILED, e);
 		} finally {
-			if (opened != null)
-				opened.close();
+			close(unused);
+			close(opened);
 		}
-		if (mMetadata == null)
-			throw new RuntimeException(SOURCE_FAILED);
+	}
+
+	// calls the app: outside the lock
+	private static void close(ATLMediaSource source) {
+		if (source != null)
+			source.close();
 	}
 
 	private static native String[] native_read(String path, byte[][] picture);
@@ -310,9 +323,20 @@ public class MediaMetadataRetriever implements AutoCloseable {
 		release();
 	}
 
-	public synchronized void release() {
-		mReleased = true;
-		mMetadata = null;
-		mPicture = null;
+	@Override
+	protected void finalize() {
+		release();
+	}
+
+	public void release() {
+		ATLMediaSource source;
+		synchronized (this) {
+			mReleased = true;
+			mMetadata = null;
+			mPicture = null;
+			source = mSource;
+			mSource = null;
+		}
+		close(source);
 	}
 }

@@ -10,9 +10,11 @@
 				<category android:name="android.intent.category.LAUNCHER"/>
 			</intent-filter>
 		</activity>
+		<activity android:name=".AwayActivity"/>
 		<activity android:name=".ByHandActivity"/>
 		<activity android:name=".CodecActivity"/>
 		<activity android:name=".FocusActivity"/>
+		<activity android:name=".GivingUpActivity"/>
 		<activity android:name=".PlayerActivity"/>
 		<activity android:name=".SourcesActivity"/>
 		<activity android:name=".SpeechActivity"/>

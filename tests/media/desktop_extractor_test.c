@@ -85,14 +85,14 @@ static void read_all(struct media_track *track, struct samples *samples)
 	struct media_sample sample;
 	samples->n = 0;
 	samples->bytes = 0;
-	while (samples->n < MAX_SAMPLES && media_track_read(track, &sample) && samples->bytes + sample.size <= sizeof(samples->data)) {
+	while (samples->n < MAX_SAMPLES && media_track_read(track, &sample) == MEDIA_TRACK_SAMPLE && samples->bytes + sample.size <= sizeof(samples->data)) {
 		samples->time_us[samples->n] = sample.time_us;
 		samples->sync[samples->n] = sample.sync;
 		samples->size[samples->n++] = sample.size;
 		memcpy(samples->data + samples->bytes, sample.data, sample.size);
 		samples->bytes += sample.size;
 	}
-	check(!media_track_read(track, &sample), "the end stays the end");
+	check(media_track_read(track, &sample) == MEDIA_TRACK_END, "the end stays the end");
 }
 
 static struct media_extractor *opened(const char *path, int tracks, const struct media_track_format **formats)
@@ -195,8 +195,8 @@ static int64_t seek(struct media_track *track, int64_t time_us, enum media_playe
 {
 	struct media_sample sample;
 	media_track_seek(track, time_us, mode);
-	if (!media_track_read(track, &sample)) {
-		check(!media_track_read(track, &sample), "past the end stays there");
+	if (media_track_read(track, &sample) != MEDIA_TRACK_SAMPLE) {
+		check(media_track_read(track, &sample) == MEDIA_TRACK_END, "past the end stays there");
 		return -1;
 	}
 	check(sample.sync, "a seek ends at a sync sample");
@@ -239,8 +239,8 @@ static void seeks(const char *path, int tracks, int index, int64_t by)
 			check(seek(track, all->time_us[i], mode) == all->time_us[i], "a seek to a sample's time");
 	seek(track, 500000, MEDIA_PLAYER_SEEK_PREVIOUS_SYNC);
 	struct media_sample sample;
-	check(media_track_read(track, &sample) && !sample.sync && sample.time_us > 400000, "reads on from there");
-	check(media_track_read(other, &sample) && near(sample.time_us, 0, by), "another reading keeps its place");
+	check(media_track_read(track, &sample) == MEDIA_TRACK_SAMPLE && !sample.sync && sample.time_us > 400000, "reads on from there");
+	check(media_track_read(other, &sample) == MEDIA_TRACK_SAMPLE && near(sample.time_us, 0, by), "another reading keeps its place");
 	media_track_close(track);
 	media_track_close(other);
 	media_extractor_close(extractor);
@@ -264,7 +264,7 @@ static void sound_seeks(const char *path, int tracks, int index)
 		struct media_sample sample;
 		int n = 0;
 		media_track_seek(track, 0, mode);
-		while (media_track_read(track, &sample))
+		while (media_track_read(track, &sample) == MEDIA_TRACK_SAMPLE)
 			n++;
 		check(n == all->n, "every packet again from 0 on");
 	}
@@ -531,7 +531,7 @@ static void sounds(void)
 	struct media_track *track = media_track_open(extractor, 0);
 	struct media_sample sample;
 	size_t largest = 0;
-	while (media_track_read(track, &sample))
+	while (media_track_read(track, &sample) == MEDIA_TRACK_SAMPLE)
 		largest = sample.size > largest ? sample.size : largest;
 	check(largest > 128 * 1024 * 11 / 10 && (int)largest <= formats->max_sample, "max_sample holds each");
 	media_track_close(track);

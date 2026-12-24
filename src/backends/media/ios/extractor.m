@@ -239,16 +239,15 @@ static void describe(AVAssetTrack *source, struct track *track, struct media_tra
 
 struct media_extractor *media_extractor_open(const char *path)
 {
-	unsigned char magic[8] = {0};
 	FILE *file = fopen(path, "rb");
 	if (!file) {
 		perror("media: ios extractor open");
 		return NULL;
 	}
-	fread(magic, 1, sizeof(magic), file);
+	uint32_t type = media_ios_file_type(fileno(file), NULL);
 	fclose(file);
 	@autoreleasepool {
-		NSString *mime = media_ios_mime(magic);
+		NSString *mime = media_ios_mime(type);
 		if (!mime) { // by its name alone it could be a playlist, which opens other files and URLs
 			NSLog(@"media: ios extractor open: no known file type");
 			return NULL;
@@ -498,10 +497,20 @@ static bool wait_cancelled(const struct media_extractor *extractor)
 	return true;
 }
 
+static int tries(void)
+{
+#ifdef ATL_TEST_HOOKS
+	const char *env = getenv("ATL_TEST_EXTRACTOR_TRIES");
+	if (env)
+		return atoi(env);
+#endif
+	return TRIES;
+}
+
 // to the next sample, from its place before the interruption
 static void go_on(struct media_track *track)
 {
-	for (int i = 0; track->interrupted && i < TRIES; i++) {
+	for (int i = 0, n = tries(); track->interrupted && i < n; i++) {
 		if (i && wait_cancelled(track->extractor)) {
 			track->held = false;
 			return;
@@ -549,15 +558,15 @@ struct media_track *media_track_open(struct media_extractor *extractor, int inde
 	return NULL;
 }
 
-bool media_track_read(struct media_track *track, struct media_sample *sample)
+enum media_track_result media_track_read(struct media_track *track, struct media_sample *sample)
 {
 	@autoreleasepool {
-		if (!track->held)
+		if (!track->held && !track->interrupted)
 			track->held = step(track);
 		if (!track->held)
 			go_on(track);
 		if (!track->held)
-			return false;
+			return track->interrupted ? MEDIA_TRACK_LATER : MEDIA_TRACK_END;
 		track->held = false;
 		track->given = packet_time(track, track->at + track->packets - 1);
 		CMBlockBufferRef block = CMSampleBufferGetDataBuffer(track->buffer);
@@ -581,10 +590,10 @@ bool media_track_read(struct media_track *track, struct media_sample *sample)
 		OSStatus status = CMBlockBufferCopyDataBytes(block, offset, size, track->data);
 		if (status) {
 			NSLog(@"media: ios extractor data: %d", (int)status);
-			return false;
+			return MEDIA_TRACK_END;
 		}
 		*sample = (struct media_sample){track->data, size, time_of(track), true};
-		return true;
+		return MEDIA_TRACK_SAMPLE;
 	}
 }
 

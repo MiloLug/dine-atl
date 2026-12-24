@@ -29,11 +29,11 @@ void media_track_seek(struct media_track *track, int64_t time_us, enum media_pla
 	none_log_once(&logged, "media", "track seek");
 }
 
-bool media_track_read(struct media_track *track, struct media_sample *sample)
+enum media_track_result media_track_read(struct media_track *track, struct media_sample *sample)
 {
 	static atomic_bool logged;
 	none_log_once(&logged, "media", "track read");
-	return false;
+	return MEDIA_TRACK_END;
 }
 
 void media_track_close(struct media_track *track)

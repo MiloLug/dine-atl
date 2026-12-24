@@ -125,7 +125,9 @@ void atl_upcall_media_speech(void *owner, uint64_t utterance, enum media_speech_
 /* What became of the player opened with token. Every backend may call it with its own locks held:
  * it only records the event. */
 enum media_player_event {
-	MEDIA_PLAYER_PREPARED,  // a: the duration in ms, -1 when it has none (a live stream: no seek then)
+	// a: the duration in ms, -1 when it has none (a live stream: no seek then); b: 1 when the source plays
+	// at speed 1 only, which a speed set before then falls back to
+	MEDIA_PLAYER_PREPARED,
 	MEDIA_PLAYER_SEEKED,    // media_player_seek's
 	MEDIA_PLAYER_COMPLETED, // it played its end and holds there
 	MEDIA_PLAYER_BUFFERED,  // a: the percent of the source at hand

@@ -64,6 +64,7 @@ struct media_player {
 static struct media_player *_Atomic last; // the last opened; never freed: a call after its close stays safe to count
 static atomic_int overlaps, after_close, closes;
 static bool refuse_speed;
+static bool prepared_in_speed; // the end of a prepare comes during the speed call, for a source of one speed
 static atomic_bool upcall_in_open;
 static atomic_bool slow_open, in_open;
 
@@ -144,6 +145,8 @@ bool media_player_speed(struct media_player *player, float speed)
 	if (!refuse_speed)
 		player->speed = speed;
 	leave(player);
+	if (prepared_in_speed)
+		atl_upcall_media_player(player->token, MEDIA_PLAYER_PREPARED, -1, 1);
 	return !refuse_speed;
 }
 
@@ -708,6 +711,27 @@ static void gain_and_speed(void)
 	event(last, MEDIA_PLAYER_PREPARED, 100);
 	media_player_service_speed(player, &speed);
 	check(speed == 1, "a speed from before the prepare that the source refuses: 1");
+	media_player_service_release(player);
+
+	player = create(3);
+	media_player_service_set_source(player);
+	media_player_service_set_speed(player, 1.5f, 1);
+	prepare_async(player);
+	media_player_service_speed(player, &speed);
+	check(speed == 1.5f, "a speed from before the prepare");
+	atl_upcall_media_player(last->token, MEDIA_PLAYER_PREPARED, -1, 1);
+	media_player_service_speed(player, &speed);
+	check(speed == 1, "that the source turns out not to play: 1");
+	media_player_service_release(player);
+
+	player = create(3);
+	media_player_service_set_source(player);
+	prepare_async(player);
+	prepared_in_speed = true;
+	media_player_service_set_speed(player, 1.5f, 1);
+	prepared_in_speed = false;
+	media_player_service_speed(player, &speed);
+	check(speed == 1, "that comes as the source turns out not to play it: 1");
 	media_player_service_release(player);
 }
 

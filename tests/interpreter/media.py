@@ -17,7 +17,7 @@ heard, `ByHandActivity` (its Start tone and Stop tone buttons) shows a person.""
 
 import re
 
-from scenario import Scenario, Start, absent, activate, check, ends, logged, source, wait
+from scenario import Scenario, Start, absent, activate, away, check, ends, logged, source, wait
 
 START = Start(source("media"), "dev/dine/media/MainActivity")
 RATE = 48000
@@ -158,6 +158,25 @@ def sources(ctx) -> str | None:
     return None
 
 
+def stood(ctx) -> str | None:
+    """Both players stopped as Dine left the screen, before iOS put its process to sleep."""
+    for name in ("m4a", "ogg"):
+        m = ctx.matches(rf"^media: away {name} stood for (\d+) ms$")
+        if len(m) != 1:
+            return f'{name}: not one "stood for N ms" line'
+        if int(m[0][1]) < 150:
+            return f"{name}: moved until {m[0][1]} ms before the process slept"
+    return None
+
+
+def paused(ctx) -> str | None:
+    """The tone, a second long, ended later than it would have without a pause."""
+    m = ctx.matches(r"^media: player completed after (\d+) ms at 975 playing false on-main true$")
+    if len(m) != 1:
+        return 'not one "media: player completed after N ms at 975" line'
+    return None if 1400 <= int(m[0][1]) <= 3000 else f"completed after {m[0][1]} ms, wanted 1400 to 3000"
+
+
 CODEC = "dev/dine/media/CodecActivity"
 # frames (MediaCodecTest's), those of the packet in the middle, rate, and each channel's tone
 CODECS = {
@@ -182,6 +201,12 @@ FILES = {
     "flac-file": ("audio/flac", 44100, "664c6143800000221000100000038a00048a0ac442f00000ac44e3d5a52400c85f978eebd475ec8a10bf -", 1000000, 44100, 44100 - 5 * 4096, "464399 557278 464399"),
 }
 RAW_FILES = {"wav": 5512, "wav-24": 61740}  # their frames
+# files whose first bytes aren't their type's usual ones: samples, type
+ODD_STARTS = {
+    **{f"first-{atom}": (45, "audio/mp4a-latm") for atom in ("free", "skip", "wide", "mdat", "moov")},
+    "id3-flac": (9, "audio/flac"),
+    "id3-aac": (45, "audio/mp4a-latm"),
+}
 
 
 def tone(ctx, name: str, what: str, frames: int, rate: int, tones: list[int]) -> str | None:
@@ -215,6 +240,12 @@ def extracted(mp4_tracks: int):
         for name, frames in RAW_FILES.items():
             if not ctx.matches(rf"^media: codec {name} frames {frames} different 0 left [01] on-time true$"):  # 1: the chunk's padding
                 return f"{name}: not the file's {frames} frames"
+        for name, (samples, mime) in ODD_STARTS.items():
+            if not ctx.matches(rf"^media: codec {name} samples {samples} type {mime}$"):
+                return f'{name}: no "samples {samples} type {mime}" line'
+        # the title is the ID3 tag's or the FLAC file's own
+        if not ctx.matches(r"^media: codec id3-flac metadata audio/flac\|(Another tone|Dine täg)\|.*\|cover 96 PNG$"):
+            return 'id3-flac: no "metadata audio/flac|title|...|cover 96 PNG" line'
         return None
     return grade
 
@@ -338,7 +369,7 @@ SCENARIOS = [
     # the none backend
     Scenario("codec", Start(START.apk, CODEC), targets=("headless",), steps=[
         ends(0),
-        logged(*(f"^media: codec {name} IOException$" for name in (*CODECS, *FILES, *RAW_FILES)), *(f"^media: codec {name} metadata RuntimeException$" for name in METADATA),
+        logged(*(f"^media: codec {name} IOException$" for name in (*CODECS, *FILES, *RAW_FILES, *ODD_STARTS)), *(f"^media: codec {name} metadata RuntimeException$" for name in (*METADATA, "id3-flac")),
                "^media: codec done$", "^media: none codec types$", "^media: none extractor open$", "^media: none metadata open$"),
     ]),
     Scenario("codec-gtk", Start(START.apk, CODEC), targets=("gtk",), steps=[ends(0), check(codecs), check(extracted(mp4_tracks=2)), check(described)]),
@@ -365,6 +396,13 @@ SCENARIOS = [
         logged("^media: waiting released read -1$", r"^media: waiting release took \d{1,3} ms$"),
         absent("Dine is away for too long"),  # a read that gave up by itself, after a minute
     ]),
+    # a read that gave up for the host's sake is no end: the next ones go on from its place
+    Scenario("extractor-gives-up-ios", Start(START.apk, "dev/dine/media/GivingUpActivity", env={"ATL_TEST_EXTRACTOR_INTERRUPTS": "1", "ATL_TEST_EXTRACTOR_TRIES": "3"}),
+             targets=("ios",), steps=[
+        wait("media: giving-up done", "nav: container dismissed exit"),
+        ends(0),
+        logged("^media: giving-up read -1 -1 false then 45 from 0 end -1$"),
+    ]),
     # the test sink ends each text at once, so the stop finds the minute behind it, started or not
     Scenario("speech", SPEECH, targets=("headless",), serial=True, steps=[ends(0), check(speech("done cut", started=True))]),
     Scenario("speech-gtk", SPEECH, targets=("gtk",), serial=True, steps=[ends(0), check(speech("done cut", started=True))]),
@@ -383,7 +421,24 @@ SCENARIOS = [
         wait("media: sources done", "nav: container dismissed exit"),
         ends(0),
         check(sources),
-        logged("^media: source webm error 1 -1010$", "^media: source live prepared duration -1 then completed playing false$"),
+        logged("^media: source webm error 1 -1010$", "^media: source live speed 1.0$", "^media: source live prepared duration -1 then completed playing false$",
+               "^media: source many released$"),
+    ]),
+    # Dine behind another app for 12 s, longer than a wait for data may take here: players keep their place and play on, and the
+    # http one's wait starts anew
+    Scenario("away-ios", Start(START.apk, "dev/dine/media/AwayActivity", env={"ATL_TEST_PLAYER_STALL_MS": "8000"}), targets=("ios",), steps=[
+        wait("media: away playing"),
+        away(12),
+        wait("media: away done", "nav: container dismissed exit"),
+        ends(0),
+        check(stood),
+        logged("^media: away m4a played on true$", "^media: away ogg played on true$", "^media: away http prepared$"),
+    ]),
+    # iOS stopping an AVPlayer by itself, 300 ms after each start
+    Scenario("player-paused-ios", Start(START.apk, PLAYER, env={"ATL_TEST_PLAYER_PAUSES_MS": "300"}), targets=("ios",), steps=[
+        wait("media: player done", "nav: container dismissed exit"),
+        ends(0),
+        check(paused),
     ]),
     Scenario("player-loop-ios", Start(START.apk, PLAYER), targets=("ios",), steps=[
         wait("media: player done", "nav: container dismissed exit"),

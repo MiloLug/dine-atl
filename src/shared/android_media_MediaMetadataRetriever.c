@@ -20,9 +20,11 @@
 
 static void set_text(JNIEnv *env, jobjectArray values, int key, const char *text)
 {
-	if (!text)
+	if (!text || (*env)->ExceptionCheck(env)) // an OutOfMemoryError
 		return;
 	jstring string = utf8_to_jstring(env, text);
+	if (!string)
+		return;
 	(*env)->SetObjectArrayElement(env, values, key, string);
 	(*env)->DeleteLocalRef(env, string);
 }
@@ -47,6 +49,10 @@ JNIEXPORT jobjectArray JNICALL Java_android_media_MediaMetadataRetriever_native_
 		return NULL;
 
 	jobjectArray values = (*env)->NewObjectArray(env, android_media_MediaMetadataRetriever_METADATA_KEYS, jc_class(env, JC_CLASS_String), NULL);
+	if (!values) {
+		media_metadata_close(found);
+		return NULL;
+	}
 	set_text(env, values, KEY(MIMETYPE), found->mime);
 	set_text(env, values, KEY(TITLE), found->title);
 	set_text(env, values, KEY(ARTIST), found->artist);
@@ -76,7 +82,7 @@ JNIEXPORT jobjectArray JNICALL Java_android_media_MediaMetadataRetriever_native_
 	else if (size && found->duration_us > 0)
 		set_number(env, values, KEY(BITRATE), (int64_t)(size * 8E6 / found->duration_us));
 
-	if (found->picture) {
+	if (found->picture && !(*env)->ExceptionCheck(env)) {
 		jbyteArray bytes = (*env)->NewByteArray(env, (jsize)found->picture_size);
 		if (bytes) { // else an OutOfMemoryError is pending
 			(*env)->SetByteArrayRegion(env, bytes, 0, (jsize)found->picture_size, found->picture);

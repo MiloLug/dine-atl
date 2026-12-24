@@ -2,6 +2,7 @@
 #import <MediaToolbox/MediaToolbox.h>
 #include <math.h>
 #include <stdatomic.h>
+#include <stdlib.h>
 
 #include "src/backends/media/ios/setup.h"
 #include "src/shared/upcall.h"
@@ -11,7 +12,9 @@
  * behind it. All of it runs on the session queue; AVPlayer's calls back hop there. */
 
 // a URL that isn't prepared after this long, or waits this long for data, has failed
-#define STALL_S 60
+#define STALL_MS 60000
+// from iOS pausing a player to it playing on
+#define PLAY_ON_MS 500
 // a looping player's queue holds at least this much sound, for the time a passed item takes to be replaced
 #define LOOP_AHEAD_MS 1000
 #define LOOP_ITEMS_MAX 20
@@ -111,6 +114,7 @@ static void tap_process(MTAudioProcessingTapRef tap, CMItemCount wanted, MTAudio
 	bool seeking;            // the last one of them is under way
 	bool tell;               // it gets a SEEKED
 	int target;              // its place in ms
+	int played_on_at;        // where it stood as iOS paused it, -1: it didn't
 	unsigned waits;
 	bool waiting;
 }
@@ -333,6 +337,16 @@ static void fail_with(DinePlayer *p, NSError *error)
 	fail(p, error_of(error));
 }
 
+static int stall_ms(void)
+{
+#ifdef ATL_TEST_HOOKS
+	const char *env = getenv("ATL_TEST_PLAYER_STALL_MS");
+	if (env)
+		return atoi(env);
+#endif
+	return STALL_MS;
+}
+
 static void watch_stall(DinePlayer *p, bool waiting)
 {
 	if (waiting == p->waiting)
@@ -342,17 +356,18 @@ static void watch_stall(DinePlayer *p, bool waiting)
 	if (!waiting)
 		return;
 	__weak DinePlayer *weak = p;
-	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, STALL_S * (int64_t)NSEC_PER_SEC), media_ios_queue(), ^{
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, stall_ms() * (int64_t)NSEC_PER_MSEC), media_ios_queue(), ^{
 		DinePlayer *still = weak;
 		if (still && !still->ended && still->waiting && still->waits == wait)
 			fail(still, MEDIA_PLAYER_ERROR_TIMED_OUT);
 	});
 }
 
-// a paused player that seeks may wait for data too
+// a paused player that prepares or seeks may wait for data too; in the background none gets any
 static void check_stall(DinePlayer *p)
 {
-	watch_stall(p, p->seeking || p->player.timeControlStatus == AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate);
+	bool waits = !p->prepared || p->seeking || p->player.timeControlStatus == AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate;
+	watch_stall(p, waits && !media_ios_engine_held());
 }
 
 static void item_status(DinePlayer *p, AVPlayerItem *item);
@@ -373,6 +388,42 @@ static void run(DinePlayer *p)
 		item_status(p, p->player.currentItem); // it may have failed while it waited
 	}
 	[p->player play];
+#ifdef ATL_TEST_HOOKS
+	const char *pauses = getenv("ATL_TEST_PLAYER_PAUSES_MS"); // as iOS may, that long after a start by the app
+	if (pauses && p->played_on_at == -1) {
+		__weak DinePlayer *weak = p;
+		dispatch_after(dispatch_time(DISPATCH_TIME_NOW, atoi(pauses) * (int64_t)NSEC_PER_MSEC), media_ios_queue(), ^{
+			DinePlayer *still = weak;
+			[still->player pause];
+		});
+	}
+#endif
+}
+
+static bool stopped_by_host(DinePlayer *p)
+{
+	return !p->ended && p->playing && p->prepared && !p->seeking && !p->end_untold && !media_ios_engine_held()
+	       && p->player.timeControlStatus == AVPlayerTimeControlStatusPaused;
+}
+
+// iOS may pause a player by itself; at once an interruption or an end may still be about to be told. One that
+// got nowhere since stays paused.
+static void play_on(DinePlayer *p)
+{
+	if (!stopped_by_host(p))
+		return;
+	__weak DinePlayer *weak = p;
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, PLAY_ON_MS * (int64_t)NSEC_PER_MSEC), media_ios_queue(), ^{
+		DinePlayer *still = weak;
+		if (!still || !stopped_by_host(still))
+			return;
+		int at = ms_of(still->player.currentTime);
+		if (at == still->played_on_at)
+			return;
+		still->played_on_at = at;
+		NSLog(@"media: ios player: iOS paused it at %d ms", at);
+		run(still);
+	});
 }
 
 static void seek_item(DinePlayer *p, int ms, CMTime before, CMTime after, bool again)
@@ -460,8 +511,8 @@ static void item_status(DinePlayer *p, AVPlayerItem *item)
 		if (p->balance)
 			add_tap(p, item);
 		set_queue(p);
-		watch_stall(p, false);
-		atl_upcall_media_player(p->token, MEDIA_PLAYER_PREPARED, p->duration, 0);
+		check_stall(p);
+		atl_upcall_media_player(p->token, MEDIA_PLAYER_PREPARED, p->duration, p->duration < 0);
 		if (p->remote)
 			item_loaded(p, item);
 	}
@@ -476,8 +527,10 @@ static void item_status(DinePlayer *p, AVPlayerItem *item)
 			item_status(self, object);
 		else if (context == &loaded_context)
 			item_loaded(self, object);
-		else if (!self->ended && self->prepared)
+		else if (!self->ended) {
 			check_stall(self);
+			play_on(self);
+		}
 	});
 }
 
@@ -503,6 +556,7 @@ void media_ios_players_hold(void)
 {
 	for (DinePlayer *p in players) {
 		[p->player pause];
+		watch_stall(p, false);
 		if (p->vorbis)
 			media_ios_vorbis_hold(p->vorbis, true);
 	}
@@ -512,8 +566,10 @@ void media_ios_players_resume(void)
 {
 	bool held = media_ios_engine_held();
 	for (DinePlayer *p in players) {
-		if (p->player)
+		if (p->player) {
+			check_stall(p);
 			run(p);
+		}
 		if (p->vorbis)
 			media_ios_vorbis_hold(p->vorbis, held);
 	}
@@ -529,12 +585,12 @@ static void open_asset(DinePlayer *p, NSURL *url, NSDictionary *options)
 	p->player.actionAtItemEnd = AVPlayerActionAtItemEndPause;
 	[p->player addObserver:p forKeyPath:@"timeControlStatus" options:0 context:&control_context];
 	[p->player insertItem:new_item(p) afterItem:nil];
-	watch_stall(p, true);
+	check_stall(p);
 }
 
 static void open_file(DinePlayer *p, NSString *path)
 {
-	unsigned char magic[8] = {0};
+	char magic[4] = {0};
 	FILE *file = fopen(path.fileSystemRepresentation, "rb");
 	if (!file) {
 		fail(p, MEDIA_PLAYER_ERROR_IO);
@@ -546,10 +602,11 @@ static void open_file(DinePlayer *p, NSString *path)
 		p->vorbis = media_ios_vorbis_open(p->token, file, media_ios_engine_held());
 		return;
 	}
+	uint32_t type = media_ios_file_type(fileno(file), NULL);
 	fclose(file);
 	NSMutableDictionary *options = [@{AVURLAssetPreferPreciseDurationAndTimingKey: @YES} mutableCopy];
 	// a resource's copy has no extension
-	options[AVURLAssetOverrideMIMETypeKey] = media_ios_mime(magic);
+	options[AVURLAssetOverrideMIMETypeKey] = media_ios_mime(type);
 	open_asset(p, [NSURL fileURLWithPath:path], options);
 }
 
@@ -610,6 +667,7 @@ void media_player_start(struct media_player *player)
 		if (!p->player)
 			return;
 		p->playing = true;
+		p->played_on_at = -1;
 		if (p->completed)
 			seek(p, 0, kCMTimeZero, kCMTimeZero, false);
 		else
@@ -725,5 +783,9 @@ void media_player_close(struct media_player *player)
 	on_queue(^{
 		let_go(p);
 		[players removeObjectIdenticalTo:p];
+		// KVO on the main queue may still be in p's observer: the last reference goes there
+		dispatch_async(dispatch_get_main_queue(), ^{
+			(void)p;
+		});
 	});
 }

@@ -200,7 +200,7 @@ static void call_all(void)
 		check(media_extractor_tracks(NULL, &formats) == 0 && !formats, "no track");
 		check(!media_track_open(NULL, 0), "no track opens");
 		media_track_seek(NULL, 0, MEDIA_PLAYER_SEEK_PREVIOUS_SYNC);
-		check(!media_track_read(NULL, &sample), "no sample");
+		check(media_track_read(NULL, &sample) == MEDIA_TRACK_END, "no sample");
 		media_track_close(NULL);
 		media_extractor_cancel(NULL);
 		media_extractor_close(NULL);

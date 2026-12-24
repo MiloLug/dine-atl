@@ -495,11 +495,18 @@ int media_player_service_set_speed(struct media_service_player *player, float sp
 	if (paused)
 		atl_media_player_pause(player->backend);
 	if (!ended && status == MEDIA_PLAYER_OK && speed != 0) {
+		pthread_mutex_lock(&lock);
+		float before = player->speed;
+		player->speed = speed; // first: a prepare that ends meanwhile may set it to 1
+		pthread_mutex_unlock(&lock);
 		if (player->backend && !atl_media_player_speed(player->backend, speed)) {
 			status = MEDIA_PLAYER_BAD_VALUE;
+			pthread_mutex_lock(&lock);
+			if (player->speed == speed)
+				player->speed = before;
+			pthread_mutex_unlock(&lock);
 		} else {
 			pthread_mutex_lock(&lock);
-			player->speed = speed;
 			state = player->state;
 			pthread_mutex_unlock(&lock);
 			if (state & (STATE(PREPARED) | STATE(PAUSED) | STATE(COMPLETE)))
@@ -683,6 +690,8 @@ void atl_upcall_media_player(uint64_t token, enum media_player_event event, int 
 		case MEDIA_PLAYER_PREPARED:
 			if (player->preparing) {
 				player->duration = a;
+				if (b)
+					player->speed = 1;
 				prepared(player);
 			}
 			break;

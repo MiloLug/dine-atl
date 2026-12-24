@@ -20,6 +20,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -401,7 +402,7 @@ public class MediaCodecTest extends android.test.InstrumentationTestCase {
 		assertEquals(MediaCodec.INFO_TRY_AGAIN_LATER, codec.dequeueOutputBuffer(info, 100000));
 		long waited = System.nanoTime() - start;
 		assertTrue("waited " + waited, waited >= 100000000L);
-		int input = codec.dequeueInputBuffer(0);
+		final int input = codec.dequeueInputBuffer(0);
 		while (codec.dequeueInputBuffer(0) >= 0)
 			;
 		start = System.nanoTime();
@@ -417,8 +418,24 @@ public class MediaCodecTest extends android.test.InstrumentationTestCase {
 		assertEquals("a packet wakes the output side", MediaCodec.INFO_OUTPUT_FORMAT_CHANGED, (int)output.get(5, TimeUnit.SECONDS));
 		assertEquals("and gives its buffer back", input, (int)free.get(5, TimeUnit.SECONDS));
 
+		FutureTask<Long> interrupted = new FutureTask<>(() -> {
+			Thread.currentThread().interrupt();
+			long since = System.nanoTime();
+			assertEquals(MediaCodec.INFO_TRY_AGAIN_LATER, codec.dequeueInputBuffer(100000));
+			long took = System.nanoTime() - since;
+			assertTrue("its flag stays", Thread.currentThread().isInterrupted());
+			assertEquals("a wait without an end finds the next buffer", input, codec.dequeueInputBuffer(FOREVER));
+			return took;
+		});
+		new Thread(interrupted).start();
+		Thread.sleep(300);
+		fill(codec, input, stream.packets.get(1), 0, 0);
+		waited = interrupted.get(5, TimeUnit.SECONDS);
+		assertTrue("an interrupt cut the wait to " + waited, waited >= 100000000L);
+
 		FutureTask<Integer> stopped = task(() -> {
-			codec.dequeueOutputBuffer(new MediaCodec.BufferInfo(), FOREVER);
+			while (codec.dequeueOutputBuffer(new MediaCodec.BufferInfo(), 0) >= 0)
+				;
 			try {
 				return codec.dequeueOutputBuffer(new MediaCodec.BufferInfo(), FOREVER);
 			} catch (IllegalStateException e) {
@@ -663,13 +680,24 @@ public class MediaCodecTest extends android.test.InstrumentationTestCase {
 		MediaCodec theirs = made.get(5, TimeUnit.SECONDS);
 		MediaCodec ours = started(stream);
 		assertEquals(before + 2, ATLTestHooks.openMediaCodecs());
+		FutureTask<Integer> waiting = task(() -> theirs.dequeueOutputBuffer(new MediaCodec.BufferInfo(), FOREVER));
+		Thread.sleep(100);
+		assertFalse(waiting.isDone());
 		ATLTestHooks.endApp(other);
+		try {
+			waiting.get(5, TimeUnit.SECONDS);
+			fail("a buffer of a closed decoder");
+		} catch (ExecutionException e) {
+			assertEquals("the wait ends", MediaCodec.CodecException.class, e.getCause().getClass());
+		}
 		assertEquals("theirs is closed", before + 1, ATLTestHooks.openMediaCodecs());
-		queue(theirs, stream.packets.get(0), 0, 0);
-		assertEquals(MediaCodec.INFO_TRY_AGAIN_LATER, theirs.dequeueOutputBuffer(new MediaCodec.BufferInfo(), 0));
+		assertThrows(MediaCodec.CodecException.class, () -> theirs.dequeueInputBuffer(0));
 		theirs.release();
 		assertEquals(45 * 1024, play(ours, stream, 0).frames());
-		FutureTask<MediaCodec> late = new FutureTask<>(() -> started(stream));
+		FutureTask<Void> late = new FutureTask<>(() -> {
+			assertThrows(IllegalArgumentException.class, () -> started(stream));
+			return null;
+		});
 		new Thread(other.group, late).start();
 		late.get(5, TimeUnit.SECONDS);
 		assertEquals("an ended app opens none", before + 1, ATLTestHooks.openMediaCodecs());

@@ -141,7 +141,7 @@ void media_out_close(struct media_out *out)
 static uint64_t token;
 static _Atomic uint64_t seeked_at; // the frames written then
 static atomic_int prepared, seeked, completed, errors, extra, duration, percent;
-static atomic_bool ended_early, percent_fell;
+static atomic_bool ended_early, percent_fell, one_speed;
 
 void atl_upcall_media_player(uint64_t from, enum media_player_event event, int a, int b)
 {
@@ -150,6 +150,7 @@ void atl_upcall_media_player(uint64_t from, enum media_player_event event, int a
 	switch (event) {
 	case MEDIA_PLAYER_PREPARED:
 		duration = a;
+		one_speed = b;
 		prepared++;
 		break;
 	case MEDIA_PLAYER_SEEKED:
@@ -742,6 +743,7 @@ static void http(void)
 	struct media_player *player = open_source(&(struct media_player_source){url("long.wav"), "Dine test", cookies});
 	check(reaches(&prepared, 1, 10000), "http is prepared");
 	check(near(duration, 3000, 1), "an http file's duration");
+	check(!one_speed, "and that it plays at others");
 	check(requested("\r\nUser-Agent: Dine test\r\n"), "the app's user agent");
 	check(requested("id=7") && requested("b=2") && !requested("path") && !requested("elsewhere") && !requested("deep"),
 	      "the cookies of this place, as a request has them");
@@ -757,6 +759,7 @@ static void http(void)
 
 	no_ranges = true;
 	player = prepare(url("half.wav"));
+	check(one_speed, "a source with no seek tells of its one speed");
 	check(!media_player_speed(player, 2) && media_player_speed(player, 1), "a source with no seek plays at speed 1 only");
 	media_player_start(player);
 	check(reaches(&completed, 1, 5000), "a server without ranges plays");

@@ -208,6 +208,8 @@ android.net.Uri
 # android.media
 android.media.AudioTrack
   atlAppEnded
+android.media.MediaCodec
+  atlAppEnded
 android.media.MediaCodec$BufferInfo
   field flags
   field offset
@@ -216,6 +218,8 @@ android.media.MediaCodec$BufferInfo
 android.media.MediaPlayer
   postEvents
   field mNativeContext
+android.media.Ringtone
+  atlAppEnded
 android.media.SoundPool
   hostLoaded
 android.media.session.MediaSession$Callback
