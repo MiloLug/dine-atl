@@ -9,7 +9,7 @@ import android.content.Context;
 import android.net.Uri;
 import android.util.Log;
 
-/** Plays nothing: MediaPlayer can neither stop nor report its end (:=general-todo::ATL-337=:). */
+/** Plays nothing (:=general-todo::ATL-337=:). */
 public class Ringtone {
 	private static final String TAG = "Ringtone";
 

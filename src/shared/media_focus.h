@@ -28,8 +28,7 @@ void media_focus_app_end(struct atl_app *app);
 /* The JNI glue's (android_atl_ATLAudioFocus.c), on app's main thread: ATLAudioFocus takes the
  * events. */
 void media_focus_deliver(struct atl_app *app);
-/* atl_app_end's, on a thread of the VM: media_focus_app_end, then AudioTrack's playing list and
- * ATLAudioFocus's stack drop app. */
+/* atl_app_end's, on a thread of the VM: the focus and the media that Java holds for app go. */
 void media_java_app_end(struct atl_app *app);
 
 #endif

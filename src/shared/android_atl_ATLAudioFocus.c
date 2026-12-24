@@ -61,6 +61,8 @@ void media_java_app_end(struct atl_app *app)
 	JNIEnv *env = get_jni_env();
 	jc_AudioTrack_atlAppEnded(env, app->record);
 	exit_on_exception(env);
+	jc_ATLMediaSource_appEnded(env, app->record);
+	exit_on_exception(env);
 	jc_ATLAudioFocus_appEnded(env, app->record);
 	exit_on_exception(env);
 }

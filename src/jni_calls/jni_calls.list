@@ -38,6 +38,8 @@ android.app.NotificationManager
 android.atl.ATLAudioFocus
   hostChanged
   appEnded
+android.atl.ATLMediaSource
+  appEnded
 android.atl.ATLCanvas
   new(long, int, int)
   atlReset
@@ -211,8 +213,9 @@ android.media.MediaCodec$BufferInfo
   field offset
   field size
   field presentationTimeUs
-android.media.MediaPlayer$OnCompletionListener
-  onCompletion
+android.media.MediaPlayer
+  postEvents
+  field mNativeContext
 android.media.SoundPool
   hostLoaded
 android.media.session.MediaSession$Callback
@@ -436,6 +439,7 @@ android.os.OperationCanceledException
 java.io.IOException
 java.lang.Exception
 java.lang.IllegalArgumentException
+java.lang.IllegalStateException
 java.lang.IndexOutOfBoundsException
 java.lang.NullPointerException
 java.lang.RuntimeException

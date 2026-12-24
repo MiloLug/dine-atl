@@ -2,5 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.framework.media">
 	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
 	<uses-permission android:name="android.permission.RECORD_AUDIO"/>
-	<application android:label="framework media"/>
+	<application android:label="framework media">
+		<provider android:name=".SoundProvider" android:authorities="dev.dine.framework.media.sounds" android:exported="false"/>
+	</application>
 </manifest>

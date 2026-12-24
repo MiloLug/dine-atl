@@ -85,7 +85,7 @@ public final class ATLShell {
 	// a file per index of paths, names and mimes (null: unknown)
 	private static native void nativeShare(long app, String text, String subject, String[] paths, String[] names, String[] mimes);
 	// the path of the regular file fd is open on; null for a pipe, a socket or a deleted file
-	private static native String nativeFdPath(int fd);
+	static native String nativeFdPath(int fd);
 
 	/** Whether the host's entries come before every package's for the action. */
 	public static boolean hostFirst(String action) {

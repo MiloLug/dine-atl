@@ -7,53 +7,275 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_media_MediaPlayer_VIDEO_SCALING_MODE_SCALE_TO_FIT
+#define android_media_MediaPlayer_VIDEO_SCALING_MODE_SCALE_TO_FIT 1L
+#undef android_media_MediaPlayer_VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+#define android_media_MediaPlayer_VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING 2L
+#undef android_media_MediaPlayer_SEEK_PREVIOUS_SYNC
+#define android_media_MediaPlayer_SEEK_PREVIOUS_SYNC 0L
+#undef android_media_MediaPlayer_SEEK_NEXT_SYNC
+#define android_media_MediaPlayer_SEEK_NEXT_SYNC 1L
+#undef android_media_MediaPlayer_SEEK_CLOSEST_SYNC
+#define android_media_MediaPlayer_SEEK_CLOSEST_SYNC 2L
+#undef android_media_MediaPlayer_SEEK_CLOSEST
+#define android_media_MediaPlayer_SEEK_CLOSEST 3L
+#undef android_media_MediaPlayer_MEDIA_ERROR_UNKNOWN
+#define android_media_MediaPlayer_MEDIA_ERROR_UNKNOWN 1L
+#undef android_media_MediaPlayer_MEDIA_ERROR_SERVER_DIED
+#define android_media_MediaPlayer_MEDIA_ERROR_SERVER_DIED 100L
+#undef android_media_MediaPlayer_MEDIA_ERROR_NOT_VALID_FOR_PROGRESSIVE_PLAYBACK
+#define android_media_MediaPlayer_MEDIA_ERROR_NOT_VALID_FOR_PROGRESSIVE_PLAYBACK 200L
+#undef android_media_MediaPlayer_MEDIA_ERROR_IO
+#define android_media_MediaPlayer_MEDIA_ERROR_IO -1004L
+#undef android_media_MediaPlayer_MEDIA_ERROR_MALFORMED
+#define android_media_MediaPlayer_MEDIA_ERROR_MALFORMED -1007L
+#undef android_media_MediaPlayer_MEDIA_ERROR_UNSUPPORTED
+#define android_media_MediaPlayer_MEDIA_ERROR_UNSUPPORTED -1010L
+#undef android_media_MediaPlayer_MEDIA_ERROR_TIMED_OUT
+#define android_media_MediaPlayer_MEDIA_ERROR_TIMED_OUT -110L
+#undef android_media_MediaPlayer_MEDIA_INFO_UNKNOWN
+#define android_media_MediaPlayer_MEDIA_INFO_UNKNOWN 1L
+#undef android_media_MediaPlayer_MEDIA_INFO_STARTED_AS_NEXT
+#define android_media_MediaPlayer_MEDIA_INFO_STARTED_AS_NEXT 2L
+#undef android_media_MediaPlayer_MEDIA_INFO_VIDEO_RENDERING_START
+#define android_media_MediaPlayer_MEDIA_INFO_VIDEO_RENDERING_START 3L
+#undef android_media_MediaPlayer_MEDIA_INFO_VIDEO_TRACK_LAGGING
+#define android_media_MediaPlayer_MEDIA_INFO_VIDEO_TRACK_LAGGING 700L
+#undef android_media_MediaPlayer_MEDIA_INFO_BUFFERING_START
+#define android_media_MediaPlayer_MEDIA_INFO_BUFFERING_START 701L
+#undef android_media_MediaPlayer_MEDIA_INFO_BUFFERING_END
+#define android_media_MediaPlayer_MEDIA_INFO_BUFFERING_END 702L
+#undef android_media_MediaPlayer_MEDIA_INFO_BAD_INTERLEAVING
+#define android_media_MediaPlayer_MEDIA_INFO_BAD_INTERLEAVING 800L
+#undef android_media_MediaPlayer_MEDIA_INFO_NOT_SEEKABLE
+#define android_media_MediaPlayer_MEDIA_INFO_NOT_SEEKABLE 801L
+#undef android_media_MediaPlayer_MEDIA_INFO_METADATA_UPDATE
+#define android_media_MediaPlayer_MEDIA_INFO_METADATA_UPDATE 802L
+#undef android_media_MediaPlayer_MEDIA_INFO_AUDIO_NOT_PLAYING
+#define android_media_MediaPlayer_MEDIA_INFO_AUDIO_NOT_PLAYING 804L
+#undef android_media_MediaPlayer_MEDIA_INFO_VIDEO_NOT_PLAYING
+#define android_media_MediaPlayer_MEDIA_INFO_VIDEO_NOT_PLAYING 805L
+#undef android_media_MediaPlayer_MEDIA_INFO_UNSUPPORTED_SUBTITLE
+#define android_media_MediaPlayer_MEDIA_INFO_UNSUPPORTED_SUBTITLE 901L
+#undef android_media_MediaPlayer_MEDIA_INFO_SUBTITLE_TIMED_OUT
+#define android_media_MediaPlayer_MEDIA_INFO_SUBTITLE_TIMED_OUT 902L
+#undef android_media_MediaPlayer_MEDIA_PREPARED
+#define android_media_MediaPlayer_MEDIA_PREPARED 1L
+#undef android_media_MediaPlayer_MEDIA_PLAYBACK_COMPLETE
+#define android_media_MediaPlayer_MEDIA_PLAYBACK_COMPLETE 2L
+#undef android_media_MediaPlayer_MEDIA_BUFFERING_UPDATE
+#define android_media_MediaPlayer_MEDIA_BUFFERING_UPDATE 3L
+#undef android_media_MediaPlayer_MEDIA_SEEK_COMPLETE
+#define android_media_MediaPlayer_MEDIA_SEEK_COMPLETE 4L
+#undef android_media_MediaPlayer_MEDIA_ERROR
+#define android_media_MediaPlayer_MEDIA_ERROR 100L
+#undef android_media_MediaPlayer_MEDIA_INFO
+#define android_media_MediaPlayer_MEDIA_INFO 200L
+#undef android_media_MediaPlayer_MEDIA_TIME_DISCONTINUITY
+#define android_media_MediaPlayer_MEDIA_TIME_DISCONTINUITY 211L
+#undef android_media_MediaPlayer_STATE_ERROR
+#define android_media_MediaPlayer_STATE_ERROR 0L
+#undef android_media_MediaPlayer_STATE_IDLE
+#define android_media_MediaPlayer_STATE_IDLE 1L
+#undef android_media_MediaPlayer_STATE_PREPARED
+#define android_media_MediaPlayer_STATE_PREPARED 8L
+#undef android_media_MediaPlayer_STATE_STARTED
+#define android_media_MediaPlayer_STATE_STARTED 16L
+#undef android_media_MediaPlayer_STATE_PAUSED
+#define android_media_MediaPlayer_STATE_PAUSED 32L
+#undef android_media_MediaPlayer_STATE_STOPPED
+#define android_media_MediaPlayer_STATE_STOPPED 64L
+#undef android_media_MediaPlayer_STATE_COMPLETE
+#define android_media_MediaPlayer_STATE_COMPLETE 128L
+#undef android_media_MediaPlayer_STATES_PLAYABLE
+#define android_media_MediaPlayer_STATES_PLAYABLE 184L
+#undef android_media_MediaPlayer_INVALID_OPERATION
+#define android_media_MediaPlayer_INVALID_OPERATION -38L
+#undef android_media_MediaPlayer_BAD_VALUE
+#define android_media_MediaPlayer_BAD_VALUE -22L
 /*
  * Class:     android_media_MediaPlayer
- * Method:    native_prepare
- * Signature: (J)V
+ * Method:    isPlaying
+ * Signature: ()Z
  */
-JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1prepare
-  (JNIEnv *, jclass, jlong);
+JNIEXPORT jboolean JNICALL Java_android_media_MediaPlayer_isPlaying
+  (JNIEnv *, jobject);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    getCurrentPosition
+ * Signature: ()I
+ */
+JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_getCurrentPosition
+  (JNIEnv *, jobject);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    getDuration
+ * Signature: ()I
+ */
+JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_getDuration
+  (JNIEnv *, jobject);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    setNextMediaPlayer
+ * Signature: (Landroid/media/MediaPlayer;)V
+ */
+JNIEXPORT void JNICALL Java_android_media_MediaPlayer_setNextMediaPlayer
+  (JNIEnv *, jobject, jobject);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    setLooping
+ * Signature: (Z)V
+ */
+JNIEXPORT void JNICALL Java_android_media_MediaPlayer_setLooping
+  (JNIEnv *, jobject, jboolean);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    isLooping
+ * Signature: ()Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_media_MediaPlayer_isLooping
+  (JNIEnv *, jobject);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    setVolume
+ * Signature: (FF)V
+ */
+JNIEXPORT void JNICALL Java_android_media_MediaPlayer_setVolume
+  (JNIEnv *, jobject, jfloat, jfloat);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    native_setup
+ * Signature: (Ljava/lang/Object;)V
+ */
+JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1setup
+  (JNIEnv *, jobject, jobject);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    native_release
+ * Signature: ()V
+ */
+JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1release
+  (JNIEnv *, jobject);
 
 /*
  * Class:     android_media_MediaPlayer
  * Method:    native_setDataSource
- * Signature: (Ljava/lang/String;)J
+ * Signature: ()V
  */
-JNIEXPORT jlong JNICALL Java_android_media_MediaPlayer_native_1setDataSource
-  (JNIEnv *, jobject, jstring);
+JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1setDataSource
+  (JNIEnv *, jobject);
 
 /*
  * Class:     android_media_MediaPlayer
- * Method:    native_setOnCompletionListener
- * Signature: (JLandroid/media/MediaPlayer/OnCompletionListener;)V
+ * Method:    native_prepare
+ * Signature: (Z[J)Z
  */
-JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1setOnCompletionListener
-  (JNIEnv *, jclass, jlong, jobject);
+JNIEXPORT jboolean JNICALL Java_android_media_MediaPlayer_native_1prepare
+  (JNIEnv *, jobject, jboolean, jlongArray);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    native_open
+ * Signature: (JLjava/lang/String;Ljava/lang/String;[Ljava/lang/String;)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_media_MediaPlayer_native_1open
+  (JNIEnv *, jobject, jlong, jstring, jstring, jobjectArray);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    native_wait
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1wait
+  (JNIEnv *, jobject, jlong);
 
 /*
  * Class:     android_media_MediaPlayer
  * Method:    native_start
- * Signature: (J)V
+ * Signature: ()V
  */
 JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1start
-  (JNIEnv *, jclass, jlong);
+  (JNIEnv *, jobject);
 
 /*
  * Class:     android_media_MediaPlayer
- * Method:    native_getDuration
- * Signature: (J)I
+ * Method:    native_stop
+ * Signature: ()V
  */
-JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1getDuration
-  (JNIEnv *, jclass, jlong);
+JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1stop
+  (JNIEnv *, jobject);
 
 /*
  * Class:     android_media_MediaPlayer
- * Method:    native_getCurrentPosition
- * Signature: (J)I
+ * Method:    native_pause
+ * Signature: ()V
  */
-JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1getCurrentPosition
-  (JNIEnv *, jclass, jlong);
+JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1pause
+  (JNIEnv *, jobject);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    native_seekTo
+ * Signature: (II)V
+ */
+JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1seekTo
+  (JNIEnv *, jobject, jint, jint);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    native_reset
+ * Signature: ()V
+ */
+JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1reset
+  (JNIEnv *, jobject);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    native_setSpeed
+ * Signature: (FF)V
+ */
+JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1setSpeed
+  (JNIEnv *, jobject, jfloat, jfloat);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    native_getSpeed
+ * Signature: ()F
+ */
+JNIEXPORT jfloat JNICALL Java_android_media_MediaPlayer_native_1getSpeed
+  (JNIEnv *, jobject);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    native_getState
+ * Signature: ()I
+ */
+JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1getState
+  (JNIEnv *, jobject);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    native_error
+ * Signature: (I)V
+ */
+JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1error
+  (JNIEnv *, jobject, jint);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    native_next
+ * Signature: ([I)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_media_MediaPlayer_native_1next
+  (JNIEnv *, jobject, jintArray);
 
 #ifdef __cplusplus
 }
