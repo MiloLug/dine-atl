@@ -61,6 +61,7 @@ keyboard:unspecifiedplain
 keyboard:visible
 lists:main
 looper:main
+media:codec
 media:focus
 media:main
 media:player

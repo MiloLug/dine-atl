@@ -409,6 +409,7 @@ if media == 'desktop-linux'
 elif media == 'ios'
   # sound.m and vorbis.c include stb_vorbis.c for its declarations only; this compiles its code
   backends += {'media': [files(
+    'src/backends/media/ios/codec.m',
     'src/backends/media/ios/in.m',
     'src/backends/media/ios/out.m',
     'src/backends/media/ios/player.m',
@@ -417,7 +418,6 @@ elif media == 'ios'
     'src/backends/media/ios/speech.m',
     'src/backends/media/ios/volume.m',
     'src/backends/media/ios/vorbis.c',
-    'src/backends/media/none/codec.c',
     'src/shared/media_voices.c',
   ), [subproject('stb').get_variable('stb_vorbis_dep')]]}
 else

@@ -10,7 +10,8 @@ the output is the engine's, silent: the tracks play at volume 0. The speech
 rows run SpeechActivity: the test sink's speech, a host without any, the phone's voices at volume 0. The
 player rows run PlayerActivity: a host without a player, and the test sink in real time, where a
 file is its bytes as 48000 Hz stereo. On the phone it runs too, and SourcesActivity plays each kind of
-source at volume 0, one of them from an HTTP server of its own. What this can't show, a tone
+source at volume 0, one of them from an HTTP server of its own. The codec rows run CodecActivity, which
+decodes packets to PCM and plays nothing: a host without decoders, gtk's FFmpeg, the phone's AudioConverter. What this can't show, a tone
 heard, `ByHandActivity` (its Start tone and Stop tone buttons) shows a person."""
 
 import re
@@ -156,6 +157,43 @@ def sources(ctx) -> str | None:
     return None
 
 
+CODEC = "dev/dine/media/CodecActivity"
+# frames (MediaCodecTest's), those of the packet in the middle, rate, and each channel's tone
+CODECS = {
+    "aac": (45 * 1024, 1024, 44100, [440, 440]),
+    "he-aac": (25 * 2048, 2048, 44100, [440, 440]),
+    "he-aac-implicit": (25 * 2048, 2048, 44100, [440, 440]),
+    "he-aac-adts": (25 * 2048, 2048, 44100, [440, 440]),
+    "aac-adts": (45 * 1024, 1024, 44100, [440, 440]),
+    "mp3": (40 * 1152, 1152, 44100, [440, 440]),
+    "opus": (51 * 960 - 312, 960, 48000, [440, 440]),
+    "opus-six": (26 * 960 - 312, 960, 48000, [300, 400, 500, 60, 700, 800]),  # AudioFormat's order: left, right, center, LFE, back pair
+    "flac": (44100, 20000, 44100, [440, 440]),
+}
+
+
+def codecs(ctx) -> str | None:
+    """Every type decodes to its frames with each channel's tone, at first, after a flush at the end and after one in the middle;
+    a broken packet costs its own frames only."""
+    for name, (frames, broken, rate, tones) in CODECS.items():
+        for what in ("whole", "flushed", "cut"):
+            m = ctx.matches(rf"^media: codec {name} {what} frames (\d+) rate (\d+) hz ([\d. ]+) tone (\d+) times-off 0$")
+            if len(m) != 1:
+                return f'{name}: not one "{what} frames N rate N hz N... tone N times-off 0" line'
+            got = int(m[0][1]), int(m[0][2])
+            if got != (frames, rate):
+                return f"{name} {what}: {got[0]} frames at {got[1]} Hz, wanted {frames} at {rate}"
+            hz = [float(n) for n in m[0][3].split()]
+            if len(hz) != len(tones) or any(abs(a - b) > 1 for a, b in zip(hz, tones)):
+                return f"{name} {what}: the channels' tones are {hz} Hz, wanted {tones}"
+            if tones[0] == 440 and int(m[0][4]) < 98:
+                return f"{name} {what}: only {m[0][4]}% is one 440 Hz tone"
+        if len(ctx.matches(rf"^media: codec {name} with a broken packet frames {frames - broken}$")) != 3:
+            return f'{name}: not three "with a broken packet frames {frames - broken}" lines'
+    # a packet of the first part is broken
+    return None if ctx.matches(rf"^media: codec aac-change frames by channels 2:{24 * 2048} 1:{45 * 1024} 2:{45 * 1024}$") else "aac-change: a part lost"
+
+
 SCENARIOS = [
     Scenario("main", Start(START.apk, START.activity, env={"ATL_DIALOG_ANSWERS": "Allow"}), targets=("headless",), serial=True, steps=[
         ends(0),
@@ -232,6 +270,17 @@ SCENARIOS = [
         check(played("completed", "prepare", 1, 1000)),
         check(played("completed-from-middle", "prepare", 0.5, 1000)),
         check(played("async-completed", "async", 1, 1000)),
+    ]),
+    # the none backend
+    Scenario("codec", Start(START.apk, CODEC), targets=("headless",), steps=[
+        ends(0),
+        logged(*(f"^media: codec {name} IOException$" for name in CODECS), "^media: codec done$", "^media: none codec types$"),
+    ]),
+    Scenario("codec-gtk", Start(START.apk, CODEC), targets=("gtk",), steps=[ends(0), check(codecs)]),
+    Scenario("codec-ios", Start(START.apk, CODEC), targets=("ios",), steps=[
+        wait("media: codec done", "nav: container dismissed exit"),
+        ends(0),
+        check(codecs),
     ]),
     # the test sink ends each text at once, so the stop finds the minute behind it, started or not
     Scenario("speech", SPEECH, targets=("headless",), serial=True, steps=[ends(0), check(speech("done cut", started=True))]),

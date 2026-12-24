@@ -8,10 +8,14 @@ Android's csd-0. ffprobe reads the file. The files in res/raw came from a 1 s, 4
 `-f lavfi -i "sine=frequency=440:sample_rate=44100:duration=1" -ac 2` in ffmpeg:
 
     packets_aac.bin       tone_m4a.m4a
+    packets_aac_mono.bin  -ac 1 -c:a aac mono.m4a
     packets_mp3.bin       tone_mp3.mp3
     packets_opus.bin      -ar 48000 -c:a libopus tone.opus
     packets_flac.bin      -c:a flac -frame_size 20000 tone.flac (a block is 80000 bytes of PCM)
     packets_he_aac.bin    tone.wav, then fdkaac -p 5 -b 48k -o tone_he.m4a tone.wav
+    packets_opus_six.bin  -c:a libopus -mapping_family 1 -b:a 96k six.opus, of 0.5 s with a tone per channel:
+                          -f lavfi -i "aevalsrc=0.3*sin(2*PI*300*t)|0.3*sin(2*PI*400*t)|0.3*sin(2*PI*500*t)|
+                          0.3*sin(2*PI*60*t)|0.3*sin(2*PI*700*t)|0.3*sin(2*PI*800*t):c=5.1:s=48000:d=0.5"
 """
 import json
 import struct

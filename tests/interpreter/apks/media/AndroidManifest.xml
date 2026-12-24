@@ -11,6 +11,7 @@
 			</intent-filter>
 		</activity>
 		<activity android:name=".ByHandActivity"/>
+		<activity android:name=".CodecActivity"/>
 		<activity android:name=".FocusActivity"/>
 		<activity android:name=".PlayerActivity"/>
 		<activity android:name=".SourcesActivity"/>

@@ -183,7 +183,8 @@ struct media_codec_frames {
 };
 /* Gives frames of one decoded packet, AudioFormat's channel order, in pcm's capacity bytes, which hold
  * at least one frame of MEDIA_MAX_CHANNELS; those that don't fit come at the next receive. Frames are
- * the codec's own: no priming (Opus's pre-skip, an encoder's delay) is taken off. */
+ * the codec's own: no priming (Opus's pre-skip, an encoder's delay) is taken off. A decoder may hold back
+ * a part of a packet's until the next send or the drain. */
 enum media_codec_result media_codec_receive(struct media_codec *codec, int16_t *pcm, size_t capacity, struct media_codec_frames *frames);
 /* No packet follows: receive gives the frames left, then END. */
 void media_codec_drain(struct media_codec *codec);
