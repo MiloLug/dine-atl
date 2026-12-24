@@ -371,6 +371,14 @@ name another project.
 | `widget/ArrayAdapter.java` | `core/java/android/widget/ArrayAdapter.java` at `android-15.0.0_r36` | the whole file |
 | `widget/` `Adapter`, `Checkable`, `CursorAdapter`, `CursorFilter`, `HeaderViewListAdapter`, `SimpleAdapter`, `Space`, `WrapperListAdapter` | the same files in `core/java/android/widget/` at `android-17.0.0_r2` | the whole files |
 | `widget/RadioGroup.java` | `core/java/android/widget/RadioGroup.java` at `android-7.1.2_r39` | the whole file |
+| `view/` `OrientationEventListener`, `OrientationListener` | the same files in `core/java/android/view/` at `android-15.0.0_r36` | the whole files |
+| `view/` `SubMenu`, `ViewOutlineProvider` | the same files in `core/java/android/view/` at `android-17.0.0_r2` | the whole files |
+| `view/` `DisplayList`, `HardwareCanvas`, `HardwareLayer` | the same files in `core/java/android/view/` at `android-4.4.4_r2` | the whole files |
+| `view/TouchDelegate.java` | `core/java/android/view/TouchDelegate.java` at `android-8.1.0_r81` | the whole file |
+| `view/autofill/AutofillId.java` | `core/java/android/view/autofill/AutofillId.java` at `android-13.0.0_r84` | the whole file |
+| `view/inputmethod/` `CursorAnchorInfo`, `SparseRectFArray` | the same files in `core/java/android/view/inputmethod/` at `android-11.0.0_r48` | the whole files |
+| `view/inputmethod/` `CompletionInfo`, `CorrectionInfo` | the same files in `core/java/android/view/inputmethod/` at `android-17.0.0_r2` | the whole files |
+| `webkit/URLUtil.java` | `core/java/android/webkit/URLUtil.java` at `android-11.0.0_r48` | the whole file |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 
