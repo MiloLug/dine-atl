@@ -7,6 +7,7 @@ dev.dine.framework.basics.ActionBarTest#testTabsCallTheirListeners
 dev.dine.framework.basics.ActionBarTest#testWindowTitleUntilTheAppSetsOne
 dev.dine.framework.basics.AnimationTest#testAListenerSetAfterStartHearsIt
 dev.dine.framework.basics.AnimationTest#testARotationTurnsByItsAngle
+dev.dine.framework.basics.AnimationTest#testASetStartedWithoutAViewEnds
 dev.dine.framework.basics.AnimationTest#testAViewsAnimationStartsAndEnds
 dev.dine.framework.basics.AnimationTest#testAnEndlessAnimationEndsOnCancel
 dev.dine.framework.basics.AnimationTest#testAnEndlessAnimationOfNoDurationOnlyStarts
@@ -576,6 +577,7 @@ dev.dine.framework.graphics.ViewStateTest#testGroupSelectionReachesChildren
 dev.dine.framework.graphics.ViewStateTest#testRefreshDrawableStateUpdatesAndInvalidates
 dev.dine.framework.graphics.ViewStateTest#testSelectedActivatedHoveredAreStates
 dev.dine.framework.graphics.ViewStateTest#testSetEnabledRefreshesTheState
+dev.dine.framework.graphics.XmlDrawableTest#testATintColorsATranslucentShapeAndItsStroke
 dev.dine.framework.graphics.XmlDrawableTest#testAnimatedKinds
 dev.dine.framework.graphics.XmlDrawableTest#testAnimatedVector
 dev.dine.framework.graphics.XmlDrawableTest#testAnimationList
@@ -670,6 +672,7 @@ dev.dine.framework.intents.ProviderCallTest#testTypesComeFromTheProvider
 dev.dine.framework.intents.ResolutionTest#testABroadcastMatchesItsResolvedType
 dev.dine.framework.intents.ResolutionTest#testATypeOnlyFilter
 dev.dine.framework.intents.ResolutionTest#testATypelessContentUriTakesItsProvidersType
+dev.dine.framework.intents.ResolutionTest#testAnActivityWithoutAnIconLoadsOne
 dev.dine.framework.intents.ResolutionTest#testHostPortAndPath
 dev.dine.framework.intents.ResolutionTest#testSchemeSpecificPart
 dev.dine.framework.intents.ResolutionTest#testTheMatchAndPriorityComeFromTheManifest

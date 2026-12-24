@@ -5,6 +5,7 @@ import android.graphics.Matrix;
 import android.view.View;
 import android.view.animation.AlphaAnimation;
 import android.view.animation.Animation;
+import android.view.animation.AnimationSet;
 import android.view.animation.LinearInterpolator;
 import android.view.animation.RotateAnimation;
 import android.view.animation.Transformation;
@@ -80,6 +81,20 @@ public class AnimationTest extends android.test.InstrumentationTestCase {
 				animation.setDuration(100);
 				animation.start();
 				animation.setAnimationListener(listener);
+			}
+		});
+		assertTrue(log(), ended.await(WAIT_S, TimeUnit.SECONDS));
+		assertEquals("[start, end]", log());
+	}
+
+	public void testASetStartedWithoutAViewEnds() throws Exception {
+		onMain(new Runnable() {
+			public void run() {
+				AnimationSet set = new AnimationSet(true);
+				set.addAnimation(new AlphaAnimation(0f, 1f));
+				set.setDuration(100);
+				set.setAnimationListener(listener);
+				set.start();
 			}
 		});
 		assertTrue(log(), ended.await(WAIT_S, TimeUnit.SECONDS));

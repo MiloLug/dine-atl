@@ -222,7 +222,7 @@ name another project.
 | `text/Editable.java` | `core/java/android/text/Editable.java` | the whole file |
 | `text/Html.java` | `core/java/android/text/Html.java` | the whole file; a missing image is an empty `ColorDrawable` |
 | `src/api-impl/org/ccil/cowan/tagsoup/` | `external/tagsoup`: `src/org/ccil/cowan/tagsoup/` | the 12 files Html's parser needs, unchanged (TagSoup's own Apache 2.0 headers; its NOTICE is the license text alone) |
-| `text/style/` | `core/java/android/text/style/` | `CharacterStyle`, `MetricAffectingSpan`, `ForegroundColorSpan`, `BackgroundColorSpan`, `UnderlineSpan`, `StrikethroughSpan`, `RelativeSizeSpan`, `AbsoluteSizeSpan`, `ScaleXSpan`, `SuperscriptSpan`, `SubscriptSpan`, `LocaleSpan`, `StyleSpan`, `TypefaceSpan`, `TextAppearanceSpan`, `ClickableSpan`, `URLSpan`: their constructors, getters and `updateDrawState` / `updateMeasureState`, without parcelling; `AlignmentSpan`, `BulletSpan`, `QuoteSpan` without drawing |
+| `text/style/` | `core/java/android/text/style/` | `CharacterStyle`, `MetricAffectingSpan`, `ForegroundColorSpan`, `BackgroundColorSpan`, `UnderlineSpan`, `StrikethroughSpan`, `ScaleXSpan`, `SuperscriptSpan`, `SubscriptSpan`, `LocaleSpan`, `StyleSpan`, `TypefaceSpan`, `TextAppearanceSpan`, `ClickableSpan`, `URLSpan`: their constructors, getters and `updateDrawState` / `updateMeasureState`, without parcelling; `AlignmentSpan`, `BulletSpan`, `QuoteSpan` without drawing |
 | `text/InputType.java` | `core/java/android/text/InputType.java` | the whole file |
 | `text/InputFilter.java` | `core/java/android/text/InputFilter.java` | the whole file; `AllCaps` upper-cases with `String.toUpperCase` (no ICU `CaseMap`) and keeps spans only when the length stays |
 | `view/inputmethod/EditorInfo.java` | `core/java/android/view/inputmethod/EditorInfo.java` | the `IME_*` constants, `implements InputType` |
@@ -232,7 +232,7 @@ name another project.
 | `widget/EditText.java` | `core/java/android/view/inputmethod/BaseInputConnection.java` | `replaceText`'s order in `atlEdited`: the caret before `Editable.replace` (android-10.0.0_r47); the caret inside the inserted run afterwards (`placeCaretInsideInsertion`) is ours: AOSP's IME sets it with a second `setSelection` |
 | `widget/EditText.java` | `core/java/android/widget/TextView.java` | `setText`'s filters (`atlFiltered`), `isMultilineInputType`, `isPasswordInputType`, `setInputTypeSingleLine`, the constructor's `inputType`, `singleLine`, `password`, `maxLength` and `digits` handling, `shouldAdvanceFocusOnEnter`, `onKeyDown` and `onKeyUp`'s Enter; `setKeyListener`, `setInputType`'s number, phone and date and time listeners and its single-line check, `setFilters(Editable, InputFilter[])`'s key listener after the app's filters |
 | `text/method/KeyListener.java` | `core/java/android/text/method/KeyListener.java` | the whole file |
-| `text/method/NumberKeyListener.java` | `core/java/android/text/method/NumberKeyListener.java` | the filter: `getAcceptedChars`, `filter`, `ok`, `addDigits`, `addFormatCharsFromSkeleton(s)`, `addAmPmChars`, `collectionToArray`; no key handling (`lookup`, `onKeyDown`). ATL's `BaseKeyListener` and `MetaKeyKeyListener` take no keys: hardware keys reach the toolkit's field |
+| `text/method/NumberKeyListener.java` | `core/java/android/text/method/NumberKeyListener.java` | the filter: `getAcceptedChars`, `filter`, `ok`, `addDigits`, `addFormatCharsFromSkeleton(s)`, `addAmPmChars`, `collectionToArray`; no key handling (`lookup`, `onKeyDown`). No view calls a key listener: hardware keys reach the toolkit's field |
 | `text/method/DigitsKeyListener.java` | `core/java/android/text/method/DigitsKeyListener.java` | the whole file without `@GuardedBy` |
 | `text/method/DialerKeyListener.java` | `core/java/android/text/method/DialerKeyListener.java` | the whole file without `lookup` |
 | `text/method/DateKeyListener.java`, `TimeKeyListener.java`, `DateTimeKeyListener.java` | `core/java/android/text/method/` at android-10.0.0_r47 | the whole files without `@GuardedBy` |
@@ -335,7 +335,6 @@ name another project.
 | `content/` `ComponentCallbacks`, `ComponentCallbacks2`, `DialogInterface` | the same files in `core/java/android/content/` at `android-17.0.0_r2` | the whole files |
 | `content/ComponentName.java` | `core/java/android/content/ComponentName.java` at `android-8.1.0_r81` | the whole file |
 | `content/pm/VerifierInfo.java` | `core/java/android/content/pm/VerifierInfo.java` at `android-11.0.0_r48` | the whole file |
-| `content/pm/ResolveInfo.java` | `core/java/android/content/pm/ResolveInfo.java` at `android-5.1.1_r38` | the whole file |
 | `content/pm/FeatureInfo.java` | `core/java/android/content/pm/FeatureInfo.java` at `android-8.1.0_r81` | the whole file |
 | `location/GpsStatus.java` | `location/java/android/location/GpsStatus.java` at `android-6.0.1_r81` | the whole file |
 | `net/` `ParseException`, `WebAddress` | the same files in `core/java/android/net/` at `android-11.0.0_r48` | the whole files |
@@ -348,7 +347,6 @@ name another project.
 | `database/CursorWrapper.java` | `core/java/android/database/CursorWrapper.java` at `android-5.1.1_r38` | the whole file |
 | `database/` `DatabaseUtils`, `DefaultDatabaseErrorHandler` | the same files in `core/java/android/database/` at `android-8.1.0_r81` | the whole files |
 | `database/sqlite/SQLiteQueryBuilder.java` | `core/java/android/database/sqlite/SQLiteQueryBuilder.java` at `android-6.0.1_r81` | the whole file |
-| `database/sqlite/SQLiteDebug.java` | `core/java/android/database/sqlite/SQLiteDebug.java` at `android-8.1.0_r81` | the whole file |
 | `media/ExifInterface.java` | `media/java/android/media/ExifInterface.java` at `android-8.1.0_r81` | the whole file |
 | `opengl/` `EGLContext`, `EGLDisplay`, `EGLSurface` | the same files in `opengl/java/android/opengl/` at `android-17.0.0_r2` | the whole files |
 | `../com/android/internal/graphics/cam/` `Cam`, `Frame` | the same files in `core/java/com/android/internal/graphics/cam/` at `android-17.0.0_r2` | the whole files |
@@ -356,13 +354,13 @@ name another project.
 | `graphics/` `PorterDuff`, `RectF` | the same files in `graphics/java/android/graphics/` at `android-17.0.0_r2` | the whole files |
 | `graphics/Rect.java` | `graphics/java/android/graphics/Rect.java` at `android-8.1.0_r81` | the whole file |
 | `graphics/drawable/` `AnimatedRotateDrawable`, `ClipDrawable`, `InsetDrawable`, `PictureDrawable` | the same files in `graphics/java/android/graphics/drawable/` at `android-17.0.0_r2` | the whole files |
-| `graphics/drawable/` `AnimatedVectorDrawable`, `GradientDrawable`, `LevelListDrawable`, `TransitionDrawable` | the same files in `graphics/java/android/graphics/drawable/` at `android-6.0.1_r81` | the whole files |
+| `graphics/drawable/` `AnimatedVectorDrawable`, `LevelListDrawable`, `TransitionDrawable` | the same files in `graphics/java/android/graphics/drawable/` at `android-6.0.1_r81` | the whole files |
 | `text/` `BidiFormatter`, `TextWatcher` | the same files in `core/java/android/text/` at `android-17.0.0_r2` | the whole files |
 | `text/method/MetaKeyKeyListener.java` | `core/java/android/text/method/MetaKeyKeyListener.java` at `android-17.0.0_r2` | the whole file |
 | `text/method/BaseKeyListener.java` | `core/java/android/text/method/BaseKeyListener.java` at `android-5.1.1_r38` | the whole file |
 | `text/style/` `ImageSpan`, `ReplacementSpan` | the same files in `core/java/android/text/style/` at `android-17.0.0_r2` | the whole files |
 | `text/style/` `AbsoluteSizeSpan`, `LineBackgroundSpan`, `RelativeSizeSpan` | the same files in `core/java/android/text/style/` at `android-8.1.0_r81` | the whole files |
-| `view/animation/` `AnimationSet`, `ScaleAnimation`, `TranslateAnimation` | the same files in `core/java/android/view/animation/` at `android-11.0.0_r48` | the whole files |
+| `view/animation/` `ScaleAnimation`, `TranslateAnimation` | the same files in `core/java/android/view/animation/` at `android-11.0.0_r48` | the whole files |
 | `view/animation/AlphaAnimation.java` | `core/java/android/view/animation/AlphaAnimation.java` at `android-17.0.0_r2` | the whole file |
 | `view/animation/` `AccelerateDecelerateInterpolator`, `AnticipateInterpolator`, `CycleInterpolator`, `OvershootInterpolator` | the same files in `core/java/android/view/animation/` at `android-4.4.4_r2` | the whole files |
 | `view/animation/BaseInterpolator.java` | `core/java/android/view/animation/BaseInterpolator.java` at `android-6.0.1_r81` | the whole file |

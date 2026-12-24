@@ -30,7 +30,7 @@ public class Button extends TextView {
 	}
 
 	/* Android's button styles make buttons clickable and focusable, each overridden by the app's own
-	 * attribute; ATL's buttons don't take those styles */
+	 * attribute; ATL's plain Button and RadioButton don't take those styles */
 	private void clickableByDefault(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
 		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.View, defStyleAttr, defStyleRes);
 		if (!a.hasValue(com.android.internal.R.styleable.View_clickable))

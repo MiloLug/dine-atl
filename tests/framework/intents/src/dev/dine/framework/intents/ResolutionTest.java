@@ -67,6 +67,11 @@ public class ResolutionTest extends AndroidTestCase {
 		assertTrue(info.isDefault);
 	}
 
+	public void testAnActivityWithoutAnIconLoadsOne() {
+		PackageManager pm = getContext().getPackageManager();
+		assertNotNull(pm.resolveActivity(view("dinenote:note-1"), 0).loadIcon(pm));
+	}
+
 	public void testSchemeSpecificPart() {
 		assertEquals(only("Note"), own(view("dinenote:note-1")));
 		assertEquals(NONE, own(view("dinenote:todo-1")));

@@ -3,11 +3,14 @@ package dev.dine.framework.graphics;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.PorterDuff;
 import android.graphics.Rect;
 import android.graphics.drawable.AnimatedRotateDrawable;
 import android.graphics.drawable.AnimatedStateListDrawable;
 import android.graphics.drawable.AnimatedVectorDrawable;
 import android.graphics.drawable.ClipDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RotateDrawable;
 import android.graphics.drawable.ScaleDrawable;
@@ -112,6 +115,20 @@ public class XmlDrawableTest extends android.test.InstrumentationTestCase {
 		draw(fade, 10); // the first draw after the start sets the clock
 		SystemClock.sleep(20);
 		assertEquals(resources().getColor(R.color.pressed), draw(fade, 10).getPixel(5, 5));
+	}
+
+	public void testATintColorsATranslucentShapeAndItsStroke() {
+		GradientDrawable shape = new GradientDrawable();
+		shape.setColor(Color.RED);
+		shape.setStroke(4, Color.BLUE);
+		shape.setAlpha(128);
+		shape.setColorFilter(Color.GREEN, PorterDuff.Mode.SRC_IN);
+		Bitmap bitmap = draw(shape, 20);
+		for (int x : new int[] {1, 10}) {
+			int pixel = bitmap.getPixel(x, 10);
+			assertEquals(Integer.toHexString(pixel), 0, Color.red(pixel) + Color.blue(pixel));
+			assertTrue(Integer.toHexString(pixel), Color.green(pixel) > 0);
+		}
 	}
 
 	public void testAnimatedVector() {

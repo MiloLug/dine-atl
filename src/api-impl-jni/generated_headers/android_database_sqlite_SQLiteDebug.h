@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 #undef android_database_sqlite_SQLiteDebug_DEBUG_LOG_SLOW_QUERIES
-#define android_database_sqlite_SQLiteDebug_DEBUG_LOG_SLOW_QUERIES 1L
+#define android_database_sqlite_SQLiteDebug_DEBUG_LOG_SLOW_QUERIES 0L
 /*
  * Class:     android_database_sqlite_SQLiteDebug
  * Method:    nativeGetPagerStats
