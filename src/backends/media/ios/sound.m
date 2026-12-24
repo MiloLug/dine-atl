@@ -81,6 +81,30 @@ AudioFileTypeID media_ios_file_type(const unsigned char *magic)
 	return 0;
 }
 
+NSString *media_ios_mime(const unsigned char *magic)
+{
+	switch (media_ios_file_type(magic)) {
+	case kAudioFileWAVEType:
+		return @"audio/wav";
+	case kAudioFileAIFFType:
+		return @"audio/aiff";
+	case kAudioFileCAFType:
+		return @"audio/x-caf";
+	case kAudioFileFLACType:
+		return @"audio/flac";
+	case kAudioFileM4AType:
+		return @"video/mp4"; // of its sound too
+	case kAudioFileAMRType:
+		return @"audio/amr";
+	case kAudioFileAAC_ADTSType:
+		return @"audio/aac";
+	case kAudioFileMP3Type:
+		return @"audio/mpeg";
+	default:
+		return nil;
+	}
+}
+
 static OSStatus read_at(void *data, SInt64 position, UInt32 count, void *buffer, UInt32 *got)
 {
 	ssize_t n = pread(*(int *)data, buffer, count, position);

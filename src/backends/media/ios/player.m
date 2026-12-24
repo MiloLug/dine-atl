@@ -511,30 +511,6 @@ void media_ios_players_resume(void)
 
 /* The slot. */
 
-static NSString *mime_of(const unsigned char *magic)
-{
-	switch (media_ios_file_type(magic)) {
-	case kAudioFileWAVEType:
-		return @"audio/wav";
-	case kAudioFileAIFFType:
-		return @"audio/aiff";
-	case kAudioFileCAFType:
-		return @"audio/x-caf";
-	case kAudioFileFLACType:
-		return @"audio/flac";
-	case kAudioFileM4AType:
-		return @"video/mp4"; // of its sound too
-	case kAudioFileAMRType:
-		return @"audio/amr";
-	case kAudioFileAAC_ADTSType:
-		return @"audio/aac";
-	case kAudioFileMP3Type:
-		return @"audio/mpeg";
-	default:
-		return nil;
-	}
-}
-
 static void open_asset(DinePlayer *p, NSURL *url, NSDictionary *options)
 {
 	p->asset = [AVURLAsset URLAssetWithURL:url options:options];
@@ -563,7 +539,7 @@ static void open_file(DinePlayer *p, NSString *path)
 	fclose(file);
 	NSMutableDictionary *options = [@{AVURLAssetPreferPreciseDurationAndTimingKey: @YES} mutableCopy];
 	// a resource's copy has no extension
-	options[AVURLAssetOverrideMIMETypeKey] = mime_of(magic);
+	options[AVURLAssetOverrideMIMETypeKey] = media_ios_mime(magic);
 	open_asset(p, [NSURL fileURLWithPath:path], options);
 }
 

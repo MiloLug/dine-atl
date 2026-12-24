@@ -23,6 +23,7 @@ lists:main-ios
 lists:scroll
 looper:main-ios
 media:codec-ios
+media:extractor-interrupted-ios
 media:main-ios
 media:player-ios
 media:player-loop-ios

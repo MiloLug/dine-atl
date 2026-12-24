@@ -11,7 +11,8 @@ rows run SpeechActivity: the test sink's speech, a host without any, the phone's
 player rows run PlayerActivity: a host without a player, and the test sink in real time, where a
 file is its bytes as 48000 Hz stereo. On the phone it runs too, and SourcesActivity plays each kind of
 source at volume 0, one of them from an HTTP server of its own. The codec rows run CodecActivity, which
-decodes packets to PCM and plays nothing: a host without decoders, gtk's FFmpeg, the phone's AudioConverter. What this can't show, a tone
+decodes packets, and files through MediaExtractor, to PCM and plays nothing: a host without either, gtk's
+FFmpeg, the phone's AudioConverter and AVAssetReader. What this can't show, a tone
 heard, `ByHandActivity` (its Start tone and Stop tone buttons) shows a person."""
 
 import re
@@ -170,6 +171,52 @@ CODECS = {
     "opus-six": (26 * 960 - 312, 960, 48000, [300, 400, 500, 60, 700, 800]),  # AudioFormat's order: left, right, center, LFE, back pair
     "flac": (44100, 20000, 44100, [440, 440]),
 }
+# files through MediaExtractor: type, rate, csd-0 and csd-1, duration (None: the host's guess), frames in all and from 0.5 s on, where the
+# seek modes (previous, next, closest) land for 0.5 s
+FILES = {
+    "m4a": ("audio/mp4a-latm", 44100, "121056e500 -", 1044898, 45 * 1024, 24 * 1024, "487619 510839 510839"),
+    "mp3-file": ("audio/mpeg", 44100, "- -", None, 40 * 1152, 21 * 1152, "496326 522448 496326"),
+    "mp4": ("audio/mp4a-latm", 44100, "121056e500 -", 1044898, 45 * 1024, 24 * 1024, "487619 510839 510839"),
+    "he-aac-file": ("audio/mp4a-latm", 44100, "139056e5a0 -", 1160998, 25 * 2048, 15 * 2048, "464399 510839 510839"),
+    "opus-file": ("audio/opus", 48000, "4f707573486561640102380180bb0000000000 a02e630000000000", 1020000, 51 * 960 - 312, 22 * 960, "500000 500000 500000"),  # 80 ms of preroll left out
+    "flac-file": ("audio/flac", 44100, "664c6143800000221000100000038a00048a0ac442f00000ac44e3d5a52400c85f978eebd475ec8a10bf -", 1000000, 44100, 44100 - 5 * 4096, "464399 557278 464399"),
+}
+RAW_FILES = {"wav": 5512, "wav-24": 61740}  # their frames
+
+
+def tone(ctx, name: str, what: str, frames: int, rate: int, tones: list[int]) -> str | None:
+    m = ctx.matches(rf"^media: codec {name} {what} frames (\d+) rate (\d+) hz ([\d. ]+) tone (\d+) times-off 0$")
+    if len(m) != 1:
+        return f'{name}: not one "{what} frames N rate N hz N... tone N times-off 0" line'
+    got = int(m[0][1]), int(m[0][2])
+    if got != (frames, rate):
+        return f"{name} {what}: {got[0]} frames at {got[1]} Hz, wanted {frames} at {rate}"
+    hz = [float(n) for n in m[0][3].split()]
+    if len(hz) != len(tones) or any(abs(a - b) > 1 for a, b in zip(hz, tones)):
+        return f"{name} {what}: the channels' tones are {hz} Hz, wanted {tones}"
+    if tones[0] == 440 and int(m[0][4]) < 98:
+        return f"{name} {what}: only {m[0][4]}% is one 440 Hz tone"
+    return None
+
+
+def extracted(mp4_tracks: int):
+    """A file's packets decode to its tone, from the start and after a seek."""
+    def grade(ctx) -> str | None:
+        for name, (mime, rate, csd, duration, whole, half, seeks) in FILES.items():
+            tracks = mp4_tracks if name == "mp4" else 1
+            if not ctx.matches(rf"^media: codec {name} tracks {tracks} type {mime} rate {rate} csd {csd} duration {duration or '1[0-9]{6}'}$"):
+                return f'{name}: no "tracks {tracks} type {mime} rate {rate} csd {csd} duration {duration or "about 1000000"}" line'
+            if not ctx.matches(rf"^media: codec {name} seeks {seeks} -1$"):
+                return f'{name}: no "seeks {seeks} -1" line'
+            if not ctx.matches(rf"^media: codec {name} seeks off 0$"):
+                return f'{name}: no "seeks off 0" line'
+            if failed := tone(ctx, name, "whole", whole, rate, [440, 440]) or tone(ctx, name, "half", half, rate, [440, 440]):
+                return failed
+        for name, frames in RAW_FILES.items():
+            if not ctx.matches(rf"^media: codec {name} frames {frames} different 0 left [01] on-time true$"):  # 1: the chunk's padding
+                return f"{name}: not the file's {frames} frames"
+        return None
+    return grade
 
 
 def codecs(ctx) -> str | None:
@@ -177,17 +224,8 @@ def codecs(ctx) -> str | None:
     a broken packet costs its own frames only."""
     for name, (frames, broken, rate, tones) in CODECS.items():
         for what in ("whole", "flushed", "cut"):
-            m = ctx.matches(rf"^media: codec {name} {what} frames (\d+) rate (\d+) hz ([\d. ]+) tone (\d+) times-off 0$")
-            if len(m) != 1:
-                return f'{name}: not one "{what} frames N rate N hz N... tone N times-off 0" line'
-            got = int(m[0][1]), int(m[0][2])
-            if got != (frames, rate):
-                return f"{name} {what}: {got[0]} frames at {got[1]} Hz, wanted {frames} at {rate}"
-            hz = [float(n) for n in m[0][3].split()]
-            if len(hz) != len(tones) or any(abs(a - b) > 1 for a, b in zip(hz, tones)):
-                return f"{name} {what}: the channels' tones are {hz} Hz, wanted {tones}"
-            if tones[0] == 440 and int(m[0][4]) < 98:
-                return f"{name} {what}: only {m[0][4]}% is one 440 Hz tone"
+            if failed := tone(ctx, name, what, frames, rate, tones):
+                return failed
         if len(ctx.matches(rf"^media: codec {name} with a broken packet frames {frames - broken}$")) != 3:
             return f'{name}: not three "with a broken packet frames {frames - broken}" lines'
     # a packet of the first part is broken
@@ -274,13 +312,24 @@ SCENARIOS = [
     # the none backend
     Scenario("codec", Start(START.apk, CODEC), targets=("headless",), steps=[
         ends(0),
-        logged(*(f"^media: codec {name} IOException$" for name in CODECS), "^media: codec done$", "^media: none codec types$"),
+        logged(*(f"^media: codec {name} IOException$" for name in (*CODECS, *FILES, *RAW_FILES)), "^media: codec done$", "^media: none codec types$",
+               "^media: none extractor open$"),
     ]),
-    Scenario("codec-gtk", Start(START.apk, CODEC), targets=("gtk",), steps=[ends(0), check(codecs)]),
-    Scenario("codec-ios", Start(START.apk, CODEC), targets=("ios",), steps=[
+    Scenario("codec-gtk", Start(START.apk, CODEC), targets=("gtk",), steps=[ends(0), check(codecs), check(extracted(mp4_tracks=2))]),
+    Scenario("codec-ios", Start(START.apk, CODEC, env={"ATL_TEST_EXTRACTOR_INTERRUPTS": "0"}), targets=("ios",), steps=[
         wait("media: codec done", "nav: container dismissed exit"),
         ends(0),
         check(codecs),
+        check(extracted(mp4_tracks=1)),  # the phone lists sound only
+        logged("^media: codec ogg IOException$", "^media: codec silent tracks 0$"),
+    ]),
+    # a trip to the background ends iOS's readers: the extractor goes on where it was. The variable stays in Dine's
+    # process for the rows behind
+    Scenario("extractor-interrupted-ios", Start(START.apk, CODEC, env={"ATL_TEST_EXTRACTOR_INTERRUPTS": "7"}), targets=("ios",), steps=[
+        wait("media: codec done", "nav: container dismissed exit"),
+        ends(0),
+        logged("^media: ios extractor interrupted$"),
+        check(extracted(mp4_tracks=1)),
     ]),
     # the test sink ends each text at once, so the stop finds the minute behind it, started or not
     Scenario("speech", SPEECH, targets=("headless",), serial=True, steps=[ends(0), check(speech("done cut", started=True))]),

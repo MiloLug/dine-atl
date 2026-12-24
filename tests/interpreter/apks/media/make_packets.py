@@ -16,6 +16,10 @@ Android's csd-0. ffprobe reads the file. The files in res/raw came from a 1 s, 4
     packets_opus_six.bin  -c:a libopus -mapping_family 1 -b:a 96k six.opus, of 0.5 s with a tone per channel:
                           -f lavfi -i "aevalsrc=0.3*sin(2*PI*300*t)|0.3*sin(2*PI*400*t)|0.3*sin(2*PI*500*t)|
                           0.3*sin(2*PI*60*t)|0.3*sin(2*PI*700*t)|0.3*sin(2*PI*800*t):c=5.1:s=48000:d=0.5"
+
+CodecActivity also reads whole files of that tone: tone_he.m4a (above), tone_opus.mp4 (-ar 48000 -c:a libopus),
+tone_flac.mp4 (-c:a flac), blip_wav24.wav (a mono one of 1.4 s: the phone reads it in 8 buffers, -c:a pcm_s24le -bitexact) and
+clip_silent.mp4 (clip_mp4.mp4 with -an -c copy).
 """
 import json
 import struct
