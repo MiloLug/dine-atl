@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.media">
 	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
 	<uses-permission android:name="android.permission.RECORD_AUDIO"/>
+	<uses-permission android:name="android.permission.INTERNET"/>
 	<application android:label="media">
 		<activity android:name=".MainActivity">
 			<intent-filter>
@@ -12,6 +13,7 @@
 		<activity android:name=".ByHandActivity"/>
 		<activity android:name=".FocusActivity"/>
 		<activity android:name=".PlayerActivity"/>
+		<activity android:name=".SourcesActivity"/>
 		<activity android:name=".SpeechActivity"/>
 	</application>
 </manifest>

@@ -8,14 +8,18 @@ import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.AudioTrack;
+import android.media.MediaPlayer;
 import android.media.MediaRecorder;
 import android.media.SoundPool;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.speech.tts.TextToSpeech;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import java.io.IOException;
 import java.util.Locale;
 
 /* For the checks a person makes by ear or by hand (no row starts it): "Start tone" plays a 440 Hz
@@ -25,7 +29,8 @@ import java.util.Locale;
  * burst of 20 short wav plays; the focus buttons request GAIN or MAY_DUCK and abandon it, the
  * listener logging what it hears; "Record 1 s" asks for RECORD_AUDIO and logs a second's frames
  * and their peak; the speech buttons speak through one TextToSpeech, a burst of two in turn, and
- * "Stop speech" cuts it off. Lines start "media: by-hand ". */
+ * "Stop speech" cuts it off; the play buttons loop a file or play a stream through one MediaPlayer, "Play
+ * with focus" the m4a under a GAIN request, "Play left" to the left side only. Lines start "media: by-hand ". */
 public class ByHandActivity extends Activity {
 	private static final int RATE = 48000;
 	// the tone's thread; a stop clears it, so a quick restart can't keep the old one playing
@@ -33,6 +38,7 @@ public class ByHandActivity extends Activity {
 	private SoundPool pool;
 	private int wav, ogg, looping;
 	private TextToSpeech speech;
+	private MediaPlayer media;
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
@@ -90,7 +96,61 @@ public class ByHandActivity extends Activity {
 		button(layout, "Speak German", () -> speak(Locale.GERMANY, 1, 1, "Guten Tag, das ist ein Satz auf Deutsch."));
 		button(layout, "Speak long", () -> speak(Locale.US, 1, 1, "One, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve, thirteen, fourteen, fifteen, sixteen, seventeen, eighteen, nineteen, twenty."));
 		button(layout, "Stop speech", () -> MainActivity.log("by-hand speech stop " + speech.stop()));
-		setContentView(layout);
+		button(layout, "Play m4a", () -> play(resource(R.raw.tone_m4a), true));
+		button(layout, "Play mp3", () -> play(resource(R.raw.tone_mp3), true));
+		button(layout, "Play ogg", () -> play(resource(R.raw.blip_ogg), true));
+		button(layout, "Play left", () -> {
+			play(resource(R.raw.tone_m4a), true);
+			media.setVolume(1, 0);
+		});
+		button(layout, "Play http", () -> play(Uri.parse("http://icecast.radiofrance.fr/fip-midfi.mp3"), false));
+		button(layout, "Play HLS", () -> play(Uri.parse("https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8"), false));
+		button(layout, "Play with focus", () -> {
+			MainActivity.log("by-hand focus request " + audio.requestAudioFocus(listener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN));
+			play(resource(R.raw.tone_m4a), true);
+		});
+		button(layout, "Pause or go on", () -> {
+			if (media != null && media.isPlaying())
+				media.pause();
+			else if (media != null)
+				media.start();
+		});
+		button(layout, "Stop playing", this::stopPlaying);
+		ScrollView scroll = new ScrollView(this);
+		scroll.addView(layout);
+		setContentView(scroll);
+	}
+
+	private Uri resource(int id) {
+		return Uri.parse("android.resource://" + getPackageName() + "/" + id);
+	}
+
+	private void play(Uri source, boolean loop) {
+		stopPlaying();
+		media = new MediaPlayer();
+		media.setLooping(loop);
+		media.setOnPreparedListener(mp -> {
+			MainActivity.log("by-hand play prepared " + mp.getDuration());
+			mp.start();
+		});
+		media.setOnBufferingUpdateListener((mp, percent) -> MainActivity.log("by-hand play buffered " + percent));
+		media.setOnCompletionListener(mp -> MainActivity.log("by-hand play completed at " + mp.getCurrentPosition()));
+		media.setOnErrorListener((mp, what, extra) -> {
+			MainActivity.log("by-hand play error " + what + " " + extra);
+			return true;
+		});
+		try {
+			media.setDataSource(this, source);
+			media.prepareAsync();
+		} catch (IOException e) {
+			MainActivity.log("by-hand play " + e);
+		}
+	}
+
+	private void stopPlaying() {
+		if (media != null)
+			media.release();
+		media = null;
 	}
 
 	@Override
@@ -146,6 +206,7 @@ public class ByHandActivity extends Activity {
 		player = null;
 		pool.release();
 		speech.shutdown();
+		stopPlaying();
 		super.onDestroy();
 	}
 

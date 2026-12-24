@@ -1,0 +1,88 @@
+package dev.dine.media;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+
+/* One file over http://127.0.0.1: with range requests, or live, a stream without a length that closes at its end. */
+class FileServer {
+	private final ServerSocket socket;
+	private final byte[] file;
+	private final String type;
+	private final boolean live;
+
+	FileServer(byte[] file, String type, boolean live) throws IOException {
+		this.file = file;
+		this.type = type;
+		this.live = live;
+		socket = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"));
+		daemon(this::accept);
+	}
+
+	String url() {
+		return "http://127.0.0.1:" + socket.getLocalPort() + "/file";
+	}
+
+	void close() {
+		try {
+			socket.close();
+		} catch (IOException e) {
+			throw new RuntimeException(e);
+		}
+	}
+
+	private static void daemon(Runnable run) {
+		Thread thread = new Thread(run);
+		thread.setDaemon(true);
+		thread.start();
+	}
+
+	private void accept() {
+		while (!socket.isClosed()) {
+			try {
+				Socket client = socket.accept();
+				daemon(() -> serve(client));
+			} catch (IOException e) {
+				// closed
+			}
+		}
+	}
+
+	private void serve(Socket client) {
+		try (Socket open = client) {
+			BufferedReader in = new BufferedReader(new InputStreamReader(open.getInputStream()));
+			String request;
+			while ((request = in.readLine()) != null && !request.isEmpty()) {
+				int from = 0, to = file.length - 1;
+				boolean part = false;
+				for (String line = in.readLine(); line != null && !line.isEmpty(); line = in.readLine()) {
+					if (!line.toLowerCase().startsWith("range: bytes="))
+						continue;
+					String[] ends = line.substring("range: bytes=".length()).trim().split("-", 2);
+					from = Integer.parseInt(ends[0]);
+					if (!ends[1].isEmpty())
+						to = Math.min(to, Integer.parseInt(ends[1]));
+					part = true;
+				}
+				OutputStream out = open.getOutputStream();
+				if (live) {
+					out.write(("HTTP/1.1 200 OK\r\nContent-Type: " + type + "\r\nConnection: close\r\n\r\n").getBytes());
+					out.write(file);
+					return;
+				}
+				out.write(("HTTP/1.1 " + (part ? "206 Partial Content" : "200 OK") + "\r\nContent-Type: " + type
+				           + "\r\nAccept-Ranges: bytes\r\nContent-Length: " + (to - from + 1)
+				           + (part ? "\r\nContent-Range: bytes " + from + "-" + to + "/" + file.length : "") + "\r\n\r\n").getBytes());
+				if (!request.startsWith("HEAD"))
+					out.write(file, from, to - from + 1);
+				out.flush();
+			}
+		} catch (IOException e) {
+			// the player hung up
+		}
+	}
+}

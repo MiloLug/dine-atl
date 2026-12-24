@@ -23,6 +23,8 @@ lists:main-ios
 lists:scroll
 looper:main-ios
 media:main-ios
+media:player-ios
+media:player-loop-ios
 media:speech-ios
 nav:immersive-ios
 nav:insets-loop-ios

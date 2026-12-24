@@ -60,7 +60,7 @@ static bool decode_vorbis(int fd, float **pcm, uint64_t *count, int *channels, i
 }
 
 // the file comes as a descriptor: the type from its first bytes
-static AudioFileTypeID type_of(const unsigned char *magic)
+AudioFileTypeID media_ios_file_type(const unsigned char *magic)
 {
 	if (!memcmp(magic, "RIFF", 4))
 		return kAudioFileWAVEType;
@@ -151,7 +151,7 @@ bool media_voices_decode(int fd, struct media_pcm *pcm)
 		return false;
 	return got >= 4 && !memcmp(magic, "OggS", 4)
 	           ? decode_vorbis(fd, &pcm->samples, &pcm->frames, &pcm->channels, &pcm->rate)
-	           : decode_file(fd, type_of(magic), &pcm->samples, &pcm->frames, &pcm->channels, &pcm->rate);
+	           : decode_file(fd, media_ios_file_type(magic), &pcm->samples, &pcm->frames, &pcm->channels, &pcm->rate);
 }
 
 // the render thread's

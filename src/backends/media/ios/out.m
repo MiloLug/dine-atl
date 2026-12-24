@@ -358,6 +358,7 @@ dispatch_queue_t media_ios_queue(void)
 
 void media_ios_engine_stop(void)
 {
+	media_ios_players_hold();
 	if (engine.isRunning) {
 		// a pass that was under way, the rest of one, the fade, and what the device still plays
 		int rate = atomic_load(&device_rate);
@@ -376,6 +377,7 @@ void media_ios_reactivate(void)
 	restart();
 	media_ios_capture_restart();
 	media_ios_speech_resume();
+	media_ios_players_resume();
 }
 
 static void setup(void *context)
@@ -391,6 +393,8 @@ static void setup(void *context)
 		dispatch_async(queue, ^{
 			read_route();
 			restart();
+			// iOS pauses an AVPlayer whose headphones went; Android plays on
+			media_ios_players_resume();
 		});
 	}];
 	[center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {

@@ -9,7 +9,8 @@ backend, whose clock plays in real time; gtk's output goes to the test sink in r
 the output is the engine's, silent: the tracks play at volume 0. The speech
 rows run SpeechActivity: the test sink's speech, a host without any, the phone's voices at volume 0. The
 player rows run PlayerActivity: a host without a player, and the test sink in real time, where a
-file is its bytes as 48000 Hz stereo. What this can't show, a tone
+file is its bytes as 48000 Hz stereo. On the phone it runs too, and SourcesActivity plays each kind of
+source at volume 0, one of them from an HTTP server of its own. What this can't show, a tone
 heard, `ByHandActivity` (its Start tone and Stop tone buttons) shows a person."""
 
 import re
@@ -123,6 +124,38 @@ def played(what: str, duration: str, part: float, late: int):
     return grade
 
 
+SOURCES = {"m4a": 1000, "mp3": 1000, "ogg": 250, "http": 1000}
+
+
+def sources(ctx) -> str | None:
+    """Every source of SourcesActivity is prepared, plays its first third in about its time, seeks to
+    two thirds and ends at its end, about a third later; its loop, two and a half rounds, completes
+    once."""
+    for name, wanted in SOURCES.items():
+        line = [ctx.matches(rf"^media: source {name} {rest}$") for rest in (
+            r"duration (\d+)", r"advanced to (\d+) after (\d+) ms", r"seeked to (\d+) playing true",
+            r"completed after (\d+) ms at (\d+) playing false")]
+        if any(len(found) != 1 for found in line):
+            return f"{name}: not one each of its duration, advanced, seeked and completed lines"
+        (duration,), (at, took), (seeked,), (rest, end) = ([int(n) for n in found[0].groups()] for found in line)
+        if abs(duration - wanted) > 60:
+            return f"{name}: duration {duration}, wanted {wanted}"
+        if not at - 60 <= took <= at + 1000:
+            return f"{name}: at {at} after {took} ms"
+        if abs(seeked - duration * 2 // 3) > 60:
+            return f"{name}: seeked to {seeked} of {duration}"
+        if not duration / 3 - 100 <= rest <= duration / 3 + 1000:
+            return f"{name}: the last third of {duration} took {rest} ms"
+        if end != duration:
+            return f"{name}: completed at {end}, not {duration}"
+        loop = ctx.matches(rf"^media: source {name} loop seeked then completed after (\d+) ms at {duration} playing false$")
+        if len(loop) != 1 or not duration * 2.5 - 100 <= int(loop[0][1]) <= duration * 2.5 + 2000:
+            return f"{name}: the loop didn't complete once, at {duration} after about {duration * 5 // 2} ms"
+        if not ctx.matches(rf"^media: source {name} loop over at {duration} more events 0$"):
+            return f"{name}: the loop went on or completed again"
+    return None
+
+
 SCENARIOS = [
     Scenario("main", Start(START.apk, START.activity, env={"ATL_DIALOG_ANSWERS": "Allow"}), targets=("headless",), serial=True, steps=[
         ends(0),
@@ -213,6 +246,21 @@ SCENARIOS = [
         wait("media: speech over", "nav: container dismissed exit"),
         ends(0),
         check(speech("stopped cut true")),
+    ]),
+    Scenario("player-ios", Start(START.apk, "dev/dine/media/SourcesActivity"), targets=("ios",), steps=[
+        wait("media: sources done", "nav: container dismissed exit"),
+        ends(0),
+        check(sources),
+        logged("^media: source webm error 1 -1010$", "^media: source live prepared duration -1 then completed playing false$"),
+    ]),
+    Scenario("player-loop-ios", Start(START.apk, PLAYER), targets=("ios",), steps=[
+        wait("media: player done", "nav: container dismissed exit"),
+        ends(0),
+        logged(r"^media: player seeked to \d+$", "^media: player looped 2 playing true$"),
+        absent("^media: player a loop completed$", "^media: player async error"),
+        check(played("completed", "prepare", 1, 1000)),
+        check(played("completed-from-middle", "prepare", 0.5, 1000)),
+        check(played("async-completed", "async", 1, 1000)),
     ]),
     # no focus request: a GAIN would pause the phone's music
     # Deny: iOS's own microphone prompt never shows
