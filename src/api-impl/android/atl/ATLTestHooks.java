@@ -254,6 +254,8 @@ public final class ATLTestHooks {
 	public static native float[] mediaPlayerGain();
 	/* The test sink's players playing now. */
 	public static native int playingMediaPlayers();
+	/* The audio decoders open now, every app's. */
+	public static native int openMediaCodecs();
 	/* The test sink holds frames as a device's queue until releaseMediaSink: its streams'
 	 * timestamps trail their played frames by them. */
 	public static native void setMediaSinkLatency(int frames);

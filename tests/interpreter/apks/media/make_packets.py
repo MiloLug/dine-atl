@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Writes the audio packets of a media file as MediaExtractor would give them:
+
+    make_packets.py <media file> <packets_*.bin>
+
+big-endian ints: rate, channels, csd size, csd; then per packet its size and bytes. The csd is
+Android's csd-0. ffprobe reads the file. The files in res/raw came from a 1 s, 440 Hz tone,
+`-f lavfi -i "sine=frequency=440:sample_rate=44100:duration=1" -ac 2` in ffmpeg:
+
+    packets_aac.bin       tone_m4a.m4a
+    packets_mp3.bin       tone_mp3.mp3
+    packets_opus.bin      -ar 48000 -c:a libopus tone.opus
+    packets_flac.bin      -c:a flac -frame_size 20000 tone.flac (a block is 80000 bytes of PCM)
+    packets_he_aac.bin    tone.wav, then fdkaac -p 5 -b 48k -o tone_he.m4a tone.wav
+"""
+import json
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+
+def data_of(dump: str) -> bytes:
+    """An ffprobe -show_data dump: an offset, up to 8 groups of 4 hex digits, two spaces, the text."""
+    return b"".join(bytes.fromhex(line.split(": ", 1)[1][:39]) for line in dump.splitlines() if line)
+
+
+def main() -> None:
+    source, target = sys.argv[1:]
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_packets", "-show_data",
+                            "-show_streams", "-of", "json", source], check=True, capture_output=True, text=True)
+    found = json.loads(probe.stdout)
+    stream = found["streams"][0]
+    csd = data_of(stream.get("extradata", ""))
+    if stream["codec_name"] == "flac":
+        csd = b"fLaC\x80" + len(csd).to_bytes(3, "big") + csd  # the marker, STREAMINFO as the last block
+    out = [struct.pack(">iii", int(stream["sample_rate"]), stream["channels"], len(csd)), csd]
+    for packet in found["packets"]:
+        data = data_of(packet["data"])
+        assert len(data) == int(packet["size"])
+        out += [struct.pack(">i", len(data)), data]
+    Path(target).write_bytes(b"".join(out))
+    print(f"{target}: {len(found['packets'])} packets, csd {csd.hex()}")
+
+
+if __name__ == "__main__":
+    main()

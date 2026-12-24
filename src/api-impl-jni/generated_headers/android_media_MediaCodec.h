@@ -38,11 +38,13 @@ extern "C" {
 #undef android_media_MediaCodec_BUFFER_COUNT
 #define android_media_MediaCodec_BUFFER_COUNT 4L
 #undef android_media_MediaCodec_AUDIO_INPUT_SIZE
-#define android_media_MediaCodec_AUDIO_INPUT_SIZE 65536L
+#define android_media_MediaCodec_AUDIO_INPUT_SIZE 131072L
 #undef android_media_MediaCodec_VIDEO_INPUT_SIZE
 #define android_media_MediaCodec_VIDEO_INPUT_SIZE 1048576L
 #undef android_media_MediaCodec_OUTPUT_SIZE
 #define android_media_MediaCodec_OUTPUT_SIZE 65536L
+#undef android_media_MediaCodec_UNKNOWN_ERROR
+#define android_media_MediaCodec_UNKNOWN_ERROR -2147483648L
 /*
  * Class:     android_media_MediaCodec
  * Method:    native_constructor
@@ -50,14 +52,6 @@ extern "C" {
  */
 JNIEXPORT jlong JNICALL Java_android_media_MediaCodec_native_1constructor
   (JNIEnv *, jobject, jstring);
-
-/*
- * Class:     android_media_MediaCodec
- * Method:    native_configure_audio
- * Signature: (JLjava/nio/ByteBuffer;II)V
- */
-JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1audio
-  (JNIEnv *, jobject, jlong, jobject, jint, jint);
 
 /*
  * Class:     android_media_MediaCodec

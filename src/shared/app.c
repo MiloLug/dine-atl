@@ -16,6 +16,7 @@
 #include "clipboard_service.h"
 #include "connectivity_service.h"
 #include "location_service.h"
+#include "media_codecs.h"
 #include "media_focus.h"
 #include "media_player_service.h"
 #include "media_service.h"
@@ -155,6 +156,7 @@ static void end_services(struct atl_app *app)
 	speech_service_app_end(app);
 	media_service_app_end(app);
 	media_player_service_app_end(app);
+	media_codecs_app_end(app);
 	media_java_app_end(app);
 }
 

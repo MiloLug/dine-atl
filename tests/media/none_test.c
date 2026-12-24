@@ -185,6 +185,15 @@ static void call_all(void)
 		check(!media_speech_alive(NULL), "nothing alive");
 		media_speech_close(NULL);
 
+		const struct media_codec_type *types;
+		check(media_codec_types(&types) == 0, "no codec");
+		check(!media_codec_open("audio/mpeg", 44100, 2, NULL, 0), "no codec opens");
+		check(media_codec_send(NULL, "", 0, 0) == MEDIA_CODEC_FAILED, "no packet taken");
+		check(media_codec_receive(NULL, NULL, 0, NULL) == MEDIA_CODEC_FAILED, "no frame given");
+		media_codec_drain(NULL);
+		media_codec_flush(NULL);
+		media_codec_close(NULL);
+
 		media_session_set(MEDIA_SESSION_TAKE, true);
 		check(media_session_try(MEDIA_SESSION_TAKE, false) == MEDIA_SESSION_KEPT, "no host gives way");
 		check(media_volume_get() == 5.0f / 15, "AOSP's default music volume, 5 of 15");
@@ -237,6 +246,13 @@ static const char *const LINES[] = {
 	"media: none speech stop",
 	"media: none speech alive",
 	"media: none speech close",
+	"media: none codec types",
+	"media: none codec open",
+	"media: none codec send",
+	"media: none codec receive",
+	"media: none codec drain",
+	"media: none codec flush",
+	"media: none codec close",
 	"media: none session set",
 	"media: none session try",
 	"media: none volume get",

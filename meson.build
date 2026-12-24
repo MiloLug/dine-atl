@@ -183,6 +183,7 @@ shared_sources = files(
   'src/shared/android_atl_ATLCanvas.c',
   'src/shared/android_atl_ATLClipboard.c',
   'src/shared/android_atl_ATLKeystore.c',
+  'src/shared/android_atl_ATLMediaCodec.c',
   'src/shared/android_atl_ATLPermissions.c',
   'src/shared/android_atl_ATLPickedFiles.c',
   'src/shared/android_atl_ATLPush.c',
@@ -392,8 +393,10 @@ endif
 if media == 'desktop-linux'
   speechd = dependency('speech-dispatcher')
   gst_app = dependency('gstreamer-app-1.0')
+  libav = [dependency('libavcodec', version: '>= 59.24'), dependency('libavutil'), dependency('libswresample')]
   soup = dependency('libsoup-3.0')
   backends += {'media': [files(
+    'src/backends/media/desktop-linux/codec.c',
     'src/backends/media/desktop-linux/in.c',
     'src/backends/media/desktop-linux/out.c',
     'src/backends/media/desktop-linux/player.c',
@@ -402,7 +405,7 @@ if media == 'desktop-linux'
     'src/backends/media/desktop-linux/stub.c',
     'src/backends/media/desktop-linux/volume.c',
     'src/shared/media_voices.c',
-  ), [dependency('alsa'), gst_app, libm, soup, speechd, threads]]}
+  ), [dependency('alsa'), gst_app, libav, libm, soup, speechd, threads]]}
 elif media == 'ios'
   # sound.m and vorbis.c include stb_vorbis.c for its declarations only; this compiles its code
   backends += {'media': [files(
@@ -414,10 +417,12 @@ elif media == 'ios'
     'src/backends/media/ios/speech.m',
     'src/backends/media/ios/volume.m',
     'src/backends/media/ios/vorbis.c',
+    'src/backends/media/none/codec.c',
     'src/shared/media_voices.c',
   ), [subproject('stb').get_variable('stb_vorbis_dep')]]}
 else
   backends += {'media': [files(
+    'src/backends/media/none/codec.c',
     'src/backends/media/none/in.c',
     'src/backends/media/none/out.c',
     'src/backends/media/none/player.c',
@@ -757,6 +762,7 @@ if not apple
       'with': [
         none_log,
         'src/shared/media_clock.c',
+        'src/backends/media/none/codec.c',
         'src/backends/media/none/in.c',
         'src/backends/media/none/out.c',
         'src/backends/media/none/player.c',
@@ -879,6 +885,16 @@ if not apple
 
   if media == 'desktop-linux'
     native_tests += {
+      'media-desktop-codec': {
+        'test': 'tests/media/desktop_codec_test.c',
+        'with': ['src/backends/media/desktop-linux/codec.c'],
+        'args': [
+          '-DRAW="' + meson.current_source_dir() / 'tests/interpreter/apks/media/res/raw' + '"',
+          '-fsanitize=address',
+        ],
+        'link_args': ['-fsanitize=address'],
+        'deps': [libav, libm, threads],
+      },
       'media-desktop-player': {
         'test': 'tests/media/desktop_player_test.c',
         'with': ['src/backends/media/desktop-linux/player.c', 'src/shared/media_clock.c'],

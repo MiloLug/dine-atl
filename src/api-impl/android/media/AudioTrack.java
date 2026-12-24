@@ -50,7 +50,7 @@ public class AudioTrack {
 	private final static String TAG = "android.media.AudioTrack";
 
 	// AudioSystem.OUT_CHANNEL_COUNT_MAX, FCC_8
-	private static final int OUT_CHANNEL_COUNT_MAX = 8;
+	static final int OUT_CHANNEL_COUNT_MAX = 8;
 	private static final int SUPPORTED_OUT_CHANNELS = AudioFormat.CHANNEL_OUT_FRONT_LEFT | AudioFormat.CHANNEL_OUT_FRONT_RIGHT | AudioFormat.CHANNEL_OUT_FRONT_CENTER | AudioFormat.CHANNEL_OUT_LOW_FREQUENCY | AudioFormat.CHANNEL_OUT_BACK_LEFT | AudioFormat.CHANNEL_OUT_BACK_RIGHT | AudioFormat.CHANNEL_OUT_BACK_CENTER | AudioFormat.CHANNEL_OUT_SIDE_LEFT | AudioFormat.CHANNEL_OUT_SIDE_RIGHT;
 
 	// AudioTrack.cpp's states, beside the Java play state: a flush leaves PLAYSTATE_PAUSED, yet

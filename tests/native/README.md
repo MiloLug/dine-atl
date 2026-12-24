@@ -95,8 +95,8 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
 
 - `media-none`: the media slot's `none` backend (a silent output that plays at its rate on the
   monotonic clock, holds while paused and after a stop's play-out, drops on a flush; no
-  microphone; a player fails inside its open; sounds loaded with their upcall inside the load, voices ended at once; no speech; AOSP's
-  default music volume) and each call's line printed once; source `tests/media/none_test.c`.
+  microphone; a player fails inside its open; sounds loaded with their upcall inside the load, voices ended at once; no speech; no
+  codec; AOSP's default music volume) and each call's line printed once; source `tests/media/none_test.c`.
 - `media-hooks`: the media slot's test hooks in front of a fake backend (the machine's output until
   a take, then the test sink's stepped streams: a stop's play-out, pause, flush, a starved
   stream's lost steps, a wait a step ends; each stream on the side it opened on; a release back to
@@ -127,6 +127,9 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   gain, rate, a file's own rate, loops with no gap, the last frame, pause and resume, voices summed,
   mono and surround, 128 voices, a sound unloaded under a voice, the 1 MB cap's numbers, failed
   loads); source `tests/media/voices_test.c`.
+- `media-desktop-codec` (gtk): the `desktop-linux` audio decoders on the packets of a 440 Hz tone: every
+  frame of AAC, HE-AAC, MP3, Opus and FLAC, times, a packet's frames in parts, a full decoder, a broken
+  packet, flush and drain, AAC with ADTS headers; source `tests/media/desktop_codec_test.c`.
 - `media-desktop-player` (gtk): the `desktop-linux` player on a fake output stream, silent: m4a, mp3,
   ogg, wav and a video's sound to their last frame, the place after each kind of seek, loops with no
   gap, speed, pauses, files that fail, a clip without sound, a machine with no output device; http,

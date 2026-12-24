@@ -2,6 +2,7 @@
 #define SLOTS_MEDIA_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* media slot: the host's sound for the whole VM: output and input streams, decoded sounds and
@@ -151,6 +152,44 @@ int media_player_position(struct media_player *player);
 /* Ends and frees it, also while it prepares, without waiting for the source; an event of it may still
  * come. */
 void media_player_close(struct media_player *player);
+
+/* Audio decoders, for MediaCodec: compressed packets in, 16-bit PCM out. Every call answers at once,
+ * after at most one packet's decode; no upcall. A decoder's calls never overlap. */
+struct media_codec;
+struct media_codec_type {
+	const char *name; // the host's name for the decoder, one per type
+	const char *mime; // MediaFormat.MIMETYPE_*
+};
+/* The decoders the host has, valid for the process, and how many; media_codec_open takes the
+ * audio/ ones only. */
+int media_codec_types(const struct media_codec_type **types);
+/* A decoder of mime. rate and channels are the app's word for the stream's: csd, or the stream
+ * itself, knows better. csd is Android's csd-0: AAC's AudioSpecificConfig, Opus's OpusHead, FLAC's
+ * "fLaC" with its STREAMINFO; size 0: none, as for MP3 and for AAC packets with ADTS headers. NULL:
+ * the host doesn't decode it. */
+struct media_codec *media_codec_open(const char *mime, int rate, int channels, const void *csd, size_t size);
+enum media_codec_result {
+	MEDIA_CODEC_OK,
+	MEDIA_CODEC_WAIT,   // a send: not taken, frames are to be received first; a receive: packets are to be sent first
+	MEDIA_CODEC_END,    // a receive's: every frame before the drain was given
+	MEDIA_CODEC_FAILED, // a packet didn't decode and is gone; the next may
+};
+/* Sends one packet, of the time pts_us. Not after a drain, until a flush. */
+enum media_codec_result media_codec_send(struct media_codec *codec, const void *packet, size_t size, int64_t pts_us);
+struct media_codec_frames {
+	int frames;
+	int64_t pts_us; // of the first: its packet's, or what follows the frames before it
+	int rate, channels;
+};
+/* Gives frames of one decoded packet, AudioFormat's channel order, in pcm's capacity bytes, which hold
+ * at least one frame of MEDIA_MAX_CHANNELS; those that don't fit come at the next receive. Frames are
+ * the codec's own: no priming (Opus's pre-skip, an encoder's delay) is taken off. */
+enum media_codec_result media_codec_receive(struct media_codec *codec, int16_t *pcm, size_t capacity, struct media_codec_frames *frames);
+/* No packet follows: receive gives the frames left, then END. */
+void media_codec_drain(struct media_codec *codec);
+/* Drops what it holds; the next packet starts afresh, also after a drain. */
+void media_codec_flush(struct media_codec *codec);
+void media_codec_close(struct media_codec *codec);
 
 /* The session: how Dine's sound goes with the host's other apps' (iOS: AVAudioSession's category).
  * MIX: alongside theirs, under the ringer switch; TAKE: theirs stops; DUCK: theirs gets quieter.
