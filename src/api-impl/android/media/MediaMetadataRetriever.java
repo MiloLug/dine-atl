@@ -8,6 +8,7 @@ package android.media;
 
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.atl.ATLMediaSource;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.res.AssetFileDescriptor;
@@ -21,7 +22,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Knows a local source's duration only, from a MediaPlayer that prepares it: no tags, pictures or frames. */
+/**
+ * AOSP's MediaMetadataRetriever over the media slot's metadata (src/slots/media.h): local sources only
+ * (:=general-todo::ATL-389=:), and no frames of a video (:=atl-port::M9=:).
+ */
 public class MediaMetadataRetriever implements AutoCloseable {
 	/* Copyright (C) 2008 The Android Open Source Project */
 	public static final int OPTION_PREVIOUS_SYNC = 0x00;
@@ -73,31 +77,41 @@ public class MediaMetadataRetriever implements AutoCloseable {
 	public static final int METADATA_KEY_XMP_OFFSET = 41;
 	public static final int METADATA_KEY_XMP_LENGTH = 42;
 
+	private static final String SOURCE_FAILED = "setDataSource failed: status = 0x80000000";
+	private static final int METADATA_KEYS = METADATA_KEY_VIDEO_ROTATION + 1; // the ones native_read may know
+
 	private boolean mReleased;
-	private int mDuration = -1; // ms; -1: unknown
+	private String[] mMetadata; // by METADATA_KEY_*; null: no source
+	private byte[] mPicture;
 
 	public MediaMetadataRetriever() {
 	}
 
 	private interface Source {
-		void setOn(MediaPlayer player) throws IOException;
+		ATLMediaSource open() throws IOException;
 	}
 
 	private synchronized void setSource(Source source) {
 		checkRetriever();
-		mDuration = -1;
-		MediaPlayer player = new MediaPlayer();
+		mMetadata = null;
+		mPicture = null;
+		ATLMediaSource opened = null;
 		try {
-			source.setOn(player);
-			player.prepare();
-			mDuration = player.getDuration();
+			opened = source.open();
+			byte[][] picture = new byte[1][];
+			mMetadata = native_read(opened.open(), picture);
+			mPicture = picture[0];
 		} catch (IOException e) {
-			throw new RuntimeException("setDataSource failed: status = 0x80000000", e);
+			throw new RuntimeException(SOURCE_FAILED, e);
 		} finally {
-			player.reset(); // no event of it stays posted
-			player.release();
+			if (opened != null)
+				opened.close();
 		}
+		if (mMetadata == null)
+			throw new RuntimeException(SOURCE_FAILED);
 	}
+
+	private static native String[] native_read(String path, byte[][] picture);
 
 	private void checkRetriever() {
 		if (mReleased)
@@ -135,7 +149,7 @@ public class MediaMetadataRetriever implements AutoCloseable {
 	public void setDataSource(FileDescriptor fd, long offset, long length) throws IllegalArgumentException {
 		if (fd == null || offset < 0 || length < 0 || !fd.valid())
 			throw new IllegalArgumentException();
-		setSource(player -> player.setDataSource(fd, offset, length));
+		setSource(() -> ATLMediaSource.of(fd, offset, length));
 	}
 
 	public void setDataSource(FileDescriptor fd) throws IllegalArgumentException {
@@ -182,12 +196,12 @@ public class MediaMetadataRetriever implements AutoCloseable {
 	public void setDataSource(MediaDataSource dataSource) throws IllegalArgumentException {
 		if (dataSource == null)
 			throw new IllegalArgumentException();
-		setSource(player -> player.setDataSource(dataSource));
+		setSource(() -> ATLMediaSource.of(dataSource));
 	}
 
 	public synchronized @Nullable String extractMetadata(int keyCode) {
 		checkRetriever();
-		return keyCode == METADATA_KEY_DURATION && mDuration >= 0 ? String.valueOf(mDuration) : null;
+		return mMetadata != null && keyCode >= 0 && keyCode < METADATA_KEYS ? mMetadata[keyCode] : null;
 	}
 
 	public @Nullable Bitmap getFrameAtTime(long timeUs, int option) {
@@ -288,7 +302,7 @@ public class MediaMetadataRetriever implements AutoCloseable {
 
 	public synchronized @Nullable byte[] getEmbeddedPicture() {
 		checkRetriever();
-		return null;
+		return mPicture != null ? mPicture.clone() : null;
 	}
 
 	@Override
@@ -298,5 +312,7 @@ public class MediaMetadataRetriever implements AutoCloseable {
 
 	public synchronized void release() {
 		mReleased = true;
+		mMetadata = null;
+		mPicture = null;
 	}
 }

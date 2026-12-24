@@ -11,8 +11,8 @@ rows run SpeechActivity: the test sink's speech, a host without any, the phone's
 player rows run PlayerActivity: a host without a player, and the test sink in real time, where a
 file is its bytes as 48000 Hz stereo. On the phone it runs too, and SourcesActivity plays each kind of
 source at volume 0, one of them from an HTTP server of its own. The codec rows run CodecActivity, which
-decodes packets, and files through MediaExtractor, to PCM and plays nothing: a host without either, gtk's
-FFmpeg, the phone's AudioConverter and AVAssetReader. What this can't show, a tone
+decodes packets, and files through MediaExtractor, to PCM, reads files' metadata and plays nothing: a host
+without any of it, gtk's FFmpeg, the phone's AudioConverter and AVFoundation. What this can't show, a tone
 heard, `ByHandActivity` (its Start tone and Stop tone buttons) shows a person."""
 
 import re
@@ -219,6 +219,32 @@ def extracted(mp4_tracks: int):
     return grade
 
 
+TAGS = "Dine täg|An Artist|An Album|Another Artist|Test Genre"
+# type, title, artist, album, its artist, genre, year, track; has audio, video, width, height, rotation; then duration's and the bit
+# rate's ranges, since the hosts count a short MP3's or AAC's padding differently; the cover
+METADATA = {
+    "m4a": ("audio/mp4|Dine tone|null|null|null|null|null|null|yes|null|null|null|null", (1045, 1045), (75000, 90000), "no cover"),
+    "tags-mp3": (f"audio/mpeg|{TAGS}|2019|3/12|yes|null|null|null|null", (200, 270), (63000, 84000), "cover 96 PNG"),
+    "tags-m4a": (f"audio/mp4|{TAGS}|2019-05-01|3/0|yes|null|null|null|null", (200, 260), (40000, 70000), "cover 96 PNG"),
+    "tags-flac": (f"audio/flac|{TAGS}|2019-05-01|3/12|yes|null|null|null|null", (200, 200), (100000, 470000), "cover 96 PNG"),
+    "tags-ogg": (f"audio/ogg|{TAGS}|2019-05-01|3/12|yes|null|null|null|null", (200, 200), (80000, 80000), "cover 96 PNG"),
+    "mp4": ("video/mp4|null|null|null|null|null|null|null|yes|yes|160|120|0", (1045, 1045), (100000, 1000000), "no cover"),
+    "turned": ("video/mp4|A turned clip|null|null|null|null|null|null|null|yes|160|120|90", (300, 300), (99546, 99546), "no cover"),
+}
+
+
+def described(ctx) -> str | None:
+    """MediaMetadataRetriever's answers for each file."""
+    for name, (texts, duration, bit_rate, cover) in METADATA.items():
+        m = ctx.matches(rf"^media: codec {name} metadata {re.escape(texts)}\|(\d+)\|(\d+)\|{cover}$")
+        if len(m) != 1:
+            return f'{name}: not one "metadata {texts}|duration|bit rate|{cover}" line'
+        for what, got, (low, high) in zip(("duration", "bit rate"), m[0].groups(), (duration, bit_rate)):
+            if not low <= int(got) <= high:
+                return f"{name}: {what} {got}, wanted {low} to {high}"
+    return None
+
+
 def codecs(ctx) -> str | None:
     """Every type decodes to its frames with each channel's tone, at first, after a flush at the end and after one in the middle;
     a broken packet costs its own frames only."""
@@ -312,15 +338,16 @@ SCENARIOS = [
     # the none backend
     Scenario("codec", Start(START.apk, CODEC), targets=("headless",), steps=[
         ends(0),
-        logged(*(f"^media: codec {name} IOException$" for name in (*CODECS, *FILES, *RAW_FILES)), "^media: codec done$", "^media: none codec types$",
-               "^media: none extractor open$"),
+        logged(*(f"^media: codec {name} IOException$" for name in (*CODECS, *FILES, *RAW_FILES)), *(f"^media: codec {name} metadata RuntimeException$" for name in METADATA),
+               "^media: codec done$", "^media: none codec types$", "^media: none extractor open$", "^media: none metadata open$"),
     ]),
-    Scenario("codec-gtk", Start(START.apk, CODEC), targets=("gtk",), steps=[ends(0), check(codecs), check(extracted(mp4_tracks=2))]),
+    Scenario("codec-gtk", Start(START.apk, CODEC), targets=("gtk",), steps=[ends(0), check(codecs), check(extracted(mp4_tracks=2)), check(described)]),
     Scenario("codec-ios", Start(START.apk, CODEC, env={"ATL_TEST_EXTRACTOR_INTERRUPTS": "0"}), targets=("ios",), steps=[
         wait("media: codec done", "nav: container dismissed exit"),
         ends(0),
         check(codecs),
         check(extracted(mp4_tracks=1)),  # the phone lists sound only
+        check(described),
         logged("^media: codec ogg IOException$", "^media: codec silent tracks 0$"),
     ]),
     # a trip to the background ends iOS's readers: the extractor goes on where it was. The variable stays in Dine's
@@ -330,6 +357,13 @@ SCENARIOS = [
         ends(0),
         logged("^media: ios extractor interrupted$"),
         check(extracted(mp4_tracks=1)),
+    ]),
+    # no reader opens again: only the release and the app's end stop the reads
+    Scenario("extractor-waits-ios", Start(START.apk, "dev/dine/media/WaitingActivity", env={"ATL_TEST_EXTRACTOR_INTERRUPTS": "1"}), targets=("ios",), steps=[
+        wait("media: waiting done", "nav: container dismissed exit"),
+        ends(0),
+        logged("^media: waiting released read -1$", r"^media: waiting release took \d{1,3} ms$"),
+        absent("Dine is away for too long"),  # a read that gave up by itself, after a minute
     ]),
     # the test sink ends each text at once, so the stop finds the minute behind it, started or not
     Scenario("speech", SPEECH, targets=("headless",), serial=True, steps=[ends(0), check(speech("done cut", started=True))]),

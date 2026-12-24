@@ -43,6 +43,10 @@ uint32_t media_ios_file_type(const unsigned char *magic);
 /* sound.m's: the same as AVURLAssetOverrideMIMETypeKey wants it, nil: none known. */
 @class NSString;
 NSString *media_ios_mime(const unsigned char *magic);
+/* extractor.m's: the file it reads, until its close. */
+@class AVURLAsset;
+struct media_extractor;
+AVURLAsset *media_ios_asset(const struct media_extractor *extractor);
 #endif
 /* vorbis.c's: a player of an Ogg Vorbis file, which AVPlayer can't play. The calls mean what the slot's
  * media_player_* do and upcall as they do; held: it keeps its place, whatever its app starts. The open

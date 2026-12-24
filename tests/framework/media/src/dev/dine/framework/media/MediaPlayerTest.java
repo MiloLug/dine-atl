@@ -8,7 +8,6 @@ import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaDataSource;
-import android.media.MediaMetadataRetriever;
 import android.media.MediaPlayer;
 import android.media.MediaTimestamp;
 import android.media.PlaybackParams;
@@ -504,6 +503,64 @@ public class MediaPlayerTest extends android.test.InstrumentationTestCase {
 		assertNull(heard.poll(200, TimeUnit.MILLISECONDS));
 	}
 
+	/* Its overrides and its reset take a lock of the app's. */
+	private static final class LockingPlayer extends MediaPlayer {
+		final Object lock = new Object();
+
+		private void take() {
+			synchronized (lock) {
+			}
+		}
+
+		@Override
+		public MediaTimestamp getTimestamp() {
+			take();
+			return super.getTimestamp();
+		}
+
+		@Override
+		public int getCurrentPosition() {
+			take();
+			return super.getCurrentPosition();
+		}
+
+		@Override
+		public boolean isPlaying() {
+			take();
+			return super.isPlaying();
+		}
+
+		@Override
+		public PlaybackParams getPlaybackParams() {
+			take();
+			return super.getPlaybackParams();
+		}
+
+		@Override
+		public void reset() {
+			synchronized (lock) {
+				super.reset();
+			}
+		}
+	}
+
+	public void testATimeDiscontinuityRunsNoOverride() throws Exception {
+		LockingPlayer player = onLooper(LockingPlayer::new);
+		players.add(player);
+		events.listen(player);
+		player.setDataSource(file(10 * MS).getPath());
+		player.prepare();
+		events.next("prepared");
+		player.start();
+		player.setOnMediaTimeDiscontinuityListener((mp, timestamp) -> events.add("discontinuity"));
+		synchronized (player.lock) {
+			step(10);
+			events.next("completed"); // an override would hold up the players' thread
+			events.next("discontinuity");
+			player.reset();
+		}
+	}
+
 	public void testDescriptors() throws Exception {
 		MediaPlayer player = player();
 		File file = file(100 * MS);
@@ -817,30 +874,5 @@ public class MediaPlayerTest extends android.test.InstrumentationTestCase {
 		assertEquals(0, player.getVideoHeight());
 		player.setAudioStreamType(AudioManager.STREAM_ALARM);
 		events.next("error " + INVALID_OPERATION + " 0");
-	}
-
-	public void testMetadataRetriever() throws Exception {
-		MediaMetadataRetriever retriever = new MediaMetadataRetriever();
-		assertNull(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
-		File file = file(20 * MS);
-		retriever.setDataSource(file.getPath());
-		assertEquals("20", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
-		assertNull(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE));
-		assertNull(retriever.getEmbeddedPicture());
-		assertNull(retriever.getFrameAtTime());
-		try (FileInputStream in = new FileInputStream(file)) {
-			retriever.setDataSource(in.getFD(), 0, 5 * MS);
-		}
-		assertEquals("5", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
-		retriever.setDataSource(context(), Uri.parse("content://dev.dine.framework.media.sounds/" + file.getName()));
-		assertEquals("20", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
-		assertThrows(RuntimeException.class, () -> retriever.setDataSource(new Data(0)));
-		assertNull(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
-		assertThrows(IllegalArgumentException.class, () -> retriever.setDataSource("/nonexistent/sound.wav"));
-		assertThrows(IllegalArgumentException.class, () -> retriever.setDataSource("http://localhost/a.mp3", new HashMap<>()));
-		assertThrows(IllegalArgumentException.class, () -> retriever.setDataSource(context(), Uri.parse("http://localhost/a.mp3")));
-		assertEquals("its copies are gone", 0, copied());
-		retriever.release();
-		assertThrows(IllegalStateException.class, () -> retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
 	}
 }

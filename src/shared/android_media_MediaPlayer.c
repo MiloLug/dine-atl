@@ -235,7 +235,7 @@ JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1seekTo(JNIEnv *env
 		post_status(player, media_player_service_seek(player, ms, mode));
 }
 
-JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_getCurrentPosition(JNIEnv *env, jobject this)
+JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1getCurrentPosition(JNIEnv *env, jobject this)
 {
 	struct media_service_player *player = get_player(env, this);
 	if (!player)

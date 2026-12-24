@@ -5,14 +5,19 @@ import android.content.res.AssetFileDescriptor;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
+import android.media.MediaMetadataRetriever;
 import android.os.Bundle;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.EOFException;
+import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.ShortBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -77,6 +82,13 @@ public class CodecActivity extends Activity {
 			extractRaw("wav-24", R.raw.blip_wav24, 68, 3);
 			count("ogg", R.raw.blip_ogg);
 			count("silent", R.raw.clip_silent);
+			describe("m4a", R.raw.tone_m4a);
+			describe("tags-mp3", R.raw.tags_mp3);
+			describe("tags-m4a", R.raw.tags_m4a);
+			describe("tags-flac", R.raw.tags_flac);
+			describe("tags-ogg", R.raw.tags_ogg);
+			describe("mp4", R.raw.clip_mp4);
+			describe("turned", R.raw.clip_turned);
 		} catch (IOException e) {
 			throw new RuntimeException(e);
 		}
@@ -203,6 +215,36 @@ public class CodecActivity extends Activity {
 		} catch (IOException e) {
 			log("IOException");
 		}
+	}
+
+	/* As a file, since the APK has a .flac compressed. */
+	private void describe(String type, int resource) throws IOException {
+		this.type = type;
+		File file = new File(getCacheDir(), type);
+		file.delete();
+		try (InputStream in = getResources().openRawResource(resource)) {
+			Files.copy(in, file.toPath());
+		}
+		MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+		try {
+			retriever.setDataSource(file.getPath());
+			StringBuilder line = new StringBuilder("metadata");
+			for (int key : new int[] {MediaMetadataRetriever.METADATA_KEY_MIMETYPE, MediaMetadataRetriever.METADATA_KEY_TITLE,
+			                          MediaMetadataRetriever.METADATA_KEY_ARTIST, MediaMetadataRetriever.METADATA_KEY_ALBUM,
+			                          MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST, MediaMetadataRetriever.METADATA_KEY_GENRE,
+			                          MediaMetadataRetriever.METADATA_KEY_YEAR, MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER,
+			                          MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO, MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO,
+			                          MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH, MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT,
+			                          MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION, MediaMetadataRetriever.METADATA_KEY_DURATION,
+			                          MediaMetadataRetriever.METADATA_KEY_BITRATE})
+				line.append(line.length() > 8 ? "|" : " ").append(retriever.extractMetadata(key));
+			byte[] picture = retriever.getEmbeddedPicture();
+			log(line + "|" + (picture == null ? "no cover" : "cover " + picture.length + " " + new String(picture, 1, 3, StandardCharsets.US_ASCII)));
+		} catch (RuntimeException e) {
+			log("metadata " + e.getClass().getSimpleName());
+		}
+		retriever.release();
+		file.delete();
 	}
 
 	private void extract(String type, int resource) throws IOException {

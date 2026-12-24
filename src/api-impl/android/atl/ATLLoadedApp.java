@@ -29,6 +29,7 @@ import android.content.res.XmlResourceParser;
 import android.hardware.SensorManager;
 import android.hardware.SystemSensorManager;
 import android.location.LocationManager;
+import android.media.Ringtone;
 import android.net.ConnectivityManager;
 import android.os.Build;
 import android.os.Handler;
@@ -91,6 +92,7 @@ public final class ATLLoadedApp {
 	public final InputMethodManager input_method = new InputMethodManager();
 	public volatile Activity focused_activity;
 	private final ArrayList<Activity> activities = new ArrayList<>(); // guarded by itself
+	public final Set<Ringtone> playing_ringtones = new HashSet<>(); // guarded by itself; until their end or stop()
 	public final Set<Integer> posted_notifications = new HashSet<>(); // guarded by itself, as the player's id
 	public Integer mpris_notification_id; // null: no player shown
 	public boolean touch_mode = true;

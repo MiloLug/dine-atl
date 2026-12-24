@@ -20,6 +20,13 @@ Android's csd-0. ffprobe reads the file. The files in res/raw came from a 1 s, 4
 CodecActivity also reads whole files of that tone: tone_he.m4a (above), tone_opus.mp4 (-ar 48000 -c:a libopus),
 tone_flac.mp4 (-c:a flac), blip_wav24.wav (a mono one of 1.4 s: the phone reads it in 8 buffers, -c:a pcm_s24le -bitexact) and
 clip_silent.mp4 (clip_mp4.mp4 with -an -c copy).
+
+For MediaMetadataRetriever, 0.2 s of that tone in mono with the same tags, -metadata title="Dine täg"
+artist="An Artist" album="An Album" album_artist="Another Artist" genre="Test Genre" date=2019-05-01 track=3/12
+(3 in the m4a), and a red 8x8 PNG as cover (-i cover.png -map 0 -map 1 -c:v copy -disposition:v attached_pic;
+the ogg's as -metadata METADATA_BLOCK_PICTURE=, FLAC's picture block in base64): tags_mp3.mp3 (-c:a libmp3lame -b:a 64k -id3v2_version 3), tags_m4a.m4a (-c:a aac
+-b:a 64k), tags_flac.flac, tags_ogg.ogg (-c:a libvorbis). clip_turned.mp4: 3 pictures of testsrc=size=160x120:rate=10
+through libx264, then -display_rotation 270 -i clip.mp4 -c copy -metadata title="A turned clip".
 """
 import json
 import struct

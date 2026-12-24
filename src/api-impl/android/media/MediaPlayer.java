@@ -578,15 +578,21 @@ public class MediaPlayer {
 
 	@Nullable
 	public MediaTimestamp getTimestamp() {
+		return timestamp();
+	}
+
+	// natives only: timeChanged holds mEventLock, under which no app override may run
+	private MediaTimestamp timestamp() {
 		try {
-			return new MediaTimestamp(getCurrentPosition() * 1000L, System.nanoTime(),
-			                          isPlaying() ? getPlaybackParams().getSpeed() : 0.f);
+			return new MediaTimestamp(native_getCurrentPosition() * 1000L, System.nanoTime(), native_isPlaying() ? native_getSpeed() : 0.f);
 		} catch (IllegalStateException e) {
 			return null;
 		}
 	}
 
-	public native int getCurrentPosition();
+	public int getCurrentPosition() {
+		return native_getCurrentPosition();
+	}
 
 	public native int getDuration();
 
@@ -967,7 +973,7 @@ public class MediaPlayer {
 				if (state == STATE_IDLE) // reset meanwhile
 					return;
 				if ((state & STATES_PLAYABLE) != 0)
-					timestamp = getTimestamp();
+					timestamp = timestamp();
 			} catch (IllegalStateException e) { // released meanwhile
 				return;
 			}
@@ -1119,6 +1125,7 @@ public class MediaPlayer {
 	private native void native_stop();
 	private native void native_pause();
 	private native boolean native_isPlaying();
+	private native int native_getCurrentPosition();
 	private native void native_seekTo(int msec, int mode);
 	private native void native_reset();
 	private native void native_setSpeed(float speed, float pitch);

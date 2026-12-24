@@ -3,10 +3,12 @@
 #include <libavformat/avformat.h>
 #include <libavutil/avstring.h>
 #include <libavutil/common.h>
+#include <libavutil/display.h>
 #include <libavutil/intfloat.h>
 #include <libavutil/intreadwrite.h>
 #include <libavutil/mathematics.h>
 #include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -398,7 +400,8 @@ static void describe(struct stream *stream, struct media_track_format *format, c
 	}
 }
 
-struct media_extractor *media_extractor_open(const char *path)
+// reading: left open, near the file's start, the caller's to close
+static struct media_extractor *open_file(const char *path, struct reading *reading)
 {
 	int fd = open(path, O_RDONLY | O_CLOEXEC);
 	struct stat stat;
@@ -413,28 +416,26 @@ struct media_extractor *media_extractor_open(const char *path)
 		abort();
 	extractor->fd = fd;
 	extractor->size = stat.st_size;
-	struct reading reading;
-	reading_open(&reading, extractor);
-	if (!reading.demuxer) {
+	reading_open(reading, extractor);
+	if (!reading->demuxer) {
 		media_extractor_close(extractor);
 		return NULL;
 	}
-	int n = (int)reading.demuxer->nb_streams;
+	int n = (int)reading->demuxer->nb_streams;
 	extractor->streams = calloc(n + 1, sizeof(*extractor->streams));
 	extractor->formats = calloc(n + 1, sizeof(*extractor->formats));
 	if (!extractor->streams || !extractor->formats)
 		abort();
 	for (int i = 0; i < n; i++) {
-		int type = find_type(reading.demuxer->streams[i]);
+		int type = find_type(reading->demuxer->streams[i]);
 		if (type < 0)
 			continue;
 		struct stream *stream = &extractor->streams[extractor->n];
 		stream->index = i;
 		stream->type = type;
-		describe(stream, &extractor->formats[extractor->n++], reading.demuxer);
+		describe(stream, &extractor->formats[extractor->n++], reading->demuxer);
 	}
-	adts_data(extractor, &reading);
-	reading_close(&reading);
+	adts_data(extractor, reading);
 	for (int i = 0; i < extractor->n; i++) {
 		for (int k = 0; k < MEDIA_TRACK_CSD; k++) {
 			extractor->formats[i].csd[k].data = extractor->streams[i].csd[k].data;
@@ -444,11 +445,23 @@ struct media_extractor *media_extractor_open(const char *path)
 	return extractor;
 }
 
+struct media_extractor *media_extractor_open(const char *path)
+{
+	struct reading reading;
+	struct media_extractor *extractor = open_file(path, &reading);
+	if (extractor)
+		reading_close(&reading);
+	return extractor;
+}
+
 int media_extractor_tracks(struct media_extractor *extractor, const struct media_track_format **formats)
 {
 	*formats = extractor->formats;
 	return extractor->n;
 }
+
+// nothing here waits
+void media_extractor_cancel(struct media_extractor *extractor) {}
 
 void media_extractor_close(struct media_extractor *extractor)
 {
@@ -661,4 +674,115 @@ bool media_track_read(struct media_track *track, struct media_sample *sample)
 	sample->data = track->sample.data;
 	sample->size = track->sample.size;
 	return true;
+}
+
+/* The metadata. */
+
+struct metadata {
+	struct media_metadata found; // into the demuxer and year
+	struct media_extractor *extractor;
+	struct reading reading;
+	char year[5];
+};
+
+// the types of AOSP's extractors
+static const char *mime_of_file(const struct metadata *metadata)
+{
+	static const char *const MIMES[][2] = {
+		{"aac", "audio/aac-adts"}, {"flac", "audio/flac"}, {"mp3", "audio/mpeg"}, {"mpeg", "video/mp2p"},
+		{"mpegts", "video/mp2ts"}, {"ogg", "audio/ogg"}, {"wav", "audio/x-wav"},
+	};
+	const struct media_extractor *extractor = metadata->extractor;
+	const char *format = metadata->reading.demuxer->iformat->name;
+	if (av_match_name("mov", format))
+		return metadata->found.video ? "video/mp4" : "audio/mp4";
+	if (av_match_name("matroska", format)) {
+		char header[64]; // with the document's type
+		ssize_t size = pread(extractor->fd, header, sizeof(header), 0);
+		if (size > 0 && memmem(header, size, "webm", 4))
+			return "video/webm";
+		return extractor->n == 1 && metadata->found.audio ? "audio/x-matroska" : "video/x-matroska";
+	}
+	for (size_t i = 0; i < sizeof(MIMES) / sizeof(*MIMES); i++)
+		if (av_match_name(MIMES[i][0], format))
+			return MIMES[i][1];
+	const char *track = extractor->n ? extractor->formats[0].mime : NULL;
+	return track && !strcmp(track, "audio/3gpp") ? "audio/amr" : track; // an AMR file's
+}
+
+static const char *tag(const struct metadata *metadata, const char *name)
+{
+	const AVFormatContext *demuxer = metadata->reading.demuxer;
+	const AVDictionaryEntry *found = av_dict_get(demuxer->metadata, name, NULL, 0);
+	bool ogg = av_match_name("ogg", demuxer->iformat->name); // whose tags are a stream's; elsewhere those name the track
+	for (int i = 0; ogg && !found && i < metadata->extractor->n; i++)
+		found = av_dict_get(demuxer->streams[metadata->extractor->streams[i].index]->metadata, name, NULL, 0);
+	return found && *found->value ? found->value : NULL;
+}
+
+static int rotation_of(const AVCodecParameters *params)
+{
+	const AVPacketSideData *matrix = av_packet_side_data_get(params->coded_side_data, params->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
+	double left = matrix ? av_display_rotation_get((const int32_t *)matrix->data) : 0; // counterclockwise, -180 to 180
+	return isnan(left) ? 0 : (4 - (int)lrint(left / 90)) % 4 * 90;
+}
+
+struct media_metadata *media_metadata_open(const char *path)
+{
+	struct metadata *metadata = calloc(1, sizeof(*metadata));
+	if (!metadata)
+		abort();
+	struct media_extractor *extractor = metadata->extractor = open_file(path, &metadata->reading);
+	if (!extractor) {
+		free(metadata);
+		return NULL;
+	}
+	const AVFormatContext *demuxer = metadata->reading.demuxer;
+	struct media_metadata *found = &metadata->found;
+	for (int i = 0; i < extractor->n; i++) {
+		const struct media_track_format *format = &extractor->formats[i];
+		const AVCodecParameters *params = demuxer->streams[extractor->streams[i].index]->codecpar;
+		if (format->duration_us > found->duration_us)
+			found->duration_us = format->duration_us;
+		if (params->codec_type == AVMEDIA_TYPE_AUDIO) {
+			found->audio = true;
+			if (extractor->n == 1)
+				found->bit_rate = params->bit_rate;
+		} else if (!found->video) {
+			found->video = true;
+			found->width = format->width;
+			found->height = format->height;
+			found->rotation = rotation_of(params);
+		}
+	}
+	found->mime = mime_of_file(metadata);
+	found->title = tag(metadata, "title");
+	found->artist = tag(metadata, "artist");
+	found->album = tag(metadata, "album");
+	found->album_artist = tag(metadata, "album_artist");
+	found->genre = tag(metadata, "genre");
+	found->track = tag(metadata, "track");
+	found->year = tag(metadata, "year");
+	if (!found->year)
+		found->year = tag(metadata, "date");
+	if (found->year && av_match_name("mp3", demuxer->iformat->name)) {
+		av_strlcpy(metadata->year, found->year, sizeof(metadata->year));
+		found->year = metadata->year;
+	}
+	for (unsigned i = 0; !found->picture && i < demuxer->nb_streams; i++) {
+		const AVStream *stream = demuxer->streams[i];
+		if (!(stream->disposition & AV_DISPOSITION_ATTACHED_PIC) || !stream->attached_pic.size)
+			continue;
+		found->picture = stream->attached_pic.data;
+		found->picture_size = stream->attached_pic.size;
+	}
+	return found;
+}
+
+void media_metadata_close(struct media_metadata *found)
+{
+	struct metadata *metadata = (struct metadata *)found; // its first member
+	reading_close(&metadata->reading);
+	media_extractor_close(metadata->extractor);
+	free(metadata);
 }

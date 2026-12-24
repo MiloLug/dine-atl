@@ -27,7 +27,7 @@ struct track {
 struct extractor {
 	struct atl_app *app;
 	pthread_mutex_t lock;          // a call against the app's end; Java keeps the calls apart
-	struct media_extractor *media; // NULL once the app ended
+	struct media_extractor *media; // NULL once the app ended, under both locks
 	const struct media_track_format *formats;
 	int n; // 0 once the app ended
 	struct track *tracks;
@@ -231,6 +231,16 @@ JNIEXPORT jboolean JNICALL Java_android_media_MediaExtractor_native_1sample(JNIE
 	return track != NULL;
 }
 
+// beside any other call but the close
+JNIEXPORT void JNICALL Java_android_media_MediaExtractor_native_1cancel(JNIEnv *env, jclass class, jlong handle)
+{
+	struct extractor *extractor = _PTR(handle);
+	pthread_mutex_lock(&lock);
+	if (extractor->media)
+		media_extractor_cancel(extractor->media);
+	pthread_mutex_unlock(&lock);
+}
+
 JNIEXPORT void JNICALL Java_android_media_MediaExtractor_native_1close(JNIEnv *env, jclass class, jlong handle)
 {
 	struct extractor *extractor = _PTR(handle);
@@ -252,6 +262,8 @@ void media_extractors_app_end(struct atl_app *app)
 	for (struct extractor *extractor = extractors; extractor; extractor = extractor->next) {
 		if (extractor->app != app)
 			continue;
+		if (extractor->media)
+			media_extractor_cancel(extractor->media); // else a read that waits keeps the lock
 		pthread_mutex_lock(&extractor->lock);
 		close_media(extractor);
 		pthread_mutex_unlock(&extractor->lock);

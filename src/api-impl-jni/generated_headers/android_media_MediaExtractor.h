@@ -63,6 +63,14 @@ JNIEXPORT void JNICALL Java_android_media_MediaExtractor_native_1close
 
 /*
  * Class:     android_media_MediaExtractor
+ * Method:    native_cancel
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_media_MediaExtractor_native_1cancel
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_media_MediaExtractor
  * Method:    native_count
  * Signature: (J)I
  */

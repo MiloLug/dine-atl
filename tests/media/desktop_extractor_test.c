@@ -1,5 +1,6 @@
 /* gtk's extractor on clip_mp4.mp4 (ten pictures, sync ones at 0, 0.4 and 0.8 s, beside a 440 Hz tone) and the
- * media APK's other sounds, in their own files and in further containers made here with FFmpeg's muxers. */
+ * media APK's other sounds, in their own files and in further containers made here with FFmpeg's muxers. The
+ * metadata of its tags_* files, which hold the same tags and cover, and of clip_turned.mp4. */
 
 #include <fcntl.h>
 #include <libavformat/avformat.h>
@@ -285,6 +286,7 @@ static void remux(const char *from, const char *to, const char *format, const ch
 		must(avcodec_parameters_copy(stream->codecpar, in->streams[i]->codecpar));
 		stream->codecpar->codec_tag = 0;
 		stream->time_base = in->streams[i]->time_base;
+		av_dict_set(&stream->metadata, "title", "a track's name", 0);
 	}
 	must(avio_open(&out->pb, to, AVIO_FLAG_WRITE));
 	if (flags)
@@ -639,6 +641,73 @@ static void others(void)
 	media_extractor_close(extractor);
 }
 
+static bool text(const char *a, const char *b)
+{
+	return a && b ? !strcmp(a, b) : a == b;
+}
+
+static void metadata(void)
+{
+	static const struct {
+		const char *name, *mime, *year, *track;
+		int64_t duration_us, by, bit_rate;
+	} TAGGED[] = {
+		{"tags_mp3.mp3", "audio/mpeg", "2019", "3/12", 200000, 60000, 64000},
+		{"tags_m4a.m4a", "audio/mp4", "2019-05-01", "3", 200000, 50000, 0},
+		{"tags_flac.flac", "audio/flac", "2019-05-01", "3/12", 200000, 1000, 0},
+		{"tags_ogg.ogg", "audio/ogg", "2019-05-01", "3/12", 200000, 1000, 80000},
+	};
+	for (int i = 0; i < N(TAGGED); i++) {
+		subject = TAGGED[i].name;
+		struct media_metadata *found = media_metadata_open(raw(TAGGED[i].name));
+		if (!found) {
+			check(false, "tells of itself");
+			continue;
+		}
+		check(text(found->mime, TAGGED[i].mime), "the type");
+		check(text(found->title, "Dine t\xc3\xa4g") && text(found->artist, "An Artist") && text(found->album, "An Album"), "title, artist, album");
+		check(text(found->album_artist, "Another Artist") && text(found->genre, "Test Genre"), "album artist, genre");
+		check(text(found->year, TAGGED[i].year) && text(found->track, TAGGED[i].track), "year, track");
+		check(near(found->duration_us, TAGGED[i].duration_us, TAGGED[i].by), "the length");
+		check(!TAGGED[i].bit_rate || found->bit_rate == TAGGED[i].bit_rate, "the bit rate");
+		check(found->audio && !found->video && !found->width, "a sound, whose cover is no video");
+		check(found->picture_size == 96 && !memcmp(found->picture, "\x89PNG", 4), "the cover");
+		media_metadata_close(found);
+	}
+
+	subject = "clip's metadata";
+	struct media_metadata *found = media_metadata_open(raw("clip_mp4.mp4"));
+	check(text(found->mime, "video/mp4") && found->audio && found->video, "a video with sound");
+	check(found->width == 160 && found->height == 120 && found->rotation == 0, "its size, upright");
+	check(near(found->duration_us, 1044898, 1), "the longer track's length");
+	check(!found->bit_rate && !found->title && !found->year && !found->track && !found->picture, "no more");
+	media_metadata_close(found);
+	subject = "turned clip";
+	found = media_metadata_open(raw("clip_turned.mp4"));
+	check(found->video && !found->audio && found->width == 160 && found->height == 120 && found->rotation == 90, "turned clockwise");
+	check(text(found->title, "A turned clip") && !found->bit_rate, "its title, no sound's bit rate");
+	media_metadata_close(found);
+
+	// made by containers() and sounds()
+	static const char *const TYPES[][2] = {{"clip.mkv", "video/x-matroska"}, {"blip.mkv", "audio/x-matroska"}, {"clip.ts", "video/mp2ts"}, {"tone.aac", "audio/aac-adts"},
+	                                       {"s24.wav", "audio/x-wav"}};
+	for (int i = 0; i < N(TYPES); i++) {
+		subject = TYPES[i][0];
+		found = media_metadata_open(made(TYPES[i][0]));
+		check(found && text(found->mime, TYPES[i][1]), "the type");
+		check(found && !found->title, "a track's name is not the file's title");
+		if (found)
+			media_metadata_close(found);
+	}
+	subject = "a webm file";
+	remux(raw("tone_opus.mp4"), made("tone.webm"), "webm", NULL);
+	found = media_metadata_open(made("tone.webm"));
+	check(found && text(found->mime, "video/webm"), "the type");
+	media_metadata_close(found);
+	subject = "junk";
+	check(!media_metadata_open(made("junk")) && !media_metadata_open(made("none")), "tells nothing");
+}
+
 static int open_files(void)
 {
 	int n = 0;
@@ -665,10 +734,11 @@ int main(void)
 	pcm();
 	hevc();
 	others();
+	metadata();
 	subject = "at the end";
 	check(open_files() == files, "every file is closed");
 	static const char *const FILES[] = {"clip.mkv", "fragmented.mp4", "clip.ts", "tone.aac", "tone.opus", "tone.flac", "blip.mkv", "u8.wav", "s24.wav",
-	                                    "s32.wav", "f32.wav", "f32-2.wav", "s16be.mov", "hevc.mp4", "empty", "junk", "list.m3u8", "cut.mp3", "edited.m4a", "large.wav"};
+	                                    "s32.wav", "f32.wav", "f32-2.wav", "s16be.mov", "hevc.mp4", "empty", "junk", "list.m3u8", "cut.mp3", "edited.m4a", "large.wav", "tone.webm"};
 	for (int i = 0; i < N(FILES); i++)
 		unlink(made(FILES[i]));
 	rmdir(dir);

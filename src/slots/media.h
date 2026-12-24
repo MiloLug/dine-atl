@@ -232,8 +232,29 @@ struct media_sample {
  * the end, or a part that can't be read. */
 bool media_track_read(struct media_track *track, struct media_sample *sample);
 void media_track_close(struct media_track *track);
+/* From any thread, beside another call: one that waits for the host to read again ends as at the
+ * track's end, and later ones don't wait. */
+void media_extractor_cancel(struct media_extractor *extractor);
 /* After its tracks' close. */
 void media_extractor_close(struct media_extractor *extractor);
+
+/* What a local file says of itself, for MediaMetadataRetriever; NULL or 0: nothing known. Text is UTF-8. */
+struct media_metadata {
+	const char *mime; // the file's, as "audio/mp4" or "video/webm"
+	const char *title, *artist, *album, *album_artist;
+	const char *genre; // its name, or its ID3 number
+	const char *year;  // or the whole date the file has; ID3's is cut to the year
+	const char *track; // "3", or "3/12" when it says of how many
+	int64_t duration_us; // the longest track's
+	int64_t bit_rate;    // a file's with one track, a sound; else 0
+	bool audio, video;
+	int width, height, rotation; // the video's; it is shown turned clockwise by 0, 90, 180 or 270 degrees
+	const void *picture; // the cover, an image file
+	size_t picture_size;
+};
+/* NULL: nothing the host takes apart. */
+struct media_metadata *media_metadata_open(const char *path);
+void media_metadata_close(struct media_metadata *metadata);
 
 /* The session: how Dine's sound goes with the host's other apps' (iOS: AVAudioSession's category).
  * MIX: alongside theirs, under the ringer switch; TAKE: theirs stops; DUCK: theirs gets quieter.

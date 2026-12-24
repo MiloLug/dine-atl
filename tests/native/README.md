@@ -135,7 +135,8 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
 - `media-desktop-extractor` (gtk): the `desktop-linux` extractor under AddressSanitizer, on a clip with sync
   pictures at 0, 0.4 and 0.8 s and a tone: formats and codec data, samples with times, flags and start
   codes, every seek mode, the same in Matroska, MPEG-TS and fragmented MP4; MP3, ADTS, Ogg Opus, FLAC,
-  Vorbis, PCM as 16-bit, HEVC's units; junk, a playlist, a cut and a deleted file. FFmpeg's muxers make the
+  Vorbis, PCM as 16-bit, HEVC's units; junk, a playlist, a cut and a deleted file; a file's tags, cover,
+  type and size for MediaMetadataRetriever. FFmpeg's muxers make the
   further files; source `tests/media/desktop_extractor_test.c`.
 - `media-desktop-player` (gtk): the `desktop-linux` player on a fake output stream, silent: m4a, mp3,
   ogg, wav and a video's sound to their last frame, the place after each kind of seek, loops with no

@@ -16,5 +16,6 @@
 		<activity android:name=".PlayerActivity"/>
 		<activity android:name=".SourcesActivity"/>
 		<activity android:name=".SpeechActivity"/>
+		<activity android:name=".WaitingActivity"/>
 	</application>
 </manifest>

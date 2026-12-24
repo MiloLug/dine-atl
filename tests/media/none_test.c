@@ -202,7 +202,10 @@ static void call_all(void)
 		media_track_seek(NULL, 0, MEDIA_PLAYER_SEEK_PREVIOUS_SYNC);
 		check(!media_track_read(NULL, &sample), "no sample");
 		media_track_close(NULL);
+		media_extractor_cancel(NULL);
 		media_extractor_close(NULL);
+		check(!media_metadata_open("/dev/null"), "no file tells of itself");
+		media_metadata_close(NULL);
 
 		media_session_set(MEDIA_SESSION_TAKE, true);
 		check(media_session_try(MEDIA_SESSION_TAKE, false) == MEDIA_SESSION_KEPT, "no host gives way");
@@ -269,7 +272,10 @@ static const char *const LINES[] = {
 	"media: none track seek",
 	"media: none track read",
 	"media: none track close",
+	"media: none extractor cancel",
 	"media: none extractor close",
+	"media: none metadata open",
+	"media: none metadata close",
 	"media: none session set",
 	"media: none session try",
 	"media: none volume get",

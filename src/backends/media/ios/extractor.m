@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include "src/backends/media/ios/setup.h"
 #include "src/slots/media.h"
@@ -17,7 +16,7 @@
 #define PCM_PART 10
 // iOS ends every reader when Dine leaves the screen; a new one is tried this often, this far apart, while Dine runs
 #define TRIES 600
-#define TRY_US 100000
+#define TRY_NS 100000000
 
 static const struct {
 	AudioFormatID id;
@@ -52,8 +51,9 @@ struct track {
 };
 
 struct media_extractor {
-	CFTypeRef asset; // AVURLAsset
-	CFTypeRef found; // NSArray<AVAssetTrack *>, one for each format
+	CFTypeRef asset;     // AVURLAsset
+	CFTypeRef cancelled; // dispatch_semaphore_t, signalled for good
+	CFTypeRef found;     // NSArray<AVAssetTrack *>, one for each format
 	int n;
 	struct track *tracks;
 	struct media_track_format *formats;
@@ -272,6 +272,7 @@ struct media_extractor *media_extractor_open(const char *path)
 		if (!extractor)
 			abort();
 		extractor->asset = CFBridgingRetain(asset);
+		extractor->cancelled = CFBridgingRetain(dispatch_semaphore_create(0));
 		extractor->found = CFBridgingRetain(found);
 		extractor->n = (int)found.count;
 		extractor->tracks = calloc(extractor->n + 1, sizeof(*extractor->tracks));
@@ -284,10 +285,20 @@ struct media_extractor *media_extractor_open(const char *path)
 	}
 }
 
+AVURLAsset *media_ios_asset(const struct media_extractor *extractor)
+{
+	return (__bridge AVURLAsset *)extractor->asset;
+}
+
 int media_extractor_tracks(struct media_extractor *extractor, const struct media_track_format **formats)
 {
 	*formats = extractor->formats;
 	return extractor->n;
+}
+
+void media_extractor_cancel(struct media_extractor *extractor)
+{
+	dispatch_semaphore_signal((__bridge dispatch_semaphore_t)extractor->cancelled);
 }
 
 void media_extractor_close(struct media_extractor *extractor)
@@ -301,6 +312,7 @@ void media_extractor_close(struct media_extractor *extractor)
 	@autoreleasepool {
 		CFRelease(extractor->found);
 		CFRelease(extractor->asset);
+		CFRelease(extractor->cancelled);
 	}
 	free(extractor);
 }
@@ -476,12 +488,24 @@ static void skip_given(struct media_track *track)
 		track->at++, track->packets--;
 }
 
+// true at once when the extractor is cancelled, else false after a while
+static bool wait_cancelled(const struct media_extractor *extractor)
+{
+	dispatch_semaphore_t cancelled = (__bridge dispatch_semaphore_t)extractor->cancelled;
+	if (dispatch_semaphore_wait(cancelled, dispatch_time(DISPATCH_TIME_NOW, TRY_NS)))
+		return false;
+	dispatch_semaphore_signal(cancelled);
+	return true;
+}
+
 // to the next sample, from its place before the interruption
 static void go_on(struct media_track *track)
 {
 	for (int i = 0; track->interrupted && i < TRIES; i++) {
-		if (i)
-			usleep(TRY_US);
+		if (i && wait_cancelled(track->extractor)) {
+			track->held = false;
+			return;
+		}
 		if (CMTIME_IS_INVALID(track->given)) {
 			seek_once(track, track->sought_us, track->sought_mode);
 			continue;

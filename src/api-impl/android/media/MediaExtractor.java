@@ -73,9 +73,10 @@ public final class MediaExtractor {
 	private static final int SAMPLE_NUMBERS = 4;
 
 	private final Object mLock = new Object();
-	private boolean mReleased;      // under mLock, as the next two
-	private ATLMediaSource mSource; // set before its reading starts
-	private long mNativeContext;    // 0: no source
+	private final Object mCancelLock = new Object(); // taken after mLock
+	private volatile boolean mReleased;
+	private ATLMediaSource mSource; // under mLock; set before its reading starts
+	private long mNativeContext;    // 0: no source; read under one of the locks, set under both
 	private final long[] mSample = new long[SAMPLE_NUMBERS];
 
 	public MediaExtractor() {}
@@ -173,7 +174,7 @@ public final class MediaExtractor {
 			synchronized (mLock) {
 				kept = opened != 0 && !mReleased;
 				if (kept) {
-					mNativeContext = opened;
+					setNativeContext(opened);
 				} else if (taken) {
 					mSource = null;
 				}
@@ -205,17 +206,29 @@ public final class MediaExtractor {
 
 	public final void release() {
 		ATLMediaSource source;
-		synchronized (mLock) {
-			mReleased = true;
+		mReleased = true;
+		synchronized (mCancelLock) {
 			if (mNativeContext != 0) {
-				native_close(mNativeContext);
+				native_cancel(mNativeContext); // else a read that waits keeps mLock
 			}
-			mNativeContext = 0;
+		}
+		synchronized (mLock) {
+			long context = mNativeContext;
+			setNativeContext(0);
+			if (context != 0) {
+				native_close(context);
+			}
 			source = mSource;
 			mSource = null;
 		}
 		if (source != null) {
 			source.close(); // calls the app
+		}
+	}
+
+	private void setNativeContext(long context) {
+		synchronized (mCancelLock) {
+			mNativeContext = context;
 		}
 	}
 
@@ -398,6 +411,7 @@ public final class MediaExtractor {
 
 	private static native long native_open(String path); // 0: nothing to take apart
 	private static native void native_close(long extractor);
+	private static native void native_cancel(long extractor); // beside another call
 	private static native int native_count(long extractor);
 	private static native Object[] native_format(long extractor, int index, long[] numbers); // null: no such track
 	private static native boolean native_select(long extractor, int index, boolean selected);

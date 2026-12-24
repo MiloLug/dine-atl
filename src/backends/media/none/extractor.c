@@ -42,8 +42,27 @@ void media_track_close(struct media_track *track)
 	none_log_once(&logged, "media", "track close");
 }
 
+void media_extractor_cancel(struct media_extractor *extractor)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "media", "extractor cancel");
+}
+
 void media_extractor_close(struct media_extractor *extractor)
 {
 	static atomic_bool logged;
 	none_log_once(&logged, "media", "extractor close");
+}
+
+struct media_metadata *media_metadata_open(const char *path)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "media", "metadata open");
+	return NULL;
+}
+
+void media_metadata_close(struct media_metadata *metadata)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "media", "metadata close");
 }

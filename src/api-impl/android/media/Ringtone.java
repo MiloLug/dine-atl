@@ -5,25 +5,39 @@
  */
 package android.media;
 
+import android.atl.ATLLoadedApp;
 import android.content.Context;
 import android.net.Uri;
 import android.util.Log;
+import java.io.IOException;
 
-/** Plays nothing (:=general-todo::ATL-337=:). */
+/**
+ * AOSP's Ringtone with the local player only. AOSP lets the system's player take over after a stop() or
+ * where the app can't open the Uri; here play() opens it again.
+ */
 public class Ringtone {
 	private static final String TAG = "Ringtone";
 
+	private final Context context;
+	private final ATLLoadedApp app = ATLLoadedApp.ofCurrentThreadOrThrow();
 	private final Uri uri;
-	/* Copyright (C) 2006 The Android Open Source Project: the attributes, looping, volume and title */
+	/* Copyright (C) 2006 The Android Open Source Project: the rest of the class but getTitle */
+	private final AudioManager mAudioManager;
+	private MediaPlayer mLocalPlayer;
 	private AudioAttributes mAudioAttributes = new AudioAttributes.Builder()
 	                                               .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
 	                                               .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
 	                                               .build();
-	private volatile boolean mIsLooping;
-	private volatile float mVolume = 1.0f;
+	// playback properties, use synchronized with mPlaybackSettingsLock
+	private boolean mIsLooping = false;
+	private float mVolume = 1.0f;
+	private final Object mPlaybackSettingsLock = new Object();
 
-	Ringtone(Uri uri) {
+	Ringtone(Context context, Uri uri) {
+		this.context = context;
 		this.uri = uri;
+		mAudioManager = (AudioManager)context.getSystemService(Context.AUDIO_SERVICE);
+		openLocalPlayer();
 	}
 
 	@Deprecated
@@ -40,6 +54,9 @@ public class Ringtone {
 		if (attributes == null)
 			throw new IllegalArgumentException("Invalid null AudioAttributes for Ringtone");
 		mAudioAttributes = attributes;
+		// The audio attributes have to be set before the media player is prepared.
+		// Re-initialize it.
+		openLocalPlayer();
 	}
 
 	public AudioAttributes getAudioAttributes() {
@@ -47,19 +64,37 @@ public class Ringtone {
 	}
 
 	public void setLooping(boolean looping) {
-		mIsLooping = looping;
+		synchronized (mPlaybackSettingsLock) {
+			mIsLooping = looping;
+			applyPlaybackProperties_sync();
+		}
 	}
 
 	public boolean isLooping() {
-		return mIsLooping;
+		synchronized (mPlaybackSettingsLock) {
+			return mIsLooping;
+		}
 	}
 
 	public void setVolume(float volume) {
-		mVolume = Math.max(0.0f, Math.min(volume, 1.0f));
+		synchronized (mPlaybackSettingsLock) {
+			mVolume = Math.max(0.0f, Math.min(volume, 1.0f));
+			applyPlaybackProperties_sync();
+		}
 	}
 
 	public float getVolume() {
-		return mVolume;
+		synchronized (mPlaybackSettingsLock) {
+			return mVolume;
+		}
+	}
+
+	// Must be called synchronized on mPlaybackSettingsLock
+	private void applyPlaybackProperties_sync() {
+		if (mLocalPlayer != null) {
+			mLocalPlayer.setVolume(mVolume);
+			mLocalPlayer.setLooping(mIsLooping);
+		}
 	}
 
 	public String getTitle(Context context) {
@@ -76,13 +111,74 @@ public class Ringtone {
 		return title != null ? title : context.getString(com.android.internal.R.string.ringtone_unknown);
 	}
 
-	public void play() {
-		Log.w(TAG, "not playing " + uri);
+	private void openLocalPlayer() {
+		destroyLocalPlayer();
+		if (uri == null) {
+			return;
+		}
+		mLocalPlayer = new MediaPlayer();
+		try {
+			mLocalPlayer.setDataSource(context, uri);
+			mLocalPlayer.setAudioAttributes(mAudioAttributes);
+			synchronized (mPlaybackSettingsLock) {
+				applyPlaybackProperties_sync();
+			}
+			mLocalPlayer.prepare();
+		} catch (SecurityException | IOException e) {
+			destroyLocalPlayer();
+			Log.w(TAG, "Problem opening " + uri, e);
+		}
 	}
 
-	public void stop() {}
+	public void play() {
+		// do not play ringtones if stream volume is 0
+		// (typically because ringer mode is silent).
+		if (mAudioManager.getStreamVolume(AudioAttributes.toLegacyStreamType(mAudioAttributes)) == 0) {
+			return;
+		}
+		if (mLocalPlayer == null) {
+			openLocalPlayer();
+		}
+		if (mLocalPlayer == null) {
+			Log.w(TAG, "not playing " + uri);
+			return;
+		}
+		synchronized (app.playing_ringtones) {
+			app.playing_ringtones.add(this);
+		}
+		mLocalPlayer.setOnCompletionListener(mp -> {
+			synchronized (app.playing_ringtones) {
+				app.playing_ringtones.remove(this);
+			}
+			mp.setOnCompletionListener(null); // Help the Java GC: break the refcount cycle.
+		});
+		mLocalPlayer.start();
+	}
+
+	public void stop() {
+		destroyLocalPlayer();
+	}
+
+	private void destroyLocalPlayer() {
+		if (mLocalPlayer != null) {
+			mLocalPlayer.setOnCompletionListener(null);
+			mLocalPlayer.reset();
+			mLocalPlayer.release();
+			mLocalPlayer = null;
+			synchronized (app.playing_ringtones) {
+				app.playing_ringtones.remove(this);
+			}
+		}
+	}
 
 	public boolean isPlaying() {
-		return false;
+		return mLocalPlayer != null && mLocalPlayer.isPlaying();
+	}
+
+	@Override
+	protected void finalize() {
+		if (mLocalPlayer != null) {
+			mLocalPlayer.release();
+		}
 	}
 }

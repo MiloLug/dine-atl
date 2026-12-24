@@ -11,9 +11,12 @@ import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
 import android.provider.Settings;
+import android.util.Log;
 
-/** A device with no ringtones and no default set (:=general-todo::ATL-337=:). */
+/** A device with no ringtones and no default set (:=general-todo::ATL-337=:). An app's own Uri plays. */
 public class RingtoneManager {
+	private static final String TAG = "RingtoneManager";
+
 	/* Copyright (C) 2007 The Android Open Source Project */
 	public static final int TYPE_RINGTONE = 1;
 	public static final int TYPE_NOTIFICATION = 2;
@@ -40,13 +43,18 @@ public class RingtoneManager {
 	// Settings.System's DEFAULT_ALARM_ALERT_URI, which ATL's Settings lacks
 	private static final Uri DEFAULT_ALARM_ALERT_URI = Settings.System.getUriFor("alarm_alert");
 
+	private final Context context;
 	private int mType = TYPE_RINGTONE;
 	private boolean mStopPreviousRingtone = true;
 	private Cursor cursor;
 
-	public RingtoneManager(Activity activity) {}
+	public RingtoneManager(Activity activity) {
+		this((Context)activity);
+	}
 
-	public RingtoneManager(Context context) {}
+	public RingtoneManager(Context context) {
+		this.context = context;
+	}
 
 	/* Copyright (C) 2007 The Android Open Source Project: setType to stopPreviousRingtone */
 	public void setType(int type) {
@@ -83,7 +91,7 @@ public class RingtoneManager {
 	}
 
 	public Ringtone getRingtone(int position) {
-		return new Ringtone(null);
+		return new Ringtone(context, null);
 	}
 
 	public Uri getRingtoneUri(int position) {
@@ -98,8 +106,14 @@ public class RingtoneManager {
 		return null;
 	}
 
+	/* Copyright (C) 2007 The Android Open Source Project */
 	public static Ringtone getRingtone(Context context, Uri ringtoneUri) {
-		return new Ringtone(ringtoneUri);
+		try {
+			return new Ringtone(context, ringtoneUri);
+		} catch (Exception ex) {
+			Log.e(TAG, "Failed to open ringtone " + ringtoneUri, ex);
+		}
+		return null;
 	}
 
 	public static Uri getActualDefaultRingtoneUri(Context context, int type) {
