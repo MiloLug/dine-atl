@@ -17,5 +17,7 @@
 		<activity android:name=".MeasureActivity"/>
 		<activity android:name=".DrawActivity"/>
 		<activity android:name=".HandlerActivity"/>
+		<activity android:name=".ThrowingHandlerActivity"/>
+		<activity android:name=".HookActivity"/>
 	</application>
 </manifest>

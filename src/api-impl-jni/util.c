@@ -1,84 +1,144 @@
-#include <dlfcn.h>
-#include <inttypes.h>
-#include <pthread.h>
+/* SPDX-License-Identifier: MIT */
+/*
+ * Portions Copyright (C) 2009 The Android Open Source Project, from frameworks/base
+ * core/jni/android_opengl_GLES20.cpp at android-security-10.0.0_r75, Apache License 2.0; see
+ * doc/AOSP.md.
+ */
 #include <stdarg.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
-#include "src/api-impl-jni/defines.h"
-#include "util.h"
+#include "src/shared/app.h"
 #include "jni_calls.h"
 
-#include "../shared/app.h"
+#include "util.h"
+
+#define ANDROID_NAMESPACE "http://schemas.android.com/apk/res/android"
+#define REPLACEMENT       0xFFFD
+#define UNCAUGHT_STATUS   10   // what an uncaught exception ends an Android process with
+#define LOG_LINE_SIZE     1024 // LOG_BUF_SIZE of liblog's __android_log_print
+
+JavaVM *jvm;
+
+JNIEnv *get_jni_env(void)
+{
+	JNIEnv *env = NULL;
+	(*jvm)->GetEnv(jvm, (void **)&env, JNI_VERSION_1_6);
+	return env;
+}
+
+static char *put_utf8(char *out, uint32_t c)
+{
+	if (c < 0x80) {
+		*out++ = c;
+	} else if (c < 0x800) {
+		*out++ = 0xC0 | c >> 6;
+		*out++ = 0x80 | (c & 0x3F);
+	} else if (c < 0x10000) {
+		*out++ = 0xE0 | c >> 12;
+		*out++ = 0x80 | (c >> 6 & 0x3F);
+		*out++ = 0x80 | (c & 0x3F);
+	} else {
+		*out++ = 0xF0 | c >> 18;
+		*out++ = 0x80 | (c >> 12 & 0x3F);
+		*out++ = 0x80 | (c >> 6 & 0x3F);
+		*out++ = 0x80 | (c & 0x3F);
+	}
+	return out;
+}
 
 char *jstring_to_utf8(JNIEnv *env, jstring string)
 {
 	if (!string)
 		return NULL;
-	jsize length = (*env)->GetStringLength(env, string);
-	const jchar *chars = (*env)->GetStringChars(env, string, NULL);
-	if (!chars)
+	size_t length = (*env)->GetStringLength(env, string);
+	const jchar *units = (*env)->GetStringChars(env, string, NULL);
+	if (!units)
 		return NULL;
-	char *utf8 = malloc((size_t)length * 3 + 1); // a pair takes 4 bytes for 2 chars, any other char at most 3
-	if (!utf8) {
-		(*env)->ReleaseStringChars(env, string, chars);
-		return NULL;
-	}
-	char *out = utf8;
-	for (jsize i = 0; i < length; i++) {
-		uint32_t c = chars[i];
-		if (c >= 0xd800 && c <= 0xdbff && i + 1 < length && chars[i + 1] >= 0xdc00 && chars[i + 1] <= 0xdfff)
-			c = 0x10000 + ((c - 0xd800) << 10) + (chars[++i] - 0xdc00);
-		else if (c == 0 || (c >= 0xd800 && c <= 0xdfff))
-			c = 0xfffd;
-
-		if (c < 0x80) {
-			*out++ = c;
-		} else if (c < 0x800) {
-			*out++ = 0xc0 | c >> 6;
-			*out++ = 0x80 | (c & 0x3f);
-		} else if (c < 0x10000) {
-			*out++ = 0xe0 | c >> 12;
-			*out++ = 0x80 | (c >> 6 & 0x3f);
-			*out++ = 0x80 | (c & 0x3f);
-		} else {
-			*out++ = 0xf0 | c >> 18;
-			*out++ = 0x80 | (c >> 12 & 0x3f);
-			*out++ = 0x80 | (c >> 6 & 0x3f);
-			*out++ = 0x80 | (c & 0x3f);
+	char *utf8 = malloc(length * 3 + 1); // a surrogate pair takes 4 bytes for its 2 units
+	if (utf8) {
+		char *out = utf8;
+		for (size_t i = 0; i < length; i++) {
+			uint32_t c = units[i];
+			bool high = c >= 0xD800 && c < 0xDC00;
+			if (high && i + 1 < length && units[i + 1] >= 0xDC00 && units[i + 1] < 0xE000)
+				c = 0x10000 + ((c - 0xD800) << 10) + (units[++i] - 0xDC00);
+			else if (c == 0 || (c >= 0xD800 && c < 0xE000))
+				c = REPLACEMENT;
+			out = put_utf8(out, c);
 		}
+		*out = '\0';
 	}
-	*out = '\0';
-	(*env)->ReleaseStringChars(env, string, chars);
+	(*env)->ReleaseStringChars(env, string, units);
 	return utf8;
+}
+
+/* The code point at *in, which moves past it. A malformed sequence is one U+FFFD up to the first byte
+ * that can't belong to it, so the terminator is never passed. */
+static uint32_t next_code_point(const unsigned char **in)
+{
+	unsigned char lead = *(*in)++;
+	if (lead < 0x80)
+		return lead;
+	// the second byte's range leaves out overlong forms, surrogates and what is above U+10FFFF
+	unsigned char low = 0x80, high = 0xBF;
+	int more;
+	uint32_t c;
+	if (lead >= 0xC2 && lead <= 0xDF) {
+		more = 1;
+		c = lead & 0x1F;
+	} else if (lead >= 0xE0 && lead <= 0xEF) {
+		more = 2;
+		c = lead & 0x0F;
+		if (lead == 0xE0)
+			low = 0xA0;
+		else if (lead == 0xED)
+			high = 0x9F;
+	} else if (lead >= 0xF0 && lead <= 0xF4) {
+		more = 3;
+		c = lead & 0x07;
+		if (lead == 0xF0)
+			low = 0x90;
+		else if (lead == 0xF4)
+			high = 0x8F;
+	} else {
+		return REPLACEMENT;
+	}
+	for (; more; more--) {
+		if (**in < low || **in > high)
+			return REPLACEMENT;
+		c = c << 6 | (*(*in)++ & 0x3F);
+		low = 0x80;
+		high = 0xBF;
+	}
+	return c;
 }
 
 jstring utf8_to_jstring(JNIEnv *env, const char *utf8)
 {
-	size_t size = strlen(utf8);
-	jchar *chars = malloc((size + 1) * sizeof(*chars)); // no more units than bytes
-	jsize length = 0;
-	const unsigned char *in = (const unsigned char *)utf8;
-	while (*in) {
-		uint32_t c = *in++;
-		int more = c >= 0xf0 ? 3 : c >= 0xe0 ? 2 : c >= 0xc0 ? 1 : 0;
-		if (more)
-			c &= 0x3f >> more;
-		for (; more && (*in & 0xc0) == 0x80; more--)
-			c = c << 6 | (*in++ & 0x3f);
-		if (more || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff))
-			c = 0xfffd;
+	if (!utf8)
+		return NULL;
+	// no sequence gives more units than it has bytes
+	jchar *units = malloc((strlen(utf8) + 1) * sizeof(*units));
+	if (!units) {
+		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_OutOfMemoryError), NULL);
+		return NULL;
+	}
+	size_t length = 0;
+	for (const unsigned char *in = (const unsigned char *)utf8; *in;) {
+		uint32_t c = next_code_point(&in);
 		if (c >= 0x10000) {
-			chars[length++] = 0xd800 + ((c - 0x10000) >> 10);
-			chars[length++] = 0xdc00 + ((c - 0x10000) & 0x3ff);
+			c -= 0x10000;
+			units[length++] = 0xD800 + (c >> 10);
+			units[length++] = 0xDC00 + (c & 0x3FF);
 		} else {
-			chars[length++] = c;
+			units[length++] = c;
 		}
 	}
-	jstring string = (*env)->NewString(env, chars, length);
-	free(chars);
+	jstring string = (*env)->NewString(env, units, length);
+	free(units);
 	return string;
 }
 
@@ -86,52 +146,33 @@ char *attribute_set_get_string(JNIEnv *env, jobject attrs, char *attribute, char
 {
 	if (!attrs)
 		return NULL;
-
-	if (!schema)
-		schema = "http://schemas.android.com/apk/res/android";
-
-	jstring string = (jstring)jc_AttributeSet_getAttributeValue(env, attrs, _JSTRING(schema), _JSTRING(attribute));
-	return jstring_to_utf8(env, string);
+	jstring namespace = _JSTRING(schema ? schema : ANDROID_NAMESPACE);
+	jstring name = namespace ? _JSTRING(attribute) : NULL;
+	jstring value = name ? jc_AttributeSet_getAttributeValue(env, attrs, namespace, name) : NULL;
+	char *utf8 = jstring_to_utf8(env, value);
+	(*env)->DeleteLocalRef(env, value);
+	(*env)->DeleteLocalRef(env, name);
+	(*env)->DeleteLocalRef(env, namespace);
+	return utf8;
 }
 
-int attribute_set_get_int(JNIEnv *env, jobject attrs, char *attribute, char *schema, int default_value)
-{
-	if (!attrs)
-		return default_value;
-
-	if (!schema)
-		schema = "http://schemas.android.com/apk/res/android";
-
-	return jc_AttributeSet_getAttributeIntValue(env, attrs, _JSTRING(schema), _JSTRING(attribute), default_value);
-}
-
-JavaVM *jvm;
-
-// TODO: use this everywhere, not just for gdb helper functions
-JNIEnv *get_jni_env(void)
-{
-	JNIEnv *env;
-	(*jvm)->GetEnv(jvm, (void **)&env, JNI_VERSION_1_6);
-	return env;
-}
-
-JNIEnv *_gdb_get_jni_env(void)
-{
-	return get_jni_env();
-}
-
-void _gdb_get_java_stack_trace(void)
+void extract_from_apk(struct atl_app *app, const char *path, const char *target)
 {
 	JNIEnv *env = get_jni_env();
-	(*env)->ExceptionDescribe(env);
-}
-
-void _gdb_force_java_stack_trace(void)
-{
-	JNIEnv *env = get_jni_env();
-	(*env)->ThrowNew(env, jc_class(env, JC_CLASS_Exception), "forced stack trace");
-	(*env)->ExceptionDescribe(env);
-	(*env)->ExceptionClear(env);
+	jstring apks = _JSTRING(app->apk_class_path);
+	jstring path_string = apks ? _JSTRING(path) : NULL;
+	jstring target_string = path_string ? _JSTRING(target) : NULL;
+	if (target_string)
+		jc_AssetManager_extractFromAPK(env, apks, path_string, target_string);
+	if ((*env)->ExceptionCheck(env)) {
+		// ATL's failure, not the app's: clear_app_exception's line would fail a framework run
+		fprintf(stderr, "error: can't extract %s from the APK:\n", path);
+		(*env)->ExceptionDescribe(env);
+		(*env)->ExceptionClear(env); // ART's ExceptionDescribe leaves it pending
+	}
+	(*env)->DeleteLocalRef(env, target_string);
+	(*env)->DeleteLocalRef(env, path_string);
+	(*env)->DeleteLocalRef(env, apks);
 }
 
 void exit_on_exception(JNIEnv *env)
@@ -140,12 +181,13 @@ void exit_on_exception(JNIEnv *env)
 	if (!exception)
 		return;
 	(*env)->ExceptionClear(env);
-	jobject thread = jc_Thread_currentThread(env);
-	jc_Thread_dispatchUncaughtException(env, thread, exception);
-	// an app's own handler may return or throw; the default one exits with 10
-	if ((*env)->ExceptionCheck(env))
+	jc_Thread_dispatchUncaughtException(env, jc_Thread_currentThread(env), exception);
+	if ((*env)->ExceptionCheck(env)) {
+		fprintf(stderr, "error: the uncaught exception handler threw:\n");
 		(*env)->ExceptionDescribe(env);
-	exit(10);
+	}
+	fflush(stdout);
+	_exit(UNCAUGHT_STATUS); // System.exit would wait for the app's shutdown hooks
 }
 
 bool clear_app_exception(JNIEnv *env)
@@ -154,91 +196,51 @@ bool clear_app_exception(JNIEnv *env)
 		return false;
 	fprintf(stderr, "atl: app exception cleared:\n");
 	(*env)->ExceptionDescribe(env);
-	(*env)->ExceptionClear(env);
+	(*env)->ExceptionClear(env); // ART's ExceptionDescribe leaves it pending
 	return true;
-}
-
-void extract_from_apk(struct atl_app *app, const char *path, const char *target)
-{
-	JNIEnv *env = get_jni_env();
-	jc_AssetManager_extractFromAPK(env, _JSTRING(app->apk_class_path), _JSTRING(path), _JSTRING(target));
-}
-
-/* logging with fallback to stderr */
-
-typedef int __android_log_vprint_type(int prio, const char *tag, const char *fmt, va_list ap);
-
-static int fallback_verbose_log(int prio, const char *tag, const char *fmt, va_list ap)
-{
-	int ret;
-
-	static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
-	pthread_mutex_lock(&mutex);
-	static char buf[1024];
-	ret = vsnprintf(buf, sizeof(buf), fmt, ap);
-	fprintf(stderr, "%" PRIu64 ": %s\n", (uint64_t)pthread_self(), buf);
-	pthread_mutex_unlock(&mutex);
-
-	return ret;
-}
-
-static int android_log_vprintf(int prio, const char *tag, const char *fmt, va_list ap)
-{
-
-	static __android_log_vprint_type *_android_log_vprintf = NULL;
-	if (!_android_log_vprintf) {
-		_android_log_vprintf = dlsym(RTLD_DEFAULT, "__android_log_vprint");
-
-		if (!_android_log_vprintf) {
-			_android_log_vprintf = &fallback_verbose_log;
-		}
-	}
-
-	return _android_log_vprintf(prio, tag, fmt, ap);
 }
 
 int android_log_printf(android_LogPriority prio, const char *tag, const char *fmt, ...)
 {
-	int ret;
-
-	va_list ap;
-	va_start(ap, fmt);
-
-	ret = android_log_vprintf(prio, tag, fmt, ap);
-
-	va_end(ap);
-
-	return ret;
+	char line[LOG_LINE_SIZE];
+	va_list args;
+	va_start(args, fmt);
+	vsnprintf(line, sizeof(line), fmt, args);
+	va_end(args);
+	return __android_log_buf_write(LOG_ID_MAIN, prio, tag, line);
 }
 
+/* Copyright (C) 2009 The Android Open Source Project */
 void *get_nio_buffer(JNIEnv *env, jobject buffer, jarray *array_ref, jbyte **array)
 {
-	void *pointer;
-	int elementSizeShift, position;
+	*array_ref = NULL;
+	if (!buffer)
+		return NULL;
+	jlong position = jc_get_Buffer_position(env, buffer);
+	jint shift = jc_get_Buffer__elementSizeShift(env, buffer);
+	jlong address = jc_get_Buffer_address(env, buffer);
+	if (address)
+		return _PTR(address + (position << shift));
 
-	if (!buffer) {
-		*array_ref = NULL;
+	jarray base = (jarray)jc_Buffer_array(env, buffer);
+	if ((*env)->ExceptionCheck(env))
+		return NULL;
+	jlong offset = jc_Buffer_arrayOffset(env, buffer);
+	*array = (*env)->GetPrimitiveArrayCritical(env, base, NULL);
+	if (!*array) {
+		(*env)->DeleteLocalRef(env, base);
 		return NULL;
 	}
-	pointer = _PTR(jc_get_Buffer_address(env, buffer));
-	elementSizeShift = jc_get_Buffer__elementSizeShift(env, buffer);
-	position = jc_get_Buffer_position(env, buffer);
-	if (pointer) { // buffer is direct
-		*array_ref = NULL;
-		pointer += position << elementSizeShift;
-	} else { // buffer is indirect
-		*array_ref = jc_Buffer_array(env, buffer);
-		jint offset = jc_Buffer_arrayOffset(env, buffer);
-		pointer = *array = (*env)->GetPrimitiveArrayCritical(env, *array_ref, NULL);
-		pointer += (offset + position) << elementSizeShift;
-	}
-	return pointer;
+	*array_ref = base;
+	return *array + ((offset + position) << shift);
 }
 
 void release_nio_buffer(JNIEnv *env, jarray array_ref, jbyte *array)
 {
-	if (array_ref)
-		(*env)->ReleasePrimitiveArrayCritical(env, array_ref, array, 0);
+	if (!array_ref)
+		return;
+	(*env)->ReleasePrimitiveArrayCritical(env, array_ref, array, 0);
+	(*env)->DeleteLocalRef(env, array_ref);
 }
 
 int get_nio_buffer_size(JNIEnv *env, jobject buffer)

@@ -15,6 +15,22 @@
     "expect": "fail",
     "reason": "headless draws no text into a Canvas(Bitmap) (ATL-46)"
   },
+  "dev.dine.framework.graphics.GLES20BufferTest#testDirectBytes": {
+    "expect": "fail",
+    "reason": "the GL natives are built only with ui=gtk"
+  },
+  "dev.dine.framework.graphics.GLES20BufferTest#testDirectViews": {
+    "expect": "fail",
+    "reason": "the GL natives are built only with ui=gtk"
+  },
+  "dev.dine.framework.graphics.GLES20BufferTest#testIntArrays": {
+    "expect": "fail",
+    "reason": "the GL natives are built only with ui=gtk"
+  },
+  "dev.dine.framework.graphics.GLES20BufferTest#testSlices": {
+    "expect": "fail",
+    "reason": "the GL natives are built only with ui=gtk"
+  },
   "dev.dine.framework.graphics.InkBoundsTest#testBoundsAreInk": {
     "expect": "fail",
     "reason": "headless measures in fixed metrics, which have no ink"

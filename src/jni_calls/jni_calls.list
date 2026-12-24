@@ -255,7 +255,6 @@ android.speech.tts.TextToSpeech
 # android.util
 android.util.AttributeSet
   getAttributeValue(String, String)
-  getAttributeIntValue(String, String, int)
 android.util.TypedValue
   field type
   field data
@@ -442,11 +441,11 @@ android.database.sqlite.SQLiteTableLockedException
 android.os.OperationCanceledException
   new(String)
 java.io.IOException
-java.lang.Exception
 java.lang.IllegalArgumentException
 java.lang.IllegalStateException
 java.lang.IndexOutOfBoundsException
 java.lang.NullPointerException
+java.lang.OutOfMemoryError
 java.lang.RuntimeException
 java.lang.SecurityException
 java.security.KeyStoreException

@@ -7,12 +7,14 @@ crash:create
 crash:destroy
 crash:draw
 crash:handler
+crash:hook
 crash:layout
 crash:measure
 crash:pause
 crash:post
 crash:resume
 crash:start
+crash:throwing-handler
 demo:main
 demo:main-480
 device:main

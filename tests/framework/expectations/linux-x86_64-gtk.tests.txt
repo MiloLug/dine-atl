@@ -57,6 +57,9 @@ dev.dine.framework.basics.DisplayTest#testGetOrientationIsTheRotation
 dev.dine.framework.basics.DrawClipTest#testCanvasHasTheViewsSize
 dev.dine.framework.basics.DrawClipTest#testEachDrawStartsAtTheViewsSize
 dev.dine.framework.basics.DrawErrorTest#testDrawErrorInAShownWindow
+dev.dine.framework.basics.DrawRequestTest#testAHide
+dev.dine.framework.basics.DrawRequestTest#testALayoutRequest
+dev.dine.framework.basics.DrawRequestTest#testAShow
 dev.dine.framework.basics.InflaterTest#testAFactoryIsAskedForEachView
 dev.dine.framework.basics.InflaterTest#testAMissingClassThrows
 dev.dine.framework.basics.JobSchedulerTest#testCancelDuringStartStopsTheJob
@@ -438,6 +441,10 @@ dev.dine.framework.graphics.DrawableStateTest#testCompoundDrawablesFollowTheText
 dev.dine.framework.graphics.DrawableStateTest#testLayerWithAStatelessChildMutates
 dev.dine.framework.graphics.DrawableStateTest#testSelectorChildrenAreOwn
 dev.dine.framework.graphics.DrawableStateTest#testSelectorLoadsSelectApart
+dev.dine.framework.graphics.GLES20BufferTest#testDirectBytes
+dev.dine.framework.graphics.GLES20BufferTest#testDirectViews
+dev.dine.framework.graphics.GLES20BufferTest#testIntArrays
+dev.dine.framework.graphics.GLES20BufferTest#testSlices
 dev.dine.framework.graphics.GLES20Test#testClassInitializes
 dev.dine.framework.graphics.IconTest#testABitmapIconLoadsThatBitmap
 dev.dine.framework.graphics.IconTest#testAContextResourceIconLoads
