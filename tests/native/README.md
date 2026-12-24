@@ -95,16 +95,23 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
 
 - `media-none`: the media slot's `none` backend (a silent output that plays at its rate on the
   monotonic clock, holds while paused and after a stop's play-out, drops on a flush; no
-  microphone; sounds loaded with their upcall inside the load, voices ended at once; no speech; AOSP's
+  microphone; a player fails inside its open; sounds loaded with their upcall inside the load, voices ended at once; no speech; AOSP's
   default music volume) and each call's line printed once; source `tests/media/none_test.c`.
 - `media-hooks`: the media slot's test hooks in front of a fake backend (the machine's output until
   a take, then the test sink's stepped streams: a stop's play-out, pause, flush, a starved
   stream's lost steps, a wait a step ends; each stream on the side it opened on; a release back to
   the machine, or to the real-time sink `ATL_TEST_MEDIA_SINK=realtime` started; the rendered
-  count; the sink's speech: silent, ended when told, each owner's apart); source `tests/media/hooks_test.c`.
+  count; the sink's players: prepared or failed inside the open, each end told once, a real-time
+  one's by itself; the sink's speech: silent, ended when told, each owner's apart); source `tests/media/hooks_test.c`.
 - `media-focus`: the host's interruptions on their way to the focus stack, on a fake loop (events in
   order, a delivery to each joined app's loop, a doubled start and a stray end dropped, only the net
   change kept while no app joined, none to an ended app); source `tests/media/focus_test.c`.
+- `media-player-service`: the shared player service on a fake backend whose events the test sends
+  (every call in every state against mediaplayer.cpp; a prepare in both forms, ended by its source, a
+  failure, a reset, a release or the app's end; queued seeks; an end that crosses a seek, a
+  setLooping or a stop; the next player; gain, duck and speed; events racing calls), no call on a
+  closed player, none overlapping and none under the service's lock; source
+  `tests/media/player_service_test.c`.
 - `media-service`: the shared media service on a fake backend that plays stepped frames and logs
   what it is written (AudioTrack.cpp's blocking write: it waits only while started, and a pause, a
   stop, a release or the app's end returns it; writers taking turns; a static track's feeder,

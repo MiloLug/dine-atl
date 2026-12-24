@@ -13,6 +13,7 @@ loop
 media-focus
 media-hooks
 media-none
+media-player-service
 media-service
 media-speech
 media-voices

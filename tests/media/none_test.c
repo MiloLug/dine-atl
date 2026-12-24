@@ -1,6 +1,6 @@
 /* The none media backend: every answer (a silent output that plays at its rate on the monotonic
  * clock, heard as played, holds while paused and after a stop's play-out, drops on a flush; no
- * microphone; sounds loaded with their upcall inside the load, voices ended at once; no speech;
+ * microphone; no player: an ERROR inside the open; sounds loaded with their upcall inside the load, voices ended at once; no speech;
  * AOSP's default music volume), and each call's line printed once per process. */
 
 #include <stdio.h>
@@ -22,6 +22,14 @@ void atl_upcall_media_sound_loaded(uint64_t token, bool ok)
 	loaded_token = token;
 	loaded_ok = ok;
 	loaded_upcalls++;
+}
+
+static int player_errors;
+
+void atl_upcall_media_player(uint64_t token, enum media_player_event event, int a, int b)
+{
+	if (token == 50 && event == MEDIA_PLAYER_ERROR && a == MEDIA_PLAYER_ERROR_UNKNOWN && b == MEDIA_PLAYER_ERROR_UNSUPPORTED)
+		player_errors++;
 }
 
 static void check(bool ok, const char *what)
@@ -158,6 +166,17 @@ static void call_all(void)
 		media_voice_stop(voice);
 		media_sound_unload(sound);
 
+		struct media_player *player = media_player_open(50, &(struct media_player_source){.path = "/nowhere.mp3"});
+		check(player && player_errors == i + 1, "a player fails inside the open");
+		media_player_start(player);
+		media_player_pause(player);
+		media_player_seek(player, 0, MEDIA_PLAYER_SEEK_CLOSEST);
+		media_player_loop(player, true);
+		media_player_gain(player, 1, 1);
+		check(!media_player_speed(player, 1), "no speed");
+		check(media_player_position(player) == 0, "at 0");
+		media_player_close(player);
+
 		struct media_speech_voice *voices = NULL;
 		int n_voices = 0;
 		check(!media_speech_open(NULL, &voices, &n_voices), "no speech");
@@ -204,6 +223,15 @@ static const char *const LINES[] = {
 	"media: none voice loops",
 	"media: none voice stop",
 	"media: none sound unload",
+	"media: none player open",
+	"media: none player start",
+	"media: none player pause",
+	"media: none player seek",
+	"media: none player loop",
+	"media: none player gain",
+	"media: none player speed",
+	"media: none player position",
+	"media: none player close",
 	"media: none speech open",
 	"media: none speech say",
 	"media: none speech stop",

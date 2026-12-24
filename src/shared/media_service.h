@@ -61,6 +61,9 @@ void media_service_app_duck(struct atl_app *app, float factor);
 /* app's factor: 1 while it isn't ducked. */
 float media_service_app_duck_factor(struct atl_app *app);
 
+/* Whether app's media_service_app_end came. */
+bool media_service_app_ended(struct atl_app *app);
+
 struct media_recorder;
 /* A recorder of app's keeping up to frames captured; stopped. NULL when the slot opens no input
  * stream (no microphone, no access), or app ended. */

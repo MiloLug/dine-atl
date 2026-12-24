@@ -6,6 +6,8 @@
  * sounds, the file's size in frames, loaded at the next step, and their voices on the sink's clock:
  * loops, rate, pause, a loop count changed while playing. The test microphone: input opened after a
  * take captures only fed samples, while started, as far as its buffer has room, in its encoding.
+ * Players opened after a take: prepared or failed inside the open, played on the sink's clock with
+ * their speed, loop, seeks and one end each; real-time ones end by themselves.
  * Speech opened after a take: silent, ended when told, each owner's apart. */
 
 #include <pthread.h>
@@ -249,6 +251,80 @@ void atl_upcall_media_sound_loaded(uint64_t token, bool ok)
 	loaded_token = token;
 	loaded_ok = ok;
 	loaded_count++;
+}
+
+struct media_player {
+	int unused;
+};
+static int machine_players, machine_player_calls;
+
+struct media_player *media_player_open(uint64_t token, const struct media_player_source *source)
+{
+	machine_players++;
+	return calloc(1, sizeof(struct media_player));
+}
+
+void media_player_start(struct media_player *player)
+{
+	machine_player_calls++;
+}
+
+void media_player_pause(struct media_player *player)
+{
+	machine_player_calls++;
+}
+
+void media_player_seek(struct media_player *player, int ms, enum media_player_seek_mode mode)
+{
+	machine_player_calls++;
+}
+
+void media_player_loop(struct media_player *player, bool loop)
+{
+	machine_player_calls++;
+}
+
+void media_player_gain(struct media_player *player, float left, float right)
+{
+	machine_player_calls++;
+}
+
+bool media_player_speed(struct media_player *player, float speed)
+{
+	machine_player_calls++;
+	return false;
+}
+
+int media_player_position(struct media_player *player)
+{
+	machine_player_calls++;
+	return 77;
+}
+
+void media_player_close(struct media_player *player)
+{
+	machine_player_calls++;
+	free(player);
+}
+
+// the last player upcall, and how many came
+static uint64_t player_token;
+static int player_event, player_a, player_b;
+static atomic_int player_events;
+
+void atl_upcall_media_player(uint64_t token, enum media_player_event event, int a, int b)
+{
+	player_token = token;
+	player_event = event;
+	player_a = a;
+	player_b = b;
+	player_events++;
+}
+
+// n upcalls so far, the last this one
+static bool player_was(int n, uint64_t token, enum media_player_event event)
+{
+	return player_events == n && player_token == token && player_event == (int)event;
 }
 
 // a file of frames sink frames (4 bytes each)
@@ -564,6 +640,79 @@ static void speech(void)
 }
 
 // in a child: ATL_TEST_MEDIA_SINK is read once per process
+static void players(void)
+{
+	struct media_player_source source = {.path = "any"};
+	struct media_player *machine = atl_media_player_open(1, &source);
+	atl_media_player_start(machine);
+	atl_media_player_pause(machine);
+	atl_media_player_seek(machine, 1, MEDIA_PLAYER_SEEK_CLOSEST);
+	atl_media_player_loop(machine, true);
+	atl_media_player_gain(machine, 1, 1);
+	check(!atl_media_player_speed(machine, 2) && atl_media_player_position(machine) == 77, "a machine player's answers");
+	check(machine_players == 1 && machine_player_calls == 7 && player_events == 0, "a player on the machine before a take");
+
+	atl_test_media_take_sink();
+	source.path = "/nonexistent/player";
+	struct media_player *missing = atl_media_player_open(2, &source);
+	check(player_was(1, 2, MEDIA_PLAYER_ERROR) && player_a == MEDIA_PLAYER_ERROR_UNKNOWN && player_b == MEDIA_PLAYER_ERROR_IO,
+	      "a missing file fails inside the open");
+	source.path = sound_file("empty", 0);
+	struct media_player *empty = atl_media_player_open(3, &source);
+	unlink(source.path);
+	check(player_was(2, 3, MEDIA_PLAYER_ERROR), "so does an empty one");
+	atl_media_player_close(missing);
+	atl_media_player_close(empty);
+
+	source.path = sound_file("second", 48000);
+	struct media_player *player = atl_media_player_open(4, &source);
+	unlink(source.path);
+	check(player_was(3, 4, MEDIA_PLAYER_PREPARED) && player_a == 1000, "a second of frames prepares inside the open");
+	atl_test_media_step(4800);
+	check(atl_media_player_position(player) == 0, "it plays only once started");
+	atl_media_player_start(player);
+	atl_test_media_step(4800);
+	check(atl_media_player_position(player) == 100, "on the sink's steps");
+	atl_media_player_pause(player);
+	atl_test_media_step(4800);
+	check(atl_media_player_position(player) == 100, "a paused one holds");
+	atl_media_player_seek(player, 900, MEDIA_PLAYER_SEEK_CLOSEST);
+	check(player_was(4, 4, MEDIA_PLAYER_SEEKED) && atl_media_player_position(player) == 900, "a seek is done inside the call");
+	check(atl_media_player_speed(player, 2), "a speed");
+	atl_media_player_start(player);
+	atl_test_media_step(2399);
+	check(player_events == 4, "at twice the speed, not yet at its end");
+	atl_test_media_step(1);
+	check(player_was(5, 4, MEDIA_PLAYER_COMPLETED) && atl_media_player_position(player) == 1000, "it ends once, holding there");
+	atl_test_media_step(48000);
+	check(player_events == 5, "and tells it once");
+	atl_media_player_speed(player, 1);
+	atl_media_player_loop(player, true);
+	atl_media_player_start(player);
+	atl_test_media_step(2 * 48000 + 4800);
+	check(player_events == 5 && atl_media_player_position(player) == 100, "from its start again, looping with no end");
+	atl_media_player_loop(player, false);
+	atl_test_media_step(48000);
+	check(player_was(6, 4, MEDIA_PLAYER_COMPLETED), "its loop off, it ends");
+	atl_media_player_start(player);
+	atl_test_media_step(4800);
+	check(atl_media_player_position(player) == 100, "a start after the end plays from the start");
+	atl_media_player_seek(player, 1000, MEDIA_PLAYER_SEEK_CLOSEST);
+	atl_media_player_start(player);
+	atl_test_media_step(480);
+	check(player_was(8, 4, MEDIA_PLAYER_COMPLETED), "a seek to the end while it plays ends it");
+	atl_media_player_seek(player, 1000, MEDIA_PLAYER_SEEK_CLOSEST);
+	atl_media_player_start(player);
+	atl_test_media_step(480);
+	check(player_was(10, 4, MEDIA_PLAYER_COMPLETED), "after a seek to the end a start only ends again");
+	atl_media_player_gain(player, 0, 0);
+	atl_media_player_close(player);
+	check(machine_players == 1 && machine_player_calls == 7, "no call on a sink player reaches the machine");
+	atl_test_media_release_sink();
+	atl_media_player_close(machine);
+	check(machine_player_calls == 8, "the machine's player closes on the machine");
+}
+
 static int realtime(void)
 {
 	setenv("ATL_TEST_MEDIA_SINK", "realtime", 1);
@@ -591,6 +740,27 @@ static int realtime(void)
 	check(!atl_media_voice_active(voice), "for its 100 ms on the monotonic clock");
 	atl_media_voice_stop(voice);
 	atl_media_sound_unload(sound);
+
+	struct media_player_source source = {.path = sound_file("tenth", 4800)};
+	struct media_player *longer = atl_media_player_open(6, &source);
+	struct media_player *player = atl_media_player_open(7, &source);
+	unlink(source.path);
+	check(player_was(2, 7, MEDIA_PLAYER_PREPARED) && player_a == 100 && machine_players == 0, "a real-time sink player prepares");
+	before = now_ms();
+	atl_media_player_speed(longer, 0.5f);
+	atl_media_player_start(longer);
+	atl_media_player_start(player);
+	while (player_events < 3 && now_ms() - before < 5000)
+		sleep_ms(1);
+	check(player_was(3, 7, MEDIA_PLAYER_COMPLETED) && now_ms() - before >= 100, "it ends by itself after its 100 ms");
+	while (player_events < 4 && now_ms() - before < 5000)
+		sleep_ms(1);
+	check(player_was(4, 6, MEDIA_PLAYER_COMPLETED) && now_ms() - before >= 200, "one at half speed after 200 ms");
+	atl_media_player_start(player);
+	atl_media_player_close(player);
+	sleep_ms(150);
+	check(player_events == 4, "a closed one tells no end");
+	atl_media_player_close(longer);
 	return failures;
 }
 
@@ -605,6 +775,7 @@ int main(void)
 	check(WIFEXITED(status) && WEXITSTATUS(status) == 0, "the real-time sink's checks");
 	stepped();
 	sounds();
+	players();
 	microphone();
 	speech();
 	check(atl_test_media_session() == -1, "no session before the first");

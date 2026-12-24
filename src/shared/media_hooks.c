@@ -46,8 +46,22 @@ struct sink_voice {
 	int64_t since_ns; // real-time: the clock reading at's last advance
 };
 
+struct sink_player {
+	struct sink_player *next; // under lock, as the rest
+	uint64_t token;
+	bool stepped;
+	uint64_t frames;
+	double at;
+	float speed;
+	bool playing, loop;
+	bool ended; // and no seek since: a start goes back to the start
+	int64_t since_ns; // real-time: the clock reading at's last advance
+};
+
 static struct sink_sound *sink_sounds;
 static struct sink_voice *sink_voices;
+static struct sink_player *sink_players;
+static pthread_cond_t players_changed = PTHREAD_COND_INITIALIZER; // with lock
 
 static void read_env(void)
 {
@@ -261,6 +275,20 @@ static struct sink_voice *test_voice(struct media_voice *voice)
 	return NULL;
 }
 
+// a sink sound's or player's frames; false for an empty file or none
+static bool file_frames(const char *path, uint64_t *frames)
+{
+	long size = 0;
+	FILE *file = fopen(path, "rb");
+	if (file) {
+		if (!fseek(file, 0, SEEK_END))
+			size = ftell(file);
+		fclose(file);
+	}
+	*frames = size > 0 ? (uint64_t)size / SINK_FRAME_BYTES : 0;
+	return size > 0;
+}
+
 struct media_sound *atl_media_sound_load(const char *path, uint64_t token)
 {
 	enum sink now = sink_now();
@@ -269,15 +297,7 @@ struct media_sound *atl_media_sound_load(const char *path, uint64_t token)
 	struct sink_sound *sound = calloc(1, sizeof(*sound));
 	if (!sound)
 		abort();
-	long size = 0;
-	FILE *file = fopen(path, "rb");
-	if (file) {
-		if (!fseek(file, 0, SEEK_END))
-			size = ftell(file);
-		fclose(file);
-	}
-	bool ok = size > 0;
-	sound->frames = ok ? (uint64_t)size / SINK_FRAME_BYTES : 0;
+	bool ok = file_frames(path, &sound->frames);
 	sound->stepped = now == STEPPED;
 	sound->token = token;
 	sound->loading = sound->stepped && ok;
@@ -416,6 +436,225 @@ bool atl_media_voice_active(struct media_voice *voice)
 	}
 	pthread_mutex_unlock(&lock);
 	return test ? active : media_voice_active(voice);
+}
+
+// under lock
+static struct sink_player *test_player(struct media_player *player)
+{
+	for (struct sink_player *p = sink_players; p; p = p->next) {
+		if (p == (struct sink_player *)player)
+			return p;
+	}
+	return NULL;
+}
+
+// under lock: plays frames more, as far as its end, which tell_end tells once
+static void player_play_frames(struct sink_player *player, double frames)
+{
+	if (!player->playing)
+		return;
+	player->at += frames * player->speed;
+	if (player->at < player->frames)
+		return;
+	if (player->loop && player->frames)
+		player->at -= (double)player->frames * (uint64_t)(player->at / player->frames);
+	else
+		player->at = player->frames;
+}
+
+// under lock, and the upcall too: no seek or start gets between the end and its COMPLETED
+static void tell_end(struct sink_player *player)
+{
+	if (!player->playing || player->loop || player->at < player->frames)
+		return;
+	player->playing = false;
+	player->ended = true;
+	atl_upcall_media_player(player->token, MEDIA_PLAYER_COMPLETED, 0, 0);
+}
+
+// under lock: a real-time player played up to now
+static void player_advance(struct sink_player *player)
+{
+	if (player->stepped)
+		return;
+	int64_t now = now_ns();
+	player_play_frames(player, (now - player->since_ns) * (double)SINK_RATE / 1e9);
+	player->since_ns = now;
+}
+
+// the real-time players' ends, which nothing else would notice
+static void *players_run(void *arg)
+{
+	pthread_mutex_lock(&lock);
+	for (;;) {
+		int64_t wait_ns = -1;
+		for (struct sink_player *player = sink_players; player; player = player->next) {
+			if (player->stepped)
+				continue;
+			player_advance(player);
+			tell_end(player);
+			if (player->playing && !player->loop) {
+				int64_t left = (int64_t)((player->frames - player->at) / player->speed * 1e9 / SINK_RATE) + 1;
+				if (wait_ns < 0 || left < wait_ns)
+					wait_ns = left;
+			}
+		}
+		if (wait_ns < 0) {
+			pthread_cond_wait(&players_changed, &lock);
+		} else {
+			struct timespec until;
+			clock_gettime(CLOCK_REALTIME, &until);
+			wait_ns += until.tv_nsec;
+			until.tv_sec += wait_ns / 1000000000;
+			until.tv_nsec = wait_ns % 1000000000;
+			pthread_cond_timedwait(&players_changed, &lock, &until);
+		}
+	}
+	return NULL;
+}
+
+struct media_player *atl_media_player_open(uint64_t token, const struct media_player_source *source)
+{
+	static bool runs; // under lock
+	enum sink now = sink_now();
+	if (now == OFF)
+		return media_player_open(token, source);
+	struct sink_player *player = calloc(1, sizeof(*player));
+	if (!player)
+		abort();
+	bool ok = file_frames(source->path, &player->frames);
+	int duration = (int)(player->frames * 1000 / SINK_RATE);
+	player->token = token;
+	player->stepped = now == STEPPED;
+	player->speed = 1;
+	pthread_mutex_lock(&lock);
+	player->next = sink_players;
+	sink_players = player;
+	pthread_t thread;
+	if (!player->stepped && !runs && !pthread_create(&thread, NULL, players_run, NULL)) {
+		pthread_detach(thread);
+		runs = true;
+	}
+	pthread_mutex_unlock(&lock);
+	if (ok)
+		atl_upcall_media_player(token, MEDIA_PLAYER_PREPARED, duration, 0);
+	else
+		atl_upcall_media_player(token, MEDIA_PLAYER_ERROR, MEDIA_PLAYER_ERROR_UNKNOWN, MEDIA_PLAYER_ERROR_IO);
+	return (struct media_player *)player;
+}
+
+void atl_media_player_start(struct media_player *player)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_player *test = test_player(player);
+	if (test && !test->playing) {
+		if (test->ended)
+			test->at = 0;
+		test->ended = false;
+		test->playing = true;
+		test->since_ns = now_ns();
+		pthread_cond_signal(&players_changed);
+	}
+	pthread_mutex_unlock(&lock);
+	if (!test)
+		media_player_start(player);
+}
+
+void atl_media_player_pause(struct media_player *player)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_player *test = test_player(player);
+	if (test) {
+		player_advance(test);
+		test->playing = false;
+		pthread_cond_signal(&players_changed);
+	}
+	pthread_mutex_unlock(&lock);
+	if (!test)
+		media_player_pause(player);
+}
+
+void atl_media_player_seek(struct media_player *player, int ms, enum media_player_seek_mode mode)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_player *test = test_player(player);
+	if (test) {
+		player_advance(test);
+		test->at = (double)ms * SINK_RATE / 1000;
+		test->ended = false;
+		atl_upcall_media_player(test->token, MEDIA_PLAYER_SEEKED, 0, 0);
+		pthread_cond_signal(&players_changed);
+	}
+	pthread_mutex_unlock(&lock);
+	if (!test)
+		media_player_seek(player, ms, mode);
+}
+
+void atl_media_player_loop(struct media_player *player, bool loop)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_player *test = test_player(player);
+	if (test) {
+		player_advance(test);
+		test->loop = loop;
+		pthread_cond_signal(&players_changed);
+	}
+	pthread_mutex_unlock(&lock);
+	if (!test)
+		media_player_loop(player, loop);
+}
+
+void atl_media_player_gain(struct media_player *player, float left, float right)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_player *test = test_player(player);
+	pthread_mutex_unlock(&lock);
+	if (!test)
+		media_player_gain(player, left, right);
+}
+
+bool atl_media_player_speed(struct media_player *player, float speed)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_player *test = test_player(player);
+	if (test) {
+		player_advance(test);
+		test->speed = speed;
+		pthread_cond_signal(&players_changed);
+	}
+	pthread_mutex_unlock(&lock);
+	return test ? true : media_player_speed(player, speed);
+}
+
+int atl_media_player_position(struct media_player *player)
+{
+	pthread_mutex_lock(&lock);
+	struct sink_player *test = test_player(player);
+	int ms = 0;
+	if (test) {
+		player_advance(test);
+		ms = (int)(test->at * 1000 / SINK_RATE);
+	}
+	pthread_mutex_unlock(&lock);
+	return test ? ms : media_player_position(player);
+}
+
+void atl_media_player_close(struct media_player *player)
+{
+	struct sink_player *found = NULL;
+	pthread_mutex_lock(&lock);
+	for (struct sink_player **at = &sink_players; *at; at = &(*at)->next) {
+		if (*at == (struct sink_player *)player) {
+			found = *at;
+			*at = found->next;
+			break;
+		}
+	}
+	pthread_mutex_unlock(&lock);
+	if (found)
+		free(found);
+	else
+		media_player_close(player);
 }
 
 // the test microphone's streams: rings of captured frames in the stream's encoding
@@ -606,6 +845,12 @@ void atl_test_media_step(int frames)
 	for (struct sink_voice *voice = sink_voices; voice; voice = voice->next) {
 		if (voice->stepped)
 			voice_play_frames(voice, frames > 0 ? frames : 0);
+	}
+	for (struct sink_player *player = sink_players; player; player = player->next) {
+		if (player->stepped) {
+			player_play_frames(player, frames > 0 ? frames : 0);
+			tell_end(player);
+		}
 	}
 	pthread_mutex_unlock(&lock);
 }

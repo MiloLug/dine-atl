@@ -7,7 +7,8 @@
  * output streams and the sounds opened while it is on: silent, they play on a clock
  * (media_clock.h), never on the machine's device; else these are the backend's calls. A sink sound
  * decodes nothing: it is the file's bytes as 16-bit stereo frames at 48000 Hz, and fails to load
- * when the file is empty or doesn't open. Its voices play on the sink's clock. An input stream
+ * when the file is empty or doesn't open. Its voices play on the sink's clock. So does a sink player, whose file is
+ * taken the same way: it prepares, seeks and fails inside the call. An input stream
  * opened while the stepped sink is on is the test microphone's: it captures only what
  * atl_test_media_microphone gives, never the machine's. */
 
@@ -37,6 +38,15 @@ void atl_media_voice_gain(struct media_voice *voice, float left, float right);
 void atl_media_voice_rate(struct media_voice *voice, float rate);
 void atl_media_voice_loops(struct media_voice *voice, int loops);
 bool atl_media_voice_active(struct media_voice *voice);
+struct media_player *atl_media_player_open(uint64_t token, const struct media_player_source *source);
+void atl_media_player_start(struct media_player *player);
+void atl_media_player_pause(struct media_player *player);
+void atl_media_player_seek(struct media_player *player, int ms, enum media_player_seek_mode mode);
+void atl_media_player_loop(struct media_player *player, bool loop);
+void atl_media_player_gain(struct media_player *player, float left, float right);
+bool atl_media_player_speed(struct media_player *player, float speed);
+int atl_media_player_position(struct media_player *player);
+void atl_media_player_close(struct media_player *player);
 struct media_in *atl_media_in_open(int rate, int channels, enum media_encoding encoding, int buffer_frames);
 int atl_media_in_read(struct media_in *in, void *data, int frames);
 void atl_media_in_wait(struct media_in *in, int max_ms);
@@ -51,7 +61,7 @@ void atl_test_media_take_sink(void);
 /* The sink the process started with again: real-time with ATL_TEST_MEDIA_SINK=realtime, its
  * streams played on the monotonic clock, else none, the machine's (releaseMediaSink). */
 void atl_test_media_release_sink(void);
-/* Each started stepped stream and each playing stepped voice plays up to frames more; first, the
+/* Each started stepped stream and each playing stepped voice or player plays up to frames more; first, the
  * stepped sounds loading end their load (stepMediaClock). */
 void atl_test_media_step(int frames);
 /* Each started test microphone stream captures count samples, frames of its channels, as many as
@@ -118,6 +128,15 @@ static inline void atl_media_voice_gain(struct media_voice *voice, float left, f
 static inline void atl_media_voice_rate(struct media_voice *voice, float rate) { media_voice_rate(voice, rate); }
 static inline void atl_media_voice_loops(struct media_voice *voice, int loops) { media_voice_loops(voice, loops); }
 static inline bool atl_media_voice_active(struct media_voice *voice) { return media_voice_active(voice); }
+static inline struct media_player *atl_media_player_open(uint64_t token, const struct media_player_source *source) { return media_player_open(token, source); }
+static inline void atl_media_player_start(struct media_player *player) { media_player_start(player); }
+static inline void atl_media_player_pause(struct media_player *player) { media_player_pause(player); }
+static inline void atl_media_player_seek(struct media_player *player, int ms, enum media_player_seek_mode mode) { media_player_seek(player, ms, mode); }
+static inline void atl_media_player_loop(struct media_player *player, bool loop) { media_player_loop(player, loop); }
+static inline void atl_media_player_gain(struct media_player *player, float left, float right) { media_player_gain(player, left, right); }
+static inline bool atl_media_player_speed(struct media_player *player, float speed) { return media_player_speed(player, speed); }
+static inline int atl_media_player_position(struct media_player *player) { return media_player_position(player); }
+static inline void atl_media_player_close(struct media_player *player) { media_player_close(player); }
 static inline void atl_media_session_set(enum media_session_policy policy, bool recording) { media_session_set(policy, recording); }
 static inline enum media_session_take atl_media_session_try(enum media_session_policy policy, bool recording) { return media_session_try(policy, recording); }
 static inline struct media_in *atl_media_in_open(int rate, int channels, enum media_encoding encoding, int buffer_frames) { return media_in_open(rate, channels, encoding, buffer_frames); }

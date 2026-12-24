@@ -8,6 +8,7 @@
 #include "app.h"
 #include "media_focus.h"
 #include "media_hooks.h"
+#include "media_player_service.h"
 #include "media_service.h"
 
 JNIEXPORT void JNICALL Java_android_atl_ATLAudioFocus_nativeJoin(JNIEnv *env, jclass class, jlong app)
@@ -39,8 +40,10 @@ JNIEXPORT jint JNICALL Java_android_atl_ATLAudioFocus_nativeTakeOver(JNIEnv *env
 
 JNIEXPORT void JNICALL Java_android_atl_ATLAudioFocus_nativeDuck(JNIEnv *env, jclass class, jlong app, jfloat factor)
 {
-	if (app)
-		media_service_app_duck(_PTR(app), factor);
+	if (!app)
+		return;
+	media_service_app_duck(_PTR(app), factor);
+	media_player_service_app_duck(_PTR(app));
 }
 
 void media_focus_deliver(struct atl_app *app)

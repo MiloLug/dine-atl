@@ -122,6 +122,16 @@ enum media_speech_event {
 	MEDIA_SPEECH_FAILED,
 };
 void atl_upcall_media_speech(void *owner, uint64_t utterance, enum media_speech_event event);
+/* What became of the player opened with token. Every backend may call it with its own locks held:
+ * it only records the event. */
+enum media_player_event {
+	MEDIA_PLAYER_PREPARED,  // a: the duration in ms, -1 when it has none (a live stream: no seek then)
+	MEDIA_PLAYER_SEEKED,    // media_player_seek's
+	MEDIA_PLAYER_COMPLETED, // it played its end and holds there
+	MEDIA_PLAYER_BUFFERED,  // a: the percent of the source at hand
+	MEDIA_PLAYER_ERROR,     // a, b: enum media_player_error values; it plays no more, no event follows
+};
+void atl_upcall_media_player(uint64_t token, enum media_player_event event, int a, int b);
 #ifdef ATL_TEST_HOOKS
 /* Frames an output device's render pass took from the streams, apart from frames a clock credits.
  * One atomic add: render threads call it. */

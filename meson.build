@@ -234,6 +234,7 @@ shared_sources = files(
   'src/shared/location_service.c',
   'src/shared/media_clock.c',
   'src/shared/media_focus.c',
+  'src/shared/media_player_service.c',
   'src/shared/media_service.c',
   'src/shared/night.c',
   'src/shared/ninepatch.c',
@@ -397,6 +398,7 @@ if media == 'desktop-linux'
     'src/backends/media/desktop-linux/speech.c',
     'src/backends/media/desktop-linux/stub.c',
     'src/backends/media/desktop-linux/volume.c',
+    'src/backends/media/none/player.c',
     'src/shared/media_voices.c',
   ), [dependency('alsa'), gst_app, libm, speechd, threads]]}
 elif media == 'ios'
@@ -408,12 +410,14 @@ elif media == 'ios'
     'src/backends/media/ios/sound.m',
     'src/backends/media/ios/speech.m',
     'src/backends/media/ios/volume.m',
+    'src/backends/media/none/player.c',
     'src/shared/media_voices.c',
   ), [subproject('stb').get_variable('stb_vorbis_dep')]]}
 else
   backends += {'media': [files(
     'src/backends/media/none/in.c',
     'src/backends/media/none/out.c',
+    'src/backends/media/none/player.c',
     'src/backends/media/none/session.c',
     'src/backends/media/none/sound.c',
     'src/backends/media/none/speech.c',
@@ -753,10 +757,18 @@ if not apple
         'src/shared/media_clock.c',
         'src/backends/media/none/in.c',
         'src/backends/media/none/out.c',
+        'src/backends/media/none/player.c',
         'src/backends/media/none/session.c',
         'src/backends/media/none/sound.c',
         'src/backends/media/none/speech.c',
       ],
+      'deps': [threads],
+    },
+    'media-player-service': {
+      'test': 'tests/media/player_service_test.c',
+      'with': ['src/shared/media_player_service.c'],
+      'args': [no_hooks, '-fsanitize=address'],
+      'link_args': ['-fsanitize=address'],
       'deps': [threads],
     },
     'media-service': {

@@ -99,6 +99,59 @@ void media_voice_loops(struct media_voice *voice, int loops);
 /* Whether it plays or is paused, not ended. */
 bool media_voice_active(struct media_voice *voice);
 
+/* Players: files and streams the host plays whole, for MediaPlayer. A player's calls never overlap.
+ * What becomes of it comes through atl_upcall_media_player(token), which takes no lock a slot call
+ * is made under: a backend may upcall from inside a call and with locks of its own held.
+ * Once a pause returned, or a seek's SEEKED is sent, no COMPLETED from before it comes: the service
+ * can't tell it from a later end. An end reached but not told by a pause is told after the next start. */
+struct media_player;
+// what the calls get as strings is valid for the call
+struct media_player_source {
+	const char *path;           // of a file, or an http(s) URL
+	const char *user_agent;     // for a URL; NULL: the host's own
+	const char *const *cookies; // for a URL: Set-Cookie values ("name=value; path=/"), then NULL; NULL: none
+};
+// MediaPlayer.MEDIA_ERROR_*: an ERROR's what, then its extra values
+enum media_player_error {
+	MEDIA_PLAYER_ERROR_UNKNOWN = 1,
+	MEDIA_PLAYER_ERROR_TIMED_OUT = -110,
+	MEDIA_PLAYER_ERROR_IO = -1004,
+	MEDIA_PLAYER_ERROR_MALFORMED = -1007,
+	MEDIA_PLAYER_ERROR_UNSUPPORTED = -1010,
+};
+// MediaPlayer.SEEK_*: to the sync frame before, after or nearest to the place, or to the place itself
+enum media_player_seek_mode {
+	MEDIA_PLAYER_SEEK_PREVIOUS_SYNC,
+	MEDIA_PLAYER_SEEK_NEXT_SYNC,
+	MEDIA_PLAYER_SEEK_CLOSEST_SYNC,
+	MEDIA_PLAYER_SEEK_CLOSEST,
+};
+#define MEDIA_PLAYER_MIN_SPEED 0.5f
+#define MEDIA_PLAYER_MAX_SPEED 2.0f
+/* Prepares source without waiting for it: PREPARED, or ERROR, comes later or before this returns.
+ * Never NULL. Paused, at gain 1, 1 and speed 1, not looping. */
+struct media_player *media_player_open(uint64_t token, const struct media_player_source *source);
+/* Plays on once prepared, from the start again after a COMPLETED with no seek since. */
+void media_player_start(struct media_player *player);
+/* Holds the place. */
+void media_player_pause(struct media_player *player);
+/* To ms (0 to the duration), playing on or paused as it was: one SEEKED each, before any COMPLETED
+ * of what plays from there. Only once prepared, and after the SEEKED of the seek before. */
+void media_player_seek(struct media_player *player, int ms, enum media_player_seek_mode mode);
+/* The next calls count from the open on, prepared or not. Looping: its end plays on from its start,
+ * with no COMPLETED. */
+void media_player_loop(struct media_player *player, bool loop);
+/* Gain for the left and right side, 0 to 1 each. */
+void media_player_gain(struct media_player *player, float left, float right);
+/* MEDIA_PLAYER_MIN_SPEED to MEDIA_PLAYER_MAX_SPEED at the pitch it has; starts nothing. False, and
+ * no change: this source doesn't play at it. */
+bool media_player_speed(struct media_player *player, float speed);
+/* The place in ms, 0 before the PREPARED; the duration once completed. */
+int media_player_position(struct media_player *player);
+/* Ends and frees it, also while it prepares, without waiting for the source; an event of it may still
+ * come. */
+void media_player_close(struct media_player *player);
+
 /* The session: how Dine's sound goes with the host's other apps' (iOS: AVAudioSession's category).
  * MIX: alongside theirs, under the ringer switch; TAKE: theirs stops; DUCK: theirs gets quieter.
  * recording: an input stream captures. Interruptions come through atl_upcall_media_interruption. */

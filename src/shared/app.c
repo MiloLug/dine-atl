@@ -17,6 +17,7 @@
 #include "connectivity_service.h"
 #include "location_service.h"
 #include "media_focus.h"
+#include "media_player_service.h"
 #include "media_service.h"
 #include "picked_files.h"
 #include "push_service.h"
@@ -153,6 +154,7 @@ void atl_app_end(struct atl_app *app)
 	vibrator_service_app_end(app);
 	speech_service_app_end(app);
 	media_service_app_end(app);
+	media_player_service_app_end(app);
 	media_java_app_end(app);
 	host_app_end(app); // last: the main thread leaves its loop, and the process may exit
 }
