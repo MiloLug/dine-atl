@@ -357,6 +357,11 @@ name another project.
 | `graphics/Rect.java` | `graphics/java/android/graphics/Rect.java` at `android-8.1.0_r81` | the whole file |
 | `graphics/drawable/` `AnimatedRotateDrawable`, `ClipDrawable`, `InsetDrawable`, `PictureDrawable` | the same files in `graphics/java/android/graphics/drawable/` at `android-17.0.0_r2` | the whole files |
 | `graphics/drawable/` `AnimatedVectorDrawable`, `GradientDrawable`, `LevelListDrawable`, `TransitionDrawable` | the same files in `graphics/java/android/graphics/drawable/` at `android-6.0.1_r81` | the whole files |
+| `text/` `BidiFormatter`, `TextWatcher` | the same files in `core/java/android/text/` at `android-17.0.0_r2` | the whole files |
+| `text/method/MetaKeyKeyListener.java` | `core/java/android/text/method/MetaKeyKeyListener.java` at `android-17.0.0_r2` | the whole file |
+| `text/method/BaseKeyListener.java` | `core/java/android/text/method/BaseKeyListener.java` at `android-5.1.1_r38` | the whole file |
+| `text/style/` `ImageSpan`, `ReplacementSpan` | the same files in `core/java/android/text/style/` at `android-17.0.0_r2` | the whole files |
+| `text/style/` `AbsoluteSizeSpan`, `LineBackgroundSpan`, `RelativeSizeSpan` | the same files in `core/java/android/text/style/` at `android-8.1.0_r81` | the whole files |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 
