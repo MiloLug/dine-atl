@@ -145,12 +145,22 @@ static int ms_of(CMTime time)
 
 /* The items. */
 
-// a stereo one where iOS can: a mono source has two sides then too
-static OSStatus create_tap(const MTAudioProcessingTapCallbacks *callbacks, MTAudioProcessingTapRef *tap)
+static int channels_of(AVAssetTrack *track)
 {
-	if (@available(iOS 27, *)) {
-		AVAudioFormat *stereo = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:44100 channels:2];
-		return MTAudioProcessingTapCreateWithPreferredFormat(NULL, callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, stereo.formatDescription, tap);
+	CMAudioFormatDescriptionRef format = (__bridge CMAudioFormatDescriptionRef)track.formatDescriptions.firstObject;
+	const AudioStreamBasicDescription *basic = format ? CMAudioFormatDescriptionGetStreamBasicDescription(format) : NULL;
+	return basic ? (int)basic->mChannelsPerFrame : 0;
+}
+
+/* A mono source has two sides only in a stereo tap. iOS 27.2 ignores what a PostEffects tap with a
+ * preferred format writes, and PreEffects lengthens a loop's gap: a stereo source takes the plain one. */
+static OSStatus create_tap(int channels, const MTAudioProcessingTapCallbacks *callbacks, MTAudioProcessingTapRef *tap)
+{
+	if (channels != 2) {
+		if (@available(iOS 27, *)) {
+			AVAudioFormat *stereo = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:44100 channels:2];
+			return MTAudioProcessingTapCreateWithPreferredFormat(NULL, callbacks, kMTAudioProcessingTapCreationFlag_PreEffects, stereo.formatDescription, tap);
+		}
 	}
 	return MTAudioProcessingTapCreate(NULL, callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, tap);
 }
@@ -169,7 +179,7 @@ static void add_tap(DinePlayer *p, AVPlayerItem *item)
 		callbacks.process = tap_process;
 		MTAudioProcessingTapRef tap;
 		atomic_fetch_add(&p->balance->refs, 1);
-		if (create_tap(&callbacks, &tap)) {
+		if (create_tap(channels_of(track), &callbacks, &tap)) {
 			balance_drop(p->balance);
 			continue;
 		}

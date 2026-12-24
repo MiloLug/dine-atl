@@ -12,6 +12,9 @@ import android.media.MediaCodec;
 import android.media.MediaFormat;
 import android.media.MediaPlayer;
 import android.media.MediaRecorder;
+import android.media.PlaybackParams;
+import android.media.Ringtone;
+import android.media.RingtoneManager;
 import android.media.SoundPool;
 import android.net.Uri;
 import android.os.Bundle;
@@ -39,7 +42,8 @@ import java.util.Locale;
  * listener logging what it hears; "Record 1 s" asks for RECORD_AUDIO and logs a second's frames
  * and their peak; the speech buttons speak through one TextToSpeech, a burst of two in turn, and
  * "Stop speech" cuts it off; the play buttons loop a file or play a stream through one MediaPlayer, "Play
- * with focus" the m4a under a GAIN request, "Play left" to the left side only; "Show clip" shows
+ * with focus" the m4a under a GAIN request, "Play left" to the left side only, "Play fast" at speed 1.5,
+ * "Play pair" the m4a and then the mp3 as its next player, and "Play ringtone" the ogg once as a Ringtone; "Show clip" shows
  * a moving test picture under itself for 5 s, decoded by MediaCodec, where video decoders exist (gtk).
  * Lines start "media: by-hand ". */
 public class ByHandActivity extends Activity {
@@ -50,6 +54,8 @@ public class ByHandActivity extends Activity {
 	private int wav, ogg, looping;
 	private TextToSpeech speech;
 	private MediaPlayer media;
+	private MediaPlayer nextMedia; // of "Play pair", until it plays
+	private Ringtone ringtone;
 	private SurfaceView clip; // null before the first "Show clip": only gtk can make one
 
 	@Override
@@ -116,6 +122,28 @@ public class ByHandActivity extends Activity {
 			play(resource(R.raw.tone_m4a), true);
 			media.setVolume(1, 0);
 		});
+		button(layout, "Play fast", () -> {
+			play(resource(R.raw.tone_m4a), true);
+			media.setOnPreparedListener(mp -> mp.setPlaybackParams(new PlaybackParams().setSpeed(1.5f)));
+		});
+		button(layout, "Play pair", () -> {
+			stopPlaying();
+			media = MediaPlayer.create(this, R.raw.tone_m4a);
+			nextMedia = MediaPlayer.create(this, R.raw.tone_mp3);
+			media.setNextMediaPlayer(nextMedia);
+			media.setOnCompletionListener(mp -> {
+				mp.release();
+				media = nextMedia;
+				nextMedia = null;
+			});
+			nextMedia.setOnCompletionListener(mp -> MainActivity.log("by-hand play pair completed"));
+			media.start();
+		});
+		button(layout, "Play ringtone", () -> {
+			stopPlaying();
+			ringtone = RingtoneManager.getRingtone(this, resource(R.raw.blip_ogg));
+			ringtone.play();
+		});
 		button(layout, "Play http", () -> play(Uri.parse("http://icecast.radiofrance.fr/fip-midfi.mp3"), false));
 		button(layout, "Play HLS", () -> play(Uri.parse("https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8"), false));
 		button(layout, "Play with focus", () -> {
@@ -123,9 +151,10 @@ public class ByHandActivity extends Activity {
 			play(resource(R.raw.tone_m4a), true);
 		});
 		button(layout, "Pause or go on", () -> {
-			if (media != null && media.isPlaying())
+			if (media != null && media.isPlaying()) {
 				media.pause();
-			else if (media != null)
+				MainActivity.log("by-hand play paused at " + media.getCurrentPosition());
+			} else if (media != null)
 				media.start();
 		});
 		button(layout, "Stop playing", this::stopPlaying);
@@ -164,6 +193,12 @@ public class ByHandActivity extends Activity {
 		if (media != null)
 			media.release();
 		media = null;
+		if (nextMedia != null)
+			nextMedia.release();
+		nextMedia = null;
+		if (ringtone != null)
+			ringtone.stop();
+		ringtone = null;
 	}
 
 	private void showClip(LinearLayout layout) {
