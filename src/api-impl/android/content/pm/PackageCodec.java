@@ -25,12 +25,12 @@ public final class PackageCodec {
 	 * Rows written with another value are parsed again. Bump it with any change to the format or to
 	 * what the parser makes of a manifest.
 	 */
-	public static final int PARSE_VERSION = 4;
+	public static final int PARSE_VERSION = 5;
 	/**
 	 * fieldsHash() when PARSE_VERSION was last bumped. When it differs, a field of CLASSES changed:
 	 * write and read it here (or add it to SKIPPED), bump PARSE_VERSION, then update this value.
 	 */
-	public static final String FIELDS_HASH = "a042c1173d0d39a1c876a24c7d4bf4d1925a28ee5a9b674e1f2995ab48b1b0b0";
+	public static final String FIELDS_HASH = "c6680f1dc1db3487f145b63cd57b0c291e3127e254ba95e07f087e06a83de599";
 
 	/** Fields not written: caches, install-time state only the parser reads, what it never sets. */
 	public static final List<String> SKIPPED = Arrays.asList(

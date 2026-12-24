@@ -56,7 +56,7 @@ name another project.
 | `atl/ATLPickedFiles.java` | `core/java/android/content/ContentProvider.java`, `core/java/android/provider/DocumentsProvider.java`, `core/java/com/android/internal/util/Preconditions.java`, `services/core/java/com/android/server/uri/UriGrantsManagerService.java`, `services/core/java/com/android/server/uri/UriPermission.java` | the read and write denials (a provider that wants MANAGE_DOCUMENTS), `insert`/`update`/`delete`'s answers, `checkFlagsArgument`, take and release of persistable modes and their messages |
 | `webkit/MimeTypeMap.java` | `core/java/android/webkit/MimeTypeMap.java` | the whole file, on libcore's `MimeUtils`; no `remapGenericMimeType` |
 | `content/pm/PackageManager.java` | `services/core/java/com/android/server/pm/ComponentResolver.java` | `RESOLVE_PRIORITY_SORTER`, less preferredOrder and system |
-| `content/pm/` `ApplicationInfo`, `PackageItemInfo`, `ComponentInfo`, `ActivityInfo`, `ServiceInfo`, `ProviderInfo`, `PermissionInfo`, `PermissionGroupInfo`, `InstrumentationInfo`, `FeatureInfo`, `ConfigurationInfo` | the same files in `core/java/android/content/pm/`, AOSP 8.1 (:=multi-app::MA1=:'s plan) | `writeToParcel` and `CREATOR` where ATL's fields match; compared only for `ServiceInfo`, which matches `android-8.1.0_r81` (`android-security-10.0.0_r75` adds `mForegroundServiceType`) |
+| `content/pm/` `ApplicationInfo`, `PackageItemInfo`, `ComponentInfo`, `ActivityInfo`, `ServiceInfo`, `ProviderInfo`, `PermissionInfo`, `PermissionGroupInfo`, `InstrumentationInfo`, `ConfigurationInfo` | the same files in `core/java/android/content/pm/`, AOSP 8.1 (:=multi-app::MA1=:'s plan) | `writeToParcel` and `CREATOR` where ATL's fields match; compared only for `ServiceInfo`, which matches `android-8.1.0_r81` (`android-security-10.0.0_r75` adds `mForegroundServiceType`) |
 | `hardware/` `Sensor`, `SensorEvent`, `SensorEventListener`, `SensorEventListener2`, `SensorEventCallback`, `SensorListener`, `TriggerEvent`, `TriggerEventListener`, `SensorAdditionalInfo`, `SensorDirectChannel` | the same files in `core/java/android/hardware/` | the whole files |
 | `hardware/SensorManager.java` | `core/java/android/hardware/SensorManager.java` | the whole file; no `@SystemService`, no `createDirectChannel(HardwareBuffer)` (:=general-todo::ATL-195=: in `notes/general-todo.md`); `sensorListGrew` for the test hooks' sensors |
 | `hardware/LegacySensorManager.java` | `core/java/android/hardware/LegacySensorManager.java` | the whole file; the default display's rotation at each event for `IWindowManager.watchRotation` |
@@ -125,7 +125,6 @@ name another project.
 | `location/LocationRequest.java` | `location/java/android/location/LocationRequest.java` | the whole file; the parcel leaves out the `WorkSource` (ATL's is no `Parcelable`); no `@RequiresPermission` |
 | `src/api-impl/com/android/internal/location/ProviderProperties.java` | `location/java/com/android/internal/location/ProviderProperties.java` | the whole file |
 | `util/TimeUtils.java` | `core/java/android/util/TimeUtils.java` | `formatDuration(long, StringBuilder)` only, with its helpers and constants |
-| `util/Property.java` | `core/java/android/util/Property.java` | `of` |
 | `util/ReflectiveProperty.java` | `core/java/android/util/ReflectiveProperty.java` | the whole file |
 | `util/NoSuchPropertyException.java` | `core/java/android/util/NoSuchPropertyException.java` | the whole file |
 | `net/NetworkCapabilities.java` | `core/java/android/net/NetworkCapabilities.java` | the whole file; no `writeToProto`, `@TestApi` or `@VisibleForTesting`; the uid set parcelled one range at a time; `packBits` and `unpackBits` from `core/java/com/android/internal/util/BitUtils.java` |
@@ -332,6 +331,22 @@ name another project.
 | `../../api-impl-jni/content/` `android_content_res_StringBlock.c`, `android_content_res_XmlBlock.c` (under `src/`) | `core/jni/android_util_StringBlock.cpp`, `android_util_XmlBlock.cpp` | in C, every native; strings with their length from the UTF-16 text, a bad document's tree freed |
 | `../../libandroid/` `configuration.c`, `sensor.c`, `trace.c` (under `src/`) | the same files in `native/android/`, `.cpp`; for the sensors also `frameworks/native`'s `libs/sensor/` `Sensor.cpp`, `SensorManager.cpp`, `SensorEventQueue.cpp` | in C: the functions `libandroid.map.txt` exports, and `AConfiguration_getScreenRound`, `_setScreenRound`; sensors over the shared sensor service, no direct channels; tracing is off |
 | `../../libandroid/looper.c` (under `src/`) | `system/core`: `libutils/Looper.cpp` at `android-15.0.0_r36`; `native/android/looper.cpp` | the looper: the wake eventfd, the epoll set keyed by sequence numbers and its rebuild, `pollOnce`, `pollInner` (callbacks outside the lock, removal of a callback that returns 0), `pollAll`, `addFd` (a NULL callback refused unless the looper allows it, the `ENOENT` fallback), `removeFd`, `prepare`; no messages |
+| `../com/android/internal/annotations/VisibleForTesting.java` | `platform/frameworks/libs/modules-utils`'s `java/com/android/internal/annotations/VisibleForTesting.java` at `android-17.0.0_r2` | the whole file |
+| `../com/android/internal/util/Preconditions.java` | `core/java/com/android/internal/util/Preconditions.java` at `android-11.0.0_r48` | the whole file |
+| `../com/android/internal/util/` `FastMath`, `StringPool` | the same files in `core/java/com/android/internal/util/` at `android-17.0.0_r2` | the whole files |
+| `annotation/` `ArrayRes`, `CheckResult`, `Hide`, `IdRes`, `LayoutRes`, `WorkerThread` | the same files in `platform/frameworks/libs/modules-utils`'s `java/android/annotation/` at `android-17.0.0_r2` | the whole files |
+| `content/` `ComponentCallbacks`, `ComponentCallbacks2`, `DialogInterface` | the same files in `core/java/android/content/` at `android-17.0.0_r2` | the whole files |
+| `content/ComponentName.java` | `core/java/android/content/ComponentName.java` at `android-8.1.0_r81` | the whole file |
+| `content/pm/VerifierInfo.java` | `core/java/android/content/pm/VerifierInfo.java` at `android-11.0.0_r48` | the whole file |
+| `content/pm/ResolveInfo.java` | `core/java/android/content/pm/ResolveInfo.java` at `android-5.1.1_r38` | the whole file |
+| `content/pm/FeatureInfo.java` | `core/java/android/content/pm/FeatureInfo.java` at `android-8.1.0_r81` | the whole file |
+| `location/GpsStatus.java` | `location/java/android/location/GpsStatus.java` at `android-6.0.1_r81` | the whole file |
+| `net/` `ParseException`, `WebAddress` | the same files in `core/java/android/net/` at `android-11.0.0_r48` | the whole files |
+| `os/UserHandle.java` | `core/java/android/os/UserHandle.java` at `android-4.4.4_r2` | the whole file |
+| `os/RemoteCallbackList.java` | `core/java/android/os/RemoteCallbackList.java` at `android-7.1.2_r39` | the whole file |
+| `ravenwood/annotation/RavenwoodKeepWholeClass.java` | `platform/frameworks/libs/modules-utils`'s `java/android/ravenwood/annotation/RavenwoodKeepWholeClass.java` at `android-17.0.0_r2` | the whole file |
+| `util/Rational.java` | `core/java/android/util/Rational.java` at `android-11.0.0_r48` | the whole file |
+| `util/` `JsonReader`, `MalformedJsonException`, `Property` | the same files in `core/java/android/util/` at `android-17.0.0_r2` | the whole files |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 

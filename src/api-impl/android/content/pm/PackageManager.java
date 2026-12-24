@@ -2420,6 +2420,7 @@ public class PackageManager {
 	                                                 int flags) {
 		if ("org.unifiedpush.android.distributor.REGISTER".equals(intent.getAction()) && ATLPush.available()) {
 			ResolveInfo ri = new ResolveInfo();
+			ri.activityInfo = new ActivityInfo();
 			ri.activityInfo.exported = true;
 			return Arrays.asList(ri);
 		}

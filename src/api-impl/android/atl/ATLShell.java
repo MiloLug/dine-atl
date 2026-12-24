@@ -13,6 +13,7 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
@@ -156,7 +157,7 @@ public final class ATLShell {
 			if (matched == null)
 				continue;
 			ResolveInfo info = new ResolveInfo();
-			info.serviceInfo = null;
+			info.activityInfo = new ActivityInfo();
 			info.activityInfo.name = entry;
 			info.activityInfo.packageName = PACKAGE;
 			info.activityInfo.exported = true;

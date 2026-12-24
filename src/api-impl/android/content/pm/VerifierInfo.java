@@ -12,9 +12,15 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/content/pm/VerifierInfo.java at android-11.0.0_r48, unmodified.
  */
 
 package android.content.pm;
+
+import android.compat.annotation.UnsupportedAppUsage;
+import android.os.Parcel;
+import android.os.Parcelable;
 
 import java.security.PublicKey;
 
@@ -24,38 +30,58 @@ import java.security.PublicKey;
  *
  * @hide
  */
-public class VerifierInfo {
-	/**
-	 * Package name of the verifier.
-	 */
-	public final String packageName;
+public class VerifierInfo implements Parcelable {
+    /** Package name of the verifier. */
+    public final String packageName;
 
-	/**
-	 * Signatures used to sign the package verifier's package.
-	 */
-	public final PublicKey publicKey;
+    /** Signatures used to sign the package verifier's package. */
+    public final PublicKey publicKey;
 
-	/**
-	 * Creates an object that represents a verifier info object.
-	 *
-	 * @param packageName the package name in Java-style. Must not be {@code
-	 *            null} or empty.
-	 * @param publicKey the public key for the signer encoded in Base64. Must
-	 *            not be {@code null} or empty.
-	 * @throws IllegalArgumentException if either argument is null or empty.
-	 */
-	public VerifierInfo(String packageName, PublicKey publicKey) {
-		if (packageName == null || packageName.length() == 0) {
-			throw new IllegalArgumentException("packageName must not be null or empty");
-		} else if (publicKey == null) {
-			throw new IllegalArgumentException("publicKey must not be null");
-		}
+    /**
+     * Creates an object that represents a verifier info object.
+     *
+     * @param packageName the package name in Java-style. Must not be {@code
+     *            null} or empty.
+     * @param publicKey the public key for the signer encoded in Base64. Must
+     *            not be {@code null} or empty.
+     * @throws IllegalArgumentException if either argument is null or empty.
+     */
+    @UnsupportedAppUsage
+    public VerifierInfo(String packageName, PublicKey publicKey) {
+        if (packageName == null || packageName.length() == 0) {
+            throw new IllegalArgumentException("packageName must not be null or empty");
+        } else if (publicKey == null) {
+            throw new IllegalArgumentException("publicKey must not be null");
+        }
 
-		this.packageName = packageName;
-		this.publicKey = publicKey;
-	}
+        this.packageName = packageName;
+        this.publicKey = publicKey;
+    }
 
-	public int describeContents() {
-		return 0;
-	}
+    private VerifierInfo(Parcel source) {
+        packageName = source.readString();
+        publicKey = (PublicKey) source.readSerializable();
+    }
+
+    @Override
+    public int describeContents() {
+        return 0;
+    }
+
+    @Override
+    public void writeToParcel(Parcel dest, int flags) {
+        dest.writeString(packageName);
+        dest.writeSerializable(publicKey);
+    }
+
+    public static final @android.annotation.NonNull Parcelable.Creator<VerifierInfo> CREATOR
+            = new Parcelable.Creator<VerifierInfo>() {
+        public VerifierInfo createFromParcel(Parcel source) {
+            return new VerifierInfo(source);
+        }
+
+        public VerifierInfo[] newArray(int size) {
+            return new VerifierInfo[size];
+        }
+    };
 }
