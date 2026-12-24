@@ -218,7 +218,7 @@ JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1pause(JNIEnv *env,
 		post_status(player, media_player_service_pause(player));
 }
 
-JNIEXPORT jboolean JNICALL Java_android_media_MediaPlayer_isPlaying(JNIEnv *env, jobject this)
+JNIEXPORT jboolean JNICALL Java_android_media_MediaPlayer_native_1isPlaying(JNIEnv *env, jobject this)
 {
 	struct media_service_player *player = get_player(env, this);
 	if (!player)

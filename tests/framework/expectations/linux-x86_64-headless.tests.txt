@@ -736,12 +736,14 @@ dev.dine.framework.media.FocusTest#testDelayedDuringInterruption
 dev.dine.framework.media.FocusTest#testDelayedRequestTakesOver
 dev.dine.framework.media.FocusTest#testDuckWithinTheApp
 dev.dine.framework.media.FocusTest#testFrameworkDucks
+dev.dine.framework.media.FocusTest#testFrameworkDucksAPlayer
 dev.dine.framework.media.FocusTest#testGainTakesFromAnother
 dev.dine.framework.media.FocusTest#testHolderTakesOver
 dev.dine.framework.media.FocusTest#testHostKeepsIt
 dev.dine.framework.media.FocusTest#testInterruption
 dev.dine.framework.media.FocusTest#testLegacyRequest
 dev.dine.framework.media.FocusTest#testNoDuckWhenPausing
+dev.dine.framework.media.FocusTest#testNoDuckWhileAPlayerSpeaks
 dev.dine.framework.media.FocusTest#testNoDuckWhileSpeaking
 dev.dine.framework.media.FocusTest#testNoDuckWithSoundPool
 dev.dine.framework.media.FocusTest#testRequestAgain
@@ -767,7 +769,9 @@ dev.dine.framework.media.MediaPlayerTest#testMainLooperWithoutOne
 dev.dine.framework.media.MediaPlayerTest#testMainThreadBlocked
 dev.dine.framework.media.MediaPlayerTest#testMediaDataSource
 dev.dine.framework.media.MediaPlayerTest#testMetadataRetriever
+dev.dine.framework.media.MediaPlayerTest#testMusicActive
 dev.dine.framework.media.MediaPlayerTest#testNextPlayer
+dev.dine.framework.media.MediaPlayerTest#testOneOfTwoAppsEnds
 dev.dine.framework.media.MediaPlayerTest#testPlaybackParams
 dev.dine.framework.media.MediaPlayerTest#testPlaysToItsEnd
 dev.dine.framework.media.MediaPlayerTest#testPrepareAsync

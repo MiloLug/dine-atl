@@ -7,12 +7,14 @@ res/raw wav and ogg and plays them at volume 0. headless answers as the `none`
 backend, whose clock plays in real time; gtk's output goes to the test sink in real time
 (ATL_TEST_MEDIA_SINK), silent, and its volume is the PC's, which the APK only reads. On the phone
 the output is the engine's, silent: the tracks play at volume 0. The speech
-rows run SpeechActivity: the test sink's speech, a host without any, the phone's voices at volume 0. What this can't show, a tone
+rows run SpeechActivity: the test sink's speech, a host without any, the phone's voices at volume 0. The
+player rows run PlayerActivity: a host without a player, and the test sink in real time, where a
+file is its bytes as 48000 Hz stereo. What this can't show, a tone
 heard, `ByHandActivity` (its Start tone and Stop tone buttons) shows a person."""
 
 import re
 
-from scenario import Scenario, Start, activate, check, ends, logged, source, wait
+from scenario import Scenario, Start, absent, activate, check, ends, logged, source, wait
 
 START = Start(source("media"), "dev/dine/media/MainActivity")
 RATE = 48000
@@ -102,6 +104,25 @@ def speech(cut: str, started: bool = False):
     return grade
 
 
+PLAYER = "dev/dine/media/PlayerActivity"
+
+
+def played(what: str, duration: str, part: float, late: int):
+    """The end `what` came once part of the duration logged by `duration` had passed (up to late ms
+    after it), on the main thread, with the position at the file's end."""
+    def grade(ctx) -> str | None:
+        length = ctx.matches(rf"^media: player {duration} duration (\d+)$")
+        m = ctx.matches(rf"^media: player {what} after (\d+) ms at (\d+) playing false on-main true$")
+        if len(length) != 1 or len(m) != 1:
+            return f'not one "media: player {duration} duration N" and one "media: player {what} after N ms at N" line'
+        wanted = int(length[0][1])
+        after, at = int(m[0][1]), int(m[0][2])
+        if not wanted * part - 2 <= after <= wanted * part + late:
+            return f"{what} came after {after} ms, wanted {wanted * part:.0f} to {wanted * part + late:.0f}"
+        return None if abs(at - wanted) <= 2 else f"{what} at {at}, wanted {wanted}"
+    return grade
+
+
 SCENARIOS = [
     Scenario("main", Start(START.apk, START.activity, env={"ATL_DIALOG_ANSWERS": "Allow"}), targets=("headless",), serial=True, steps=[
         ends(0),
@@ -161,6 +182,23 @@ SCENARIOS = [
     Scenario("focus-gtk", Start(START.apk, "dev/dine/media/FocusActivity"), targets=("gtk",), serial=True, steps=[
         ends(0),
         logged(*FOCUS),
+    ]),
+    # the none backend
+    Scenario("player", Start(START.apk, PLAYER), targets=("headless",), serial=True, steps=[
+        ends(0),
+        logged("^media: player prepare IOException$", "^media: player async preparing$", "^media: player async error 1 -1010$",
+               "^media: player done$", "^media: none player open$"),
+        absent("^media: player (started|completed|async duration)"),
+    ]),
+    Scenario("player-gtk", Start(START.apk, PLAYER, env={"ATL_TEST_MEDIA_SINK": "realtime"}), targets=("gtk",), serial=True, steps=[
+        ends(0),
+        # 11514 and 12897 bytes, 4 a frame
+        logged("^media: player prepare duration 59$", "^media: player seeked to 29$",
+               r"^media: player started at (29|[3-5]\d) playing (true|false)$", "^media: player looped 2 playing true$", "^media: player async duration 67$", "^media: player done$"),
+        absent("^media: player a loop completed$", "^media: player async error"),
+        check(played("completed", "prepare", 1, 1000)),
+        check(played("completed-from-middle", "prepare", 0.5, 1000)),
+        check(played("async-completed", "async", 1, 1000)),
     ]),
     # the test sink ends each text at once, so the stop finds the minute behind it, started or not
     Scenario("speech", SPEECH, targets=("headless",), serial=True, steps=[ends(0), check(speech("done cut", started=True))]),

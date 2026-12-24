@@ -71,6 +71,10 @@ void atl_test_media_microphone(const int16_t *samples, int count);
 int atl_test_media_open_streams(void);
 /* The sink's voices that play: not paused, ended or stopped (playingMediaVoices). */
 int atl_test_media_playing_voices(void);
+/* The gain of the sink's player opened last; false: none is open (mediaPlayerGain). */
+bool atl_test_media_player_gain(float *left, float *right);
+/* The sink's players that play: not paused, ended or closed (playingMediaPlayers). */
+int atl_test_media_playing_players(void);
 /* The test sink holds frames as a device's queue from now on: its timestamps trail played by
  * them; 0 again at atl_test_media_release_sink (setMediaSinkLatency). */
 void atl_test_media_latency(int frames);

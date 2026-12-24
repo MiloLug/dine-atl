@@ -675,6 +675,79 @@ public class MediaPlayerTest extends android.test.InstrumentationTestCase {
 		assertEquals(1, endless.closed.getCount());
 	}
 
+	public void testMusicActive() throws Exception {
+		AudioManager audio = (AudioManager)context().getSystemService(Context.AUDIO_SERVICE);
+		MediaPlayer player = prepared(10);
+		assertFalse("prepared", audio.isMusicActive());
+		player.start();
+		assertTrue(audio.isMusicActive());
+		player.pause();
+		assertFalse("paused", audio.isMusicActive());
+		player.start();
+		step(10);
+		events.next("completed");
+		assertFalse("at its end", audio.isMusicActive());
+		player.start();
+		assertTrue(audio.isMusicActive());
+		player.release();
+		assertFalse("released", audio.isMusicActive());
+		MediaPlayer alarm = player();
+		alarm.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build());
+		alarm.setDataSource(file(10 * MS).getPath());
+		alarm.prepare();
+		alarm.start();
+		assertFalse("STREAM_ALARM's", audio.isMusicActive());
+	}
+
+	public void testOneOfTwoAppsEnds() throws Exception {
+		MediaPlayer ours = prepared(100);
+		ours.start();
+		ATLLoadedApp other = ATLTestHooks.newApp(ATLLoadedApp.ofCurrentThread().pkg);
+		Data data = new Data(100 * MS);
+		File file = file(100 * MS);
+		FutureTask<MediaPlayer> made = new FutureTask<>(() -> {
+			MediaPlayer theirs = new MediaPlayer();
+			theirs.setAudioAttributes(new AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+			theirs.setDataSource(data);
+			theirs.prepare();
+			theirs.start();
+			return theirs;
+		});
+		new Thread(other.group, made).start();
+		MediaPlayer theirs = made.get(5, TimeUnit.SECONDS);
+		players.add(theirs);
+		assertTrue(theirs.isPlaying());
+		assertEquals(2, ATLTestHooks.playingMediaPlayers());
+		assertEquals(1, copied());
+		assertTrue(MediaPlayer.atlPlaysSpeech(other));
+		assertFalse("only the other app's speaks", MediaPlayer.atlPlaysSpeech(ATLLoadedApp.ofCurrentThread()));
+		step(10);
+		ATLTestHooks.endApp(other);
+		assertEquals("theirs ended with its app", 1, ATLTestHooks.playingMediaPlayers());
+		assertFalse(theirs.isPlaying());
+		assertFalse(MediaPlayer.atlPlaysSpeech(other));
+		assertEquals("and its copy is gone", 0, copied());
+		assertTrue(ours.isPlaying());
+		step(10);
+		assertEquals("ours plays on", 20, ours.getCurrentPosition());
+		AudioManager audio = (AudioManager)context().getSystemService(Context.AUDIO_SERVICE);
+		assertTrue(audio.isMusicActive());
+		ours.pause();
+		assertFalse(audio.isMusicActive());
+		theirs.start();
+		assertFalse("its start does nothing", theirs.isPlaying());
+		// a thread the app left behind
+		FutureTask<Void> late = new FutureTask<>(() -> {
+			MediaPlayer player = new MediaPlayer();
+			player.setDataSource(file.getPath());
+			assertThrows(IOException.class, player::prepare);
+			player.release();
+			return null;
+		});
+		new Thread(other.group, late).start();
+		late.get(5, TimeUnit.SECONDS);
+	}
+
 	public void testLeftoversAreSwept() throws Exception {
 		File leftover = new File(copies(), "source-of-a-killed-process");
 		copies().mkdirs();

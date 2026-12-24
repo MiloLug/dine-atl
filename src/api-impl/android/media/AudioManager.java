@@ -255,7 +255,7 @@ public class AudioManager {
 	}
 
 	public boolean isMusicActive() {
-		return AudioTrack.anyPlaying() || SoundPool.isMusicActive();
+		return AudioTrack.anyPlaying() || SoundPool.isMusicActive() || MediaPlayer.isMusicActive();
 	}
 
 	/* Copyright (C) 2007 The Android Open Source Project: both requestAudioFocus and the abandons */

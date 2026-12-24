@@ -375,6 +375,22 @@ JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_playingMediaVoices
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    mediaPlayerGain
+ * Signature: ()[F
+ */
+JNIEXPORT jfloatArray JNICALL Java_android_atl_ATLTestHooks_mediaPlayerGain
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    playingMediaPlayers
+ * Signature: ()I
+ */
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_playingMediaPlayers
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    setMediaSinkLatency
  * Signature: (I)V
  */
@@ -468,6 +484,22 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setMediaActivation
  */
 JNIEXPORT jfloat JNICALL Java_android_atl_ATLTestHooks_mediaDuck
   (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    newAppNative
+ * Signature: (Landroid/atl/ATLLoadedApp;)J
+ */
+JNIEXPORT jlong JNICALL Java_android_atl_ATLTestHooks_newAppNative
+  (JNIEnv *, jclass, jobject);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    endAppNative
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_endAppNative
+  (JNIEnv *, jclass, jlong);
 
 /*
  * Class:     android_atl_ATLTestHooks

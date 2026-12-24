@@ -63,6 +63,7 @@ lists:main
 looper:main
 media:focus
 media:main
+media:player
 media:speech
 media:speech-none
 nav:back-start

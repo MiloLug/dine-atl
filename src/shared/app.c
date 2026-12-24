@@ -141,7 +141,7 @@ struct speech_app **atl_app_speech(struct atl_app *app)
 	return &app->speech;
 }
 
-void atl_app_end(struct atl_app *app)
+static void end_services(struct atl_app *app)
 {
 	app->running = false;
 	access_service_app_end(app); // first: it lets go of threads that wait for the host's answer
@@ -156,6 +156,11 @@ void atl_app_end(struct atl_app *app)
 	media_service_app_end(app);
 	media_player_service_app_end(app);
 	media_java_app_end(app);
+}
+
+void atl_app_end(struct atl_app *app)
+{
+	end_services(app);
 	host_app_end(app); // last: the main thread leaves its loop, and the process may exit
 }
 
@@ -169,3 +174,17 @@ JNIEXPORT jobject JNICALL Java_android_atl_ATLLoadedApp_ofCurrentThread(JNIEnv *
 	struct atl_app *app = atl_app_current();
 	return app ? (*env)->NewLocalRef(env, app->record) : NULL;
 }
+
+#ifdef ATL_TEST_HOOKS
+JNIEXPORT jlong JNICALL Java_android_atl_ATLTestHooks_newAppNative(JNIEnv *env, jclass class, jobject record)
+{
+	struct atl_app *app = atl_app_new();
+	atl_app_bind(env, app, record);
+	return _INTPTR(app);
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_endAppNative(JNIEnv *env, jclass class, jlong app)
+{
+	end_services(_PTR(app));
+}
+#endif

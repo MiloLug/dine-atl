@@ -52,7 +52,7 @@ struct sink_player {
 	bool stepped;
 	uint64_t frames;
 	double at;
-	float speed;
+	float speed, left, right;
 	bool playing, loop;
 	bool ended; // and no seek since: a start goes back to the start
 	int64_t since_ns; // real-time: the clock reading at's last advance
@@ -526,7 +526,7 @@ struct media_player *atl_media_player_open(uint64_t token, const struct media_pl
 	int duration = (int)(player->frames * 1000 / SINK_RATE);
 	player->token = token;
 	player->stepped = now == STEPPED;
-	player->speed = 1;
+	player->speed = player->left = player->right = 1;
 	pthread_mutex_lock(&lock);
 	player->next = sink_players;
 	sink_players = player;
@@ -608,6 +608,10 @@ void atl_media_player_gain(struct media_player *player, float left, float right)
 {
 	pthread_mutex_lock(&lock);
 	struct sink_player *test = test_player(player);
+	if (test) {
+		test->left = left;
+		test->right = right;
+	}
 	pthread_mutex_unlock(&lock);
 	if (!test)
 		media_player_gain(player, left, right);
@@ -871,6 +875,28 @@ int atl_test_media_playing_voices(void)
 		voice_advance(voice);
 		playing += !voice->ended && !voice->paused;
 	}
+	pthread_mutex_unlock(&lock);
+	return playing;
+}
+
+bool atl_test_media_player_gain(float *left, float *right)
+{
+	pthread_mutex_lock(&lock);
+	bool open = sink_players != NULL;
+	if (open) {
+		*left = sink_players->left;
+		*right = sink_players->right;
+	}
+	pthread_mutex_unlock(&lock);
+	return open;
+}
+
+int atl_test_media_playing_players(void)
+{
+	int playing = 0;
+	pthread_mutex_lock(&lock);
+	for (struct sink_player *player = sink_players; player; player = player->next)
+		playing += player->playing;
 	pthread_mutex_unlock(&lock);
 	return playing;
 }

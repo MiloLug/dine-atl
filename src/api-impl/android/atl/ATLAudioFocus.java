@@ -12,6 +12,7 @@ import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.AudioManager.OnAudioFocusChangeListener;
 import android.media.AudioTrack;
+import android.media.MediaPlayer;
 import android.media.SoundPool;
 import android.os.Handler;
 import android.util.Log;
@@ -218,7 +219,7 @@ public final class ATLAudioFocus {
 	 * refusals, for the app's players: one speaking, or a SoundPool, can't be ducked */
 	private static boolean duckPlayers(Requester loser) {
 		ATLLoadedApp app = loser.client.app;
-		if (AudioTrack.atlPlaysSpeech(app) || SoundPool.atlStarted(app))
+		if (AudioTrack.atlPlaysSpeech(app) || MediaPlayer.atlPlaysSpeech(app) || SoundPool.atlStarted(app))
 			return false;
 		nativeDuck(app.native_app, DUCK_FACTOR);
 		return true;

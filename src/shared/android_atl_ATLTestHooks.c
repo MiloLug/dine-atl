@@ -361,6 +361,21 @@ JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_playingMediaVoices(JNIEnv *
 	return atl_test_media_playing_voices();
 }
 
+JNIEXPORT jfloatArray JNICALL Java_android_atl_ATLTestHooks_mediaPlayerGain(JNIEnv *env, jclass class)
+{
+	float gain[2];
+	if (!atl_test_media_player_gain(&gain[0], &gain[1]))
+		return NULL;
+	jfloatArray array = (*env)->NewFloatArray(env, 2);
+	(*env)->SetFloatArrayRegion(env, array, 0, 2, gain);
+	return array;
+}
+
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_playingMediaPlayers(JNIEnv *env, jclass class)
+{
+	return atl_test_media_playing_players();
+}
+
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setMediaSinkLatency(JNIEnv *env, jclass class, jint frames)
 {
 	atl_test_media_latency(frames);

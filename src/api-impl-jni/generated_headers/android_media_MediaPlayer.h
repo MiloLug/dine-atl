@@ -95,14 +95,6 @@ extern "C" {
 #define android_media_MediaPlayer_BAD_VALUE -22L
 /*
  * Class:     android_media_MediaPlayer
- * Method:    isPlaying
- * Signature: ()Z
- */
-JNIEXPORT jboolean JNICALL Java_android_media_MediaPlayer_isPlaying
-  (JNIEnv *, jobject);
-
-/*
- * Class:     android_media_MediaPlayer
  * Method:    getCurrentPosition
  * Signature: ()I
  */
@@ -219,6 +211,14 @@ JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1stop
  * Signature: ()V
  */
 JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1pause
+  (JNIEnv *, jobject);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    native_isPlaying
+ * Signature: ()Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_media_MediaPlayer_native_1isPlaying
   (JNIEnv *, jobject);
 
 /*

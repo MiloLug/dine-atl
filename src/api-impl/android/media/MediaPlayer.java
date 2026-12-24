@@ -31,7 +31,9 @@ import java.lang.ref.WeakReference;
 import java.net.CookieHandler;
 import java.net.CookieManager;
 import java.net.HttpCookie;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -101,6 +103,11 @@ public class MediaPlayer {
 	// apps told that no picture is drawn
 	private static final Set<ATLLoadedApp> told_no_picture = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
+	// under itself; the service knows which of them play
+	private static final Set<WeakReference<MediaPlayer>> players = new HashSet<>();
+
+	private final WeakReference<MediaPlayer> mSelf = new WeakReference<>(this);
+	private final ATLLoadedApp mApp = ATLLoadedApp.ofCurrentThread(); // the service's, the constructing thread's
 	private volatile long mNativeContext; // android_media_MediaPlayer.c's, under its lock
 	private EventHandler mEventHandler;
 	// from an event's take off the native queue to its post, so none of an old source follows a reset
@@ -114,7 +121,7 @@ public class MediaPlayer {
 	private boolean mScreenOnWhilePlaying;
 	private boolean mStayAwake;
 	private int mStreamType = AudioManager.STREAM_MUSIC;
-	private AudioAttributes mAttributes = new AudioAttributes.Builder().build();
+	private volatile AudioAttributes mAttributes = new AudioAttributes.Builder().build();
 	private volatile int mSessionId = AudioManager.newSessionId();
 	private int mAudioFallbackMode = PlaybackParams.AUDIO_FALLBACK_MODE_DEFAULT;
 	private int mAudioStretchMode = PlaybackParams.AUDIO_STRETCH_MODE_DEFAULT;
@@ -129,7 +136,10 @@ public class MediaPlayer {
 		} else {
 			mEventHandler = null;
 		}
-		native_setup(new WeakReference<>(this));
+		native_setup(mSelf);
+		synchronized (players) {
+			players.add(mSelf);
+		}
 	}
 
 	public MediaPlayer(@NonNull Context context) {
@@ -366,7 +376,9 @@ public class MediaPlayer {
 		timeChanged();
 	}
 
-	public native boolean isPlaying();
+	public boolean isPlaying() {
+		return native_isPlaying();
+	}
 
 	public void setDisplay(SurfaceHolder sh) {
 		native_getState(); // throws once released
@@ -593,6 +605,13 @@ public class MediaPlayer {
 		mOnTimedTextListener = null;
 		mOnTimedMetaDataAvailableListener = null;
 		clearOnMediaTimeDiscontinuityListener();
+		end();
+	}
+
+	private void end() {
+		synchronized (players) {
+			players.remove(mSelf);
+		}
 		native_release();
 		closeSource();
 	}
@@ -790,8 +809,7 @@ public class MediaPlayer {
 
 	@Override
 	protected void finalize() {
-		native_release();
-		closeSource();
+		end();
 	}
 
 	private class EventHandler extends Handler {
@@ -897,13 +915,43 @@ public class MediaPlayer {
 		}
 	}
 
-	// false too for one another thread has released
+	// false too for one another thread has released; no app override runs, as focus's lock may be held
 	private boolean playing() {
 		try {
-			return isPlaying();
+			return native_isPlaying();
 		} catch (IllegalStateException e) {
 			return false;
 		}
+	}
+
+	private static List<MediaPlayer> livePlayers() {
+		List<MediaPlayer> live = new ArrayList<>();
+		synchronized (players) {
+			for (WeakReference<MediaPlayer> ref : players) {
+				MediaPlayer player = ref.get();
+				if (player != null)
+					live.add(player);
+			}
+		}
+		return live;
+	}
+
+	// whether a player of STREAM_MUSIC plays in the VM
+	static boolean isMusicActive() {
+		for (MediaPlayer player : livePlayers()) {
+			if (AudioAttributes.toLegacyStreamType(player.mAttributes) == AudioManager.STREAM_MUSIC && player.playing())
+				return true;
+		}
+		return false;
+	}
+
+	/** @hide Whether a player of app's that plays speech plays: framework ducking would garble it. */
+	public static boolean atlPlaysSpeech(ATLLoadedApp app) {
+		for (MediaPlayer player : livePlayers()) {
+			if (player.mApp == app && player.mAttributes.getContentType() == AudioAttributes.CONTENT_TYPE_SPEECH && player.playing())
+				return true;
+		}
+		return false;
 	}
 
 	// the media clock's rate or place changed other than by playing on
@@ -1070,6 +1118,7 @@ public class MediaPlayer {
 	private native void native_start();
 	private native void native_stop();
 	private native void native_pause();
+	private native boolean native_isPlaying();
 	private native void native_seekTo(int msec, int mode);
 	private native void native_reset();
 	private native void native_setSpeed(float speed, float pitch);

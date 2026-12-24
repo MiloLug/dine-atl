@@ -670,10 +670,13 @@ static void players(void)
 	check(player_was(3, 4, MEDIA_PLAYER_PREPARED) && player_a == 1000, "a second of frames prepares inside the open");
 	atl_test_media_step(4800);
 	check(atl_media_player_position(player) == 0, "it plays only once started");
+	check(atl_test_media_playing_players() == 0, "nor counts as playing");
 	atl_media_player_start(player);
 	atl_test_media_step(4800);
 	check(atl_media_player_position(player) == 100, "on the sink's steps");
+	check(atl_test_media_playing_players() == 1, "it counts as playing");
 	atl_media_player_pause(player);
+	check(atl_test_media_playing_players() == 0, "not while paused");
 	atl_test_media_step(4800);
 	check(atl_media_player_position(player) == 100, "a paused one holds");
 	atl_media_player_seek(player, 900, MEDIA_PLAYER_SEEK_CLOSEST);
@@ -705,8 +708,12 @@ static void players(void)
 	atl_media_player_start(player);
 	atl_test_media_step(480);
 	check(player_was(10, 4, MEDIA_PLAYER_COMPLETED), "after a seek to the end a start only ends again");
-	atl_media_player_gain(player, 0, 0);
+	float left, right;
+	check(atl_test_media_player_gain(&left, &right) && left == 1 && right == 1, "a player opens at full gain");
+	atl_media_player_gain(player, 0.25f, 0.5f);
+	check(atl_test_media_player_gain(&left, &right) && left == 0.25f && right == 0.5f, "and keeps the one it is given");
 	atl_media_player_close(player);
+	check(!atl_test_media_player_gain(&left, &right), "no open player, no gain");
 	check(machine_players == 1 && machine_player_calls == 7, "no call on a sink player reaches the machine");
 	atl_test_media_release_sink();
 	atl_media_player_close(machine);

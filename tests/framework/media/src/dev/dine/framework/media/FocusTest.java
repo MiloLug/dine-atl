@@ -9,10 +9,13 @@ import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
+import android.media.MediaPlayer;
 import android.media.SoundPool;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import java.io.File;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -29,6 +32,7 @@ public class FocusTest extends android.test.InstrumentationTestCase {
 	private Handler handler;
 	private final List<Listener> listeners = new ArrayList<>();
 	private final List<AudioTrack> tracks = new ArrayList<>();
+	private final List<MediaPlayer> players = new ArrayList<>();
 	private SoundPool pool;
 
 	private final class Listener implements AudioManager.OnAudioFocusChangeListener {
@@ -77,6 +81,8 @@ public class FocusTest extends android.test.InstrumentationTestCase {
 			ATLTestHooks.mediaHostEvent(false, false, 0);
 			for (AudioTrack track : tracks)
 				track.release();
+			for (MediaPlayer player : players)
+				player.release();
 			if (pool != null)
 				pool.release();
 			thread.quitSafely();
@@ -165,6 +171,52 @@ public class FocusTest extends android.test.InstrumentationTestCase {
 		a.hearsNothing();
 	}
 
+	private MediaPlayer player(int contentType) throws Exception {
+		File file = File.createTempFile("focus", null, getInstrumentation().getTargetContext().getCacheDir());
+		// an app's override must not run under focus's lock
+		MediaPlayer player = new MediaPlayer() {
+			@Override
+			public boolean isPlaying() {
+				throw new UnsupportedOperationException("the app's");
+			}
+		};
+		players.add(player);
+		try {
+			Files.write(file.toPath(), new byte[48000 * 4]); // a second on the test sink
+			player.setAudioAttributes(new AudioAttributes.Builder().setContentType(contentType).build());
+			player.setDataSource(file.getPath());
+			player.prepare();
+		} finally {
+			file.delete();
+		}
+		return player;
+	}
+
+	private static boolean gainIs(float left, float right) {
+		float[] gain = ATLTestHooks.mediaPlayerGain();
+		return Math.abs(gain[0] - left) < 0.001f && Math.abs(gain[1] - right) < 0.001f;
+	}
+
+	public void testFrameworkDucksAPlayer() throws Exception {
+		Listener a = new Listener();
+		request(AudioManager.AUDIOFOCUS_GAIN, a);
+		MediaPlayer player = player(AudioAttributes.CONTENT_TYPE_MUSIC);
+		player.setVolume(0.5f, 1);
+		player.start();
+		assertTrue(gainIs(0.5f, 1));
+		ATLTestHooks.mediaHostEvent(true, false, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+		waitFor("ducked", () -> gainIs(0.1f, 0.2f));
+		assertEquals("it plays on", 1, ATLTestHooks.playingMediaPlayers());
+		player.setVolume(1, 0.5f);
+		assertTrue("a volume set meanwhile is ducked", gainIs(0.2f, 0.1f));
+		player(AudioAttributes.CONTENT_TYPE_MUSIC);
+		assertTrue("so is a player made meanwhile", gainIs(0.2f, 0.2f));
+		players.remove(1).release();
+		ATLTestHooks.mediaHostEvent(false, true, 0);
+		waitFor("unducked", () -> gainIs(1, 0.5f));
+		a.hearsNothing();
+	}
+
 	// AOSP's refusals: the listener ducks itself
 	private void hearsDuckableLoss(Listener a) throws Exception {
 		ATLTestHooks.mediaHostEvent(true, false, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
@@ -195,6 +247,19 @@ public class FocusTest extends android.test.InstrumentationTestCase {
 		tracks.add(track);
 		track.play();
 		hearsDuckableLoss(a);
+	}
+
+	public void testNoDuckWhileAPlayerSpeaks() throws Exception {
+		Listener a = new Listener();
+		request(AudioManager.AUDIOFOCUS_GAIN, a);
+		MediaPlayer player = player(AudioAttributes.CONTENT_TYPE_SPEECH);
+		player.start();
+		hearsDuckableLoss(a);
+		assertTrue(gainIs(1, 1));
+		player.pause();
+		ATLTestHooks.mediaHostEvent(true, false, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+		waitFor("a paused one is ducked", () -> gainIs(0.2f, 0.2f));
+		a.hearsNothing();
 	}
 
 	public void testNoDuckWithSoundPool() throws Exception {
