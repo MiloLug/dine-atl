@@ -12,32 +12,35 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From test-runner/src/android/test/suitebuilder/annotation/HasAnnotation.java at android-7.1.2_r39, unmodified.
  */
 
 package android.test.suitebuilder.annotation;
 
-import android.test.suitebuilder.TestMethod;
+import static com.android.internal.util.Predicates.or;
 import com.android.internal.util.Predicate;
-import com.android.internal.util.Predicates;
+import android.test.suitebuilder.TestMethod;
+
 import java.lang.annotation.Annotation;
 
 /**
  * A predicate that checks to see if a {@link TestMethod} has a specific annotation, either on the
  * method or on the containing class.
- *
+ * 
  * {@hide} Not needed for 1.0 SDK.
  */
 public class HasAnnotation implements Predicate<TestMethod> {
 
-	private Predicate<TestMethod> hasMethodOrClassAnnotation;
+    private Predicate<TestMethod> hasMethodOrClassAnnotation;
 
-	public HasAnnotation(Class<? extends Annotation> annotationClass) {
-		this.hasMethodOrClassAnnotation = Predicates.or(
-		    new HasMethodAnnotation(annotationClass),
-		    new HasClassAnnotation(annotationClass));
-	}
+    public HasAnnotation(Class<? extends Annotation> annotationClass) {
+        this.hasMethodOrClassAnnotation = or(
+                new HasMethodAnnotation(annotationClass),
+                new HasClassAnnotation(annotationClass));
+    }
 
-	public boolean apply(TestMethod testMethod) {
-		return hasMethodOrClassAnnotation.apply(testMethod);
-	}
+    public boolean apply(TestMethod testMethod) {
+        return hasMethodOrClassAnnotation.apply(testMethod);
+    }
 }

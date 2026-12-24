@@ -379,6 +379,11 @@ name another project.
 | `view/inputmethod/` `CursorAnchorInfo`, `SparseRectFArray` | the same files in `core/java/android/view/inputmethod/` at `android-11.0.0_r48` | the whole files |
 | `view/inputmethod/` `CompletionInfo`, `CorrectionInfo` | the same files in `core/java/android/view/inputmethod/` at `android-17.0.0_r2` | the whole files |
 | `webkit/URLUtil.java` | `core/java/android/webkit/URLUtil.java` at `android-11.0.0_r48` | the whole file |
+| `../../test-runner/android/test/` `AndroidTestCase`, `InstrumentationTestCase`, `InstrumentationTestSuite`, `PerformanceTestCase` | the same files in `test-base/src/android/test/` at `android-17.0.0_r2` | the whole files |
+| `../../test-runner/android/test/` `ActivityInstrumentationTestCase`, `ActivityInstrumentationTestCase2`, `ApplicationTestCase`, `MoreAsserts`, `TestCaseUtil` | the same files in `test-runner/src/android/test/` at `android-17.0.0_r2` | the whole files |
+| `../../test-runner/android/test/suitebuilder/` `TestGrouping`, `TestMethod`, `TestPredicates`, `TestSuiteBuilder` | the same files in `test-runner/src/android/test/suitebuilder/` at `android-17.0.0_r2` | the whole files |
+| `../../test-runner/android/test/suitebuilder/annotation/HasAnnotation.java` | `test-runner/src/android/test/suitebuilder/annotation/HasAnnotation.java` at `android-7.1.2_r39` | the whole file |
+| `../../test-runner/com/android/internal/util/Predicates.java` | `core/java/com/android/internal/util/Predicates.java` at `android-7.1.2_r39` | the whole file |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 

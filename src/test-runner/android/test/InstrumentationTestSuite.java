@@ -12,14 +12,17 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From test-base/src/android/test/InstrumentationTestSuite.java at android-17.0.0_r2, unmodified.
  */
 
 package android.test;
 
 import android.app.Instrumentation;
+
+import junit.framework.TestSuite;
 import junit.framework.Test;
 import junit.framework.TestResult;
-import junit.framework.TestSuite;
 
 /**
  * A {@link junit.framework.TestSuite} that injects {@link android.app.Instrumentation} into
@@ -33,44 +36,47 @@ import junit.framework.TestSuite;
 @Deprecated
 public class InstrumentationTestSuite extends TestSuite {
 
-	private final Instrumentation mInstrumentation;
+    private final Instrumentation mInstrumentation;
 
-	/**
+    /**
      * @param instr The instrumentation that will be injected into each
      *   test before running it.
      */
-	public InstrumentationTestSuite(Instrumentation instr) {
-		mInstrumentation = instr;
-	}
+    public InstrumentationTestSuite(Instrumentation instr) {
+        mInstrumentation = instr;
+    }
 
-	public InstrumentationTestSuite(String name, Instrumentation instr) {
-		super(name);
-		mInstrumentation = instr;
-	}
 
-	/**
+    public InstrumentationTestSuite(String name, Instrumentation instr) {
+        super(name);
+        mInstrumentation = instr;
+    }
+
+    /**
      * @param theClass Inspected for methods starting with 'test'
      * @param instr The instrumentation to inject into each test before
      *   running.
      */
-	public InstrumentationTestSuite(final Class theClass, Instrumentation instr) {
-		super(theClass);
-		mInstrumentation = instr;
-	}
+    public InstrumentationTestSuite(final Class theClass, Instrumentation instr) {
+        super(theClass);
+        mInstrumentation = instr;
+    }
 
-	@Override
-	public void addTestSuite(Class testClass) {
-		addTest(new InstrumentationTestSuite(testClass, mInstrumentation));
-	}
 
-	@Override
-	public void runTest(Test test, TestResult result) {
+    @Override
+    public void addTestSuite(Class testClass) {
+        addTest(new InstrumentationTestSuite(testClass, mInstrumentation));
+    }
 
-		if (test instanceof InstrumentationTestCase) {
-			((InstrumentationTestCase)test).injectInstrumentation(mInstrumentation);
-		}
 
-		// run the test as usual
-		super.runTest(test, result);
-	}
+    @Override
+    public void runTest(Test test, TestResult result) {
+
+        if (test instanceof InstrumentationTestCase) {
+            ((InstrumentationTestCase) test).injectInstrumentation(mInstrumentation);
+        }
+
+        // run the test as usual
+        super.runTest(test, result);
+    }
 }
