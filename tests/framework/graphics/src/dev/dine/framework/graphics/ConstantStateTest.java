@@ -1,14 +1,12 @@
 package dev.dine.framework.graphics;
 
 import android.graphics.Color;
-import android.graphics.Picture;
 import android.graphics.drawable.AnimatedVectorDrawable;
 import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.ColorStateListDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.InsetDrawable;
-import android.graphics.drawable.PictureDrawable;
 import android.graphics.drawable.ScaleDrawable;
 import android.view.Gravity;
 import junit.framework.TestCase;
@@ -36,7 +34,6 @@ public class ConstantStateTest extends TestCase {
 	public void testOtherDrawablesHaveStates() {
 		copy(new AnimatedVectorDrawable());
 		copy(new ColorStateListDrawable());
-		copy(new PictureDrawable(new Picture()));
 		ScaleDrawable scale = (ScaleDrawable)copy(new ScaleDrawable(new ColorDrawable(Color.RED), Gravity.LEFT, 0.5f, -1));
 		assertEquals(Color.RED, ((ColorDrawable)scale.getDrawable()).getColor());
 	}

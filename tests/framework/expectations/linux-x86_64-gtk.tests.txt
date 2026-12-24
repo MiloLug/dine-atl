@@ -577,6 +577,7 @@ dev.dine.framework.graphics.ViewStateTest#testRefreshDrawableStateUpdatesAndInva
 dev.dine.framework.graphics.ViewStateTest#testSelectedActivatedHoveredAreStates
 dev.dine.framework.graphics.ViewStateTest#testSetEnabledRefreshesTheState
 dev.dine.framework.graphics.XmlDrawableTest#testAnimatedKinds
+dev.dine.framework.graphics.XmlDrawableTest#testAnimatedVector
 dev.dine.framework.graphics.XmlDrawableTest#testAnimationList
 dev.dine.framework.graphics.XmlDrawableTest#testClipFollowsTheLevel
 dev.dine.framework.graphics.XmlDrawableTest#testColor

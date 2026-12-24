@@ -187,11 +187,8 @@ name another project.
 | `graphics/Paint.java` | `graphics/java/android/graphics/Paint.java` | `HIDDEN_DEFAULT_PAINT_FLAGS` (the constructor's and `reset`'s), `setFlags` and `getFlags` keeping the bits nothing here acts on, the filter flag, the letter spacing's default |
 | `graphics/Bitmap.java` | `graphics/java/android/graphics/Bitmap.java` | `createBitmap(Bitmap, int, int, int, int, Matrix, boolean)`'s size from the transformed bounds, its translation and its paint |
 | `opengl/GLUtils.java` | `opengl/java/android/opengl/GLUtils.java` | `texImage2D`'s null and recycled checks |
-| `graphics/drawable/PictureDrawable.java` | `graphics/java/android/graphics/drawable/PictureDrawable.java` | `draw`, the intrinsic size, `getPicture`, `setPicture`, `getOpacity` |
 | `graphics/drawable/ScaleDrawable.java` | `graphics/java/android/graphics/drawable/ScaleDrawable.java` | the whole file without documentation, theme attributes and `getOpacity` |
-| `graphics/drawable/InsetDrawable.java` | `graphics/java/android/graphics/drawable/InsetDrawable.java` | the whole file without documentation, theme attributes, optical insets and density changes |
 | `graphics/drawable/RotateDrawable.java` | `graphics/java/android/graphics/drawable/RotateDrawable.java` | the whole file without documentation and theme attributes |
-| `graphics/drawable/AnimatedRotateDrawable.java` | `graphics/java/android/graphics/drawable/AnimatedRotateDrawable.java` | the whole file without documentation and theme attributes |
 | `graphics/drawable/Drawable.java` | `graphics/java/android/graphics/drawable/Drawable.java`, `DrawableInflater.java` | the whole file without documentation; `DrawableInflater`'s tag table; a concrete class whose native paintable the toolkits show |
 | `graphics/drawable/ColorDrawable.java` | `graphics/java/android/graphics/drawable/ColorDrawable.java` | `inflate`'s color |
 | `graphics/Shader.java` | `graphics/java/android/graphics/Shader.java`, `LinearGradient.java` | `checkColors`: the checks and messages of `convertColors`, `detectColorSpace` and LinearGradient's constructor |
@@ -354,6 +351,12 @@ name another project.
 | `database/sqlite/SQLiteDebug.java` | `core/java/android/database/sqlite/SQLiteDebug.java` at `android-8.1.0_r81` | the whole file |
 | `media/ExifInterface.java` | `media/java/android/media/ExifInterface.java` at `android-8.1.0_r81` | the whole file |
 | `opengl/` `EGLContext`, `EGLDisplay`, `EGLSurface` | the same files in `opengl/java/android/opengl/` at `android-17.0.0_r2` | the whole files |
+| `../com/android/internal/graphics/cam/` `Cam`, `Frame` | the same files in `core/java/com/android/internal/graphics/cam/` at `android-17.0.0_r2` | the whole files |
+| `animation/StateListAnimator.java` | `core/java/android/animation/StateListAnimator.java` at `android-6.0.1_r81` | the whole file |
+| `graphics/` `PorterDuff`, `RectF` | the same files in `graphics/java/android/graphics/` at `android-17.0.0_r2` | the whole files |
+| `graphics/Rect.java` | `graphics/java/android/graphics/Rect.java` at `android-8.1.0_r81` | the whole file |
+| `graphics/drawable/` `AnimatedRotateDrawable`, `ClipDrawable`, `InsetDrawable`, `PictureDrawable` | the same files in `graphics/java/android/graphics/drawable/` at `android-17.0.0_r2` | the whole files |
+| `graphics/drawable/` `AnimatedVectorDrawable`, `GradientDrawable`, `LevelListDrawable`, `TransitionDrawable` | the same files in `graphics/java/android/graphics/drawable/` at `android-6.0.1_r81` | the whole files |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 

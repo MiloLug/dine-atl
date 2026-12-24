@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.graphics.drawable.AnimatedRotateDrawable;
 import android.graphics.drawable.AnimatedStateListDrawable;
+import android.graphics.drawable.AnimatedVectorDrawable;
 import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RotateDrawable;
@@ -15,6 +16,7 @@ import android.graphics.drawable.AnimationDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LevelListDrawable;
+import android.os.SystemClock;
 
 public class XmlDrawableTest extends android.test.InstrumentationTestCase {
 	private Resources resources() {
@@ -105,7 +107,18 @@ public class XmlDrawableTest extends android.test.InstrumentationTestCase {
 		Drawable fade = resources().getDrawable(R.drawable.fade);
 		assertTrue(fade instanceof TransitionDrawable);
 		assertEquals(2, ((TransitionDrawable)fade).getNumberOfLayers());
-		int shown = draw(fade, 10).getPixel(5, 5); // a layer's color, whichever one ATL's TransitionDrawable shows
-		assertTrue(Integer.toHexString(shown), shown == idle() || shown == resources().getColor(R.color.pressed));
+		assertEquals(idle(), draw(fade, 10).getPixel(5, 5));
+		((TransitionDrawable)fade).startTransition(1);
+		draw(fade, 10); // the first draw after the start sets the clock
+		SystemClock.sleep(20);
+		assertEquals(resources().getColor(R.color.pressed), draw(fade, 10).getPixel(5, 5));
+	}
+
+	public void testAnimatedVector() {
+		Drawable drawable = resources().getDrawable(R.drawable.animated_half);
+		assertTrue(drawable instanceof AnimatedVectorDrawable);
+		Bitmap plain = draw(resources().getDrawable(R.drawable.half), 10);
+		assertEquals("the vector alone draws", 0xffff0000, plain.getPixel(2, 5));
+		assertTrue("the vector's pixels", plain.sameAs(draw(drawable, 10)));
 	}
 }
