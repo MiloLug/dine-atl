@@ -12,13 +12,17 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/widget/HeaderViewListAdapter.java at android-17.0.0_r2, unmodified.
  */
 
 package android.widget;
 
+import android.compat.annotation.UnsupportedAppUsage;
 import android.database.DataSetObserver;
 import android.view.View;
 import android.view.ViewGroup;
+
 import java.util.ArrayList;
 
 /**
@@ -28,239 +32,245 @@ import java.util.ArrayList;
  *<p>This is intended as a base class; you will probably not need to
  * use this class directly in your own code.
  */
-public class HeaderViewListAdapter implements ListAdapter, Filterable {
+public class HeaderViewListAdapter implements WrapperListAdapter, Filterable {
 
-	private final ListAdapter mAdapter;
+    @UnsupportedAppUsage
+    private final ListAdapter mAdapter;
 
-	// These two ArrayList are assumed to NOT be null.
-	// They are indeed created when declared in ListView and then shared.
-	ArrayList<ListView.FixedViewInfo> mHeaderViewInfos;
-	ArrayList<ListView.FixedViewInfo> mFooterViewInfos;
+    // These two ArrayList are assumed to NOT be null.
+    // They are indeed created when declared in ListView and then shared.
+    @UnsupportedAppUsage
+    ArrayList<ListView.FixedViewInfo> mHeaderViewInfos;
+    @UnsupportedAppUsage
+    ArrayList<ListView.FixedViewInfo> mFooterViewInfos;
 
-	// Used as a placeholder in case the provided info views are indeed null.
-	// Currently only used by some CTS tests, which may be removed.
-	static final ArrayList<ListView.FixedViewInfo> EMPTY_INFO_LIST =
-	    new ArrayList<ListView.FixedViewInfo>();
+    // Used as a placeholder in case the provided info views are indeed null.
+    // Currently only used by some CTS tests, which may be removed.
+    static final ArrayList<ListView.FixedViewInfo> EMPTY_INFO_LIST =
+        new ArrayList<ListView.FixedViewInfo>();
 
-	boolean mAreAllFixedViewsSelectable;
+    boolean mAreAllFixedViewsSelectable;
 
-	public HeaderViewListAdapter(ArrayList<ListView.FixedViewInfo> headerViewInfos,
-	                             ArrayList<ListView.FixedViewInfo> footerViewInfos,
-	                             ListAdapter adapter) {
-		mAdapter = adapter;
+    private final boolean mIsFilterable;
 
-		if (headerViewInfos == null) {
-			mHeaderViewInfos = EMPTY_INFO_LIST;
-		} else {
-			mHeaderViewInfos = headerViewInfos;
-		}
+    public HeaderViewListAdapter(ArrayList<ListView.FixedViewInfo> headerViewInfos,
+                                 ArrayList<ListView.FixedViewInfo> footerViewInfos,
+                                 ListAdapter adapter) {
+        mAdapter = adapter;
+        mIsFilterable = adapter instanceof Filterable;
 
-		if (footerViewInfos == null) {
-			mFooterViewInfos = EMPTY_INFO_LIST;
-		} else {
-			mFooterViewInfos = footerViewInfos;
-		}
+        if (headerViewInfos == null) {
+            mHeaderViewInfos = EMPTY_INFO_LIST;
+        } else {
+            mHeaderViewInfos = headerViewInfos;
+        }
 
-		mAreAllFixedViewsSelectable =
-		    areAllListInfosSelectable(mHeaderViewInfos)
-		    && areAllListInfosSelectable(mFooterViewInfos);
-	}
+        if (footerViewInfos == null) {
+            mFooterViewInfos = EMPTY_INFO_LIST;
+        } else {
+            mFooterViewInfos = footerViewInfos;
+        }
 
-	public int getHeadersCount() {
-		return mHeaderViewInfos.size();
-	}
+        mAreAllFixedViewsSelectable =
+                areAllListInfosSelectable(mHeaderViewInfos)
+                && areAllListInfosSelectable(mFooterViewInfos);
+    }
 
-	public int getFootersCount() {
-		return mFooterViewInfos.size();
-	}
+    public int getHeadersCount() {
+        return mHeaderViewInfos.size();
+    }
 
-	public boolean isEmpty() {
-		return mAdapter == null || mAdapter.isEmpty();
-	}
+    public int getFootersCount() {
+        return mFooterViewInfos.size();
+    }
 
-	private boolean areAllListInfosSelectable(ArrayList<ListView.FixedViewInfo> infos) {
-		if (infos != null) {
-			for (ListView.FixedViewInfo info : infos) {
-				if (!info.isSelectable) {
-					return false;
-				}
-			}
-		}
-		return true;
-	}
+    public boolean isEmpty() {
+        return mAdapter == null || mAdapter.isEmpty();
+    }
 
-	public boolean removeHeader(View v) {
-		for (int i = 0; i < mHeaderViewInfos.size(); i++) {
-			ListView.FixedViewInfo info = mHeaderViewInfos.get(i);
-			if (info.view == v) {
-				mHeaderViewInfos.remove(i);
+    private boolean areAllListInfosSelectable(ArrayList<ListView.FixedViewInfo> infos) {
+        if (infos != null) {
+            for (ListView.FixedViewInfo info : infos) {
+                if (!info.isSelectable) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
 
-				mAreAllFixedViewsSelectable =
-				    areAllListInfosSelectable(mHeaderViewInfos)
-				    && areAllListInfosSelectable(mFooterViewInfos);
+    public boolean removeHeader(View v) {
+        for (int i = 0; i < mHeaderViewInfos.size(); i++) {
+            ListView.FixedViewInfo info = mHeaderViewInfos.get(i);
+            if (info.view == v) {
+                mHeaderViewInfos.remove(i);
 
-				return true;
-			}
-		}
+                mAreAllFixedViewsSelectable =
+                        areAllListInfosSelectable(mHeaderViewInfos)
+                        && areAllListInfosSelectable(mFooterViewInfos);
 
-		return false;
-	}
+                return true;
+            }
+        }
 
-	public boolean removeFooter(View v) {
-		for (int i = 0; i < mFooterViewInfos.size(); i++) {
-			ListView.FixedViewInfo info = mFooterViewInfos.get(i);
-			if (info.view == v) {
-				mFooterViewInfos.remove(i);
+        return false;
+    }
 
-				mAreAllFixedViewsSelectable =
-				    areAllListInfosSelectable(mHeaderViewInfos)
-				    && areAllListInfosSelectable(mFooterViewInfos);
+    public boolean removeFooter(View v) {
+        for (int i = 0; i < mFooterViewInfos.size(); i++) {
+            ListView.FixedViewInfo info = mFooterViewInfos.get(i);
+            if (info.view == v) {
+                mFooterViewInfos.remove(i);
 
-				return true;
-			}
-		}
+                mAreAllFixedViewsSelectable =
+                        areAllListInfosSelectable(mHeaderViewInfos)
+                        && areAllListInfosSelectable(mFooterViewInfos);
 
-		return false;
-	}
+                return true;
+            }
+        }
 
-	public int getCount() {
-		if (mAdapter != null) {
-			return getFootersCount() + getHeadersCount() + mAdapter.getCount();
-		} else {
-			return getFootersCount() + getHeadersCount();
-		}
-	}
+        return false;
+    }
 
-	public Object getItem(int position) {
-		// Header (negative positions will throw an IndexOutOfBoundsException)
-		int numHeaders = getHeadersCount();
-		if (position < numHeaders) {
-			return mHeaderViewInfos.get(position).data;
-		}
+    public int getCount() {
+        if (mAdapter != null) {
+            return getFootersCount() + getHeadersCount() + mAdapter.getCount();
+        } else {
+            return getFootersCount() + getHeadersCount();
+        }
+    }
 
-		// Adapter
-		final int adjPosition = position - numHeaders;
-		int adapterCount = 0;
-		if (mAdapter != null) {
-			adapterCount = mAdapter.getCount();
-			if (adjPosition < adapterCount) {
-				return mAdapter.getItem(adjPosition);
-			}
-		}
+    public boolean areAllItemsEnabled() {
+        if (mAdapter != null) {
+            return mAreAllFixedViewsSelectable && mAdapter.areAllItemsEnabled();
+        } else {
+            return true;
+        }
+    }
 
-		// Footer (off-limits positions will throw an IndexOutOfBoundsException)
-		return mFooterViewInfos.get(adjPosition - adapterCount).data;
-	}
+    public boolean isEnabled(int position) {
+        // Header (negative positions will throw an IndexOutOfBoundsException)
+        int numHeaders = getHeadersCount();
+        if (position < numHeaders) {
+            return mHeaderViewInfos.get(position).isSelectable;
+        }
 
-	public long getItemId(int position) {
-		int numHeaders = getHeadersCount();
-		if (mAdapter != null && position >= numHeaders) {
-			int adjPosition = position - numHeaders;
-			int adapterCount = mAdapter.getCount();
-			if (adjPosition < adapterCount) {
-				return mAdapter.getItemId(adjPosition);
-			}
-		}
-		return -1;
-	}
+        // Adapter
+        final int adjPosition = position - numHeaders;
+        int adapterCount = 0;
+        if (mAdapter != null) {
+            adapterCount = mAdapter.getCount();
+            if (adjPosition < adapterCount) {
+                return mAdapter.isEnabled(adjPosition);
+            }
+        }
 
-	public boolean hasStableIds() {
-		if (mAdapter != null) {
-			return mAdapter.hasStableIds();
-		}
-		return false;
-	}
+        // Footer (off-limits positions will throw an IndexOutOfBoundsException)
+        return mFooterViewInfos.get(adjPosition - adapterCount).isSelectable;
+    }
 
-	public View getView(int position, View convertView, ViewGroup parent) {
-		// Header (negative positions will throw an IndexOutOfBoundsException)
-		int numHeaders = getHeadersCount();
-		if (position < numHeaders) {
-			return mHeaderViewInfos.get(position).view;
-		}
+    public Object getItem(int position) {
+        // Header (negative positions will throw an IndexOutOfBoundsException)
+        int numHeaders = getHeadersCount();
+        if (position < numHeaders) {
+            return mHeaderViewInfos.get(position).data;
+        }
 
-		// Adapter
-		final int adjPosition = position - numHeaders;
-		int adapterCount = 0;
-		if (mAdapter != null) {
-			adapterCount = mAdapter.getCount();
-			if (adjPosition < adapterCount) {
-				return mAdapter.getView(adjPosition, convertView, parent);
-			}
-		}
+        // Adapter
+        final int adjPosition = position - numHeaders;
+        int adapterCount = 0;
+        if (mAdapter != null) {
+            adapterCount = mAdapter.getCount();
+            if (adjPosition < adapterCount) {
+                return mAdapter.getItem(adjPosition);
+            }
+        }
 
-		// Footer (off-limits positions will throw an IndexOutOfBoundsException)
-		return mFooterViewInfos.get(adjPosition - adapterCount).view;
-	}
+        // Footer (off-limits positions will throw an IndexOutOfBoundsException)
+        return mFooterViewInfos.get(adjPosition - adapterCount).data;
+    }
 
-	public int getItemViewType(int position) {
-		int numHeaders = getHeadersCount();
-		if (mAdapter != null && position >= numHeaders) {
-			int adjPosition = position - numHeaders;
-			int adapterCount = mAdapter.getCount();
-			if (adjPosition < adapterCount) {
-				return mAdapter.getItemViewType(adjPosition);
-			}
-		}
+    public long getItemId(int position) {
+        int numHeaders = getHeadersCount();
+        if (mAdapter != null && position >= numHeaders) {
+            int adjPosition = position - numHeaders;
+            int adapterCount = mAdapter.getCount();
+            if (adjPosition < adapterCount) {
+                return mAdapter.getItemId(adjPosition);
+            }
+        }
+        return -1;
+    }
 
-		return /*ITEM_VIEW_TYPE_HEADER_OR_FOOTER*/ -2;
-	}
+    public boolean hasStableIds() {
+        if (mAdapter != null) {
+            return mAdapter.hasStableIds();
+        }
+        return false;
+    }
 
-	public int getViewTypeCount() {
-		if (mAdapter != null) {
-			return mAdapter.getViewTypeCount();
-		}
-		return 1;
-	}
+    public View getView(int position, View convertView, ViewGroup parent) {
+        // Header (negative positions will throw an IndexOutOfBoundsException)
+        int numHeaders = getHeadersCount();
+        if (position < numHeaders) {
+            return mHeaderViewInfos.get(position).view;
+        }
 
-	public void registerDataSetObserver(DataSetObserver observer) {
-		if (mAdapter != null) {
-			mAdapter.registerDataSetObserver(observer);
-		}
-	}
+        // Adapter
+        final int adjPosition = position - numHeaders;
+        int adapterCount = 0;
+        if (mAdapter != null) {
+            adapterCount = mAdapter.getCount();
+            if (adjPosition < adapterCount) {
+                return mAdapter.getView(adjPosition, convertView, parent);
+            }
+        }
 
-	public void unregisterDataSetObserver(DataSetObserver observer) {
-		if (mAdapter != null) {
-			mAdapter.unregisterDataSetObserver(observer);
-		}
-	}
+        // Footer (off-limits positions will throw an IndexOutOfBoundsException)
+        return mFooterViewInfos.get(adjPosition - adapterCount).view;
+    }
 
-	public ListAdapter getWrappedAdapter() {
-		return mAdapter;
-	}
+    public int getItemViewType(int position) {
+        int numHeaders = getHeadersCount();
+        if (mAdapter != null && position >= numHeaders) {
+            int adjPosition = position - numHeaders;
+            int adapterCount = mAdapter.getCount();
+            if (adjPosition < adapterCount) {
+                return mAdapter.getItemViewType(adjPosition);
+            }
+        }
 
-	public Filter getFilter() {
-		if (mAdapter instanceof Filterable) {
-			return ((Filterable)mAdapter).getFilter();
-		}
-		return null;
-	}
+        return AdapterView.ITEM_VIEW_TYPE_HEADER_OR_FOOTER;
+    }
 
-	public boolean isEnabled(int position) {
-		// Header (negative positions will throw an IndexOutOfBoundsException)
-		int numHeaders = getHeadersCount();
-		if (position < numHeaders) {
-			return mHeaderViewInfos.get(position).isSelectable;
-		}
+    public int getViewTypeCount() {
+        if (mAdapter != null) {
+            return mAdapter.getViewTypeCount();
+        }
+        return 1;
+    }
 
-		// Adapter
-		final int adjPosition = position - numHeaders;
-		int adapterCount = 0;
-		if (mAdapter != null) {
-			adapterCount = mAdapter.getCount();
-			if (adjPosition < adapterCount) {
-				return mAdapter.isEnabled(adjPosition);
-			}
-		}
+    public void registerDataSetObserver(DataSetObserver observer) {
+        if (mAdapter != null) {
+            mAdapter.registerDataSetObserver(observer);
+        }
+    }
 
-		// Footer (off-limits positions will throw an IndexOutOfBoundsException)
-		return mFooterViewInfos.get(adjPosition - adapterCount).isSelectable;
-	}
+    public void unregisterDataSetObserver(DataSetObserver observer) {
+        if (mAdapter != null) {
+            mAdapter.unregisterDataSetObserver(observer);
+        }
+    }
 
-	public boolean areAllItemsEnabled() {
-		if (mAdapter != null) {
-			return mAreAllFixedViewsSelectable && mAdapter.areAllItemsEnabled();
-		} else {
-			return true;
-		}
-	}
+    public Filter getFilter() {
+        if (mIsFilterable) {
+            return ((Filterable) mAdapter).getFilter();
+        }
+        return null;
+    }
+    
+    public ListAdapter getWrappedAdapter() {
+        return mAdapter;
+    }
 }

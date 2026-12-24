@@ -366,6 +366,11 @@ name another project.
 | `view/animation/AlphaAnimation.java` | `core/java/android/view/animation/AlphaAnimation.java` at `android-17.0.0_r2` | the whole file |
 | `view/animation/` `AccelerateDecelerateInterpolator`, `AnticipateInterpolator`, `CycleInterpolator`, `OvershootInterpolator` | the same files in `core/java/android/view/animation/` at `android-4.4.4_r2` | the whole files |
 | `view/animation/BaseInterpolator.java` | `core/java/android/view/animation/BaseInterpolator.java` at `android-6.0.1_r81` | the whole file |
+| `gesture/` `Gesture`, `GestureConstants`, `GestureOverlayView`, `GesturePoint`, `GestureStore`, `GestureStroke`, `GestureUtils`, `Instance`, `InstanceLearner`, `Learner`, `OrientedBoundingBox`, `Prediction` | the same files in `core/java/android/gesture/` at `android-17.0.0_r2` | the whole files |
+| `widget/CheckBox.java` | `core/java/android/widget/CheckBox.java` at `android-11.0.0_r48` | the whole file |
+| `widget/ArrayAdapter.java` | `core/java/android/widget/ArrayAdapter.java` at `android-15.0.0_r36` | the whole file |
+| `widget/` `Adapter`, `Checkable`, `CursorAdapter`, `CursorFilter`, `HeaderViewListAdapter`, `SimpleAdapter`, `Space`, `WrapperListAdapter` | the same files in `core/java/android/widget/` at `android-17.0.0_r2` | the whole files |
+| `widget/RadioGroup.java` | `core/java/android/widget/RadioGroup.java` at `android-7.1.2_r39` | the whole file |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 
