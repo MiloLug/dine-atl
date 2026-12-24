@@ -17,6 +17,7 @@
 #include "connectivity_service.h"
 #include "location_service.h"
 #include "media_codecs.h"
+#include "media_extractors.h"
 #include "media_focus.h"
 #include "media_player_service.h"
 #include "media_service.h"
@@ -157,6 +158,7 @@ static void end_services(struct atl_app *app)
 	media_service_app_end(app);
 	media_player_service_app_end(app);
 	media_codecs_app_end(app);
+	media_extractors_app_end(app);
 	media_java_app_end(app);
 }
 

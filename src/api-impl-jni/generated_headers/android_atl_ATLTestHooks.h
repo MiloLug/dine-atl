@@ -399,6 +399,14 @@ JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_openMediaCodecs
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    openMediaExtractors
+ * Signature: ()I
+ */
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_openMediaExtractors
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    setMediaSinkLatency
  * Signature: (I)V
  */

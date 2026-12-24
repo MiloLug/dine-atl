@@ -121,7 +121,7 @@ public class MediaCodecTest extends android.test.InstrumentationTestCase {
 	}
 
 	// what came out, as an app reads it
-	private static final class Heard {
+	static final class Heard {
 		final ByteArrayOutputStream pcm = new ByteArrayOutputStream();
 		final List<Long> times = new ArrayList<>();
 		int formats, buffers, rate, channels;

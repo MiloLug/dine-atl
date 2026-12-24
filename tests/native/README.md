@@ -96,7 +96,7 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
 - `media-none`: the media slot's `none` backend (a silent output that plays at its rate on the
   monotonic clock, holds while paused and after a stop's play-out, drops on a flush; no
   microphone; a player fails inside its open; sounds loaded with their upcall inside the load, voices ended at once; no speech; no
-  codec; AOSP's default music volume) and each call's line printed once; source `tests/media/none_test.c`.
+  codec; no file taken apart; AOSP's default music volume) and each call's line printed once; source `tests/media/none_test.c`.
 - `media-hooks`: the media slot's test hooks in front of a fake backend (the machine's output until
   a take, then the test sink's stepped streams: a stop's play-out, pause, flush, a starved
   stream's lost steps, a wait a step ends; each stream on the side it opened on; a release back to
@@ -132,6 +132,11 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
 - `media-desktop-codec` (gtk): the `desktop-linux` audio decoders on the packets of a 440 Hz tone: every
   frame of AAC, HE-AAC, MP3, Opus and FLAC, times, a packet's frames in parts, a full decoder, a broken
   packet, flush and drain, AAC with ADTS headers; source `tests/media/desktop_codec_test.c`.
+- `media-desktop-extractor` (gtk): the `desktop-linux` extractor under AddressSanitizer, on a clip with sync
+  pictures at 0, 0.4 and 0.8 s and a tone: formats and codec data, samples with times, flags and start
+  codes, every seek mode, the same in Matroska, MPEG-TS and fragmented MP4; MP3, ADTS, Ogg Opus, FLAC,
+  Vorbis, PCM as 16-bit, HEVC's units; junk, a playlist, a cut and a deleted file. FFmpeg's muxers make the
+  further files; source `tests/media/desktop_extractor_test.c`.
 - `media-desktop-player` (gtk): the `desktop-linux` player on a fake output stream, silent: m4a, mp3,
   ogg, wav and a video's sound to their last frame, the place after each kind of seek, loops with no
   gap, speed, pauses, files that fail, a clip without sound, a machine with no output device; http,

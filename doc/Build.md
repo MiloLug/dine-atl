@@ -1,7 +1,7 @@
 ## Dependencies
 ### Debian
 ```sh
-sudo apt install libasound2-dev libavcodec-dev libcap-dev  libdrm-dev libglib2.0-dev libgtk-4-dev libgudev-1.0-dev libopenxr-dev libportal-dev libspeechd-dev libsqlite3-dev libwebkitgtk-6.0-dev libsecret-1-dev
+sudo apt install libasound2-dev libavcodec-dev libavformat-dev libcap-dev  libdrm-dev libglib2.0-dev libgtk-4-dev libgudev-1.0-dev libopenxr-dev libportal-dev libspeechd-dev libsqlite3-dev libwebkitgtk-6.0-dev libsecret-1-dev
 ```
 
 ### Fedora

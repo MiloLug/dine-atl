@@ -1,0 +1,49 @@
+#include "src/backends/none_log.h"
+#include "src/slots/media.h"
+
+struct media_extractor *media_extractor_open(const char *path)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "media", "extractor open");
+	return NULL;
+}
+
+int media_extractor_tracks(struct media_extractor *extractor, const struct media_track_format **formats)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "media", "extractor tracks");
+	*formats = NULL;
+	return 0;
+}
+
+struct media_track *media_track_open(struct media_extractor *extractor, int index)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "media", "track open");
+	return NULL;
+}
+
+void media_track_seek(struct media_track *track, int64_t time_us, enum media_player_seek_mode mode)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "media", "track seek");
+}
+
+bool media_track_read(struct media_track *track, struct media_sample *sample)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "media", "track read");
+	return false;
+}
+
+void media_track_close(struct media_track *track)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "media", "track close");
+}
+
+void media_extractor_close(struct media_extractor *extractor)
+{
+	static atomic_bool logged;
+	none_log_once(&logged, "media", "extractor close");
+}

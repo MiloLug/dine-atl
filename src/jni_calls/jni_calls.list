@@ -378,6 +378,7 @@ java.lang.CharSequence
 java.lang.Class as JavaClass
   getName
   getClassLoader()
+java.lang.Object
 java.lang.Runtime
   getRuntime
   loadLibrary(String, ClassLoader)

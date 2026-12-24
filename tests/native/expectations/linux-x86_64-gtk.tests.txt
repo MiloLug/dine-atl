@@ -16,6 +16,7 @@ libandroid-trace
 loop
 media-codec-data
 media-desktop-codec
+media-desktop-extractor
 media-desktop-player
 media-desktop-sound
 media-desktop-speech

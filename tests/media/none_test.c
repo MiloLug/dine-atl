@@ -194,6 +194,16 @@ static void call_all(void)
 		media_codec_flush(NULL);
 		media_codec_close(NULL);
 
+		const struct media_track_format *formats;
+		struct media_sample sample;
+		check(!media_extractor_open("/dev/null"), "no file opens");
+		check(media_extractor_tracks(NULL, &formats) == 0 && !formats, "no track");
+		check(!media_track_open(NULL, 0), "no track opens");
+		media_track_seek(NULL, 0, MEDIA_PLAYER_SEEK_PREVIOUS_SYNC);
+		check(!media_track_read(NULL, &sample), "no sample");
+		media_track_close(NULL);
+		media_extractor_close(NULL);
+
 		media_session_set(MEDIA_SESSION_TAKE, true);
 		check(media_session_try(MEDIA_SESSION_TAKE, false) == MEDIA_SESSION_KEPT, "no host gives way");
 		check(media_volume_get() == 5.0f / 15, "AOSP's default music volume, 5 of 15");
@@ -253,6 +263,13 @@ static const char *const LINES[] = {
 	"media: none codec drain",
 	"media: none codec flush",
 	"media: none codec close",
+	"media: none extractor open",
+	"media: none extractor tracks",
+	"media: none track open",
+	"media: none track seek",
+	"media: none track read",
+	"media: none track close",
+	"media: none extractor close",
 	"media: none session set",
 	"media: none session try",
 	"media: none volume get",

@@ -206,6 +206,7 @@ shared_sources = files(
   'src/shared/android_media_AudioManager.c',
   'src/shared/android_media_AudioRecord.c',
   'src/shared/android_media_AudioTrack.c',
+  'src/shared/android_media_MediaExtractor.c',
   'src/shared/android_media_MediaPlayer.c',
   'src/shared/android_media_SoundPool.c',
   'src/shared/android_net_ConnectivityManager.c',
@@ -393,10 +394,16 @@ endif
 if media == 'desktop-linux'
   speechd = dependency('speech-dispatcher')
   gst_app = dependency('gstreamer-app-1.0')
-  libav = [dependency('libavcodec', version: '>= 59.24'), dependency('libavutil'), dependency('libswresample')]
+  libav = [
+    dependency('libavcodec', version: '>= 59.24'),
+    dependency('libavformat'),
+    dependency('libavutil'),
+    dependency('libswresample'),
+  ]
   soup = dependency('libsoup-3.0')
   backends += {'media': [files(
     'src/backends/media/desktop-linux/codec.c',
+    'src/backends/media/desktop-linux/extractor.c',
     'src/backends/media/desktop-linux/in.c',
     'src/backends/media/desktop-linux/out.c',
     'src/backends/media/desktop-linux/player.c',
@@ -418,11 +425,13 @@ elif media == 'ios'
     'src/backends/media/ios/speech.m',
     'src/backends/media/ios/volume.m',
     'src/backends/media/ios/vorbis.c',
+    'src/backends/media/none/extractor.c',
     'src/shared/media_voices.c',
   ), [subproject('stb').get_variable('stb_vorbis_dep')]]}
 else
   backends += {'media': [files(
     'src/backends/media/none/codec.c',
+    'src/backends/media/none/extractor.c',
     'src/backends/media/none/in.c',
     'src/backends/media/none/out.c',
     'src/backends/media/none/player.c',
@@ -764,6 +773,7 @@ if not apple
         none_log,
         'src/shared/media_clock.c',
         'src/backends/media/none/codec.c',
+        'src/backends/media/none/extractor.c',
         'src/backends/media/none/in.c',
         'src/backends/media/none/out.c',
         'src/backends/media/none/player.c',
@@ -895,6 +905,16 @@ if not apple
         ],
         'link_args': ['-fsanitize=address'],
         'deps': [libav, libm, threads],
+      },
+      'media-desktop-extractor': {
+        'test': 'tests/media/desktop_extractor_test.c',
+        'with': ['src/backends/media/desktop-linux/extractor.c'],
+        'args': [
+          '-DRAW="' + meson.current_source_dir() / 'tests/interpreter/apks/media/res/raw' + '"',
+          '-fsanitize=address',
+        ],
+        'link_args': ['-fsanitize=address'],
+        'deps': [libav, threads],
       },
       'media-desktop-player': {
         'test': 'tests/media/desktop_player_test.c',

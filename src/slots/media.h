@@ -192,6 +192,49 @@ void media_codec_drain(struct media_codec *codec);
 void media_codec_flush(struct media_codec *codec);
 void media_codec_close(struct media_codec *codec);
 
+/* Extractors, for MediaExtractor: a local file's audio and video tracks and their compressed samples.
+ * Every call answers after reading the file, without an upcall. An extractor's calls and its tracks'
+ * never overlap. */
+struct media_extractor;
+struct media_track;
+#define MEDIA_TRACK_CSD 3
+struct media_track_format {
+	const char *mime;     // MediaFormat.MIMETYPE_*
+	const char *language; // the file's word, as "eng" or "und"; NULL: none
+	int64_t duration_us;  // -1: unknown
+	int max_sample;       // bytes that hold any sample, a guess where the file lists no sizes; 0: unknown
+	int rate, channels;   // audio's; audio/raw samples are MEDIA_ENCODING_PCM_16
+	int width, height;    // video's
+	int frame_rate;       // video's, rounded; 0: unknown
+	// Android's csd-0 to csd-2 for the type, H.264's and HEVC's with start codes; size 0: none
+	struct {
+		const void *data;
+		size_t size;
+	} csd[MEDIA_TRACK_CSD];
+};
+/* Reads what the file at path holds; NULL: nothing the host takes apart. The file may be deleted only
+ * after the close. */
+struct media_extractor *media_extractor_open(const char *path);
+/* Its tracks, valid until its close, and how many; a track the host has no MIME type for isn't there. */
+int media_extractor_tracks(struct media_extractor *extractor, const struct media_track_format **formats);
+/* A reading of track index from its start, apart from any other. NULL: the file can't be read any more. */
+struct media_track *media_track_open(struct media_extractor *extractor, int index);
+/* The next sample is the sync sample before, after or nearest to time_us, never
+ * MEDIA_PLAYER_SEEK_CLOSEST. No sync sample before it: the first; none after it: the track's end. */
+void media_track_seek(struct media_track *track, int64_t time_us, enum media_player_seek_mode mode);
+struct media_sample {
+	const void *data; // until the track's next call
+	size_t size;
+	int64_t time_us; // when it is shown or heard; 0 for one from before the start
+	bool sync;       // decodes without the ones before it
+};
+/* The next sample in decode order. H.264's and HEVC's units have start codes, AAC no ADTS header. False:
+ * the end, or a part that can't be read. */
+bool media_track_read(struct media_track *track, struct media_sample *sample);
+void media_track_close(struct media_track *track);
+/* After its tracks' close. */
+void media_extractor_close(struct media_extractor *extractor);
+
 /* The session: how Dine's sound goes with the host's other apps' (iOS: AVAudioSession's category).
  * MIX: alongside theirs, under the ringer switch; TAKE: theirs stops; DUCK: theirs gets quieter.
  * recording: an input stream captures. Interruptions come through atl_upcall_media_interruption. */
