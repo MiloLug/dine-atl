@@ -13,6 +13,8 @@
 ** WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 ** See the License for the specific language governing permissions and
 ** limitations under the License.
+**
+** From opengl/java/android/opengl/EGLSurface.java at android-17.0.0_r2, unmodified.
 */
 
 package android.opengl;
@@ -22,18 +24,16 @@ package android.opengl;
  *
  */
 public class EGLSurface extends EGLObjectHandle {
-	EGLSurface(long handle) {
-		super(handle);
-	}
+    EGLSurface(long handle) {
+        super(handle);
+    }
 
-	@Override
-	public boolean equals(Object o) {
-		if (this == o)
-			return true;
-		if (!(o instanceof EGLSurface))
-			return false;
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof EGLSurface)) return false;
 
-		EGLSurface that = (EGLSurface)o;
-		return getNativeHandle() == that.getNativeHandle();
-	}
+        EGLSurface that = (EGLSurface) o;
+        return getNativeHandle() == that.getNativeHandle();
+    }
 }

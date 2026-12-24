@@ -13,6 +13,8 @@
 ** WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 ** See the License for the specific language governing permissions and
 ** limitations under the License.
+**
+** From opengl/java/android/opengl/EGLContext.java at android-17.0.0_r2, unmodified.
 */
 
 package android.opengl;
@@ -22,18 +24,16 @@ package android.opengl;
  *
  */
 public class EGLContext extends EGLObjectHandle {
-	EGLContext(long handle) {
-		super(handle);
-	}
+    EGLContext(long handle) {
+        super(handle);
+    }
 
-	@Override
-	public boolean equals(Object o) {
-		if (this == o)
-			return true;
-		if (!(o instanceof EGLContext))
-			return false;
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof EGLContext)) return false;
 
-		EGLContext that = (EGLContext)o;
-		return getNativeHandle() == that.getNativeHandle();
-	}
+        EGLContext that = (EGLContext) o;
+        return getNativeHandle() == that.getNativeHandle();
+    }
 }

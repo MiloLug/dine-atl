@@ -347,6 +347,13 @@ name another project.
 | `ravenwood/annotation/RavenwoodKeepWholeClass.java` | `platform/frameworks/libs/modules-utils`'s `java/android/ravenwood/annotation/RavenwoodKeepWholeClass.java` at `android-17.0.0_r2` | the whole file |
 | `util/Rational.java` | `core/java/android/util/Rational.java` at `android-11.0.0_r48` | the whole file |
 | `util/` `JsonReader`, `MalformedJsonException`, `Property` | the same files in `core/java/android/util/` at `android-17.0.0_r2` | the whole files |
+| `database/` `CursorIndexOutOfBoundsException`, `MatrixCursor` | the same files in `core/java/android/database/` at `android-17.0.0_r2` | the whole files |
+| `database/CursorWrapper.java` | `core/java/android/database/CursorWrapper.java` at `android-5.1.1_r38` | the whole file |
+| `database/` `DatabaseUtils`, `DefaultDatabaseErrorHandler` | the same files in `core/java/android/database/` at `android-8.1.0_r81` | the whole files |
+| `database/sqlite/SQLiteQueryBuilder.java` | `core/java/android/database/sqlite/SQLiteQueryBuilder.java` at `android-6.0.1_r81` | the whole file |
+| `database/sqlite/SQLiteDebug.java` | `core/java/android/database/sqlite/SQLiteDebug.java` at `android-8.1.0_r81` | the whole file |
+| `media/ExifInterface.java` | `media/java/android/media/ExifInterface.java` at `android-8.1.0_r81` | the whole file |
+| `opengl/` `EGLContext`, `EGLDisplay`, `EGLSurface` | the same files in `opengl/java/android/opengl/` at `android-17.0.0_r2` | the whole files |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 

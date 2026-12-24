@@ -1,220 +1,211 @@
+/*
+ * Copyright (C) 2006 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * From core/java/android/database/CursorWrapper.java at android-5.1.1_r38, unmodified.
+ */
+
 package android.database;
 
 import android.content.ContentResolver;
 import android.net.Uri;
 import android.os.Bundle;
 
+/**
+ * Wrapper class for Cursor that delegates all calls to the actual cursor object.  The primary
+ * use for this class is to extend a cursor while overriding only a subset of its methods.
+ */
 public class CursorWrapper implements Cursor {
+    /** @hide */
+    protected final Cursor mCursor;
 
-	private Cursor cursor;
+    /**
+     * Creates a cursor wrapper.
+     * @param cursor The underlying cursor to wrap.
+     */
+    public CursorWrapper(Cursor cursor) {
+        mCursor = cursor;
+    }
 
-	public CursorWrapper(Cursor cursor) {
-		this.cursor = cursor;
-	}
+    /**
+     * Gets the underlying cursor that is wrapped by this instance.
+     *
+     * @return The wrapped cursor.
+     */
+    public Cursor getWrappedCursor() {
+        return mCursor;
+    }
 
-	@Override
-	public int getCount() {
-		return cursor.getCount();
-	}
+    public void close() {
+        mCursor.close(); 
+    }
+ 
+    public boolean isClosed() {
+        return mCursor.isClosed();
+    }
 
-	@Override
-	public int getPosition() {
-		return cursor.getPosition();
-	}
+    public int getCount() {
+        return mCursor.getCount();
+    }
 
-	@Override
-	public boolean move(int offset) {
-		return cursor.move(offset);
-	}
+    public void deactivate() {
+        mCursor.deactivate();
+    }
 
-	@Override
-	public boolean moveToPosition(int position) {
-		return cursor.moveToPosition(position);
-	}
+    public boolean moveToFirst() {
+        return mCursor.moveToFirst();
+    }
 
-	@Override
-	public boolean moveToFirst() {
-		return cursor.moveToFirst();
-	}
+    public int getColumnCount() {
+        return mCursor.getColumnCount();
+    }
 
-	@Override
-	public boolean moveToLast() {
-		return cursor.moveToLast();
-	}
+    public int getColumnIndex(String columnName) {
+        return mCursor.getColumnIndex(columnName);
+    }
 
-	@Override
-	public boolean moveToNext() {
-		return cursor.moveToNext();
-	}
+    public int getColumnIndexOrThrow(String columnName)
+            throws IllegalArgumentException {
+        return mCursor.getColumnIndexOrThrow(columnName);
+    }
 
-	@Override
-	public boolean moveToPrevious() {
-		return cursor.moveToPrevious();
-	}
+    public String getColumnName(int columnIndex) {
+         return mCursor.getColumnName(columnIndex);
+    }
 
-	@Override
-	public boolean isFirst() {
-		return cursor.isFirst();
-	}
+    public String[] getColumnNames() {
+        return mCursor.getColumnNames();
+    }
 
-	@Override
-	public boolean isLast() {
-		return cursor.isLast();
-	}
+    public double getDouble(int columnIndex) {
+        return mCursor.getDouble(columnIndex);
+    }
 
-	@Override
-	public boolean isBeforeFirst() {
-		return cursor.isBeforeFirst();
-	}
+    public Bundle getExtras() {
+        return mCursor.getExtras();
+    }
 
-	@Override
-	public boolean isAfterLast() {
-		return cursor.isAfterLast();
-	}
+    public float getFloat(int columnIndex) {
+        return mCursor.getFloat(columnIndex);
+    }
 
-	@Override
-	public int getColumnIndex(String columnName) {
-		return cursor.getColumnIndex(columnName);
-	}
+    public int getInt(int columnIndex) {
+        return mCursor.getInt(columnIndex);
+    }
 
-	@Override
-	public int getColumnIndexOrThrow(String columnName) throws IllegalArgumentException {
-		return cursor.getColumnIndexOrThrow(columnName);
-	}
+    public long getLong(int columnIndex) {
+        return mCursor.getLong(columnIndex);
+    }
 
-	@Override
-	public String getColumnName(int columnIndex) {
-		return cursor.getColumnName(columnIndex);
-	}
+    public short getShort(int columnIndex) {
+        return mCursor.getShort(columnIndex);
+    }
 
-	@Override
-	public String[] getColumnNames() {
-		return cursor.getColumnNames();
-	}
+    public String getString(int columnIndex) {
+        return mCursor.getString(columnIndex);
+    }
+    
+    public void copyStringToBuffer(int columnIndex, CharArrayBuffer buffer) {
+        mCursor.copyStringToBuffer(columnIndex, buffer);
+    }
 
-	@Override
-	public int getColumnCount() {
-		return cursor.getColumnCount();
-	}
+    public byte[] getBlob(int columnIndex) {
+        return mCursor.getBlob(columnIndex);
+    }
+    
+    public boolean getWantsAllOnMoveCalls() {
+        return mCursor.getWantsAllOnMoveCalls();
+    }
 
-	@Override
-	public byte[] getBlob(int columnIndex) {
-		return cursor.getBlob(columnIndex);
-	}
+    public boolean isAfterLast() {
+        return mCursor.isAfterLast();
+    }
 
-	@Override
-	public String getString(int columnIndex) {
-		return cursor.getString(columnIndex);
-	}
+    public boolean isBeforeFirst() {
+        return mCursor.isBeforeFirst();
+    }
 
-	@Override
-	public void copyStringToBuffer(int columnIndex, CharArrayBuffer buffer) {
-		cursor.copyStringToBuffer(columnIndex, buffer);
-	}
+    public boolean isFirst() {
+        return mCursor.isFirst();
+    }
 
-	@Override
-	public short getShort(int columnIndex) {
-		return cursor.getShort(columnIndex);
-	}
+    public boolean isLast() {
+        return mCursor.isLast();
+    }
 
-	@Override
-	public int getInt(int columnIndex) {
-		return cursor.getInt(columnIndex);
-	}
+    public int getType(int columnIndex) {
+        return mCursor.getType(columnIndex);
+    }
 
-	@Override
-	public long getLong(int columnIndex) {
-		return cursor.getLong(columnIndex);
-	}
+    public boolean isNull(int columnIndex) {
+        return mCursor.isNull(columnIndex);
+    }
 
-	@Override
-	public float getFloat(int columnIndex) {
-		return cursor.getFloat(columnIndex);
-	}
+    public boolean moveToLast() {
+        return mCursor.moveToLast();
+    }
 
-	@Override
-	public double getDouble(int columnIndex) {
-		return cursor.getDouble(columnIndex);
-	}
+    public boolean move(int offset) {
+        return mCursor.move(offset);
+    }
 
-	@Override
-	public int getType(int columnIndex) {
-		return cursor.getType(columnIndex);
-	}
+    public boolean moveToPosition(int position) {
+        return mCursor.moveToPosition(position);
+    }
 
-	@Override
-	public boolean isNull(int columnIndex) {
-		return cursor.isNull(columnIndex);
-	}
+    public boolean moveToNext() {
+        return mCursor.moveToNext();
+    }
 
-	@SuppressWarnings("deprecation")
-	@Override
-	public void deactivate() {
-		cursor.deactivate();
-	}
+    public int getPosition() {
+        return mCursor.getPosition();
+    }
 
-	@SuppressWarnings("deprecation")
-	@Override
-	public boolean requery() {
-		return cursor.requery();
-	}
+    public boolean moveToPrevious() {
+        return mCursor.moveToPrevious();
+    }
 
-	@Override
-	public void close() {
-		cursor.close();
-	}
+    public void registerContentObserver(ContentObserver observer) {
+        mCursor.registerContentObserver(observer);   
+    }
 
-	@Override
-	public boolean isClosed() {
-		return cursor.isClosed();
-	}
+    public void registerDataSetObserver(DataSetObserver observer) {
+        mCursor.registerDataSetObserver(observer);   
+    }
 
-	@Override
-	public void registerContentObserver(ContentObserver observer) {
-		cursor.registerContentObserver(observer);
-	}
+    public boolean requery() {
+        return mCursor.requery();
+    }
 
-	@Override
-	public void unregisterContentObserver(ContentObserver observer) {
-		cursor.unregisterContentObserver(observer);
-	}
+    public Bundle respond(Bundle extras) {
+        return mCursor.respond(extras);
+    }
 
-	@Override
-	public void registerDataSetObserver(DataSetObserver observer) {
-		cursor.registerDataSetObserver(observer);
-	}
+    public void setNotificationUri(ContentResolver cr, Uri uri) {
+        mCursor.setNotificationUri(cr, uri);        
+    }
 
-	@Override
-	public void unregisterDataSetObserver(DataSetObserver observer) {
-		cursor.unregisterDataSetObserver(observer);
-	}
+    public Uri getNotificationUri() {
+        return mCursor.getNotificationUri();
+    }
 
-	@Override
-	public void setNotificationUri(ContentResolver cr, Uri uri) {
-		cursor.setNotificationUri(cr, uri);
-	}
+    public void unregisterContentObserver(ContentObserver observer) {
+        mCursor.unregisterContentObserver(observer);        
+    }
 
-	@Override
-	public Uri getNotificationUri() {
-		return cursor.getNotificationUri();
-	}
-
-	@Override
-	public boolean getWantsAllOnMoveCalls() {
-		return cursor.getWantsAllOnMoveCalls();
-	}
-
-	@Override
-	public Bundle getExtras() {
-		return cursor.getExtras();
-	}
-
-	@Override
-	public Bundle respond(Bundle extras) {
-		return cursor.respond(extras);
-	}
-
-	public Cursor getWrappedCursor() {
-		return cursor;
-	}
+    public void unregisterDataSetObserver(DataSetObserver observer) {
+        mCursor.unregisterDataSetObserver(observer);
+    }
 }
+

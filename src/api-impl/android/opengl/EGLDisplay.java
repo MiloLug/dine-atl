@@ -13,6 +13,8 @@
 ** WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 ** See the License for the specific language governing permissions and
 ** limitations under the License.
+**
+** From opengl/java/android/opengl/EGLDisplay.java at android-17.0.0_r2, unmodified.
 */
 
 package android.opengl;
@@ -22,18 +24,16 @@ package android.opengl;
  *
  */
 public class EGLDisplay extends EGLObjectHandle {
-	EGLDisplay(long handle) {
-		super(handle);
-	}
+    EGLDisplay(long handle) {
+        super(handle);
+    }
 
-	@Override
-	public boolean equals(Object o) {
-		if (this == o)
-			return true;
-		if (!(o instanceof EGLDisplay))
-			return false;
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof EGLDisplay)) return false;
 
-		EGLDisplay that = (EGLDisplay)o;
-		return getNativeHandle() == that.getNativeHandle();
-	}
+        EGLDisplay that = (EGLDisplay) o;
+        return getNativeHandle() == that.getNativeHandle();
+    }
 }
