@@ -14,6 +14,7 @@ libandroid-looper
 libandroid-sensor
 libandroid-trace
 loop
+media-desktop-player
 media-desktop-sound
 media-desktop-speech
 media-focus

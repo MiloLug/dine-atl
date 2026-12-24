@@ -127,6 +127,12 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   gain, rate, a file's own rate, loops with no gap, the last frame, pause and resume, voices summed,
   mono and surround, 128 voices, a sound unloaded under a voice, the 1 MB cap's numbers, failed
   loads); source `tests/media/voices_test.c`.
+- `media-desktop-player` (gtk): the `desktop-linux` player on a fake output stream, silent: m4a, mp3,
+  ogg, wav and a video's sound to their last frame, the place after each kind of seek, loops with no
+  gap, speed, pauses, files that fail, a clip without sound, a machine with no output device; http,
+  its user agent and cookies, HLS, a server that hangs, is slow, knows no ranges or breaks off, all
+  on 127.0.0.1 (`ffmpeg` makes the clips and the HLS files); source
+  `tests/media/desktop_player_test.c`.
 - `media-desktop-sound` (gtk): the `desktop-linux` sounds on a fake output stream, silent:
   GStreamer's decode of a wav and an ogg to the last frame, the 1 MB cap, refused files, one stream
   for every voice that closes once idle, voices that end on time with no device; source

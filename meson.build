@@ -391,16 +391,17 @@ endif
 if media == 'desktop-linux'
   speechd = dependency('speech-dispatcher')
   gst_app = dependency('gstreamer-app-1.0')
+  soup = dependency('libsoup-3.0')
   backends += {'media': [files(
     'src/backends/media/desktop-linux/in.c',
     'src/backends/media/desktop-linux/out.c',
+    'src/backends/media/desktop-linux/player.c',
     'src/backends/media/desktop-linux/sound.c',
     'src/backends/media/desktop-linux/speech.c',
     'src/backends/media/desktop-linux/stub.c',
     'src/backends/media/desktop-linux/volume.c',
-    'src/backends/media/none/player.c',
     'src/shared/media_voices.c',
-  ), [dependency('alsa'), gst_app, libm, speechd, threads]]}
+  ), [dependency('alsa'), gst_app, libm, soup, speechd, threads]]}
 elif media == 'ios'
   # sound.m includes stb_vorbis.c for its declarations only; this compiles its code
   backends += {'media': [files(
@@ -877,6 +878,17 @@ if not apple
 
   if media == 'desktop-linux'
     native_tests += {
+      'media-desktop-player': {
+        'test': 'tests/media/desktop_player_test.c',
+        'with': ['src/backends/media/desktop-linux/player.c', 'src/shared/media_clock.c'],
+        'args': [
+          '-DREMOTE_STALL_MS=8000',
+          '-DSTALL_MS=3500',
+          '-DRAW="' + meson.current_source_dir() / 'tests/interpreter/apks/media/res/raw' + '"',
+        ],
+        'deps': [gst_app, libm, soup, threads],
+        'timeout': 120,
+      },
       'media-desktop-sound': {
         'test': 'tests/media/desktop_sound_test.c',
         'with': ['src/backends/media/desktop-linux/sound.c', 'src/shared/media_voices.c'],
@@ -911,7 +923,7 @@ if not apple
       test(name, find_program('dbus-run-session'),
         args: ['--config-file', files(row['bus']), '--', exe])
     else
-      test(name, exe)
+      test(name, exe, timeout: row.get('timeout', 30))
     endif
   endforeach
 endif

@@ -42,7 +42,7 @@ If you want to build ATL from source, you can take advantage of the packages for
 
 ```sh
 sudo apk add build-base meson java-common openjdk8-jdk \
-    pc:alsa pc:glib-2.0 pc:gstreamer-app-1.0 pc:gtk4 pc:gudev-1.0 pc:libportal pc:speech-dispatcher \
+    pc:alsa pc:glib-2.0 pc:gstreamer-app-1.0 pc:gtk4 pc:gudev-1.0 pc:libportal pc:libsoup-3.0 pc:speech-dispatcher \
     pc:openxr pc:vulkan pc:webkitgtk-6.0 pc:libsecret-1 ffmpeg-dev \
     bionic_translation-dev art_standalone-dev libandroidfw-dev
 ```
