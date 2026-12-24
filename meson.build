@@ -575,6 +575,7 @@ else
       'src/api-impl-jni/gtk_util.c',
       'src/api-impl-jni/media/android_media_MediaCodec.c',
       'src/api-impl-jni/media/android_media_session_MediaSession.c',
+      'src/api-impl-jni/media/codec_data.c',
       'src/api-impl-jni/views/android_view_View.c',
       'src/api-impl-jni/views/android_view_inputmethod_InputMethodManager.c',
       'src/api-impl-jni/widgets/WrapperWidget.c',
@@ -926,6 +927,15 @@ if not apple
   endif
 
   if ui == 'gtk'
+    native_tests += {
+      'media-codec-data': {
+        'test': 'tests/media/codec_data_test.c',
+        'with': ['src/api-impl-jni/media/codec_data.c'],
+        'args': ['-fsanitize=address'],
+        'link_args': ['-fsanitize=address'],
+      },
+    }
+
     # the interpreter suite's desktop for the settings:notifications row
     executable('fake_notifications', 'tests/interpreter/desktop/fake_notifications.c', dependencies: gio)
   endif

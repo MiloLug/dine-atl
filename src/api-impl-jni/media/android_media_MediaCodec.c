@@ -16,13 +16,13 @@
 #include <libavcodec/avcodec.h>
 #include <libavutil/hwcontext_drm.h>
 #include <libavutil/pixdesc.h>
-#include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 
 #include <stdlib.h>
 
 #include "../defines.h"
 #include "../util.h"
+#include "codec_data.h"
 #include "jni_calls.h"
 #include "../generated_headers/android_media_MediaCodec.h"
 #include "../../libandroid/native_window.h"
@@ -31,28 +31,21 @@
 
 struct ATL_codec_context {
 	AVCodecContext *codec;
-	union {
-		struct {
-			SwrContext *swr;
-			int sample_rate;
-		} audio;
-		struct {
-			struct SwsContext *sws; // for software decoding
-			SurfaceViewWidget *surface_view_widget;
-			size_t extradata_size;
-			uint8_t *extradata;
-		} video;
-	};
+	struct SwsContext *sws; // for software decoding
+	SurfaceViewWidget *surface_view_widget; // a reference; each scheduled frame holds its own
+	struct codec_data extradata;
 };
+
+static gboolean unref_widget(void *widget)
+{
+	g_object_unref(widget);
+	return G_SOURCE_REMOVE;
+}
 
 JNIEXPORT jlong JNICALL Java_android_media_MediaCodec_native_1constructor(JNIEnv *env, jobject this, jstring codec_name)
 {
 	const char *name = (*env)->GetStringUTFChars(env, codec_name, NULL);
 	const AVCodec *codec = avcodec_find_decoder_by_name(name);
-	if (!codec) {
-		printf("Codec %s not found\n", name);
-		exit(0);
-	}
 	(*env)->ReleaseStringUTFChars(env, codec_name, name);
 	if (!codec)
 		return 0;
@@ -61,40 +54,6 @@ JNIEXPORT jlong JNICALL Java_android_media_MediaCodec_native_1constructor(JNIEnv
 	struct ATL_codec_context *ctx = calloc(1, sizeof(struct ATL_codec_context));
 	ctx->codec = codec_ctx;
 	return _INTPTR(ctx);
-}
-
-JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1audio(JNIEnv *env, jobject this, jlong codec, jobject extradata, jint sample_rate, jint nb_channels)
-{
-	struct ATL_codec_context *ctx = _PTR(codec);
-	AVCodecContext *codec_ctx = ctx->codec;
-	jarray array_ref;
-	jbyte *array;
-	void *data;
-
-	printf("Java_android_media_MediaCodec_native_1configure_1audio(%s, %d, %d)\n", codec_ctx->codec->name, sample_rate, nb_channels);
-
-	ctx->audio.sample_rate = sample_rate;
-	codec_ctx->sample_rate = sample_rate;
-	if (nb_channels == 1)
-		codec_ctx->ch_layout = (AVChannelLayout)AV_CHANNEL_LAYOUT_MONO;
-	else if (nb_channels == 2)
-		codec_ctx->ch_layout = (AVChannelLayout)AV_CHANNEL_LAYOUT_STEREO;
-	else {
-		printf("MediaCodec: Unsupported number of channels %d\n", nb_channels);
-		exit(0);
-	}
-
-	if (extradata) {
-		codec_ctx->extradata_size = get_nio_buffer_size(env, extradata);
-		data = get_nio_buffer(env, extradata, &array_ref, &array);
-		codec_ctx->extradata = av_mallocz(codec_ctx->extradata_size + AV_INPUT_BUFFER_PADDING_SIZE);
-		memcpy(codec_ctx->extradata, data, codec_ctx->extradata_size);
-		release_nio_buffer(env, array_ref, array);
-	}
-
-	for (int i = 0; i < codec_ctx->extradata_size; i++) {
-		printf("params->extradata[%d] = %x\n", i, codec_ctx->extradata[i]);
-	}
 }
 
 /*
@@ -174,6 +133,7 @@ static void handle_dmabuftexture_destroy(void *data)
 	av_frame_free(&drm_frame);
 }
 
+// NULL: the frame is still the caller's
 static GdkTexture *import_drm_frame_desc_as_texture(const AVDRMFrameDescriptor *drm_frame_desc, int width, int height, AVFrame *drm_frame)
 {
 	// VA-API drivers may use separate layers with one plane each, or a single
@@ -209,7 +169,7 @@ static GdkTexture *import_drm_frame_desc_as_texture(const AVDRMFrameDescriptor *
 	GdkTexture *texture = gdk_dmabuf_texture_builder_build(builder, handle_dmabuftexture_destroy, drm_frame, &error);
 	if (error) {
 		fprintf(stderr, "Failed to build texture: %s\n", error->message);
-		exit(1);
+		g_error_free(error);
 	}
 	g_object_unref(builder);
 	return texture;
@@ -221,35 +181,19 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1video(JN
 	AVCodecContext *codec_ctx = ctx->codec;
 	jarray array_ref;
 	jbyte *array;
-	int sps_size = 0;
-	int pps_size = 0;
 
 	printf("Java_android_media_MediaCodec_native_1configure_video(%s)\n", codec_ctx->codec->name);
 
-	if (csd0)
-		sps_size = get_nio_buffer_size(env, csd0);
-	if (csd1)
-		pps_size = get_nio_buffer_size(env, csd1);
-
-	size_t extradata_size = sps_size + pps_size;
-	uint8_t *extradata = av_mallocz(extradata_size + AV_INPUT_BUFFER_PADDING_SIZE);
-	if (csd0) {
-		memcpy(extradata, get_nio_buffer(env, csd0, &array_ref, &array), extradata_size);
-		release_nio_buffer(env, array_ref, array);
-	}
-	if (csd1) {
-		memcpy(extradata + sps_size, get_nio_buffer(env, csd1, &array_ref, &array), extradata_size);
-		release_nio_buffer(env, array_ref, array);
-	}
-
-	for (int i = 0; i < extradata_size; i++) {
-		printf("extradata[%d] = %x\n", i, extradata[i]);
-	}
-
 	/* For some reason, using AVCodecContext.extradata doesn't work with livestreams.
 	   As a workaround, we inject the extradata into the first frame. */
-	ctx->video.extradata = extradata;
-	ctx->video.extradata_size = extradata_size;
+	jobject csd[] = {csd0, csd1};
+	for (size_t i = 0; i < ARRAY_SIZE(csd); i++) {
+		if (!csd[i])
+			continue;
+		int size = get_nio_buffer_size(env, csd[i]);
+		codec_data_append(&ctx->extradata, get_nio_buffer(env, csd[i], &array_ref, &array), size);
+		release_nio_buffer(env, array_ref, array);
+	}
 
 	int i = 0;
 	while (1) {
@@ -275,8 +219,7 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1video(JN
 		i++;
 	}
 
-	SurfaceViewWidget *surface_view_widget = SURFACE_VIEW_WIDGET(gtk_widget_get_first_child(_PTR(jc_get_Surface_widget(env, surface_obj))));
-	ctx->video.surface_view_widget = surface_view_widget;
+	ctx->surface_view_widget = g_object_ref(SURFACE_VIEW_WIDGET(gtk_widget_get_first_child(_PTR(jc_get_Surface_widget(env, surface_obj)))));
 }
 
 JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1start(JNIEnv *env, jobject this, jlong codec)
@@ -288,8 +231,6 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1start(JNIEnv *env, 
 		printf("Codec cannot be found");
 	}
 }
-
-#define INFO_TRY_AGAIN_LATER -1
 
 JNIEXPORT jint JNICALL Java_android_media_MediaCodec_native_1queueInputBuffer(JNIEnv *env, jobject this, jlong codec, jobject buffer, jlong presentationTimeUs)
 {
@@ -303,13 +244,10 @@ JNIEXPORT jint JNICALL Java_android_media_MediaCodec_native_1queueInputBuffer(JN
 		pkt = av_packet_alloc();
 		pkt->size = get_nio_buffer_size(env, buffer);
 		pkt->data = get_nio_buffer(env, buffer, &array_ref, &array);
-		if (codec_ctx->codec_type == AVMEDIA_TYPE_VIDEO && ctx->video.extradata_size) {
-			uint8_t *data = pkt->data;
-			pkt->data = av_malloc(pkt->size + ctx->video.extradata_size + AV_INPUT_BUFFER_PADDING_SIZE);
-			memcpy(pkt->data, ctx->video.extradata, ctx->video.extradata_size);
-			memcpy(pkt->data + ctx->video.extradata_size, data, pkt->size);
-			pkt->size += ctx->video.extradata_size;
-			ctx->video.extradata_size = 0;
+		if (ctx->extradata.size) {
+			codec_data_append(&ctx->extradata, pkt->data, pkt->size);
+			pkt->data = ctx->extradata.bytes;
+			pkt->size = ctx->extradata.size;
 		}
 		pkt->pts = presentationTimeUs;
 	}
@@ -320,78 +258,34 @@ JNIEXPORT jint JNICALL Java_android_media_MediaCodec_native_1queueInputBuffer(JN
 	if (buffer) {
 		release_nio_buffer(env, array_ref, array);
 		av_packet_free(&pkt);
+		free(ctx->extradata.bytes); // the decoder copied it
+		ctx->extradata = (struct codec_data){0};
 	}
 	return ret;
 }
 
+// 0, or FFmpeg's error: AVERROR(EAGAIN), AVERROR_EOF after the drain, any other for a broken packet
 JNIEXPORT jint JNICALL Java_android_media_MediaCodec_native_1dequeueOutputBuffer(JNIEnv *env, jobject this, jlong codec, jobject buffer, jobject buffer_info)
 {
 	struct ATL_codec_context *ctx = _PTR(codec);
-	AVCodecContext *codec_ctx = ctx->codec;
 	AVFrame *frame = av_frame_alloc();
-	int ret;
 	jarray array_ref;
 	jbyte *array;
 
-	ret = avcodec_receive_frame(codec_ctx, frame);
+	int ret = avcodec_receive_frame(ctx->codec, frame);
 	if (ret < 0) {
-		if (ret == AVERROR_EOF) {
-			jc_set_MediaCodec_BufferInfo_flags(env, buffer_info, android_media_MediaCodec_BUFFER_FLAG_END_OF_STREAM);
-			jc_set_MediaCodec_BufferInfo_offset(env, buffer_info, 0);
-			jc_set_MediaCodec_BufferInfo_size(env, buffer_info, 0);
-			jc_set_MediaCodec_BufferInfo_presentationTimeUs(env, buffer_info, 0);
-			av_frame_free(&frame);
-			// set the buffer to NULL, so we don't try to render it
-			uint8_t *raw_buffer = get_nio_buffer(env, buffer, &array_ref, &array);
-			*((AVFrame **)raw_buffer) = NULL;
-			release_nio_buffer(env, array_ref, array);
-			return 0;
-		}
-		if (ret != AVERROR(EAGAIN)) {
-			printf("avcodec_receive_frame returned %d\n", ret);
-			printf("frame->data = %p frame->nb_samples = %d\n", frame->data[0], frame->nb_samples);
-		}
 		av_frame_free(&frame);
-		return INFO_TRY_AGAIN_LATER;
+		return ret;
 	}
+
+	// copy frame pointer into data buffer to be read by releaseOutputBuffer function
+	uint8_t *raw_buffer = get_nio_buffer(env, buffer, &array_ref, &array);
+	*((AVFrame **)raw_buffer) = frame;
+	release_nio_buffer(env, array_ref, array);
 	jc_set_MediaCodec_BufferInfo_flags(env, buffer_info, 0);
 	jc_set_MediaCodec_BufferInfo_presentationTimeUs(env, buffer_info, frame->pts);
-
-	if (codec_ctx->codec_type == AVMEDIA_TYPE_AUDIO) {
-		if (!ctx->audio.swr) {
-			printf("ctx->sample_rate = %d\n", codec_ctx->sample_rate);
-			printf("ctx->ch_layout.nb_channels = %d\n", codec_ctx->ch_layout.nb_channels);
-			printf("ctx->sample_fmt = %d\n", codec_ctx->sample_fmt);
-
-			int ret = swr_alloc_set_opts2(&ctx->audio.swr,
-			                              &codec_ctx->ch_layout,
-			                              AV_SAMPLE_FMT_S16,
-			                              ctx->audio.sample_rate,
-			                              &codec_ctx->ch_layout,
-			                              codec_ctx->sample_fmt,
-			                              codec_ctx->sample_rate,
-			                              0,
-			                              NULL);
-			if (ret != 0) {
-				fprintf(stderr, "FFmpegDecoder error: Swresampler alloc fail\n");
-			}
-			swr_init(ctx->audio.swr);
-		}
-		uint8_t *raw_buffer = get_nio_buffer(env, buffer, &array_ref, &array);
-		int outSamples = swr_convert(ctx->audio.swr, &raw_buffer, frame->nb_samples, (uint8_t const **)(frame->data), frame->nb_samples);
-		release_nio_buffer(env, array_ref, array);
-		jc_set_MediaCodec_BufferInfo_offset(env, buffer_info, 0);
-		jc_set_MediaCodec_BufferInfo_size(env, buffer_info, outSamples * 2 * codec_ctx->ch_layout.nb_channels);
-
-		av_frame_free(&frame);
-	} else if (codec_ctx->codec_type == AVMEDIA_TYPE_VIDEO) {
-		// copy frame pointer into data buffer to be read by releaseOutputBuffer function
-		uint8_t *raw_buffer = get_nio_buffer(env, buffer, &array_ref, &array);
-		*((AVFrame **)raw_buffer) = frame;
-		release_nio_buffer(env, array_ref, array);
-		jc_set_MediaCodec_BufferInfo_offset(env, buffer_info, 0);
-		jc_set_MediaCodec_BufferInfo_size(env, buffer_info, sizeof(AVFrame *));
-	}
+	jc_set_MediaCodec_BufferInfo_offset(env, buffer_info, 0);
+	jc_set_MediaCodec_BufferInfo_size(env, buffer_info, sizeof(AVFrame *));
 	return 0;
 }
 
@@ -412,7 +306,11 @@ static gboolean render_frame(void *data)
 		ret = av_hwframe_map(drm_frame, frame, 0);
 		if (ret < 0) {
 			fprintf(stderr, "Failed to map frame: %s\n", av_err2str(ret));
-			exit(1);
+			av_frame_free(&drm_frame);
+			av_frame_free(&frame);
+			g_object_unref(d->surface_view_widget);
+			free(d);
+			return G_SOURCE_REMOVE;
 		}
 		av_frame_free(&frame);
 	} else {
@@ -422,7 +320,11 @@ static gboolean render_frame(void *data)
 	AVDRMFrameDescriptor *drm_frame_desc = (void *)drm_frame->data[0];
 
 	GdkTexture *texture = import_drm_frame_desc_as_texture(drm_frame_desc, drm_frame->width, drm_frame->height, drm_frame);
-	surface_view_widget_set_texture(d->surface_view_widget, texture, FALSE);
+	if (texture)
+		surface_view_widget_set_texture(d->surface_view_widget, texture, FALSE);
+	else
+		av_frame_free(&drm_frame);
+	g_object_unref(d->surface_view_widget);
 	free(d);
 
 	return G_SOURCE_REMOVE;
@@ -433,7 +335,7 @@ static gboolean render_texture(void *data)
 	struct render_frame_data *d = (struct render_frame_data *)data;
 
 	surface_view_widget_set_texture(d->surface_view_widget, d->texture, FALSE);
-
+	g_object_unref(d->surface_view_widget);
 	free(d);
 	return G_SOURCE_REMOVE;
 }
@@ -445,61 +347,59 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1releaseOutputBuffer
 	jbyte *array;
 	AVFrame *frame;
 
-	if (ctx->codec->codec_type == AVMEDIA_TYPE_VIDEO) {
-		AVFrame **raw_buffer = get_nio_buffer(env, buffer, &array_ref, &array);
-		frame = *raw_buffer;
-		*raw_buffer = NULL;
-		release_nio_buffer(env, array_ref, array);
+	AVFrame **raw_buffer = get_nio_buffer(env, buffer, &array_ref, &array);
+	frame = *raw_buffer;
+	*raw_buffer = NULL;
+	release_nio_buffer(env, array_ref, array);
 
-		if (!frame)
-			return;
+	if (!frame)
+		return;
 
-		if (!render) {
-			fprintf(stderr, "skipping %dx%d frame!\n", frame->width, frame->height);
-			av_frame_free(&frame);
-			return;
-		}
-
-		if (!frame->hw_frames_ctx) {
-			const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(frame->format);
-			enum AVPixelFormat gdk_pix_fmt;
-			GdkMemoryFormat gdk_mem_fmt;
-			int stride;
-			if (desc != NULL && (desc->flags & AV_PIX_FMT_FLAG_ALPHA)) {
-				gdk_pix_fmt = AV_PIX_FMT_RGBA;
-				gdk_mem_fmt = GDK_MEMORY_R8G8B8A8;
-				stride = frame->width * 4;
-			} else {
-				gdk_pix_fmt = AV_PIX_FMT_RGB24;
-				gdk_mem_fmt = GDK_MEMORY_R8G8B8;
-				stride = frame->width * 3;
-			}
-
-			// use swscale to convert YUV to RGB
-			ctx->video.sws = sws_getCachedContext(ctx->video.sws, frame->width, frame->height, frame->format,
-			                                      frame->width, frame->height, gdk_pix_fmt, 0, NULL, NULL, NULL);
-			guchar *data_rgb = g_try_malloc0(frame->height * stride);
-			sws_scale(ctx->video.sws, (const uint8_t *const *)frame->data, frame->linesize, 0,
-			          frame->height, (uint8_t *[1]){data_rgb}, (int[1]){stride});
-
-			GBytes *bytes = g_bytes_new_take(data_rgb, frame->height * stride);
-			GdkTexture *texture = gdk_memory_texture_new(frame->width, frame->height, gdk_mem_fmt, bytes, stride);
-			struct render_frame_data *data = malloc(sizeof(struct render_frame_data));
-			data->texture = texture;
-			data->surface_view_widget = ctx->video.surface_view_widget;
-			data->release_time_ns = presentationTimeNs;
-			schedule_render(render_texture, data, texture);
-			g_bytes_unref(bytes);
-			av_frame_free(&frame);
-			return;
-		}
-
-		struct render_frame_data *data = malloc(sizeof(struct render_frame_data));
-		data->frame = frame;
-		data->release_time_ns = presentationTimeNs;
-		data->surface_view_widget = ctx->video.surface_view_widget;
-		schedule_render(render_frame, data, NULL);
+	if (!render) {
+		fprintf(stderr, "skipping %dx%d frame!\n", frame->width, frame->height);
+		av_frame_free(&frame);
+		return;
 	}
+
+	if (!frame->hw_frames_ctx) {
+		const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(frame->format);
+		enum AVPixelFormat gdk_pix_fmt;
+		GdkMemoryFormat gdk_mem_fmt;
+		int stride;
+		if (desc != NULL && (desc->flags & AV_PIX_FMT_FLAG_ALPHA)) {
+			gdk_pix_fmt = AV_PIX_FMT_RGBA;
+			gdk_mem_fmt = GDK_MEMORY_R8G8B8A8;
+			stride = frame->width * 4;
+		} else {
+			gdk_pix_fmt = AV_PIX_FMT_RGB24;
+			gdk_mem_fmt = GDK_MEMORY_R8G8B8;
+			stride = frame->width * 3;
+		}
+
+		// use swscale to convert YUV to RGB
+		ctx->sws = sws_getCachedContext(ctx->sws, frame->width, frame->height, frame->format,
+		                                frame->width, frame->height, gdk_pix_fmt, 0, NULL, NULL, NULL);
+		guchar *data_rgb = g_try_malloc0(frame->height * stride);
+		sws_scale(ctx->sws, (const uint8_t *const *)frame->data, frame->linesize, 0,
+		          frame->height, (uint8_t *[1]){data_rgb}, (int[1]){stride});
+
+		GBytes *bytes = g_bytes_new_take(data_rgb, frame->height * stride);
+		GdkTexture *texture = gdk_memory_texture_new(frame->width, frame->height, gdk_mem_fmt, bytes, stride);
+		struct render_frame_data *data = malloc(sizeof(struct render_frame_data));
+		data->texture = texture;
+		data->surface_view_widget = g_object_ref(ctx->surface_view_widget);
+		data->release_time_ns = presentationTimeNs;
+		schedule_render(render_texture, data, texture);
+		g_bytes_unref(bytes);
+		av_frame_free(&frame);
+		return;
+	}
+
+	struct render_frame_data *data = malloc(sizeof(struct render_frame_data));
+	data->frame = frame;
+	data->release_time_ns = presentationTimeNs;
+	data->surface_view_widget = g_object_ref(ctx->surface_view_widget);
+	schedule_render(render_frame, data, NULL);
 }
 
 JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1flush(JNIEnv *env, jobject this, jlong codec)
@@ -511,10 +411,11 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1flush(JNIEnv *env, 
 JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1release(JNIEnv *env, jobject this, jlong codec)
 {
 	struct ATL_codec_context *ctx = _PTR(codec);
-	if (ctx->codec->codec_type == AVMEDIA_TYPE_VIDEO && ctx->video.sws) {
-		sws_freeContext(ctx->video.sws);
-	}
-
+	sws_freeContext(ctx->sws);
+	free(ctx->extradata.bytes);
+	// this may be the finalizer's thread, and the last reference takes the widget apart
+	if (ctx->surface_view_widget)
+		g_idle_add(unref_widget, ctx->surface_view_widget);
 	avcodec_free_context(&ctx->codec);
 	free(ctx);
 }

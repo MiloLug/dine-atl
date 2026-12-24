@@ -738,12 +738,15 @@ public final class MediaCodec {
 
 		VideoDecoder(MediaFormat format, Surface surface) {
 			codec = native_constructor(codec_info.getName());
+			if (codec == 0)
+				throw new CodecException(UNKNOWN_ERROR, 0, "FFmpeg has no decoder " + codec_info.getName());
 			native_configure_video(codec, csd(format, "csd-0"), csd(format, "csd-1"), surface);
 			native_start(codec);
 		}
 
 		@Override
 		public int send(ByteBuffer packet, long time_us) {
+			// never FAILED: a live stream joined between key frames starts with packets that don't decode
 			return native_queueInputBuffer(codec, packet, time_us) == -OsConstants.EAGAIN ? ATLMediaCodec.WAIT : ATLMediaCodec.OK;
 		}
 
@@ -758,8 +761,10 @@ public final class MediaCodec {
 			int result = native_dequeueOutputBuffer(codec, output, info);
 			if (drained && result == AVERROR_EOF)
 				return ATLMediaCodec.END;
-			if (result != 0) // after the drain only another call gets past a packet that didn't decode
-				return drained && result != -OsConstants.EAGAIN ? ATLMediaCodec.FAILED : ATLMediaCodec.WAIT;
+			if (result == -OsConstants.EAGAIN)
+				return ATLMediaCodec.WAIT;
+			if (result != 0)
+				return ATLMediaCodec.FAILED;
 			if (decoded_format == null)
 				decoded_format = format;
 			return ATLMediaCodec.OK;

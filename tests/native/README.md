@@ -127,6 +127,8 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   gain, rate, a file's own rate, loops with no gap, the last frame, pause and resume, voices summed,
   mono and surround, 128 voices, a sound unloaded under a voice, the 1 MB cap's numbers, failed
   loads); source `tests/media/voices_test.c`.
+- `media-codec-data` (gtk): the join of a video's csd-0 and csd-1 under AddressSanitizer, each of its own
+  size; source `tests/media/codec_data_test.c`.
 - `media-desktop-codec` (gtk): the `desktop-linux` audio decoders on the packets of a 440 Hz tone: every
   frame of AAC, HE-AAC, MP3, Opus and FLAC, times, a packet's frames in parts, a full decoder, a broken
   packet, flush and drain, AAC with ADTS headers; source `tests/media/desktop_codec_test.c`.

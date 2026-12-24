@@ -829,6 +829,9 @@ dev.dine.framework.media.TextToSpeechTest#testLanguagesAndVoices
 dev.dine.framework.media.TextToSpeechTest#testParameters
 dev.dine.framework.media.TextToSpeechTest#testTextLimits
 dev.dine.framework.media.TextToSpeechTest#testUtterancesInOrder
+dev.dine.framework.media.VideoCodecTest#testADecoderFFmpegDoesNotHave
+dev.dine.framework.media.VideoCodecTest#testAReleaseWithFramesScheduled
+dev.dine.framework.media.VideoCodecTest#testBrokenPacketsBehindFullOutputs
 dev.dine.framework.permissions.RuntimePermissionsTest#testADeniedHostDeniesRecordAudio
 dev.dine.framework.permissions.RuntimePermissionsTest#testADeniedHostIsNotAsked
 dev.dine.framework.permissions.RuntimePermissionsTest#testAFragmentsRequestAndRationale

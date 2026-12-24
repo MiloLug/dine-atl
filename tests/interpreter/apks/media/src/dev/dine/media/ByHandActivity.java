@@ -8,6 +8,8 @@ import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.AudioTrack;
+import android.media.MediaCodec;
+import android.media.MediaFormat;
 import android.media.MediaPlayer;
 import android.media.MediaRecorder;
 import android.media.SoundPool;
@@ -16,10 +18,17 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.speech.tts.TextToSpeech;
+import android.view.Surface;
+import android.view.SurfaceView;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 
 /* For the checks a person makes by ear or by hand (no row starts it): "Start tone" plays a 440 Hz
@@ -30,7 +39,9 @@ import java.util.Locale;
  * listener logging what it hears; "Record 1 s" asks for RECORD_AUDIO and logs a second's frames
  * and their peak; the speech buttons speak through one TextToSpeech, a burst of two in turn, and
  * "Stop speech" cuts it off; the play buttons loop a file or play a stream through one MediaPlayer, "Play
- * with focus" the m4a under a GAIN request, "Play left" to the left side only. Lines start "media: by-hand ". */
+ * with focus" the m4a under a GAIN request, "Play left" to the left side only; "Show clip" shows
+ * a moving test picture under itself for 5 s, decoded by MediaCodec, where video decoders exist (gtk).
+ * Lines start "media: by-hand ". */
 public class ByHandActivity extends Activity {
 	private static final int RATE = 48000;
 	// the tone's thread; a stop clears it, so a quick restart can't keep the old one playing
@@ -39,12 +50,14 @@ public class ByHandActivity extends Activity {
 	private int wav, ogg, looping;
 	private TextToSpeech speech;
 	private MediaPlayer media;
+	private SurfaceView clip; // null before the first "Show clip": only gtk can make one
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
 		LinearLayout layout = new LinearLayout(this);
 		layout.setOrientation(LinearLayout.VERTICAL);
+		button(layout, "Show clip", () -> showClip(layout));
 		Button start = new Button(this);
 		start.setText("Start tone");
 		start.setOnClickListener(v -> {
@@ -151,6 +164,85 @@ public class ByHandActivity extends Activity {
 		if (media != null)
 			media.release();
 		media = null;
+	}
+
+	private void showClip(LinearLayout layout) {
+		MediaCodec codec;
+		try {
+			codec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
+		} catch (IOException e) {
+			MainActivity.log("by-hand clip " + e);
+			return;
+		}
+		if (clip == null) {
+			clip = new SurfaceView(this);
+			layout.addView(clip, 1, new LinearLayout.LayoutParams(320, 240));
+		}
+		Surface surface = clip.getHolder().getSurface();
+		new Thread(() -> {
+			try {
+				MainActivity.log("by-hand clip frames " + decode(codec, surface));
+			} catch (IOException | IllegalStateException e) {
+				MainActivity.log("by-hand clip " + e);
+			}
+			codec.release();
+		}).start();
+	}
+
+	private int decode(MediaCodec codec, Surface surface) throws IOException {
+		List<byte[]> packets = clipPackets();
+		codec.configure(MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, 160, 120), surface, null, 0);
+		codec.start();
+		MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+		long start = System.nanoTime() + 200 * 1000000L;
+		int count = 5 * packets.size(), next = 0, frames = 0;
+		for (;;) {
+			int input = next < count ? codec.dequeueInputBuffer(0) : -1;
+			if (input >= 0) {
+				byte[] packet = packets.get(next++ % packets.size());
+				codec.getInputBuffer(input).put(packet);
+				codec.queueInputBuffer(input, 0, packet.length, 0, next == count ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0);
+			}
+			int output = codec.dequeueOutputBuffer(info, 10000);
+			if (output < 0)
+				continue;
+			boolean frame = info.size > 0;
+			if (frame) {
+				long due = start + frames++ * 100 * 1000000L;
+				SystemClock.sleep(Math.max(0, (due - System.nanoTime()) / 1000000 - 20));
+				codec.releaseOutputBuffer(output, due);
+			} else {
+				codec.releaseOutputBuffer(output, false);
+			}
+			if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0)
+				return frames;
+		}
+	}
+
+	// a packet ends with its slice, the one there is per frame
+	private List<byte[]> clipPackets() throws IOException {
+		ByteArrayOutputStream all = new ByteArrayOutputStream();
+		try (InputStream in = getResources().openRawResource(R.raw.clip)) {
+			byte[] some = new byte[8192];
+			for (int n; (n = in.read(some)) > 0;)
+				all.write(some, 0, n);
+		}
+		byte[] bytes = all.toByteArray();
+		List<byte[]> packets = new ArrayList<>();
+		int from = 0;
+		boolean slice = false;
+		for (int i = 0; i + 3 < bytes.length; i++) {
+			if (bytes[i] != 0 || bytes[i + 1] != 0 || bytes[i + 2] != 1)
+				continue;
+			if (slice) {
+				packets.add(Arrays.copyOfRange(bytes, from, i));
+				from = i;
+			}
+			int type = bytes[i + 3] & 0x1f;
+			slice = type == 1 || type == 5;
+		}
+		packets.add(Arrays.copyOfRange(bytes, from, bytes.length));
+		return packets;
 	}
 
 	@Override
