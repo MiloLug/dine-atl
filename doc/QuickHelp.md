@@ -1,234 +1,80 @@
-#### quick guide to implementing as-of-yet uinmplemented android APIs to make a new app work
+# Changing dine-atl
 
-If you try to run any random android app using the translation layer, you will most likely encounter errors 
-telling you that some class/interface/function doesn't exist. If you wish to help improve the translation layer 
-by adding support for the missing APIs (and if not you, who will), then read ahead :)
+How to do the common changes, with the rules the code follows. `Architecture.md` explains the parts. Commands
+run in the superproject's root unless the text says otherwise.
 
-##### simplest case: stubbing
+## AOSP first
 
-In a lot of cases, the functionality of the missing APIs is not really relevant to you. And even when it is, 
-you would probably prefer to first get the app to launch without errors. With a lot of APIs, you can get away 
-with writing stubs.
+A class or a native comes from AOSP where that works. It is written by hand only where Android's code would
+need Android's services: the activity manager, the window manager, the media server. A port may come from any
+release, also one newer than the API level that ATL reports.
 
-What is a stub? Well, the simplest stub would be an empty class, like this:
-`src/api-impl/android/webkit/WebView.java:`
-```Java
-package android.webkit;
+- A copied file keeps AOSP's header, which also names the AOSP file and its tag, and says whether it is
+  modified.
+- A file with ported parts starts with a "Portions Copyright" notice for them.
+- Each port gets a row in [`AOSP.md`](AOSP.md), whose first paragraphs have the exact rules and the command
+  that fetches a file at a tag.
 
-public class WebView {
-}
-```
+## A new framework class
 
-This should fix the "no such class" error, and let you get further in your attempt to simply launch the app.  
+1. Put the file into `src/api-impl`, in the folder of its package. The build compiles the whole folder; there
+   is no list to edit.
+2. Port it, or write it. A public method that can't work here does what Android documents for a device without
+   the feature.
+3. Keep state that belongs to an app in the app's own objects (`android.atl.ATLLoadedApp` leads to them), not
+   in static fields: the headless and iOS builds run several apps in one VM.
+4. Build with `tools/dine linux build atl`.
 
-__NOTE__: you may also get a "no such class" error for a class inside the app, caused by that class being 
-a descendant of some android class that we're missing. Decompiling the app with e.g `jadx` should help
-you figure out what class you need to stub out.
+Stand-ins for Google's code don't go there. A class that replaces one in the APK goes into `src/ghax`, code of
+a package that is preinstalled on phones into `src/gstub`. Five older stand-ins are in `src/api-impl` all the
+same: [`GooglePlayLibraries.md`](GooglePlayLibraries.md).
 
-If the app uses a non-default constructor, you will need to provide that as well (empty is fine), and you will 
-need to provide stub classes for any types used for paramters.
+## A framework resource
 
-Since the class was needed, it's pretty likely that up next you will get a "no such method" error.  
-(`java.lang.NoSuchMethodError: No [static] method [method_name]([parameters])[return type] in class L[class]`)  
-The easiest case is a void method:
-```Java
-package android.webkit;
+`res/framework-res/` has AOSP's resource folders, the manifest and `ids.txt`. The build makes
+`framework-res.apk`, `android.R`, `android.Manifest` and `com.android.internal.R` from it with `aapt2`. None
+of these is tracked, and nobody edits them.
 
-import android.content.Context;
+1. Change or add the resource under `res/framework-res/res/`. A public one has its id in a `<public>` line in
+   `res/framework-res/res/values/`. A private one that our Java code names needs a `java-symbol` line in
+   `symbols.xml` there; without it `com.android.internal.R` has no field for it.
+2. Build. `ids.txt` lists every resource with its id, and the build stops when the package and the list
+   differ: a new resource, a removed one, a changed public id. The message names the lines and prints the
+   command that writes the list anew (`build-aux/framework_res.py --update-ids`).
+3. Read the change of `ids.txt` before you keep it. The id of a resource that stays must never change:
+   compiled apps and layouts hold the numbers.
 
-public class WebView {
-	public void doSomething(Context context) {
-	}
-}
-```
-Here, all that you need to take care of is that at `src/api-impl/android/content/Context.java`, you have at minimum 
-a stub class.
+## A new native
 
-Unfortunately, in the WebView case, the method that an app was trying call wasn't returning `void`. If this is 
-the case, your best case scenario is that you can return some sort of value that will make you progress further. 
-For example, if a method is called DoWeHaveInternetConnection, it's pretty likely that upon decompiling 
-the app (e.g with `jadx`), you will find that returning `false` from that function makes the app decide 
-not to attempt to use Internet-related APIs (which you might not feel like implementing at the moment).  
-Sadly, in our case, the return type is an Object. If that's the case, and the Object is of a type not yet 
-implemented, you can try simply making a stub class for said object, and then returning `null`.
+`src/shared/android_widget_ProgressBar.c` is a short example of the whole way.
 
-```Java
-package android.webkit;
+1. Declare the method `native` in Java. The build writes its C prototype to
+   `src/api-impl-jni/generated_headers/<class>.h`, with `_` for each `.` of the class name. These headers are
+   tracked by git: a change of a native changes its header too.
+2. Write the function in `src/shared/<class>.c`, and include the generated header there: then the compiler
+   checks the signature. A new file goes into `shared_sources` in `meson.build`.
+3. Turn the arguments into C types and call a slot. `src/api-impl-jni/defines.h` has the macros: `_INTPTR`
+   makes a `jlong` of a pointer, `_PTR` turns it back, `_REF` and `_WEAK_REF` make global references.
+4. Build the gtk build, the headless one, then iOS. iOS takes the headers from the source tree, and the jars
+   and `jni_calls` from the installed gtk build.
 
-import android.content.Context;
+A native that is no use without GTK can stay in `src/api-impl-jni/`, in the gtk build's sources. In the other
+builds Java then gets an `UnsatisfiedLinkError`.
 
-// the only reason we need to implement this is that some app developers are such scumbags that they try to use this for tracking purposes
-public class WebView {
-	public WebView (Context context) {
-	}
+## A slot call
 
-	public WebSettings getSettings() {
-		return null;
-	}
-}
+1. Declare the function in `src/slots/<slot>.h`, with C types only: no JNI, no GTK, no UIKit. Its comment says
+   what the signature can't: who frees, which thread calls.
+2. Implement it in each backend of that slot under `src/backends/<slot>/`, `none` included. Only the linker
+   notices a missing one, and each build links one backend per slot, so all three have to be built. The iOS
+   build is a static library and links nothing: there it shows only when Dine is linked, in
+   `tools/dine ios run`.
+3. An event that goes up to Java gets a function in `src/shared/upcall.h`. The backend calls that, not Java.
 
-```
-this will obviously only work when the app checks for NULL, and decides to abandon whatever it was planning to 
-do when NULL is returned. (and you don't mind that it does so)
+The rules for slots are in the superproject's [`notes/atl-port.md`](../../notes/atl-port.md), "Interface
+rules".
 
-When that's not an option, simply return a new instance of the stub class:
-```Java
-package android.webkit;
-
-import android.content.Context;
-
-// the only reason we need to implement this is that some app developers are such scumbags that they try to use this for tracking purposes
-public class WebView {
-	public WebView (Context context) {
-	}
-
-	public WebSettings getSettings() {
-		return new WebSettings();
-	}
-}
-```
-
-This might be enough, but quite often, the returned Object's methods are called by the app. If that's the case,
-simply create stub methods in that class same as we did above, and after a few iterations you should get to the
-end of the rabbit hole.
-
-__NOTE__: exceptions like `java.lang.NoSuchMethodException` may sometimes not provide information about what class
-the method is supposed to be in (not even with the "or it's superclasses" disclaimer). If that happens, you will
-again need to decompile the app's code and look around the place mentioned in the stack trace for calls to a method
-of the name mentioned.
-
-__NOTE__: in some cases, such as with enums and interfaces, you should be able to simply copy the APACHE-licensed
-android code. With interfaces, you might want to comment out any methods not needed for the app you are trying
-to get to work in order to cut down on the amount of stubbing you need to do. This also applies to simple
-utilty classes (e.g. `android.util.Rational`).
-
-Random Layout widgets can also mostly be copied from AOSP, with minor changes and maybe some commenting out
-of things that make the code not compile (if they turn out to have been important, can always fix them properly later)
-
-__IMPORTANT__: run `clang-format --style="{BasedOnStyle: InheritParentConfig, ReflowComments: IndentOnly}"`
-(see CodeStyle.md) on any AOSP file that you are importing; manual code style changes are not required, but this
-simple automatic step is. Make sure to run this before making any changes to the code, since e.g commented out
-sections do not get reformatted by `clang-format`. __NOTE__: it is strongly suggested that you move operators
-at the ends of lines to the next line, otherwise clang-format will collapse the whole line.
-
-##### intriguing case: widgets
-
-There are two basic types of widgets (Views): containers (Layouts) and the rest.
-
-Initially all container widgets were backed by Gtk container widgets. As this caused lots of behaviour diffeneces with AOSP,
-we have instead implemented the API of ViewGroup, which is the super class of all container widgets. This allows to more or
-less completely reuse specialized container widget implementation from AOSP source code.
-
-To implement any other widget, copy a widget that is closest to what you're looking for, and if Gtk has 
-a better approximation for your widget, then change to that as the backing Gtk widget. If Gtk doesn't have 
-anything close enough, you will need to implement your own widget. You might need to do that anyway, and wrap 
-the close-enough Gtk widget, since subclassing is mostly not possible in Gtk.
-
-__NOTE__: We now support widgets implemented fully in Java quite well, since that is necessary
-to support most modern apps, so you can also copy widgets from AOSP with varying level of success.
-If the the implementation details can in principle be relied upon by apps, this may in fact be necessary.
-(In that case, the following doesn't apply.)
-
-###### case study: ImageView
-
-`src/api-impl/android/widget/ImageView.java`
-```Java
-package android.widget;
-```
-↑ most widgets are in this package, but not all of them are
-```Java
-import android.util.AttributeSet;
-import android.content.Context;
-
-import android.view.View;
-```
-↑ any widget will need to import these
-```Java
-public class ImageView extends View {
-	public ImageView(Context context, AttributeSet attrs) {
-		this(context, attrs, 0);
-	}
-
-	public ImageView(Context context) {
-		this(context, null);
-	}
-
-	public ImageView(Context context, AttributeSet attrs, int defStyleAttr) {
-		super(context, attrs, defStyleAttr);
-
-		haveCustomMeasure = false;
-```
-↑ TODO: explain this
-```Java
-		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.ImageView, defStyleAttr, 0);
-		setImageDrawable(a.getDrawable(com.android.internal.R.styleable.ImageView_src));
-		setScaleType(scaletype_from_int[a.getInt(com.android.internal.R.styleable.ImageView_scaleType, 3 /*CENTER*/)]);
-		a.recycle();
-```
-↑ you will probably want to add this stuff at a later point, here we apply properties from layout xml files
-```Java
-	}
-
-	@Override
-	protected native long native_constructor(Context context, AttributeSet attrs);
-```
-↑ at least these will be needed for any widget
-```Java
-	public /*native*/ void setImageResource(final int resid) {}
-	public void setAdjustViewBounds(boolean adjustViewBounds) {}
-
-	public void setScaleType(ScaleType scaleType) {}
-
-    public enum ScaleType { ... }
-}
-```
-↑ you might need some stubs, don't fall into the trap of thinking that you need to immediately implement everything
-
----
-
-`src/api-impl-jni/widgets/android_widget_ImageView.c`
-```C
-#include <gtk/gtk.h>
-
-#include "../defines.h"
-#include "../util.h"
-
-#include "WrapperWidget.h"
-
-```
-↑ every widget will be under `src/api-impl-jni/widgets/` and will have these includes
-```C
-#include "../generated_headers/android_widget_ImageView.h"
-```
-↑ this is the jni-generated header file (btw, t's name is what dicates the name of this .c file)
-↓ native constructor
-```C
-JNIEXPORT jlong JNICALL Java_android_widget_ImageView_native_1constructor(JNIEnv *env, jobject this, jobject context, jobject attrs)
-{
-	GtkWidget *wrapper = g_object_ref(wrapper_widget_new());
-```
-↑ the wrapper widget is required, it's expected by generic functions operating on widgets; the purpose is to allow for things like background image
-handling for cases where we can't subclass the backing widget itself
-```C
-	GtkWidget *image = gtk_picture_new();
-```
-↑ here we create the actual backing Gtk widget.
-```C
-	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), image);
-	wrapper_widget_set_jobject(WRAPPER_WIDGET(wrapper), env, this);
-```
-↑ put the widget in the wrapper
-```C
-	return _INTPTR(image);
-```
-↑ the Java constructor will set the `widget` member of the View-derived class to the pointer to our widget that we return here; 
-this will then be passed to other native functions that will operate on the backing widget.
-```C
-}
-
-```
-
-##### calling Java from C
+## calling Java from C
 
 C code calls Java through typed wrappers, never through `FindClass` or `GetMethodID`. To call a method, read
 a field or make an object that no C code uses yet:
@@ -254,3 +100,121 @@ member stops it with the line of the list, and a wrong number of arguments doesn
 - No exception may be pending when a wrapper is called. One that the Java method throws stays pending.
 - `jc_class` returns a reference that the table owns: don't delete it.
 - `jc_overrides(env, view, JC_View_onDraw)` says whether the object's class has its own version of a method.
+
+After a call that may throw, `exit_on_exception` (`src/api-impl-jni/util.h`) treats the exception as uncaught
+by the app: it prints it and ends the process with exit code 10. Where Android would go on,
+`clear_app_exception` prints and clears it.
+
+`tools/dine test unit` checks these rules: it fails on a raw lookup in the C code and on a member in the list
+that no C code uses.
+
+## Where a test goes
+
+| The change | Suite | Place |
+|---|---|---|
+| what an `android.*` API returns or does | `tools/dine test framework` | `tests/framework/<suite>/`, JUnit 3 |
+| what an app shows, input, back, windows, several apps | `tools/dine test interpreter` | `tests/interpreter/`: a scenario in Python, an APK in `apks/` |
+| C code without a VM: a loop, a backend, a service | `tools/dine test native` | `tests/<part>/<name>_test.c`, and an entry in `meson.build` |
+| install, query and removal of packages | `tools/dine test package` | `tests/package/` |
+
+The folders `framework`, `interpreter`, `native` and `package` under `tests/` have a README each. A new test
+has to pass. `--update-expectations`, in a run without a filter, adds it to the suite's list, so that a later
+run without it counts as a regression: [`tests/harness/README.md`](../../tests/harness/README.md),
+"Baselines". Let a new test fail once without your change.
+
+## Code style
+
+AOSP's files keep AOSP's formatting, also where we changed them. This is for our own C and Java. No tool
+checks it.
+
+Both languages:
+
+- Tabs for indentation.
+- `if (x)`, `for (…)`, `while (…)`, `switch (…)`: a space before the parenthesis. None in a call: `f(x)`.
+- The brace of an `if`, a loop or a `switch` is on the same line, and so is `} else {`.
+- No braces round a body of one line.
+- There is no fixed limit for a line; most stay under 140 columns.
+- A new file starts with `SPDX-License-Identifier: MIT` in a comment.
+- A comment says what the code can't show: a trap, who owns something, which thread calls.
+
+C and Objective-C:
+
+- The opening brace of a function is on a line of its own.
+- `type *name`, with the star at the name.
+- `snake_case` for functions, variables and types; `UPPER_CASE` for macros and enum values. A slot's functions
+  start with the slot's name: `ui_view_layout`, `loop_main_post`.
+- `struct foo` is written out, without a typedef.
+- `static` for everything that only one file uses.
+- `bool` from `<stdbool.h>`; `if (!p)` rather than a comparison with `NULL`.
+- Headers have include guards.
+
+```c
+static struct entry *entry_find(struct entry *first, int id)
+{
+	for (struct entry *entry = first; entry; entry = entry->next) {
+		if (entry->id == id)
+			return entry;
+	}
+	return NULL;
+}
+```
+
+Java:
+
+- The opening brace of a class or a method is on the same line.
+- `camelCase` for methods. Classes that belong to ATL and not to Android are named `ATL…`; most are in
+  `android.atl`.
+
+## Running an app
+
+From the installed gtk build, in the superproject's root:
+
+```sh
+source env.sh
+DINE_PREFIX=$PWD/out/linux/appdata android-translation-layer third_party/apks/demo_app.apk -X -Xint
+```
+
+`-l <class>` starts another activity than the launcher's; the package's parts are separated by `/` or `.`:
+`-l com/example/demo_application/MainActivity`. `--help` lists the other options.
+
+The headless build runs from its build folder. With `-c` it takes commands on stdin; an unknown one, such as
+`help`, prints the list:
+
+```sh
+source env.sh
+APK=$PWD/third_party/apks/demo_app.apk
+export DINE_PREFIX=$PWD/out/linux/appdata-headless RUN_FROM_BUILDDIR=1
+cd out/linux/build/dine-atl-headless
+./android-translation-layer -c -X -Xint "$APK"
+```
+
+For breakpoints, the view tree and taps by script there is `tools/dine dbg` (the superproject's
+[`README.md`](../../README.md)). `JDWP_LISTEN` lets a Java debugger attach. `Envs.md` has more switches.
+
+## Reading the log
+
+What an app logs with `android.util.Log`, and what the framework logs, goes to the terminal:
+
+```
+I/Activity( 1234): onResume
+```
+
+That is the priority, the tag, the process id and the message. Lines below `I` (info) are left out by default.
+`ANDROID_LOG_TAGS` changes that with a list of `tag:priority`, where `*` is every other tag, and the
+priorities are `v`, `d`, `i`, `w`, `e`, `f` and `s` for silent:
+
+```sh
+ANDROID_LOG_TAGS='*:v' …               # everything
+ANDROID_LOG_TAGS='*:s Activity:i' …    # one tag only
+```
+
+`ANDROID_PRINTF_LOG=process` puts the process id before the message and the tag behind it.
+
+Lines without that form come from C code. Some to know:
+
+- `<slot>: none …`: the build has the `none` backend for a slot, and the app used it. Each call prints this
+  once.
+- `java.lang.UnsatisfiedLinkError`: the build has no such native. Many natives are in the gtk build only.
+- `atl: app exception cleared:`: an exception that Java code threw to C, with its stack trace; the app goes
+  on.
+- Exit code 10: an exception that the app didn't catch. Its stack trace is above.

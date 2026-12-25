@@ -1,10 +1,6 @@
-# build artifacts
-build/
-builddir/
+# Python's cache, from the build scripts and the test harness
 __pycache__/
-
-# meson wraps: fetched at setup
-subprojects/*/
-!subprojects/packagefiles/
-subprojects/packagecache/
-subprojects/.wraplock
+# what meson downloads or writes beside the wraps
+/subprojects/*
+!/subprojects/*.wrap
+!/subprojects/packagefiles/

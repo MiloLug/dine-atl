@@ -1,52 +1,191 @@
-#### directory structure
-`doc/` - documentation
-`src/api-impl/` - Java code implementing the android APIs
-`src/api-impl-jni/` - C code implementing things which it doesn't make sense to do in Java (ideally this would be most things); natives not yet behind a slot, which build only with ui=gtk
-`src/slots/` - the C headers of the subsystem boundaries: `ui.h` (windows, views, dialogs, text input), `gfx.h` (Canvas, Paint, Path, Bitmap), `loop.h` (the main-thread loop), `host.h` (task moves, screen on, brightness, the gesture exclusion, the app's end, another app's service), `device.h` (sensors, the vibrator, the network, the host's access, location: the machine itself, the same for every app), `system.h` (what the OS keeps or runs for apps: the clipboard, the keystore, the wallpaper, push), `media.h` (sound: output and input streams, SoundPool's sounds and voices, the audio session, the volume, speech; players of files and streams, audio decoders, a file's tracks and tags) and `shell.h` (what the OS opens for apps: links and files, the share sheet, the file picker, MIME types)
-`src/backends/<slot>/<name>/` - the implementations of a slot, chosen by meson options: `ui` (`gtk`, `headless`, `uikit`, with `records` shared by the last two), `gfx` (`gsk`, `record`, `coregraphics`; `cairo` is the CPU painter that `gsk` and `record` share), `loop` (`glib`, `poll`, `cfrunloop`), `host` (`gtk`, `cli`, `embedded`), `device`, `media`, `system` and `shell` (`desktop-linux`, `none`, `ios`; the `none` backends share `src/backends/none_log.c`)
-`src/shared/` - C that no toolkit or OS owns: the start phases, the app records, activity lifecycle, upcalls into Java, the window registry, insets and navigation, the `device` slot's services (event delivery on one VM thread, the sensor, vibrator, connectivity, host access and location services every app shares), the `media` slot's services (each app's tracks, recorders, sounds, speech, players, decoders and extractors, the host's interruptions, the voice mixer two backends share), the clipboard and push services, the picked files' grants and picks, the runtime permissions' wait for the host's access and their temporary reset marker (:=general-todo::DINE-18=:), the platform slots' test hooks, and JNI glue for classes whose natives sit behind a slot
-`src/libandroid/` - C code implementing `libandroid.so` (this is needed by most JNI libs which come with android apps)
-`src/main-executable` - code for the gtk host's executable, which sets stuff up (including the JVM) and launches the activity specified on the cmdline
-`src/test-runner/` - Java code for test-runner.jar, which contains helpers for instrumentation / testing; taken from AOSP with some changes
-`res/framework-res/` - sources for framework-res.apk (taken from AOSP, heavily pruned to remove anything not used by apps)
-`res/fonts.xml` - fonts.xml taken from AOSP
+# Architecture
 
-#### philosophy
+How an APK's code runs on dine-atl, from the start of the process down to the host's toolkit. The design rules
+behind it are in the superproject's [`notes/atl-port.md`](../../notes/atl-port.md).
 
-companion infographic for this section:
-`doc/android_translation_architecture.svg`
+```
+the app: its dex code, resources and, on gtk, its .so files
+        |
+android.* in Java            src/api-impl/      one implementation for every build
+        |  JNI
+shared natives               src/shared/, a part of src/api-impl-jni/
+        |  C calls down      src/slots/*.h      ^ upcalls: src/shared/upcall.h
+backends                     src/backends/<slot>/<name>/
+        |
+GTK, UIKit, or records for tests; the OS
+```
 
-We believe that the cleanest approach for supporting android apps on desktop
-Linux platforms is to make a chirurgical cut on the android platform stack
-as close to the apps themselves as possible, and sew on a new implementation
-of whatever we have cut off.
+Everything runs in one process, in one VM: ART with libcore, from `dine-art`. There is no system server. What
+Android does in other processes, such as the package manager, the clipboard service or window management, is
+Java or C code in the app's own process here, or the host's service.
 
-If you glance at the companion infographic, you can see that the place where
-we chose to make the cut is directly between the Apps and the Java APIs
-provided by the android frameworks. (additionally, for apps with native
-components, we also keep just the respective .so files from those apps
-and provide implementations/shims for the system libraries they are linked
-against)
+## The source
 
-#### current control flow (in broad strokes)
+| Folder | Has |
+|---|---|
+| `src/api-impl/` | the framework in Java: `android.*`, some `androidx`, `com`, `javax` and `org` classes. Classes named `android.atl.ATL…` are the layer's own |
+| `src/api-impl-jni/` | JNI helpers (`util.h`, `defines.h`), portable natives (resources, SQLite, log, message queue), and natives only the gtk build has |
+| `src/shared/` | natives and services that every build shares; they call the slots |
+| `src/slots/` | the C interface of each slot |
+| `src/backends/` | the implementations of the slots |
+| `src/jni_calls/` | the list of Java members that C calls, from which the build makes typed wrappers |
+| `src/libandroid/` | the NDK's libraries for apps' native code; gtk build only |
+| `src/main-executable/` | the gtk build's program |
+| `src/gstub/`, `src/ghax/` | stand-ins for Google's packages: code of Google's preinstalled packages, and classes that replace those an app brings |
+| `src/test-runner/` | `android.test` classes for apps started with `--instrument` |
+| `res/` | the framework's resources, and `fonts.xml` |
+| `protocol/` | Wayland protocols for the on-screen keyboard; gtk build only |
 
-The gtk host is `src/main-executable/main.c`. The cli (`src/backends/host/cli/`) and embedded
-(`src/backends/host/embedded/`) hosts run the same phases (`atl_*`, `src/shared/startup.c`) with
-their own loop and window. The cli host runs each app's loop (`loop_main_run`) on a thread of its
-own (`run_app`); the embedded host's `atl_embedded_main` runs it on its caller's thread, which Dine's
-artbridge makes, one per app.
+## Hosts
 
-1. the user executes the main executable (`android-translation-layer`)
+The host is what starts the VM and the apps. It is a slot like the others (`src/slots/host.h`), and also holds
+the entry point:
 
-2. `main` sets up a GtkApplication (a run with `--package` takes the package as its id) and calls
-   `g_application_run`, whose `open` (APKs given) or `activate` (`--package`) handler calls `start_app`
+| Host | Entry | Apps in one VM |
+|---|---|---|
+| `gtk` | `src/main-executable/main.c`, a `GtkApplication` | one |
+| `cli` | `src/backends/host/cli/main.c`, for the headless build | one or more |
+| `embedded` | `src/backends/host/embedded/atl_embedded.h`, a C API; the app that embeds ATL owns the VM. On iOS this is Dine | one or more |
 
-3. `start_app`:
-	1. `atl_prepare`: opens the prefix and finds api-impl.jar, framework-res.apk and, for `--instrument`, the test runner's jar
-	2. `atl_vm_start`: creates the VM with those on the classpath (the app's APKs aren't on it), sets the screen's size and density, loads `libtranslation_layer_main.so` with the framework's class loader (so the classes that declare the native methods can use them)
-	3. `atl_app_new` and `atl_app_prepare`: `ATLInstaller.prepareApp` installs the given APKs unless the registry holds them already, or looks `--package` up, and returns the app's record (`ATLLoadedApp`, with the app's own class loader); the app's data dir is made
-	4. builds the GtkApplicationWindow with its stack of activities and extracts the app's native libraries
-	5. `atl_app_create`: joins the calling thread to the app, makes its main Looper, applies a Home, front or night mode that was set before the start, and calls `ATLLoadedApp.start`, which makes the Application, creates the manifest's content providers and calls `Application.onCreate`
-	6. `atl_activity_create_main`: `Activity.createMainActivity` creates the `-l` activity or, without one, the manifest's launcher activity (with `--instrument`, the Instrumentation is created instead and starts the activities itself)
-	7. presents the window and calls `activity_start`, which runs the activity's lifecycle (only `onCreate` while the task is in the back)
-	8. returns to the glib main loop - at this point whatever happens is event-driven
+Every host goes through the same steps, which are in `src/shared/startup.c`:
+
+1. **Prefix.** Open the folder with the installed packages, `$DINE_PREFIX`.
+2. **VM.** Create it with `api-impl.jar` and `framework-res.apk` on the class path, and load ATL's native
+   library, `translation_layer_main`. The embedded host leaves the creation to the app around it.
+3. **Package.** `android.atl.ATLInstaller` finds the package in the prefix's registry (`registry.sqlite`). An
+   APK given by path is installed first unless the registry has it. The result is an `ATLLoadedApp`: one app
+   in the VM, with its class loader, resources, managers and thread group. Its C half is `struct atl_app`
+   (`src/shared/app.h`).
+4. **App.** On the thread that becomes the app's Android main thread: prepare the main `Looper`, make the
+   `Application`, then the content providers, call `Application.onCreate`, then create and start the first
+   activity, or the instrumentation.
+
+State of an app belongs to its `ATLLoadedApp`, never to a static field, since the VM may run several apps.
+Every thread an app starts is in the app's thread group, and ART hands C the app of the calling thread
+(`atl_app_current`).
+
+## Java
+
+`src/api-impl` is one jar for all builds. Most of it is AOSP's code, unmodified or with small changes;
+`AOSP.md` lists the fork's own ports; AOSP files that came with upstream carry AOSP's header. Code of our own
+stands where AOSP's would talk to a system service.
+
+An app's class loader has the framework's as its parent, so a framework class always wins over a class of that
+name in the APK. The app's own path starts with `ghax.jar`, whose classes replace Google's in the APK, then
+come the APK and its splits.
+
+The device that apps see is Android 10, API level 29 (`android.os.SystemProperties`).
+
+## Natives
+
+A Java `native` method is a C function named `Java_<class>_<method>`. The gtk and headless builds link them
+into `libtranslation_layer_main.so`; on iOS they are in a static library inside the app, where ART looks them
+up by the same names.
+
+- Natives in `src/shared/` and the portable ones in `src/api-impl-jni/` are in every build. Most turn Java's
+  arguments into C types and call a slot; those for resources, SQLite and the log call their library.
+- The others in `src/api-impl-jni/`, among them GL, EGL, `WebView` and notifications, work on GTK directly and
+  are in the gtk build only. In another build a call to one throws `UnsatisfiedLinkError`.
+
+C calls Java only through the generated `jc_*` functions (`QuickHelp.md`, "calling Java from C").
+
+## Slots and backends
+
+A slot is a C interface to one part of the host. Each build has exactly one backend per slot, chosen by a
+meson option and bound by the linker.
+
+| Slot | Covers | gtk | headless | iOS |
+|---|---|---|---|---|
+| `host` | the process, the task, the screen's state | `gtk` | `cli` | `embedded` |
+| `loop` | the Android main thread's event loop, loops of worker threads | `glib` | `poll` | `cfrunloop` |
+| `ui` | windows, dialogs, menus, toasts, a node per view, input, text fields | `gtk` | `headless` | `uikit` |
+| `gfx` | canvas, paint, bitmaps, drawables, text | `gsk` | `record` | `coregraphics` |
+| `device` | sensors, vibrator, network state, location, access to them | `desktop-linux` | `none` | `ios` |
+| `media` | sound output and input, players, codecs, speech, volume | `desktop-linux` | `none` | `ios` |
+| `system` | clipboard, key store, wallpaper, push messages | `desktop-linux` | `none` | `ios` |
+| `shell` | opening links and files, sharing, picking files, MIME types | `desktop-linux` | `none` | `ios` |
+
+- Shared code calls down with C types only. Backends contain no JNI, except the hosts and parts of the gtk
+  one.
+- Backends call up through `src/shared/upcall.h`: measure, layout and draw a view, a dialog's result, a
+  sensor's event. A backend holds a Java object as an opaque `struct atl_ref`.
+- A `none` backend gives the answer of a device without the feature and prints a line the first time each call
+  comes.
+- `src/backends/ui/records/` is the part that headless and uikit share: a tree of records for views, with
+  layout, hit tests and drawing in C. `src/backends/gfx/cairo/` draws into bitmaps on gtk and headless.
+- `src/shared/*_service.c` stand between natives and a slot where several apps share one device: they keep
+  what each app owns and drop it when the app ends.
+- With the meson option `test_hooks`, `src/shared/*_hooks.c` can stand in for a backend: test sensors, a test
+  clipboard, a sound output without a device.
+
+## A view
+
+Every `android.view.View` has a node of the `ui` slot, made in its constructor. Java owns the state; the node
+is what the toolkit shows. A `TextView`, a `Button`, a `ProgressBar`, an `ImageView`, a `ScrollView` and an
+`EditText` have nodes of their own kinds, which the toolkit draws. So has a `HorizontalScrollView`. On the gtk
+build `SeekBar`, `Spinner`, `DatePicker`, `TimePicker`, `SurfaceView` and `WebView` are GTK widgets too, made
+past the slot. In the other builds making one of these six throws `UnsatisfiedLinkError`; Java has no
+fallback. The rest is Java: layouts, lists and an app's own views.
+
+For a layout pass the backend asks Java to measure and lay out (`atl_upcall_view_measure`,
+`atl_upcall_view_layout`), and Java sets each node's frame with `ui_view_layout`. For a view whose class
+draws, the backend calls `atl_upcall_view_draw` with a canvas of the `gfx` slot: a `GtkSnapshot` on gtk, a
+display list elsewhere, which UIKit's layers replay on iOS.
+
+## Threads and the loop
+
+An app has one Android main thread, which runs its `Looper` and all calls to the `ui` slot:
+
+| Build | The Android main thread |
+|---|---|
+| gtk | the process's main thread, which also runs GTK |
+| headless | a thread per app with an 8 MiB stack |
+| iOS | a thread per app with its own `CFRunLoop`, never UIKit's main thread |
+
+The platform's loop is in charge. When a message is due, the `loop` backend calls `Looper.loop()` once
+(`atl_upcall_looper_loop`), and it returns when no message is due any more. It also returns early when the
+platform has other work, so that layout, frames and input get their turn between messages. Other threads reach
+the main thread with a Java message or with `loop_main_post`.
+
+On iOS the backend collects UIKit's changes on the Android main thread and sends them to UIKit's thread once
+per layout or draw pass. The Android thread may wait for UIKit's; UIKit's never waits for an Android one.
+
+Events of the `device` slot reach Java on one delivery thread that belongs to no app
+(`src/shared/device_delivery.h`).
+
+## Resources
+
+`framework-res.apk` holds the framework's own resources, themes and manifest, made from `res/framework-res`.
+An app's `AssetManager` has the APK first, then that package. Parsing and lookup are AOSP's `androidfw` in
+dine-art, which C reaches through `androidfw_c_api.h`.
+
+## Files
+
+| In the prefix | Has |
+|---|---|
+| `registry.sqlite` | the installed packages; every process on the prefix shares it |
+| `apps/<package>/` | the package's APKs |
+| `data/<package>/` | the app's data folder, which is also its "external storage" |
+
+## An app's native libraries
+
+Only the gtk build runs an app's `.so` files. At the start it unpacks those for the machine's ABI from the APK
+into `lib/` of the app's data. They are linked against bionic, Android's C library, so ART loads them with the
+linker of `bionic_translation`, which gives them its own `libc.so` on top of the host's, and other libraries
+by a table of names. It reads the table from `bionic_translation/cfg.d` in each folder of `XDG_DATA_DIRS`
+(unset: `/usr/local/share:/usr/share`), and always from `/etc/bionic_translation/cfg.d`. Without the table a
+name is looked up among the host's libraries. The build installs the table in the prefix's `share`, which
+`env.sh` doesn't add to the variable, so set it for the run:
+
+```sh
+XDG_DATA_DIRS="$DINE_LINUX_PREFIX/share:/usr/local/share:/usr/share" android-translation-layer <apk>
+```
+
+`src/libandroid` is what such code gets for `libandroid.so`: `ANativeWindow`, `ALooper`, `AInputQueue`,
+`AAssetManager`, `ASensorManager`, `AConfiguration` and more. The `AMediaCodec` functions are there for
+linking only: no codec can be made. It also has the functions named `bionic_…`, which that linker prefers to
+those without the prefix. With them EGL, Vulkan and OpenXR work on a window that is a GTK widget: by default
+an app's frame becomes a texture that GTK shows. `libOpenSLES.so` is `libopensles-standalone`.
+
+A few absolute paths of Android are replaced when native code opens them
+(`src/main-executable/libc_bio_path_overrides.c`): the font list, `/system/fonts/` and `/storage/emulated/0/`.
