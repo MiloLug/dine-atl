@@ -1541,6 +1541,12 @@ dev.dine.framework.windows.SystemUiTest#testInsetsController
 dev.dine.framework.windows.SystemUiTest#testLightStatusBarFlag
 dev.dine.framework.windows.SystemUiTest#testTheFirstLayoutDispatchesNoInsetsItself
 dev.dine.framework.windows.SystemUiTest#testWindowFlagsAndListener
+dev.dine.framework.windows.ThemeTextTest#testAThemeWhoseColorsAreNone
+dev.dine.framework.windows.ThemeTextTest#testAThemeWithUnsetColors
+dev.dine.framework.windows.ThemeTextTest#testAnAppsOwnColorsOverALightParent
+dev.dine.framework.windows.ThemeTextTest#testDayNight
+dev.dine.framework.windows.ThemeTextTest#testPlatformThemes
+dev.dine.framework.windows.ThemeTextTest#testTheShownActivitysTheme
 dev.dine.framework.windows.ToastTest#testCancelShowsTheNext
 dev.dine.framework.windows.ToastTest#testMakeTextHasItsMessageView
 dev.dine.framework.windows.ToastTest#testNoLooperThrows

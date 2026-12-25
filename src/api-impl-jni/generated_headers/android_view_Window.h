@@ -94,10 +94,10 @@ JNIEXPORT void JNICALL Java_android_view_Window_set_1exclusion_1rects
 /*
  * Class:     android_view_Window
  * Method:    set_frame
- * Signature: (JZIZZZZZI)V
+ * Signature: (JZIZZZZZII)V
  */
 JNIEXPORT void JNICALL Java_android_view_Window_set_1frame
-  (JNIEnv *, jobject, jlong, jboolean, jint, jboolean, jboolean, jboolean, jboolean, jboolean, jint);
+  (JNIEnv *, jobject, jlong, jboolean, jint, jboolean, jboolean, jboolean, jboolean, jboolean, jint, jint);
 
 /*
  * Class:     android_view_Window

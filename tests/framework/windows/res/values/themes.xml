@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<!-- as AppCompat's DayNight: another parent at night -->
+	<style name="DayNight" parent="android:Theme.Material.Light"/>
+	<!-- its own dark colors on a light parent, whose isLightTheme it inherits -->
+	<style name="Repainted" parent="android:Theme.Light">
+		<item name="android:windowBackground">#ff101010</item>
+		<item name="android:textColorPrimary">#ffeeeeee</item>
+	</style>
+	<attr name="setByNoTheme" format="color"/>
+	<!-- without a windowBackground the window's color is colorBackground -->
+	<style name="UnsetColors" parent="android:Theme.Light">
+		<item name="android:windowBackground">@null</item>
+		<item name="android:colorBackground">?attr/setByNoTheme</item>
+		<item name="android:textColorPrimary">?attr/setByNoTheme</item>
+	</style>
+	<dimen name="notAColor">4dp</dimen>
+	<style name="NotColors" parent="android:Theme.Light">
+		<item name="android:windowBackground">@null</item>
+		<item name="android:colorBackground">@dimen/notAColor</item>
+		<item name="android:textColorPrimary">@dimen/notAColor</item>
+	</style>
+</resources>

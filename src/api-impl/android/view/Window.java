@@ -536,17 +536,26 @@ public class Window {
 		boolean cover_top = under_status_bar ? cutout != LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
 		    : fullscreen && (cutout == LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES || cutout == 3);
 		set_frame(subwindow, (attributes.flags & FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS) != 0, status_color, insets_controller.lightStatusBar(), fullscreen, cover_top,
-		    insets_controller.hides(Type.navigationBars()), insets_controller.immersive(), backgroundColor());
+		    insets_controller.hides(Type.navigationBars()), insets_controller.immersive(), backgroundColor(), themeColor(R.attr.textColorPrimary));
 	}
 
 	private int backgroundColor() {
 		Drawable background = root.getBackground();
 		if (background instanceof ColorDrawable)
 			return ((ColorDrawable)background).getColor();
-		TypedArray a = context.obtainStyledAttributes(new int[] {R.attr.colorBackground});
-		int color = a.getColor(0, 0);
-		a.recycle();
-		return color;
+		return themeColor(R.attr.colorBackground);
+	}
+
+	/** 0 for a theme without the color, or whose value for it is none. */
+	private int themeColor(int attr) {
+		TypedArray a = context.obtainStyledAttributes(new int[] {attr});
+		try {
+			return a.getColor(0, 0);
+		} catch (RuntimeException e) { // only a hint for the host: the app must not end of it
+			return 0;
+		} finally {
+			a.recycle();
+		}
 	}
 
 	public int getStatusBarColor() {
@@ -1189,7 +1198,7 @@ public class Window {
 	private native int[] get_insets(long subwindow, int left, int top, int width, int height);
 	private native void set_exclusion_rects(long subwindow, int[] rects);
 	private native void set_frame(long subwindow, boolean hasColor, int color, boolean light, boolean fullscreen, boolean coverTop, boolean hideNavigation,
-	                              boolean immersive, int background);
+	                              boolean immersive, int background, int text);
 	private native void set_keep_screen_on(long subwindow, boolean keep);
 	private native void set_screen_brightness(long subwindow, float brightness);
 	private native void set_soft_input(long subwindow, int adjust, int pan);

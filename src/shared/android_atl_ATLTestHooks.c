@@ -165,6 +165,12 @@ JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_frameBackground(JNIEnv *env
 	return app && app->frame_sent ? (jint)app->frame.background : 0;
 }
 
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_frameText(JNIEnv *env, jclass class, jobject context)
+{
+	struct atl_app *app = atl_app_of(env, context);
+	return app && app->frame_sent ? (jint)app->frame.text : 0;
+}
+
 JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_addSensor(JNIEnv *env, jclass class, jint type, jstring name, jstring vendor,
                                                                jint version, jfloat max_range, jfloat resolution, jfloat power_ma,
                                                                jint min_delay_us, jint max_delay_us)

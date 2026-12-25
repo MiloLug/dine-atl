@@ -14,7 +14,7 @@ static double linear(uint8_t channel)
 // where WCAG's contrast with black equals that with white
 #define MIDDLE_LUMINANCE 0.179
 
-static bool is_bright(uint32_t color, uint32_t behind)
+bool color_is_bright(uint32_t color, uint32_t behind)
 {
 	const double weights[] = {0.0722, 0.7152, 0.2126}; // blue first
 	double alpha = (color >> 24) / 255.0, luminance = 0;
@@ -37,7 +37,7 @@ char *title_bar_css(const struct ui_frame *frame)
 	if (color >> 24 == 0xff)
 		g_string_append_printf(css, " color: %s;", frame->light ? "black" : "white");
 	else if (behind >> 24 == 0xff)
-		g_string_append_printf(css, " color: %s;", is_bright(color, behind) ? "black" : "white");
+		g_string_append_printf(css, " color: %s;", color_is_bright(color, behind) ? "black" : "white");
 	g_string_append(css, " }");
 	return g_string_free_and_steal(css);
 }

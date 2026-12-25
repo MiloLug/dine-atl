@@ -976,6 +976,24 @@ if not apple
         'with': ['src/backends/gfx/gsk/ninepatch.c', 'src/shared/ninepatch.c'],
         'deps': [gtk, libm, threads],
       },
+      'ui-color-scheme': {
+        'test': 'tests/ui/color_scheme_test.c',
+        'with': ['src/backends/ui/gtk/display.c', 'src/backends/ui/gtk/title_bar.c'],
+        'deps': [gtk, jni, libm, threads],
+        'bus': 'tests/device/portal-bus.conf',
+      },
+      'ui-redraw': {
+        'test': 'tests/ui/redraw_test.c',
+        'with': [
+          'src/api-impl-jni/gtk_util.c',
+          'src/api-impl-jni/views/AndroidLayout.c',
+          'src/api-impl-jni/widgets/WrapperWidget.c',
+          'src/backends/ui/gtk/view.c',
+        ],
+        'deps': [art_headers, gtk, jni, jni_generated],
+        # a compositor sends no frames to a window that another test's covers
+        'parallel': false,
+      },
       'ui-title-bar': {
         'test': 'tests/ui/title_bar_test.c',
         'with': ['src/backends/ui/gtk/title_bar.c'],
@@ -1030,7 +1048,7 @@ if not apple
       test(name, find_program('dbus-run-session'),
         args: ['--config-file', files(row['bus']), '--', exe])
     else
-      test(name, exe, timeout: row.get('timeout', 30))
+      test(name, exe, timeout: row.get('timeout', 30), is_parallel: row.get('parallel', true))
     endif
   endforeach
 endif

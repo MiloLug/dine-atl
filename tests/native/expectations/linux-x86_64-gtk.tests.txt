@@ -41,4 +41,6 @@ shell-none
 shell-picked-files
 system-hooks
 system-none
+ui-color-scheme
+ui-redraw
 ui-title-bar

@@ -246,7 +246,14 @@ JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setControlColor(JNIEn
 
 JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1open(JNIEnv *env, jobject this, jlong widget)
 {
-	gtk_widget_activate(GTK_WIDGET(_PTR(widget)));
+	GtkWidget *drop_down = _PTR(widget);
+	if (!gtk_widget_get_mapped(drop_down))
+		return;
+	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(part(drop_down, GTK_TYPE_TOGGLE_BUTTON)), TRUE);
+	// Weston refuses a popup that no input asked for: GTK then takes the list for open but shows none
+	GtkWidget *popover = part(drop_down, GTK_TYPE_POPOVER);
+	if (!gtk_widget_get_mapped(popover))
+		gtk_popover_popdown(GTK_POPOVER(popover));
 }
 
 // an app's background has its own arrow

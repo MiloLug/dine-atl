@@ -31,12 +31,28 @@ static int night_of(GVariant *value)
 	return scheme == 1 ? NIGHT_YES : scheme == 2 ? NIGHT_NO : NIGHT_UNDEFINED;
 }
 
+static uint32_t app_text; // display_follow_text's
+
 static void color_gtk(void)
 {
-	GtkInterfaceColorScheme scheme = night == NIGHT_YES ? GTK_INTERFACE_COLOR_SCHEME_DARK
-	                                 : night == NIGHT_NO ? GTK_INTERFACE_COLOR_SCHEME_LIGHT
-	                                                     : GTK_INTERFACE_COLOR_SCHEME_DEFAULT;
+	int wanted = !app_text ? night : color_is_bright(app_text, app_text) ? NIGHT_YES : NIGHT_NO;
+	if (wanted == UI_DISPLAY_UNKNOWN) { // no portal: GTK's own guess
+		gtk_settings_reset_property(gtk_settings_get_default(), "gtk-interface-color-scheme");
+		return;
+	}
+	GtkInterfaceColorScheme scheme = wanted == NIGHT_YES ? GTK_INTERFACE_COLOR_SCHEME_DARK
+	                                 : wanted == NIGHT_NO ? GTK_INTERFACE_COLOR_SCHEME_LIGHT
+	                                                      : GTK_INTERFACE_COLOR_SCHEME_DEFAULT;
 	g_object_set(gtk_settings_get_default(), "gtk-interface-color-scheme", scheme, NULL);
+}
+
+// GTK has one scheme for all its windows, so the shown activity's theme decides for its dialogs too
+void display_follow_text(uint32_t text)
+{
+	if (text == app_text)
+		return;
+	app_text = text;
+	color_gtk();
 }
 
 static void on_setting(GDBusConnection *bus, const char *sender, const char *path, const char *interface, const char *signal, GVariant *parameters, gpointer data)

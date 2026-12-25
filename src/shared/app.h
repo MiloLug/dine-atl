@@ -56,7 +56,7 @@ struct atl_app {
 	struct atl_window_state activity_state;
 	bool bar_set, bar_has_color, bar_light, cover_top;
 	int bar_color;
-	uint32_t background; // ARGB, 0: none
+	uint32_t background, text; // ARGB, 0: none
 	// the drawn windows' together, as last sent (windows_state_changed)
 	bool keep_screen_on;
 	float screen_brightness;

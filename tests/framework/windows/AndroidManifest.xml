@@ -11,5 +11,11 @@
 		<activity android:name=".AlwaysVisibleModeActivity" android:windowSoftInputMode="stateAlwaysVisible"/>
 		<activity android:name=".AlwaysHiddenModeActivity" android:windowSoftInputMode="stateAlwaysHidden"/>
 		<activity android:name=".ResizeFieldActivity" android:windowSoftInputMode="adjustResize"/>
+		<activity android:name=".ThemeTextTest$DarkActivity" android:theme="@android:style/Theme.Black"/>
+		<activity android:name=".ThemeTextTest$LightActivity" android:theme="@android:style/Theme.Light"/>
+		<activity android:name=".ThemeTextTest$DayNightActivity" android:theme="@style/DayNight"/>
+		<activity android:name=".ThemeTextTest$RepaintedActivity" android:theme="@style/Repainted"/>
+		<activity android:name=".ThemeTextTest$UnsetColorsActivity" android:theme="@style/UnsetColors"/>
+		<activity android:name=".ThemeTextTest$NotColorsActivity" android:theme="@style/NotColors"/>
 	</application>
 </manifest>

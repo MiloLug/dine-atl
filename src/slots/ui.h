@@ -74,20 +74,21 @@ enum ui_observe {
 
 /* What the shown activity asks of the host's frame. fullscreen: the bars hide and the window keeps
  * its size; cover_top: the window reaches under the status bar and the host resizes it;
- * immersive: a hidden bar comes back only for a swipe from its edge. ARGB colors; background 0:
- * none. */
+ * immersive: a hidden bar comes back only for a swipe from its edge. text: the theme's primary text
+ * color, by which a backend may pick its toolkit's dark or light look. ARGB colors; background and
+ * text 0: none. */
 struct ui_frame {
 	bool has_color;
 	uint32_t color;
 	bool light, fullscreen, cover_top, hide_navigation, immersive;
-	uint32_t background;
+	uint32_t background, text;
 };
 
 // color and light count only with has_color
 static inline bool ui_frame_equal(const struct ui_frame *a, const struct ui_frame *b)
 {
 	if (a->has_color != b->has_color || a->fullscreen != b->fullscreen || a->cover_top != b->cover_top || a->hide_navigation != b->hide_navigation
-	    || a->immersive != b->immersive || a->background != b->background)
+	    || a->immersive != b->immersive || a->background != b->background || a->text != b->text)
 		return false;
 	return !a->has_color || (a->color == b->color && a->light == b->light);
 }

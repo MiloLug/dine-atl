@@ -28,9 +28,18 @@ static void view_node_dispose(GObject *object)
 	G_OBJECT_CLASS(view_node_parent_class)->dispose(object);
 }
 
+/* Under a wrapper that draws through Java, snapshot_children has drawn the children already: this is
+ * only for GTK to clear the node's redraw flag. */
+static void view_node_snapshot(GtkWidget *widget, GtkSnapshot *snapshot)
+{
+	if (!WRAPPER_WIDGET(gtk_widget_get_parent(widget))->draws)
+		GTK_WIDGET_CLASS(view_node_parent_class)->snapshot(widget, snapshot);
+}
+
 static void view_node_class_init(ViewNodeClass *class)
 {
 	G_OBJECT_CLASS(class)->dispose = view_node_dispose;
+	GTK_WIDGET_CLASS(class)->snapshot = view_node_snapshot;
 }
 
 static void view_node_init(ViewNode *node) {}
@@ -317,7 +326,8 @@ bool ui_view_draw_content(struct ui_view *view, struct gfx_canvas *canvas)
 }
 
 /* The child wrappers of node, or only the one of child, at node's offset in its wrapper (the scroll
- * of a view that computes one), where the wrapper's own snapshot draws them too. */
+ * of a view that computes one), where the wrapper's own snapshot draws them too. A node GTK never
+ * snapshots stays flagged for a redraw, and stops there every redraw asked for below it. */
 static void snapshot_children(GtkWidget *node, GtkWidget *child, GtkSnapshot *snapshot)
 {
 	graphene_point_t origin;
@@ -332,6 +342,11 @@ static void snapshot_children(GtkWidget *node, GtkWidget *child, GtkSnapshot *sn
 		gtk_widget_snapshot_child(node, wrapper, snapshot);
 	}
 	gtk_snapshot_restore(snapshot);
+	GtkWidget *parent = gtk_widget_get_parent(node);
+	if (ATL_IS_VIEW_NODE(node) && WRAPPER_WIDGET(parent)->draws) {
+		atl_ensure_widget_snapshotability(node);
+		gtk_widget_snapshot_child(parent, node, snapshot);
+	}
 }
 
 void ui_view_draw_children(struct ui_view *view, struct gfx_canvas *canvas)

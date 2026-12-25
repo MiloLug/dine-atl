@@ -49,6 +49,8 @@ public final class ATLTestHooks {
 	public static native boolean[] frame(android.content.Context context);
 	/* That frame's background, ARGB; 0: none or no frame yet. */
 	public static native int frameBackground(android.content.Context context);
+	/* That frame's text color, ARGB; 0: none or no frame yet. */
+	public static native int frameText(android.content.Context context);
 
 	/* atl_nav_set_night for the context's app only: Configuration.UI_MODE_NIGHT_YES or _NO. */
 	public static native void setNight(android.content.Context context, int night);

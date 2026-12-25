@@ -21,6 +21,11 @@ void window_attach_stack(GtkWindow *window, GtkWidget *stack);
 GtkWidget *window_touch_root(GtkWindow *window, double x, double y);
 /* The style of the title bar's "ATL-title-bar" class for a frame with a color; g_free it. */
 char *title_bar_css(const struct ui_frame *frame);
+/* ARGB color over an opaque behind: black contrasts better with it than white. */
+bool color_is_bright(uint32_t color, uint32_t behind);
+/* display.c: GTK's color scheme is dark for a theme with bright text (ARGB), else light; 0, none: the
+ * desktop's. The app's night configuration is always the desktop's. */
+void display_follow_text(uint32_t text);
 /* toast.c: the toast's label back on top of the windows ui_window_set_roots added */
 void toast_raise(GtkOverlay *overlay);
 /* A DOWN (its first pointer in the window's content): ACTION_OUTSIDE to the windows above its root that watch. */

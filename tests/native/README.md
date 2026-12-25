@@ -110,6 +110,10 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   picks (an answer posted to the asking app once; a second answer, one to nothing asked, one whose
   app ended or whose post failed gives back its tokens); source `tests/shell/picked_files_test.c`.
 
+- `ui-color-scheme` (gtk): GTK's light or dark look by the shown theme's text colour, and the app's night by the
+  desktop's setting alone, on a fake settings portal on a private bus; source `tests/ui/color_scheme_test.c`.
+- `ui-redraw` (gtk): a redraw asked for by a GTK widget under views that draw through Java, each child drawn once,
+  also when the parent draws its children one by one or leaves one out; source `tests/ui/redraw_test.c`.
 - `ui-title-bar` (gtk): the title bar's text colour for the app's status bar colour over its window
   background: the light flag for an opaque colour, else by what is seen, else the theme's; source
   `tests/ui/title_bar_test.c`.

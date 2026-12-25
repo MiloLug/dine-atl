@@ -84,7 +84,7 @@ JNIEXPORT void JNICALL Java_android_view_Window_set_1screen_1brightness(JNIEnv *
 
 // a window over the activities adds only its bars' flags
 JNIEXPORT void JNICALL Java_android_view_Window_set_1frame(JNIEnv *env, jobject this, jlong subwindow, jboolean has_color, jint color, jboolean light, jboolean fullscreen,
-                                                          jboolean cover_top, jboolean hide_navigation, jboolean immersive, jint background)
+                                                          jboolean cover_top, jboolean hide_navigation, jboolean immersive, jint background, jint text)
 {
 	struct atl_app *app = atl_app_of_window(env, this);
 	struct atl_window_state *state = atl_window_state_of(env, app, this, subwindow);
@@ -100,6 +100,7 @@ JNIEXPORT void JNICALL Java_android_view_Window_set_1frame(JNIEnv *env, jobject 
 		app->bar_light = light;
 		app->cover_top = cover_top;
 		app->background = background;
+		app->text = text;
 	}
 	windows_state_changed(app);
 }

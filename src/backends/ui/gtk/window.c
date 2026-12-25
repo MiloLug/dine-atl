@@ -468,6 +468,7 @@ void ui_window_set_frame(struct ui_window *window, const struct ui_frame *frame)
 {
 	struct window_state *state = state_of(window);
 	color_title_bar(state, frame);
+	display_follow_text(frame->text);
 	if (frame->fullscreen && gtk_window_is_maximized(GTK_WINDOW(window)) && !gtk_window_is_fullscreen(GTK_WINDOW(window))) {
 		state->fullscreen = true;
 		gtk_window_fullscreen(GTK_WINDOW(window));

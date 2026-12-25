@@ -162,7 +162,7 @@ void windows_state_changed(struct atl_app *app)
 	}
 	struct ui_frame frame = {.has_color = app->bar_has_color, .color = app->bar_color, .light = app->bar_light, .fullscreen = fullscreen,
 	                         .cover_top = app->cover_top, .hide_navigation = hide_navigation, .immersive = immersive,
-	                         .background = app->background};
+	                         .background = app->background, .text = app->text};
 	if (app->bar_set && app->window && (!app->frame_sent || !ui_frame_equal(&app->frame, &frame))) {
 		app->frame_sent = true;
 		app->frame = frame;

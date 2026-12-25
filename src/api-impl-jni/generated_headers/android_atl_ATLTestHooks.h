@@ -79,6 +79,14 @@ JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_frameBackground
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    frameText
+ * Signature: (Landroid/content/Context;)I
+ */
+JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_frameText
+  (JNIEnv *, jclass, jobject);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    setNight
  * Signature: (Landroid/content/Context;I)V
  */
