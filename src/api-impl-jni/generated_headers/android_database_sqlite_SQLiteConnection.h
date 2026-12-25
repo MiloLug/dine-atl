@@ -36,9 +36,9 @@ JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeRegis
 /*
  * Class:     android_database_sqlite_SQLiteConnection
  * Method:    nativeRegisterLocalizedCollators
- * Signature: (JLjava/lang/String;)V
+ * Signature: (JLjava/lang/String;)Ljava/lang/String;
  */
-JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeRegisterLocalizedCollators
+JNIEXPORT jstring JNICALL Java_android_database_sqlite_SQLiteConnection_nativeRegisterLocalizedCollators
   (JNIEnv *, jclass, jlong, jstring);
 
 /*
@@ -216,14 +216,6 @@ JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeCance
  */
 JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeResetCancel
   (JNIEnv *, jclass, jlong, jboolean);
-
-/*
- * Class:     android_database_sqlite_SQLiteConnection
- * Method:    nativeHasCodec
- * Signature: ()Z
- */
-JNIEXPORT jboolean JNICALL Java_android_database_sqlite_SQLiteConnection_nativeHasCodec
-  (JNIEnv *, jclass);
 
 #ifdef __cplusplus
 }

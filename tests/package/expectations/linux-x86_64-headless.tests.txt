@@ -1,3 +1,4 @@
+cli:android_id
 cli:cli_replaces_anything
 cli:concurrent_installs
 cli:install

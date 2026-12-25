@@ -12,13 +12,13 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/database/sqlite/SQLiteDatabaseConfiguration.java at android-security-10.0.0_r75, modified.
  */
-/*
-** Modified to support SQLite extensions by the SQLite developers:
-** sqlite-dev@sqlite.org.
-*/
 
 package android.database.sqlite;
+
+import android.annotation.UnsupportedAppUsage;
 
 import java.util.ArrayList;
 import java.util.Locale;
@@ -39,146 +39,140 @@ import java.util.regex.Pattern;
  * @hide
  */
 public final class SQLiteDatabaseConfiguration {
-	// The pattern we use to strip email addresses from database paths
-	// when constructing a label to use in log messages.
-	private static final Pattern EMAIL_IN_DB_PATTERN =
-	    Pattern.compile("[\\w\\.\\-]+@[\\w\\.\\-]+");
+    // The pattern we use to strip email addresses from database paths
+    // when constructing a label to use in log messages.
+    private static final Pattern EMAIL_IN_DB_PATTERN =
+            Pattern.compile("[\\w\\.\\-]+@[\\w\\.\\-]+");
 
-	/**
-	 * Special path used by in-memory databases.
-	 */
-	public static final String MEMORY_DB_PATH = ":memory:";
+    /**
+     * Special path used by in-memory databases.
+     */
+    public static final String MEMORY_DB_PATH = ":memory:";
 
-	/**
-	 * The database path.
-	 */
-	public final String path;
+    /**
+     * The database path.
+     */
+    public final String path;
 
-	/**
-	 * The label to use to describe the database when it appears in logs.
-	 * This is derived from the path but is stripped to remove PII.
-	 */
-	public final String label;
+    /**
+     * The label to use to describe the database when it appears in logs.
+     * This is derived from the path but is stripped to remove PII.
+     */
+    public final String label;
 
-	/**
-	 * The flags used to open the database.
-	 */
-	public int openFlags;
+    /**
+     * The flags used to open the database.
+     */
+    public int openFlags;
 
-	/**
-	 * The maximum size of the prepared statement cache for each database connection.
-	 * Must be non-negative.
-	 *
-	 * Default is 25.
-	 */
-	public int maxSqlCacheSize;
+    /**
+     * The maximum size of the prepared statement cache for each database connection.
+     * Must be non-negative.
+     *
+     * Default is 25.
+     */
+    @UnsupportedAppUsage
+    public int maxSqlCacheSize;
 
-	/**
-	 * The database locale.
-	 *
-	 * Default is the value returned by {@link Locale#getDefault()}.
-	 */
-	public Locale locale;
+    /**
+     * The database locale.
+     *
+     * Default is the value returned by {@link Locale#getDefault()}.
+     */
+    public Locale locale;
 
-	/**
-	 * True if foreign key constraints are enabled.
-	 *
-	 * Default is false.
-	 */
-	public boolean foreignKeyConstraintsEnabled;
+    /**
+     * True if foreign key constraints are enabled.
+     *
+     * Default is false.
+     */
+    public boolean foreignKeyConstraintsEnabled;
 
-	/**
-	 * The synchronous mode for this database, or null for SQLiteGlobal's default. As in AOSP 9,
-	 * it applies to every connection the pool opens or reconfigures.
-	 */
-	public String syncMode;
+    /**
+     * The custom functions to register.
+     */
+    public final ArrayList<SQLiteCustomFunction> customFunctions =
+            new ArrayList<SQLiteCustomFunction>();
 
-	/**
-	 * The custom functions to register.
-	 */
-	public final ArrayList<SQLiteCustomFunction> customFunctions =
-	    new ArrayList<SQLiteCustomFunction>();
+    /**
+     * Synchronous mode to use.
+     * <p>Default is returned by {@link SQLiteGlobal#getDefaultSyncMode()}
+     * or {@link SQLiteGlobal#getWALSyncMode()} depending on journal mode
+     */
+    public String syncMode;
 
-	/**
-	 * Creates a database configuration with the required parameters for opening a
-	 * database and default values for all other parameters.
-	 *
-	 * @param path The database path.
-	 * @param openFlags Open flags for the database, such as {@link SQLiteDatabase#OPEN_READWRITE}.
-	 */
-	public SQLiteDatabaseConfiguration(String path, int openFlags) {
-		if (path == null) {
-			throw new IllegalArgumentException("path must not be null.");
-		}
+    /**
+     * Creates a database configuration with the required parameters for opening a
+     * database and default values for all other parameters.
+     *
+     * @param path The database path.
+     * @param openFlags Open flags for the database, such as {@link SQLiteDatabase#OPEN_READWRITE}.
+     */
+    public SQLiteDatabaseConfiguration(String path, int openFlags) {
+        if (path == null) {
+            throw new IllegalArgumentException("path must not be null.");
+        }
 
-		this.path = path;
-		label = stripPathForLogs(path);
-		this.openFlags = openFlags;
+        this.path = path;
+        label = stripPathForLogs(path);
+        this.openFlags = openFlags;
 
-		// Set default values for optional parameters.
-		maxSqlCacheSize = 25;
-		locale = Locale.getDefault();
-	}
+        // Set default values for optional parameters.
+        maxSqlCacheSize = 25;
+        locale = Locale.getDefault();
+    }
 
-	/**
-	 * Creates a database configuration as a copy of another configuration.
-	 *
-	 * @param other The other configuration.
-	 */
-	public SQLiteDatabaseConfiguration(SQLiteDatabaseConfiguration other) {
-		if (other == null) {
-			throw new IllegalArgumentException("other must not be null.");
-		}
+    /**
+     * Creates a database configuration as a copy of another configuration.
+     *
+     * @param other The other configuration.
+     */
+    public SQLiteDatabaseConfiguration(SQLiteDatabaseConfiguration other) {
+        if (other == null) {
+            throw new IllegalArgumentException("other must not be null.");
+        }
 
-		this.path = other.path;
-		this.label = other.label;
-		updateParametersFrom(other);
-	}
+        this.path = other.path;
+        this.label = other.label;
+        updateParametersFrom(other);
+    }
 
-	/**
-	 * Updates the non-immutable parameters of this configuration object
-	 * from the other configuration object.
-	 *
-	 * @param other The object from which to copy the parameters.
-	 */
-	public void updateParametersFrom(SQLiteDatabaseConfiguration other) {
-		if (other == null) {
-			throw new IllegalArgumentException("other must not be null.");
-		}
-		if (!path.equals(other.path)) {
-			throw new IllegalArgumentException("other configuration must refer to "
-			                                   + "the same database.");
-		}
+    /**
+     * Updates the non-immutable parameters of this configuration object
+     * from the other configuration object.
+     *
+     * @param other The object from which to copy the parameters.
+     */
+    public void updateParametersFrom(SQLiteDatabaseConfiguration other) {
+        if (other == null) {
+            throw new IllegalArgumentException("other must not be null.");
+        }
+        if (!path.equals(other.path)) {
+            throw new IllegalArgumentException("other configuration must refer to "
+                    + "the same database.");
+        }
 
-		openFlags = other.openFlags;
-		maxSqlCacheSize = other.maxSqlCacheSize;
-		locale = other.locale;
-		foreignKeyConstraintsEnabled = other.foreignKeyConstraintsEnabled;
-		syncMode = other.syncMode;
-		customFunctions.clear();
-		customFunctions.addAll(other.customFunctions);
-	}
+        openFlags = other.openFlags;
+        maxSqlCacheSize = other.maxSqlCacheSize;
+        locale = other.locale;
+        foreignKeyConstraintsEnabled = other.foreignKeyConstraintsEnabled;
+        customFunctions.clear();
+        customFunctions.addAll(other.customFunctions);
+        syncMode = other.syncMode;
+    }
 
-	/**
-	 * Returns true if the database is in-memory.
-	 * @return True if the database is in-memory.
-	 */
-	public boolean isInMemoryDb() {
-		return path.equalsIgnoreCase(MEMORY_DB_PATH);
-	}
+    /**
+     * Returns true if the database is in-memory.
+     * @return True if the database is in-memory.
+     */
+    public boolean isInMemoryDb() {
+        return path.equalsIgnoreCase(MEMORY_DB_PATH);
+    }
 
-	private static String stripPathForLogs(String path) {
-		/* Strip off all URI parameters. This is in case a SEE database is
-		 * opened with the password specified as a URI parameter. We do not
-		 * want the password to appear in any log files.  */
-		int iIdx = path.indexOf('?');
-		if (iIdx >= 0) {
-			path = (String)path.subSequence(0, iIdx);
-		}
-
-		if (path.indexOf('@') == -1) {
-			return path;
-		}
-		return EMAIL_IN_DB_PATTERN.matcher(path).replaceAll("XX@YY");
-	}
+    private static String stripPathForLogs(String path) {
+        if (path.indexOf('@') == -1) {
+            return path;
+        }
+        return EMAIL_IN_DB_PATTERN.matcher(path).replaceAll("XX@YY");
+    }
 }

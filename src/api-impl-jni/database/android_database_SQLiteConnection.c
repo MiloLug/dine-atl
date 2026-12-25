@@ -1,728 +1,535 @@
 /*
- * Copyright (C) 2011 The Android Open Source Project
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Portions Copyright (C) 2011 The Android Open Source Project, from frameworks/base
+ * core/jni/android_database_SQLiteConnection.cpp at android-security-10.0.0_r75, and
+ * Copyright (C) 2007 The Android Open Source Project, from platform/external/sqlite
+ * android/sqlite3_android.cpp at android-17.0.0_r2, Apache License 2.0; see doc/AOSP.md.
  */
-/*
-** Modified to support SQLite extensions by the SQLite developers:
-** sqlite-dev@sqlite.org.
-*/
-/*
-** Rewritten from C++ to C for Android Translation Layer:
-*/
-
-#include <assert.h>
-#include <stdbool.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unicode/ucol.h>
+#include <unistd.h>
 
-#include <sqlite3.h>
-
-#include "../defines.h"
 #include "../util.h"
-#include "jni_calls.h"
-#include "../generated_headers/android_database_sqlite_SQLiteConnection.h"
 #include "android_database_SQLiteCommon.h"
+#include "jni_calls.h"
+#include "src/api-impl-jni/generated_headers/android_database_sqlite_SQLiteConnection.h"
 
-enum {
-	// Open flags.
-	// Must be kept in sync with the constants defined in SQLiteDatabase.java.
-	OPEN_READWRITE = 0x00000000,
-	OPEN_READONLY = 0x00000001,
-	OPEN_READ_MASK = 0x00000001,
-	NO_LOCALIZED_COLLATORS = 0x00000010,
-	CREATE_IF_NECESSARY = 0x10000000,
-};
+#define TAG "SQLiteConnection"
 
-struct SQLiteConnection {
+// Registry and app databases have writers in other processes and pools, which hold them for a commit.
+#define BUSY_TIMEOUT_MS 2500
+
+// SQLiteDatabase.java's open flags
+#define OPEN_READONLY       0x00000001
+#define CREATE_IF_NECESSARY 0x10000000
+
+struct connection {
 	sqlite3 *db;
-	int openFlags;
-	char *path;
 	char *label;
-
-	volatile bool canceled;
+	atomic_bool canceled; // set by the cancelling thread while another one steps
+	UVersionInfo unicode_version;
 };
 
-/* Busy timeout in milliseconds.
- * If another connection (possibly in another process) has the database locked for
- * longer than this amount of time then SQLite will generate a SQLITE_BUSY error.
- * The SQLITE_BUSY error is then raised as a SQLiteDatabaseLockedException.
- *
- * In ordinary usage, busy timeouts are quite rare.  Most databases only ever
- * have a single open connection at a time unless they are using WAL.  When using
- * WAL, a timeout could occur if one connection is busy performing an auto-checkpoint
- * operation.  The busy timeout needs to be long enough to tolerate slow I/O write
- * operations but not so long as to cause the application to hang indefinitely if
- * there is a problem acquiring a database lock.
- */
-static const int BUSY_TIMEOUT_MS = 2500;
-
-/*
-** This function is a collation sequence callback equivalent to the built-in
-** BINARY sequence.
-**
-** Stock Android uses a modified version of sqlite3.c that calls out to a module
-** named "sqlite3_android" to add extra built-in collations and functions to
-** all database handles. Specifically, collation sequence "LOCALIZED" and "UNICODE". For now,
-** this module does not include sqlite3_android (since it is difficult to build
-** with the NDK only). Instead, this function is registered as "LOCALIZED" and "UNICODE" for all
-** new database handles.
-*/
-static int coll_localized(
-    void *not_used,
-    int nKey1, const void *pKey1,
-    int nKey2, const void *pKey2)
+static struct connection *to_connection(jlong pointer)
 {
-	int rc, n;
-	n = nKey1 < nKey2 ? nKey1 : nKey2;
-	rc = memcmp(pKey1, pKey2, n);
-	if (rc == 0) {
-		rc = nKey1 - nKey2;
+	return (struct connection *)(intptr_t)pointer;
+}
+
+static sqlite3_stmt *to_statement(jlong pointer)
+{
+	return (sqlite3_stmt *)(intptr_t)pointer;
+}
+
+/* Copyright (C) 2007 The Android Open Source Project */
+static int collate(void *collator, int length1, const void *text1, int length2, const void *text2)
+{
+	UCharIterator iterator1, iterator2;
+	uiter_setUTF8(&iterator1, text1, length1);
+	uiter_setUTF8(&iterator2, text2, length2);
+	UErrorCode status = U_ZERO_ERROR;
+	return ucol_strcollIter(collator, &iterator1, &iterator2, &status);
+}
+
+static void close_collator(void *collator)
+{
+	ucol_close(collator);
+}
+
+/* Copyright (C) 2007 The Android Open Source Project */
+static int register_collation(sqlite3 *db, const char *name, const char *locale, UCollationStrength strength, UVersionInfo version)
+{
+	UErrorCode status = U_ZERO_ERROR;
+	UCollator *collator = ucol_open(locale, &status);
+	if (U_FAILURE(status)) {
+		android_log_printf(ANDROID_LOG_ERROR, TAG, "no collator for '%s': %s", locale, u_errorName(status));
+		return SQLITE_ERROR;
 	}
-	return rc;
+	ucol_setStrength(collator, strength);
+	ucol_getVersion(collator, version);
+	int err = sqlite3_create_collation_v2(db, name, SQLITE_UTF8, collator, collate, close_collator);
+	if (err != SQLITE_OK) // SQLite calls the destructor of a collation only once it has it
+		ucol_close(collator);
+	return err;
 }
 
-// Called each time a statement begins execution, when tracing is enabled.
-static void sqliteTraceCallback(void *data, const char *sql)
+static int on_trace(unsigned type, void *context, void *statement, void *detail)
 {
-	// struct SQLiteConnection* connection = data;
-	// printf(SQLITE_TRACE_TAG " %s: \"%s\"\n",
-	// 		connection->label, sql);
-}
-
-// Called each time a statement finishes execution, when profiling is enabled.
-static void sqliteProfileCallback(void *data, const char *sql, sqlite3_uint64 tm)
-{
-	// struct SQLiteConnection* connection = data;
-	// printf(SQLITE_PROFILE_TAG " %s: \"%s\" took %0.3f ms\n",
-	// 		connection->label, sql, tm * 0.000001f);
-}
-
-JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativeOpen(JNIEnv *env, jclass clazz, jstring pathStr, jint openFlags,
-                                                                                 jstring labelStr, jboolean enableTrace, jboolean enableProfile)
-{
-	int sqliteFlags;
-	if (openFlags & CREATE_IF_NECESSARY) {
-		sqliteFlags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE;
-	} else if (openFlags & OPEN_READONLY) {
-		sqliteFlags = SQLITE_OPEN_READONLY;
+	struct connection *connection = context;
+	if (type == SQLITE_TRACE_STMT) {
+		android_log_printf(ANDROID_LOG_VERBOSE, "SQLiteStatements", "%s: \"%s\"\n", connection->label, (const char *)detail);
 	} else {
-		sqliteFlags = SQLITE_OPEN_READWRITE;
+		android_log_printf(ANDROID_LOG_VERBOSE, "SQLiteTime", "%s: \"%s\" took %0.3f ms\n", connection->label,
+		                   sqlite3_sql(statement), *(sqlite3_int64 *)detail * 0.000001);
 	}
+	return 0;
+}
 
-	const char *pathChars = (*env)->GetStringUTFChars(env, pathStr, NULL);
-	char *path = strdup(pathChars);
-	(*env)->ReleaseStringUTFChars(env, pathStr, pathChars);
+static int on_progress(void *context)
+{
+	struct connection *connection = context;
+	return atomic_load(&connection->canceled);
+}
 
-	const char *labelChars = (*env)->GetStringUTFChars(env, labelStr, NULL);
-	char *label = strdup(labelChars);
-	(*env)->ReleaseStringUTFChars(env, labelStr, labelChars);
+/* Copyright (C) 2011 The Android Open Source Project */
+JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativeOpen(JNIEnv *env, jclass class, jstring path_string, jint open_flags, jstring label, jboolean enable_trace, jboolean enable_profile)
+{
+	int flags;
+	if (open_flags & CREATE_IF_NECESSARY)
+		flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE;
+	else if (open_flags & OPEN_READONLY)
+		flags = SQLITE_OPEN_READONLY;
+	else
+		flags = SQLITE_OPEN_READWRITE;
 
-	sqlite3 *db;
-	int err = sqlite3_open_v2(path, &db, sqliteFlags, NULL);
+	sqlite3 *db = NULL;
+	char *path = jstring_to_utf8(env, path_string);
+	int err = path ? sqlite3_open_v2(path, &db, flags, NULL) : SQLITE_NOMEM;
+	free(path);
 	if (err != SQLITE_OK) {
-		throw_sqlite3_exception_errcode(env, err, "Could not open database");
-		return 0;
-	}
-	err = sqlite3_create_collation(db, "localized", SQLITE_UTF8, 0, coll_localized);
-	if (err != SQLITE_OK) {
-		throw_sqlite3_exception_errcode(env, err, "Could not register collation");
+		throw_sqlite_errcode(env, db ? sqlite3_extended_errcode(db) : err, "unknown error", "Could not open database");
 		sqlite3_close(db);
 		return 0;
 	}
 
-	err = sqlite3_create_collation(db, "UNICODE", SQLITE_UTF8, 0, coll_localized);
-
-	if (err != SQLITE_OK) {
-		throw_sqlite3_exception_errcode(env, err, "Could not register collation");
+	struct connection *connection = NULL;
+	const char *failure = NULL;
+	UVersionInfo unicode_version, localized_version;
+	// UNICODE keeps this root order, whatever the locale.
+	if ((flags & SQLITE_OPEN_READWRITE) && sqlite3_db_readonly(db, NULL)) {
+		failure = "Could not open the database in read/write mode.";
+	} else if (sqlite3_busy_timeout(db, BUSY_TIMEOUT_MS) != SQLITE_OK) {
+		failure = "Could not set busy timeout";
+	} else if (register_collation(db, "UNICODE", "", UCOL_TERTIARY, unicode_version) != SQLITE_OK
+	           || register_collation(db, "LOCALIZED", "", UCOL_PRIMARY, localized_version) != SQLITE_OK) {
+		failure = "Could not register the collations";
+	} else {
+		connection = calloc(1, sizeof(*connection));
+		if (!connection)
+			failure = "Out of memory";
+	}
+	if (failure) {
+		throw_sqlite_error(env, db, failure);
 		sqlite3_close(db);
 		return 0;
 	}
 
-	// Check that the database is really read/write when that is what we asked for.
-	if ((sqliteFlags & SQLITE_OPEN_READWRITE) && sqlite3_db_readonly(db, NULL)) {
-		throw_sqlite3_exception_handle_message(env, db, "Could not open the database in read/write mode.");
-		sqlite3_close(db);
-		return 0;
-	}
-
-	// Set the default busy handler to retry automatically before returning SQLITE_BUSY.
-	err = sqlite3_busy_timeout(db, BUSY_TIMEOUT_MS);
-	if (err != SQLITE_OK) {
-		throw_sqlite3_exception_handle_message(env, db, "Could not set busy timeout");
-		sqlite3_close(db);
-		return 0;
-	}
-
-	// Create wrapper object.
-	struct SQLiteConnection *connection = malloc(sizeof(struct SQLiteConnection));
 	connection->db = db;
-	connection->openFlags = openFlags;
-	connection->path = path;
-	connection->label = label;
-
-	// Enable tracing and profiling if requested.
-	if (enableTrace) {
-		sqlite3_trace(db, &sqliteTraceCallback, connection);
-	}
-	if (enableProfile) {
-		sqlite3_profile(db, &sqliteProfileCallback, connection);
-	}
-
-	// printf("Opened connection %p with label '%s'\n", db, label);
-	return _INTPTR(connection);
+	memcpy(connection->unicode_version, unicode_version, sizeof(unicode_version));
+	connection->label = jstring_to_utf8(env, label);
+	unsigned trace = (enable_trace ? SQLITE_TRACE_STMT : 0) | (enable_profile ? SQLITE_TRACE_PROFILE : 0);
+	if (trace)
+		sqlite3_trace_v2(db, trace, on_trace, connection);
+	return (intptr_t)connection;
 }
 
-JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeClose(JNIEnv *env, jclass clazz, jlong connectionPtr)
+/* Copyright (C) 2011 The Android Open Source Project */
+JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeClose(JNIEnv *env, jclass class, jlong connection_ptr)
 {
-	struct SQLiteConnection *connection = _PTR(connectionPtr);
-
-	if (connection) {
-		// printf("Closing connection %p", connection->db);
-		int err = sqlite3_close(connection->db);
-		if (err != SQLITE_OK) {
-			// This can happen if sub-objects aren't closed first.  Make sure the caller knows.
-			fprintf(stderr, "sqlite3_close(%p) failed: %d\n", connection->db, err);
-			throw_sqlite3_exception_handle_message(env, connection->db, "Count not close db.");
-			return;
-		}
-
-		free(connection->path);
-		free(connection->label);
-		free(connection);
-	}
-}
-
-// Called each time a custom function is evaluated.
-static void sqliteCustomFunctionCallback(sqlite3_context *context, int argc, sqlite3_value **argv)
-{
-	JNIEnv *env = get_jni_env();
-
-	// Get the callback function object.
-	// Create a new local reference to it in case the callback tries to do something
-	// dumb like unregister the function (thereby destroying the global ref) while it is running.
-	jobject functionObjGlobal = sqlite3_user_data(context);
-	jobject functionObj = (*env)->NewLocalRef(env, functionObjGlobal);
-
-	jobjectArray argsArray = (*env)->NewObjectArray(env, argc, jc_class(env, JC_CLASS_String), NULL);
-	if (argsArray) {
-		for (int i = 0; i < argc; i++) {
-			const jchar *arg = sqlite3_value_text16(argv[i]);
-			if (!arg) {
-				fprintf(stderr, "NULL argument in custom_function_callback.  This should not happen.");
-			} else {
-				size_t argLen = sqlite3_value_bytes16(argv[i]) / sizeof(jchar);
-				jstring argStr = (*env)->NewString(env, arg, argLen);
-				if (!argStr) {
-					goto error; // out of memory error
-				}
-				(*env)->SetObjectArrayElement(env, argsArray, i, argStr);
-				(*env)->DeleteLocalRef(env, argStr);
-			}
-		}
-
-		// TODO: Support functions that return values.
-		jc_SQLiteCustomFunction_dispatchCallback(env, functionObj, argsArray);
-
-	error:
-		(*env)->DeleteLocalRef(env, argsArray);
-	}
-
-	(*env)->DeleteLocalRef(env, functionObj);
-
-	if ((*env)->ExceptionCheck(env)) {
-		fprintf(stderr, "An exception was thrown by custom SQLite function.");
-		/* LOGE_EX(env); */
-		(*env)->ExceptionClear(env);
-	}
-}
-
-// Called when a custom function is destroyed.
-static void sqliteCustomFunctionDestructor(void *data)
-{
-	jobject functionObjGlobal = data;
-	JNIEnv *env = get_jni_env();
-	(*env)->DeleteGlobalRef(env, functionObjGlobal);
-}
-
-JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeRegisterCustomFunction(JNIEnv *env, jclass clazz, jlong connectionPtr, jobject functionObj)
-{
-	struct SQLiteConnection *connection = _PTR(connectionPtr);
-
-	jstring nameStr = jc_get_SQLiteCustomFunction_name(env, functionObj);
-	jint numArgs = jc_get_SQLiteCustomFunction_numArgs(env, functionObj);
-
-	jobject functionObjGlobal = (*env)->NewGlobalRef(env, functionObj);
-
-	const char *name = (*env)->GetStringUTFChars(env, nameStr, NULL);
-	int err = sqlite3_create_function_v2(connection->db, name, numArgs, SQLITE_UTF16, functionObjGlobal,
-	                                     &sqliteCustomFunctionCallback, NULL, NULL, &sqliteCustomFunctionDestructor);
-	(*env)->ReleaseStringUTFChars(env, nameStr, name);
-
-	if (err != SQLITE_OK) {
-		fprintf(stderr, "sqlite3_create_function returned %d", err);
-		(*env)->DeleteGlobalRef(env, functionObjGlobal);
-		throw_sqlite3_exception_handle(env, connection->db);
+	struct connection *connection = to_connection(connection_ptr);
+	if (!connection)
+		return;
+	if (sqlite3_close(connection->db) != SQLITE_OK) { // a statement is left: the handle stays valid
+		throw_sqlite_error(env, connection->db, "Could not close db.");
 		return;
 	}
+	free(connection->label);
+	free(connection);
 }
 
-JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeRegisterLocalizedCollators(JNIEnv *env, jclass clazz, jlong connectionPtr, jstring localeStr)
+/* Copyright (C) 2011 The Android Open Source Project */
+static void call_custom_function(sqlite3_context *context, int argc, sqlite3_value **argv)
 {
-	/* Localized collators are not supported. */
+	JNIEnv *env = get_jni_env();
+	// The callback may replace the function, and with it the global reference.
+	jobject function = (*env)->NewLocalRef(env, sqlite3_user_data(context));
+	jobjectArray args = (*env)->NewObjectArray(env, argc, jc_class(env, JC_CLASS_String), NULL);
+	for (int i = 0; args && i < argc && !(*env)->ExceptionCheck(env); i++) {
+		const jchar *text = sqlite3_value_text16(argv[i]);
+		if (!text)
+			continue; // SQL's NULL
+		jstring arg = (*env)->NewString(env, text, sqlite3_value_bytes16(argv[i]) / sizeof(jchar));
+		if (arg)
+			(*env)->SetObjectArrayElement(env, args, i, arg);
+		(*env)->DeleteLocalRef(env, arg);
+	}
+	if (!(*env)->ExceptionCheck(env))
+		jc_SQLiteCustomFunction_dispatchCallback(env, function, args);
+	clear_app_exception(env);
+	(*env)->DeleteLocalRef(env, args);
+	(*env)->DeleteLocalRef(env, function);
 }
 
-JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativePrepareStatement(JNIEnv *env, jclass clazz, jlong connectionPtr, jstring sqlString)
+static void release_custom_function(void *function)
 {
-	struct SQLiteConnection *connection = _PTR(connectionPtr);
+	JNIEnv *env = get_jni_env();
+	(*env)->DeleteGlobalRef(env, function);
+}
 
-	jsize sqlLength = (*env)->GetStringLength(env, sqlString);
-	const jchar *sql = (*env)->GetStringCritical(env, sqlString, NULL);
-	sqlite3_stmt *statement;
-	int err = sqlite3_prepare16_v2(connection->db,
-	                               sql, sqlLength * sizeof(jchar), &statement, NULL);
-	(*env)->ReleaseStringCritical(env, sqlString, sql);
+/* Copyright (C) 2011 The Android Open Source Project */
+JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeRegisterCustomFunction(JNIEnv *env, jclass class, jlong connection_ptr, jobject function)
+{
+	struct connection *connection = to_connection(connection_ptr);
+	char *name = jstring_to_utf8(env, jc_get_SQLiteCustomFunction_name(env, function));
+	int num_args = jc_get_SQLiteCustomFunction_numArgs(env, function);
+	// On failure SQLite calls the destructor itself.
+	int err = sqlite3_create_function_v2(connection->db, name, num_args, SQLITE_UTF16, (*env)->NewGlobalRef(env, function),
+	                                     call_custom_function, NULL, NULL, release_custom_function);
+	free(name);
+	if (err != SQLITE_OK)
+		throw_sqlite_error(env, connection->db, NULL);
+}
 
+JNIEXPORT jstring JNICALL Java_android_database_sqlite_SQLiteConnection_nativeRegisterLocalizedCollators(JNIEnv *env, jclass class, jlong connection_ptr, jstring locale_string)
+{
+	struct connection *connection = to_connection(connection_ptr);
+	char *locale = jstring_to_utf8(env, locale_string);
+	UVersionInfo version;
+	int err = locale ? register_collation(connection->db, "LOCALIZED", locale, UCOL_PRIMARY, version) : SQLITE_NOMEM;
+	free(locale);
 	if (err != SQLITE_OK) {
-		// Error messages like 'near ")": syntax error' are not
-		// always helpful enough, so construct an error string that
-		// includes the query itself.
-		const char *query = (*env)->GetStringUTFChars(env, sqlString, NULL);
-		char *message = (char *)malloc(strlen(query) + 50);
-		if (message) {
-			strcpy(message, ", while compiling: "); // less than 50 chars
-			strcat(message, query);
-		}
-		(*env)->ReleaseStringUTFChars(env, sqlString, query);
-		throw_sqlite3_exception_handle_message(env, connection->db, message);
-		free(message);
+		throw_sqlite_errcode(env, err, sqlite3_errstr(err), "Could not register the localized collation");
+		return NULL;
+	}
+	char localized[U_MAX_VERSION_STRING_LENGTH], unicode[U_MAX_VERSION_STRING_LENGTH];
+	u_versionToString(version, localized);
+	u_versionToString(connection->unicode_version, unicode);
+	char versions[2 * U_MAX_VERSION_STRING_LENGTH];
+	snprintf(versions, sizeof(versions), "%s %s", localized, unicode);
+	return (*env)->NewStringUTF(env, versions);
+}
+
+/* Copyright (C) 2011 The Android Open Source Project */
+JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativePrepareStatement(JNIEnv *env, jclass class, jlong connection_ptr, jstring sql_string)
+{
+	struct connection *connection = to_connection(connection_ptr);
+	jsize length = (*env)->GetStringLength(env, sql_string);
+	const jchar *sql = (*env)->GetStringChars(env, sql_string, NULL);
+	if (!sql)
 		return 0;
+	sqlite3_stmt *statement = NULL;
+	int err = sqlite3_prepare16_v2(connection->db, sql, length * sizeof(jchar), &statement, NULL);
+	(*env)->ReleaseStringChars(env, sql_string, sql);
+	if (err == SQLITE_OK)
+		return (intptr_t)statement;
+
+	static const char prefix[] = ", while compiling: ";
+	char *query = jstring_to_utf8(env, sql_string);
+	char *message = query ? malloc(sizeof(prefix) + strlen(query)) : NULL;
+	if (message) {
+		strcpy(message, prefix);
+		strcat(message, query);
 	}
-
-	// printf("Prepared statement %p on connection %p\n", statement, connection->db);
-	return _INTPTR(statement);
+	throw_sqlite_error(env, connection->db, message);
+	free(message);
+	free(query);
+	return 0;
 }
 
-JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeFinalizeStatement(JNIEnv *env, jclass clazz, jlong connectionPtr, jlong statementPtr)
+JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeFinalizeStatement(JNIEnv *env, jclass class, jlong connection_ptr, jlong statement_ptr)
 {
-	// struct SQLiteConnection* connection = _PTR(connectionPtr);
-	sqlite3_stmt *statement = _PTR(statementPtr);
-
-	// We ignore the result of sqlite3_finalize because it is really telling us about
-	// whether any errors occurred while executing the statement.  The statement itself
-	// is always finalized regardless.
-	// printf("Finalized statement %p on connection %p\n", statement, connection->db);
-	sqlite3_finalize(statement);
+	sqlite3_finalize(to_statement(statement_ptr)); // its result is the last step's error, already reported
 }
 
-JNIEXPORT jint JNICALL Java_android_database_sqlite_SQLiteConnection_nativeGetParameterCount(JNIEnv *env, jclass clazz, jlong connectionPtr, jlong statementPtr)
+JNIEXPORT jint JNICALL Java_android_database_sqlite_SQLiteConnection_nativeGetParameterCount(JNIEnv *env, jclass class, jlong connection_ptr, jlong statement_ptr)
 {
-	sqlite3_stmt *statement = _PTR(statementPtr);
-
-	return sqlite3_bind_parameter_count(statement);
+	return sqlite3_bind_parameter_count(to_statement(statement_ptr));
 }
 
-JNIEXPORT jboolean JNICALL Java_android_database_sqlite_SQLiteConnection_nativeIsReadOnly(JNIEnv *env, jclass clazz, jlong connectionPtr, jlong statementPtr)
+JNIEXPORT jboolean JNICALL Java_android_database_sqlite_SQLiteConnection_nativeIsReadOnly(JNIEnv *env, jclass class, jlong connection_ptr, jlong statement_ptr)
 {
-	sqlite3_stmt *statement = _PTR(statementPtr);
-
-	return sqlite3_stmt_readonly(statement) != 0;
+	return sqlite3_stmt_readonly(to_statement(statement_ptr)) != 0;
 }
 
-JNIEXPORT jint JNICALL Java_android_database_sqlite_SQLiteConnection_nativeGetColumnCount(JNIEnv *env, jclass clazz, jlong connectionPtr, jlong statementPtr)
+JNIEXPORT jint JNICALL Java_android_database_sqlite_SQLiteConnection_nativeGetColumnCount(JNIEnv *env, jclass class, jlong connection_ptr, jlong statement_ptr)
 {
-	sqlite3_stmt *statement = _PTR(statementPtr);
-
-	return sqlite3_column_count(statement);
+	return sqlite3_column_count(to_statement(statement_ptr));
 }
 
-JNIEXPORT jstring JNICALL Java_android_database_sqlite_SQLiteConnection_nativeGetColumnName(JNIEnv *env, jclass clazz, jlong connectionPtr, jlong statementPtr, jint index)
+JNIEXPORT jstring JNICALL Java_android_database_sqlite_SQLiteConnection_nativeGetColumnName(JNIEnv *env, jclass class, jlong connection_ptr, jlong statement_ptr, jint index)
 {
-	sqlite3_stmt *statement = _PTR(statementPtr);
-
-	const jchar *name = (sqlite3_column_name16(statement, index));
-	if (name) {
-		size_t length = 0;
-		while (name[length]) {
-			length += 1;
-		}
-		return (*env)->NewString(env, name, length);
-	}
-	return NULL;
+	return utf8_to_jstring(env, sqlite3_column_name(to_statement(statement_ptr), index));
 }
 
-JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeBindNull(JNIEnv *env, jclass clazz, jlong connectionPtr, jlong statementPtr, jint index)
+static void check_bind(JNIEnv *env, jlong connection_ptr, int err)
 {
-	struct SQLiteConnection *connection = _PTR(connectionPtr);
-	sqlite3_stmt *statement = _PTR(statementPtr);
-
-	int err = sqlite3_bind_null(statement, index);
-	if (err != SQLITE_OK) {
-		throw_sqlite3_exception_handle_message(env, connection->db, NULL);
-	}
+	if (err != SQLITE_OK)
+		throw_sqlite_error(env, to_connection(connection_ptr)->db, NULL);
 }
 
-JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeBindLong(JNIEnv *env, jclass clazz, jlong connectionPtr, jlong statementPtr, jint index, jlong value)
+JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeBindNull(JNIEnv *env, jclass class, jlong connection_ptr, jlong statement_ptr, jint index)
 {
-	struct SQLiteConnection *connection = _PTR(connectionPtr);
-	sqlite3_stmt *statement = _PTR(statementPtr);
-
-	int err = sqlite3_bind_int64(statement, index, value);
-	if (err != SQLITE_OK) {
-		throw_sqlite3_exception_handle_message(env, connection->db, NULL);
-	}
+	check_bind(env, connection_ptr, sqlite3_bind_null(to_statement(statement_ptr), index));
 }
 
-JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeBindDouble(JNIEnv *env, jclass clazz, jlong connectionPtr, jlong statementPtr, jint index, jdouble value)
+JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeBindLong(JNIEnv *env, jclass class, jlong connection_ptr, jlong statement_ptr, jint index, jlong value)
 {
-	struct SQLiteConnection *connection = _PTR(connectionPtr);
-	sqlite3_stmt *statement = _PTR(statementPtr);
-
-	int err = sqlite3_bind_double(statement, index, value);
-	if (err != SQLITE_OK) {
-		throw_sqlite3_exception_handle_message(env, connection->db, NULL);
-	}
+	check_bind(env, connection_ptr, sqlite3_bind_int64(to_statement(statement_ptr), index, value));
 }
 
-JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeBindString(JNIEnv *env, jclass clazz, jlong connectionPtr, jlong statementPtr, jint index, jstring valueString)
+JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeBindDouble(JNIEnv *env, jclass class, jlong connection_ptr, jlong statement_ptr, jint index, jdouble value)
 {
-	struct SQLiteConnection *connection = _PTR(connectionPtr);
-	sqlite3_stmt *statement = _PTR(statementPtr);
-
-	jsize valueLength = (*env)->GetStringLength(env, valueString);
-	const jchar *value = (*env)->GetStringCritical(env, valueString, NULL);
-	int err = sqlite3_bind_text16(statement, index, value, valueLength * sizeof(jchar),
-	                              SQLITE_TRANSIENT);
-	(*env)->ReleaseStringCritical(env, valueString, value);
-	if (err != SQLITE_OK) {
-		throw_sqlite3_exception_handle_message(env, connection->db, NULL);
-	}
+	check_bind(env, connection_ptr, sqlite3_bind_double(to_statement(statement_ptr), index, value));
 }
 
-JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeBindBlob(JNIEnv *env, jclass clazz, jlong connectionPtr, jlong statementPtr, jint index, jbyteArray valueArray)
+/* Copyright (C) 2011 The Android Open Source Project */
+JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeBindString(JNIEnv *env, jclass class, jlong connection_ptr, jlong statement_ptr, jint index, jstring value)
 {
-	struct SQLiteConnection *connection = _PTR(connectionPtr);
-	sqlite3_stmt *statement = _PTR(statementPtr);
-
-	jsize valueLength = (*env)->GetArrayLength(env, valueArray);
-	jbyte *value = ((*env)->GetPrimitiveArrayCritical(env, valueArray, NULL));
-	int err = sqlite3_bind_blob(statement, index, value, valueLength, SQLITE_TRANSIENT);
-	(*env)->ReleasePrimitiveArrayCritical(env, valueArray, value, JNI_ABORT);
-	if (err != SQLITE_OK) {
-		throw_sqlite3_exception_handle_message(env, connection->db, NULL);
-	}
+	jsize length = (*env)->GetStringLength(env, value);
+	const jchar *text = (*env)->GetStringCritical(env, value, NULL);
+	if (!text)
+		return;
+	int err = sqlite3_bind_text16(to_statement(statement_ptr), index, text, length * sizeof(jchar), SQLITE_TRANSIENT);
+	(*env)->ReleaseStringCritical(env, value, text);
+	check_bind(env, connection_ptr, err);
 }
 
-JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeResetStatementAndClearBindings(JNIEnv *env, jclass clazz, jlong connectionPtr, jlong statementPtr)
+/* Copyright (C) 2011 The Android Open Source Project */
+JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeBindBlob(JNIEnv *env, jclass class, jlong connection_ptr, jlong statement_ptr, jint index, jbyteArray value)
 {
-	struct SQLiteConnection *connection = _PTR(connectionPtr);
-	sqlite3_stmt *statement = _PTR(statementPtr);
+	jsize length = (*env)->GetArrayLength(env, value);
+	void *bytes = (*env)->GetPrimitiveArrayCritical(env, value, NULL);
+	if (!bytes)
+		return;
+	int err = sqlite3_bind_blob(to_statement(statement_ptr), index, bytes, length, SQLITE_TRANSIENT);
+	(*env)->ReleasePrimitiveArrayCritical(env, value, bytes, JNI_ABORT);
+	check_bind(env, connection_ptr, err);
+}
 
+/* Copyright (C) 2011 The Android Open Source Project */
+JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeResetStatementAndClearBindings(JNIEnv *env, jclass class, jlong connection_ptr, jlong statement_ptr)
+{
+	sqlite3_stmt *statement = to_statement(statement_ptr);
 	int err = sqlite3_reset(statement);
-	if (err == SQLITE_OK) {
+	if (err == SQLITE_OK)
 		err = sqlite3_clear_bindings(statement);
-	}
-	if (err != SQLITE_OK) {
-		throw_sqlite3_exception_handle_message(env, connection->db, NULL);
-	}
+	if (err != SQLITE_OK)
+		throw_sqlite_error(env, to_connection(connection_ptr)->db, NULL);
 }
 
-static int executeNonQuery(JNIEnv *env, struct SQLiteConnection *connection, sqlite3_stmt *statement)
+/* Copyright (C) 2011 The Android Open Source Project */
+static bool execute(JNIEnv *env, jlong connection_ptr, jlong statement_ptr)
 {
-	int err;
-	while (SQLITE_ROW == (err = sqlite3_step(statement)))
-		;
-	if (err != SQLITE_DONE) {
-		throw_sqlite3_exception_handle(env, connection->db);
+	int err = sqlite3_step(to_statement(statement_ptr));
+	if (err == SQLITE_ROW)
+		throw_sqlite_message(env, "Queries can be performed using SQLiteDatabase query or rawQuery methods only.");
+	else if (err != SQLITE_DONE)
+		throw_sqlite_error(env, to_connection(connection_ptr)->db, NULL);
+	return err == SQLITE_DONE;
+}
+
+JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeExecute(JNIEnv *env, jclass class, jlong connection_ptr, jlong statement_ptr)
+{
+	execute(env, connection_ptr, statement_ptr);
+}
+
+/* Copyright (C) 2011 The Android Open Source Project */
+JNIEXPORT jint JNICALL Java_android_database_sqlite_SQLiteConnection_nativeExecuteForChangedRowCount(JNIEnv *env, jclass class, jlong connection_ptr, jlong statement_ptr)
+{
+	return execute(env, connection_ptr, statement_ptr) ? sqlite3_changes(to_connection(connection_ptr)->db) : -1;
+}
+
+/* Copyright (C) 2011 The Android Open Source Project */
+JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativeExecuteForLastInsertedRowId(JNIEnv *env, jclass class, jlong connection_ptr, jlong statement_ptr)
+{
+	sqlite3 *db = to_connection(connection_ptr)->db;
+	return execute(env, connection_ptr, statement_ptr) && sqlite3_changes(db) > 0 ? sqlite3_last_insert_rowid(db) : -1;
+}
+
+/* Copyright (C) 2011 The Android Open Source Project */
+static bool step_to_value(JNIEnv *env, jlong connection_ptr, sqlite3_stmt *statement)
+{
+	if (sqlite3_step(statement) != SQLITE_ROW) {
+		throw_sqlite_error(env, to_connection(connection_ptr)->db, NULL);
+		return false;
 	}
-	return err;
+	return sqlite3_column_count(statement) >= 1;
 }
 
-JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeExecute(JNIEnv *env, jclass clazz, jlong connectionPtr, jlong statementPtr)
+JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativeExecuteForLong(JNIEnv *env, jclass class, jlong connection_ptr, jlong statement_ptr)
 {
-	struct SQLiteConnection *connection = _PTR(connectionPtr);
-	sqlite3_stmt *statement = _PTR(statementPtr);
-
-	executeNonQuery(env, connection, statement);
+	sqlite3_stmt *statement = to_statement(statement_ptr);
+	return step_to_value(env, connection_ptr, statement) ? sqlite3_column_int64(statement, 0) : -1;
 }
 
-static int executeOneRowQuery(JNIEnv *env, struct SQLiteConnection *connection, sqlite3_stmt *statement)
+static jstring column_string(JNIEnv *env, sqlite3_stmt *statement, int column)
 {
-	int err = sqlite3_step(statement);
-	if (err != SQLITE_ROW) {
-		throw_sqlite3_exception_handle(env, connection->db);
-	}
-	return err;
+	const jchar *text = sqlite3_column_text16(statement, column);
+	return text ? (*env)->NewString(env, text, sqlite3_column_bytes16(statement, column) / sizeof(jchar)) : NULL;
 }
 
-JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativeExecuteForLong(JNIEnv *env, jclass clazz, jlong connectionPtr, jlong statementPtr)
+JNIEXPORT jstring JNICALL Java_android_database_sqlite_SQLiteConnection_nativeExecuteForString(JNIEnv *env, jclass class, jlong connection_ptr, jlong statement_ptr)
 {
-	struct SQLiteConnection *connection = _PTR(connectionPtr);
-	sqlite3_stmt *statement = _PTR(statementPtr);
-
-	int err = executeOneRowQuery(env, connection, statement);
-	if (err == SQLITE_ROW && sqlite3_column_count(statement) >= 1) {
-		return sqlite3_column_int64(statement, 0);
-	}
-	return -1;
+	sqlite3_stmt *statement = to_statement(statement_ptr);
+	return step_to_value(env, connection_ptr, statement) ? column_string(env, statement, 0) : NULL;
 }
 
-JNIEXPORT jstring JNICALL Java_android_database_sqlite_SQLiteConnection_nativeExecuteForString(JNIEnv *env, jclass clazz, jlong connectionPtr, jlong statementPtr)
+/* Whether the field fitted; false with an exception pending too. */
+static bool copy_field(JNIEnv *env, jobject window, sqlite3_stmt *statement, int row, int column)
 {
-	struct SQLiteConnection *connection = _PTR(connectionPtr);
-	sqlite3_stmt *statement = _PTR(statementPtr);
-
-	int err = executeOneRowQuery(env, connection, statement);
-	if (err == SQLITE_ROW && sqlite3_column_count(statement) >= 1) {
-		const jchar *text = (sqlite3_column_text16(statement, 0));
-		if (text) {
-			size_t length = sqlite3_column_bytes16(statement, 0) / sizeof(jchar);
-			return (*env)->NewString(env, text, length);
+	bool put = false;
+	switch (sqlite3_column_type(statement, column)) {
+		case SQLITE_TEXT: {
+			jstring text = column_string(env, statement, column);
+			if (text)
+				put = jc_CursorWindow_putString(env, window, text, row, column);
+			else if (!(*env)->ExceptionCheck(env))
+				throw_sqlite_errcode(env, SQLITE_NOMEM, sqlite3_errstr(SQLITE_NOMEM), NULL);
+			(*env)->DeleteLocalRef(env, text);
+			break;
 		}
-	}
-	return NULL;
-}
-
-JNIEXPORT jint JNICALL Java_android_database_sqlite_SQLiteConnection_nativeExecuteForChangedRowCount(JNIEnv *env, jclass clazz, jlong connectionPtr, jlong statementPtr)
-{
-	struct SQLiteConnection *connection = _PTR(connectionPtr);
-	sqlite3_stmt *statement = _PTR(statementPtr);
-
-	int err = executeNonQuery(env, connection, statement);
-	return err == SQLITE_DONE ? sqlite3_changes(connection->db) : -1;
-}
-
-JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativeExecuteForLastInsertedRowId(JNIEnv *env, jclass clazz, jlong connectionPtr, jlong statementPtr)
-{
-	struct SQLiteConnection *connection = _PTR(connectionPtr);
-	sqlite3_stmt *statement = _PTR(statementPtr);
-
-	int err = executeNonQuery(env, connection, statement);
-	return err == SQLITE_DONE && sqlite3_changes(connection->db) > 0
-	         ? sqlite3_last_insert_rowid(connection->db)
-	         : -1;
-}
-
-/*
-** Append the contents of the row that SQL statement pStmt currently points to
-** to the CursorWindow object passed as the second argument. The CursorWindow
-** currently contains iRow rows. Return true on success or false if an error
-** occurs.
-*/
-static jboolean copyRowToWindow(
-    JNIEnv *env,
-    jobject win,
-    int iRow,
-    sqlite3_stmt *pStmt)
-{
-	int nCol = sqlite3_column_count(pStmt);
-	int i;
-	jboolean bOk;
-
-	bOk = jc_CursorWindow_allocRow(env, win);
-	for (i = 0; bOk && i < nCol; i++) {
-		switch (sqlite3_column_type(pStmt, i)) {
-			case SQLITE_NULL: {
-				bOk = jc_CursorWindow_putNull(env, win, iRow, i);
-				break;
+		case SQLITE_INTEGER:
+			put = jc_CursorWindow_putLong(env, window, sqlite3_column_int64(statement, column), row, column);
+			break;
+		case SQLITE_FLOAT:
+			put = jc_CursorWindow_putDouble(env, window, sqlite3_column_double(statement, column), row, column);
+			break;
+		case SQLITE_BLOB: {
+			const void *bytes = sqlite3_column_blob(statement, column); // NULL when empty
+			int length = sqlite3_column_bytes(statement, column);
+			jbyteArray blob = (*env)->NewByteArray(env, length);
+			if (blob) {
+				if (length > 0)
+					(*env)->SetByteArrayRegion(env, blob, 0, length, bytes);
+				put = jc_CursorWindow_putBlob(env, window, blob, row, column);
 			}
-
-			case SQLITE_INTEGER: {
-				jlong val = sqlite3_column_int64(pStmt, i);
-				bOk = jc_CursorWindow_putLong(env, win, val, iRow, i);
-				break;
-			}
-
-			case SQLITE_FLOAT: {
-				jdouble val = sqlite3_column_double(pStmt, i);
-				bOk = jc_CursorWindow_putDouble(env, win, val, iRow, i);
-				break;
-			}
-
-			case SQLITE_TEXT: {
-				jchar *pStr = (jchar *)sqlite3_column_text16(pStmt, i);
-				int nStr = sqlite3_column_bytes16(pStmt, i) / sizeof(jchar);
-				jstring val = (*env)->NewString(env, pStr, nStr);
-				bOk = jc_CursorWindow_putString(env, win, val, iRow, i);
-				(*env)->DeleteLocalRef(env, val);
-				break;
-			}
-
-			default: {
-				assert(sqlite3_column_type(pStmt, i) == SQLITE_BLOB);
-				const jbyte *p = (const jbyte *)sqlite3_column_blob(pStmt, i);
-				int n = sqlite3_column_bytes(pStmt, i);
-				jbyteArray val = (*env)->NewByteArray(env, n);
-				(*env)->SetByteArrayRegion(env, val, 0, n, p);
-				bOk = jc_CursorWindow_putBlob(env, win, val, iRow, i);
-				(*env)->DeleteLocalRef(env, val);
-				break;
-			}
+			(*env)->DeleteLocalRef(env, blob);
+			break;
 		}
-
-		if (bOk == 0) {
-			jc_CursorWindow_freeLastRow(env, win);
-		}
+		default:
+			put = jc_CursorWindow_putNull(env, window, row, column);
+			break;
 	}
-
-	return bOk;
+	return put && !(*env)->ExceptionCheck(env);
 }
 
-static jboolean setWindowNumColumns(
-    JNIEnv *env,
-    jobject win,
-    sqlite3_stmt *pStmt)
+/* Copyright (C) 2011 The Android Open Source Project */
+static bool copy_row(JNIEnv *env, jobject window, sqlite3_stmt *statement, int columns, int row)
 {
-	int nCol;
-
-	jc_CursorWindow_clear(env, win);
-	nCol = sqlite3_column_count(pStmt);
-	return jc_CursorWindow_setNumColumns(env, win, (jint)nCol);
-}
-
-/*
-** This method has been rewritten for org.sqlite.database.*. The original
-** android implementation used the C++ interface to populate a CursorWindow
-** object. Since the NDK does not export this interface, we invoke the Java
-** interface using standard JNI methods to do the same thing.
-**
-** This function executes the SQLite statement object passed as the 4th
-** argument and copies one or more returned rows into the CursorWindow
-** object passed as the 5th argument. The set of rows copied into the
-** CursorWindow is always contiguous.
-**
-** The only row that *must* be copied into the CursorWindow is row
-** iRowRequired. Ideally, all rows from iRowStart through to the end
-** of the query are copied into the CursorWindow. If this is not possible
-** (CursorWindow objects have a finite capacity), some compromise position
-** is found (see comments embedded in the code below for details).
-**
-** The return value is a 64-bit integer calculated as follows:
-**
-**      (iStart << 32) | nRow
-**
-** where iStart is the index of the first row copied into the CursorWindow.
-** If the countAllRows argument is true, nRow is the total number of rows
-** returned by the query. Otherwise, nRow is one greater than the index of
-** the last row copied into the CursorWindow.
-*/
-JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativeExecuteForCursorWindow(
-    JNIEnv *env,
-    jclass clazz,
-    jlong connectionPtr, /* Pointer to SQLiteConnection C++ object */
-    jlong statementPtr,  /* Pointer to sqlite3_stmt object */
-    jobject win,         /* The CursorWindow object to populate */
-    jint startPos,       /* First row to add (advisory) */
-    jint iRowRequired,   /* Required row */
-    jboolean countAllRows)
-{
-	sqlite3_stmt *pStmt = _PTR(statementPtr);
-
-	int nRow;
-	jboolean bOk;
-	int iStart; /* First row copied to CursorWindow */
-
-	/* Set the number of columns in the window */
-	bOk = setWindowNumColumns(env, win, pStmt);
-	if (bOk == 0)
-		return 0;
-
-	nRow = 0;
-	iStart = startPos;
-	while (sqlite3_step(pStmt) == SQLITE_ROW) {
-		/* Only copy in rows that occur at or after row index iStart. */
-		if (nRow >= iStart && bOk) {
-			bOk = copyRowToWindow(env, win, (nRow - iStart), pStmt);
-			if (bOk == 0) {
-				/* The CursorWindow object ran out of memory. If row iRowRequired was
-				** not successfully added before this happened, clear the CursorWindow
-				** and try to add the current row again.  */
-				if (nRow <= iRowRequired) {
-					bOk = setWindowNumColumns(env, win, pStmt);
-					if (bOk == 0) {
-						sqlite3_reset(pStmt);
-						return 0;
-					}
-					iStart = nRow;
-					bOk = copyRowToWindow(env, win, (nRow - iStart), pStmt);
-				}
-
-				/* If the CursorWindow is still full and the countAllRows flag is not
-				** set, break out of the loop here. If countAllRows is set, continue
-				** so as to set variable nRow correctly.  */
-				if (bOk == 0 && countAllRows == 0)
-					break;
-			}
-		}
-
-		nRow++;
+	if (!jc_CursorWindow_allocRow(env, window) || (*env)->ExceptionCheck(env))
+		return false;
+	for (int i = 0; i < columns; i++) {
+		if (copy_field(env, window, statement, row, i))
+			continue;
+		if (!(*env)->ExceptionCheck(env))
+			jc_CursorWindow_freeLastRow(env, window);
+		return false;
 	}
-
-	/* Finalize the statement. If this indicates an error occurred, throw an
-	** SQLiteException exception.  */
-	int rc = sqlite3_reset(pStmt);
-	if (rc != SQLITE_OK) {
-		throw_sqlite3_exception_handle(env, sqlite3_db_handle(pStmt));
-		return 0;
-	}
-
-	jlong lRet = ((jlong)iStart) << 32 | ((jlong)nRow);
-	return lRet;
-}
-
-JNIEXPORT jint JNICALL Java_android_database_sqlite_SQLiteConnection_nativeGetDbLookaside(JNIEnv *env, jobject clazz, jlong connectionPtr)
-{
-	struct SQLiteConnection *connection = _PTR(connectionPtr);
-
-	int cur = -1;
-	int unused;
-	sqlite3_db_status(connection->db, SQLITE_DBSTATUS_LOOKASIDE_USED, &cur, &unused, 0);
-	return cur;
-}
-
-JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeCancel(JNIEnv *env, jobject clazz, jlong connectionPtr)
-{
-	struct SQLiteConnection *connection = _PTR(connectionPtr);
-	connection->canceled = true;
-}
-
-// Called after each SQLite VM instruction when cancelation is enabled.
-static int sqliteProgressHandlerCallback(void *data)
-{
-	struct SQLiteConnection *connection = (data);
-	return connection->canceled;
-}
-
-JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeResetCancel(JNIEnv *env, jobject clazz, jlong connectionPtr, jboolean cancelable)
-{
-	struct SQLiteConnection *connection = _PTR(connectionPtr);
-	connection->canceled = false;
-
-	if (cancelable) {
-		sqlite3_progress_handler(connection->db, 4, sqliteProgressHandlerCallback,
-		                         connection);
-	} else {
-		sqlite3_progress_handler(connection->db, 0, NULL, NULL);
-	}
-}
-
-JNIEXPORT jboolean JNICALL Java_android_database_sqlite_SQLiteConnection_nativeHasCodec(JNIEnv *env, jobject clazz)
-{
-#ifdef SQLITE_HAS_CODEC
 	return true;
-#else
-	return false;
-#endif
+}
+
+static bool clear_window(JNIEnv *env, jobject window, int columns)
+{
+	jc_CursorWindow_clear(env, window);
+	if ((*env)->ExceptionCheck(env))
+		return false;
+	bool set = jc_CursorWindow_setNumColumns(env, window, columns);
+	if ((*env)->ExceptionCheck(env))
+		return false;
+	if (!set)
+		throw_sqlite_message(env, "Failed to set the cursor window column count");
+	return set;
+}
+
+/* Copyright (C) 2011 The Android Open Source Project */
+JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativeExecuteForCursorWindow(JNIEnv *env, jclass class, jlong connection_ptr, jlong statement_ptr, jobject window, jint start_pos, jint required_pos, jboolean count_all_rows)
+{
+	sqlite3 *db = to_connection(connection_ptr)->db;
+	sqlite3_stmt *statement = to_statement(statement_ptr);
+	int columns = sqlite3_column_count(statement);
+	if (!clear_window(env, window, columns))
+		return 0;
+
+	int retries = 0;
+	int total_rows = 0;
+	int added_rows = 0;
+	bool full = false;
+	while (!full || count_all_rows) {
+		int err = sqlite3_step(statement);
+		if (err == SQLITE_DONE)
+			break;
+		if ((err == SQLITE_LOCKED || err == SQLITE_BUSY) && retries++ < 50) {
+			usleep(1000);
+			continue;
+		}
+		if (err != SQLITE_ROW) {
+			throw_sqlite_error(env, db, NULL);
+			break;
+		}
+		retries = 0;
+		total_rows++;
+		if (full || total_rows <= start_pos)
+			continue;
+
+		bool copied = copy_row(env, window, statement, columns, added_rows);
+		if (!copied && !(*env)->ExceptionCheck(env) && added_rows && start_pos + added_rows <= required_pos) {
+			// Full before the row that the caller needs: the window starts again at this one.
+			start_pos += added_rows;
+			added_rows = 0;
+			copied = clear_window(env, window, columns) && copy_row(env, window, statement, columns, 0);
+		}
+		if ((*env)->ExceptionCheck(env))
+			break;
+		if (copied)
+			added_rows++;
+		else
+			full = true;
+	}
+	sqlite3_reset(statement);
+	if ((*env)->ExceptionCheck(env))
+		return 0;
+
+	if (full && !added_rows) {
+		char message[128];
+		snprintf(message, sizeof(message), "Row too big to fit into CursorWindow requiredPos=%d, totalRows=%d", required_pos, total_rows);
+		throw_sqlite_errcode(env, SQLITE_TOOBIG, NULL, message);
+		return 0;
+	}
+	return (jlong)start_pos << 32 | total_rows;
+}
+
+JNIEXPORT jint JNICALL Java_android_database_sqlite_SQLiteConnection_nativeGetDbLookaside(JNIEnv *env, jclass class, jlong connection_ptr)
+{
+	int used = -1;
+	int highest;
+	sqlite3_db_status(to_connection(connection_ptr)->db, SQLITE_DBSTATUS_LOOKASIDE_USED, &used, &highest, 0);
+	return used;
+}
+
+JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeCancel(JNIEnv *env, jclass class, jlong connection_ptr)
+{
+	atomic_store(&to_connection(connection_ptr)->canceled, true);
+}
+
+/* Copyright (C) 2011 The Android Open Source Project */
+JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeResetCancel(JNIEnv *env, jclass class, jlong connection_ptr, jboolean cancelable)
+{
+	struct connection *connection = to_connection(connection_ptr);
+	atomic_store(&connection->canceled, false);
+	if (cancelable)
+		sqlite3_progress_handler(connection->db, 4, on_progress, connection);
+	else
+		sqlite3_progress_handler(connection->db, 0, NULL, NULL);
 }

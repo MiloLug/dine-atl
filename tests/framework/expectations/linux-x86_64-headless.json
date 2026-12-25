@@ -51,6 +51,10 @@
     "expect": "fail",
     "reason": "libandroid is built only with ui=gtk"
   },
+  "dev.dine.framework.platform.ProviderContractsTest#testThumbnailIsUpright": {
+    "expect": "fail",
+    "reason": "headless decodes only PNG"
+  },
   "dev.dine.framework.text.TextViewTest#testSpanTakesPx": {
     "expect": "fail",
     "reason": "headless measures a TextView without its spans' sizes (ATL-114)"

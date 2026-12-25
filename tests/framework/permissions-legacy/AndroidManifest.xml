@@ -3,6 +3,7 @@
 	<uses-sdk android:minSdkVersion="19" android:targetSdkVersion="22"/>
 	<uses-permission android:name="android.permission.ACTIVITY_RECOGNITION"/>
 	<uses-permission android:name="android.permission.RECORD_AUDIO"/>
+	<uses-permission android:name="android.permission.WRITE_SETTINGS"/>
 	<application android:label="framework permissions legacy">
 		<activity android:name=".ReviewActivity"/>
 	</application>

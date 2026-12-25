@@ -57,10 +57,11 @@ threads = dependency('threads')
 libm = cc.find_library('m', required: false)
 
 if apple
-  # jni.h and ART's headers come from the cross file's -I; Dine links the SDK's sqlite3.
+  # jni.h and ART's headers come from the cross file's -I; Dine links ICU and the SDK's sqlite3.
   art = declare_dependency()
   jni = declare_dependency()
   sqlite = declare_dependency()
+  icu = []
 else
   art = dependency('art-standalone')
   art_libdir = art.get_variable(pkgconfig: 'libdir')
@@ -68,6 +69,7 @@ else
   add_languages('java', native: false)
   jni = dependency('jni')
   sqlite = dependency('sqlite3')
+  icu = [dependency('icu-i18n'), dependency('icu-uc')]
 endif
 art_headers = art.partial_dependency(compile_args: true, includes: true)
 
@@ -277,7 +279,7 @@ endif
 # No gtk or glib here: the iOS build has neither.
 atl_shared = static_library('atl_shared', shared_sources, jni_calls_c,
   c_args: shared_args,
-  dependencies: [art_headers, graphene, jni, sqlite, jni_generated],
+  dependencies: [art_headers, graphene, icu, jni, sqlite, jni_generated],
 )
 
 if ui == 'gtk'
