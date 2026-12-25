@@ -52,6 +52,8 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   for a widget with a size; the size it follows afterwards, also one that changed before the main loop turned;
   a widget that gets its size later, on both threads; a `Surface` without a widget; source
   `tests/libandroid/native_window_test.c`.
+- `libandroid-input` (gtk): `AInputQueue` on a real window with made GDK events: touches, moves joined into one event,
+  keys, the queue on an app's `ALooper`; source `tests/libandroid/input_test.c`.
 - `libandroid-configuration`: `AConfiguration_*` over libandroidfw (each field set and read alone,
   language and country as two letters without a NUL, diff, match, isBetterThan, the configuration of an
   `AssetManager`); source `tests/libandroid/configuration_test.c`.

@@ -1,534 +1,315 @@
 /*
- * parts of this file originally from AOSP:
- * Copyright (C) 2010 The Android Open Source Project
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *	  http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Portions Copyright (C) 2010 The Android Open Source Project, from
+ * core/jni/android_app_NativeActivity.cpp at android-17.0.0_r2,
+ * Apache License 2.0; see doc/AOSP.md.
  */
-
 #include <dlfcn.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <poll.h>
-#include <pthread.h>
 #include <stdbool.h>
-#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
-#include "defines.h"
+#include <android/asset_manager_jni.h>
+
+#include "jni_calls.h"
+#include "native_activity.h"
+#include "src/libandroid/native_activity_commands.h"
+#include "src/shared/app.h"
+#include "src/slots/loop.h"
 #include "util.h"
 
-//#include "generated_headers/android_util_AssetManager.h"
-//#include "generated_headers/android_view_Surface.h"
-
 #include "generated_headers/android_app_NativeActivity.h"
-#include "native_activity.h"
 
-//#include "JNIHelp.h"
-//#include "android_os_MessageQueue.h"
-//#include "android_view_InputChannel.h"
-//#include "android_view_KeyEvent.h"
-
-typedef void ANativeActivity_createFunc(ANativeActivity *activity, void *savedState, size_t savedStateSize);
-
-// ------------------------------------------------------------------------
-
-struct ActivityWork {
-	int32_t cmd;
-	int32_t arg1;
-	int32_t arg2;
-};
-
-enum {
-	CMD_FINISH = 1,
-	CMD_SET_WINDOW_FORMAT,
-	CMD_SET_WINDOW_FLAGS,
-	CMD_SHOW_SOFT_INPUT,
-	CMD_HIDE_SOFT_INPUT,
-};
-
-/*static void write_work(int fd, int32_t cmd, int32_t arg1, int32_t arg2)
-{
-	struct ActivityWork work;
-	work.cmd = cmd;
-	work.arg1 = arg1;
-	work.arg2 = arg2;
-
-	printf("write_work: cmd=%d", cmd);
-
-restart:
-	int res = write(fd, &work, sizeof(work));
-	if (res < 0 && errno == EINTR) {
-		goto restart;
-	}
-
-	if (res == sizeof(work)) return;
-
-	if (res < 0) printf("Failed writing to work fd: %s", strerror(errno));
-	else printf("Truncated writing to work fd: %d", res);
-}*/
-
-/*static bool read_work(int fd, struct ActivityWork* outWork)
-{
-	int res = read(fd, outWork, sizeof(struct ActivityWork));
-	// no need to worry about EINTR, poll loop will just come back again.
-	if (res == sizeof(struct ActivityWork)) return true;
-
-	if (res < 0) printf("Failed reading work fd: %s", strerror(errno));
-	else printf("Truncated reading work fd: %d", res);
-	return false;
-}*/
-
-/*
- * Native state for interacting with the NativeActivity class.
- */
-
-struct NativeCode {
-	// must have offset of 0 so that our struct acts as a transparent wrapper
-	struct ANativeActivity native_activity;
-
-	ANativeActivityCallbacks callbacks;
-
-	void *dlhandle;
-	ANativeActivity_createFunc *createActivityFunc;
-
-	//const char* internalDataPathObj;
-	//const char* externalDataPathObj;
-	//const char* obbPathObj;
-
-	ANativeWindow *nativeWindow;
-	int32_t lastWindowWidth;
-	int32_t lastWindowHeight;
-
-	// These are used to wake up the main thread to process work.
-	//int mainWorkRead;
-	//int mainWorkWrite;
-	//MessageQueue *messageQueue;
-};
-
-struct NativeCode *NativeCode_new(void *_dlhandle, ANativeActivity_createFunc *_createFunc)
-{
-	struct NativeCode *this = malloc(sizeof(struct NativeCode));
-	memset(&this->callbacks, 0, sizeof(this->callbacks));
-	this->dlhandle = _dlhandle;
-	this->createActivityFunc = _createFunc;
-	this->nativeWindow = NULL;
-	//this->mainWorkRead = this->mainWorkWrite = -1;
-
-	return this;
-}
-
-// FIXME: this is in libandroid.so, should use header files
+// src/libandroid/native_window.h needs GL and X11 headers
 ANativeWindow *ANativeWindow_fromSurface(JNIEnv *env, jobject surface);
-void ANativeWindow_release(ANativeWindow *native_window);
-struct AssetManager *AAssetManager_fromJava(JNIEnv *env, jobject asset_manager);
+void ANativeWindow_release(ANativeWindow *window);
 
-void NativeCode_setSurface(struct NativeCode *this, jobject _surface)
-{
-	if (_surface != NULL) {
-		this->nativeWindow = ANativeWindow_fromSurface(this->native_activity.env, _surface);
-	} else {
-		if (this->nativeWindow) {
-			ANativeWindow_release(this->nativeWindow);
-			this->nativeWindow = NULL;
-		}
-	}
-}
-
-void NativeCode_destroy(struct NativeCode *this)
-{
-	if (this->callbacks.onDestroy != NULL) {
-		this->callbacks.onDestroy((struct ANativeActivity *)this);
-	}
-	//if (env != NULL && clazz != NULL) {
-	//	(*env)->DeleteGlobalRef(env, clazz);
-	//}
-	//if (messageQueue != NULL && mainWorkRead >= 0) {
-	//	messageQueue->getLooper()->removeFd(mainWorkRead);
-	//}
-	NativeCode_setSurface(this, NULL);
-	//if (this->mainWorkRead >= 0) close(this->mainWorkRead);
-	//if (this->mainWorkWrite >= 0) close(this->mainWorkWrite);
-	if (this->dlhandle != NULL) {
-		// for now don't unload...  we probably should clean this
-		// up and only keep one open dlhandle per proc, since there
-		// is really no benefit to unloading the code.
-		//dlclose(this->dlhandle);
-	}
-	free(this);
-}
-
-// ------------------------------------------------------------------------
-
-void *bionic_dlopen(const char *filename, int flag);
+// bionic_translation's loader, for libraries built for Android
+void *bionic_dlopen(const char *path, int flags);
 void *bionic_dlsym(void *handle, const char *symbol);
+const char *bionic_dlerror(void);
 
-// constructor: android::Looper::Looper(bool)
-void _ZN7android6LooperC2Eb(void *dest, bool allowNonCallbacks);
-typedef int (*Looper_callbackFunc)(int fd, int events, void *data);
-// android::Looper::addFd
-int _ZN7android6Looper5addFdEiiiPFiiiPvES1_(void *this, int fd, int ident, int events, Looper_callbackFunc callback, void *data);
-// android::Looper::pollOnce
-int _ZN7android6Looper8pollOnceEiPiS1_PPv(void *this, int timeoutMillis, int *outFd, int *outEvents, void **outData);
-#define ALOOPER_EVENT_INPUT (1 << 0)
+// ART's libnativebridge, for libraries of another processor
+__attribute__((weak)) bool NativeBridgeAvailable(void);
+__attribute__((weak)) bool NativeBridgeIsSupported(const char *path);
+__attribute__((weak)) void *NativeBridgeLoadLibrary(const char *path, int flags);
+__attribute__((weak)) void *NativeBridgeGetTrampoline(void *handle, const char *name, const char *shorty, uint32_t len);
+__attribute__((weak)) const char *NativeBridgeGetError(void);
 
-/*static pthread_t looper_thread;
+struct native_code {
+	ANativeActivity activity; // first: what the app's pointer means
+	ANativeActivityCallbacks callbacks;
+	char *internal_data_path, *external_data_path, *obb_path;
+	jobject asset_manager; // the app's AAssetManager lives as long as this one
+	ANativeWindow *window;
+	int window_width, window_height;
+	struct loop_main *loop;
+	unsigned long id;
+	struct native_code *next;
+};
 
-static void * looper_thread_worker(void *looper)
+// the living ones, on the main thread only: work posted for one that is gone finds nothing
+static struct native_code *activities;
+
+static _Thread_local char *load_error;
+
+static void set_load_error(const char *error)
 {
-	printf("!!!!! in looper_thread_worker\n");
-	_ZN7android6Looper8pollOnceEiPiS1_PPv(looper, -1, NULL, NULL, NULL);
-	printf("!!!!! pollOnce returned\n");
-}*/
+	free(load_error);
+	load_error = strdup(error ?: "unknown error");
+}
 
-jlong Java_android_app_NativeActivity_loadNativeCode(JNIEnv *env, jobject clazz, jstring path, jstring funcName,
-                                                     jobject messageQueue, jstring internalDataDir, jstring obbDir,
-                                                     jstring externalDataDir, int sdkVersion,
-                                                     jobject jAssetMgr, jbyteArray savedState)
+/* What the app asks for on any thread, done on the main one. */
+
+struct work {
+	unsigned long activity;
+	enum native_activity_command command;
+	int32_t arg1, arg2;
+};
+
+static void do_work(void *data)
 {
-	const char *pathStr = (*env)->GetStringUTFChars(env, path, NULL);
-	struct NativeCode *code = NULL;
-
-	static void *libnb_handle = NULL;
-	bool (*NativeBridgeIsSupported)(const char *);
-	void *(*NativeBridgeLoadLibrary)(const char *, int);
-	void *(*NativeBridgeGetTrampoline)(void *, const char *, const char *, uint32_t);
-	if (!libnb_handle) {
-		libnb_handle = dlopen("libnativebridge.so", RTLD_LAZY);
-		NativeBridgeIsSupported = dlsym(libnb_handle, "NativeBridgeIsSupported");
-		NativeBridgeLoadLibrary = dlsym(libnb_handle, "NativeBridgeLoadLibrary");
-		NativeBridgeGetTrampoline = dlsym(libnb_handle, "NativeBridgeGetTrampoline");
+	struct work work = *(struct work *)data;
+	free(data);
+	struct native_code *code = activities;
+	while (code && code->id != work.activity)
+		code = code->next;
+	if (!code)
+		return;
+	JNIEnv *env = get_jni_env();
+	jobject activity = code->activity.clazz;
+	switch (work.command) {
+		case FINISH:
+			jc_NativeActivity_finish(env, activity);
+			break;
+		case SET_WINDOW_FORMAT:
+			jc_NativeActivity_setWindowFormat(env, activity, work.arg1);
+			break;
+		case SET_WINDOW_FLAGS:
+			jc_NativeActivity_setWindowFlags(env, activity, work.arg1, work.arg2);
+			break;
+		case SHOW_SOFT_INPUT:
+			jc_NativeActivity_showIme(env, activity, work.arg1);
+			break;
+		case HIDE_SOFT_INPUT:
+			jc_NativeActivity_hideIme(env, activity, work.arg1);
+			break;
 	}
+	exit_on_exception(env);
+}
 
-	bool use_native_bridge = NativeBridgeIsSupported(pathStr);
+void native_activity_post(ANativeActivity *activity, enum native_activity_command command, int32_t arg1, int32_t arg2)
+{
+	struct native_code *code = (struct native_code *)activity;
+	struct work *work = malloc(sizeof(*work));
+	*work = (struct work){code->id, command, arg1, arg2};
+	if (!loop_main_post(code->loop, do_work, work))
+		free(work);
+}
 
-	void *handle;
-	if (use_native_bridge)
-		handle = NativeBridgeLoadLibrary(pathStr, RTLD_LAZY);
-	else
-		handle = bionic_dlopen(pathStr, RTLD_LAZY);
-
-	(*env)->ReleaseStringUTFChars(env, path, pathStr);
-
-	if (handle != NULL) {
-		const char *funcStr = (*env)->GetStringUTFChars(env, funcName, NULL);
-		ANativeActivity_createFunc *create_func;
-		if (use_native_bridge)
-			create_func = NativeBridgeGetTrampoline(handle, funcStr, NULL, 0);
-		else
-			create_func = bionic_dlsym(handle, funcStr);
-		code = NativeCode_new(handle, (ANativeActivity_createFunc *)create_func);
-		(*env)->ReleaseStringUTFChars(env, funcName, funcStr);
-
-		if (code->createActivityFunc == NULL) {
-			printf("ANativeActivity_onCreate not found\n");
-			NativeCode_destroy(code);
-			return 0;
-		}
-		/*
-		code->messageQueue = android_os_MessageQueue_getMessageQueue(env, messageQueue);
-		if (code->messageQueue == NULL) {
-			printf("Unable to retrieve native MessageQueue\n");
-			NativeCode_destroy(code);
-			return 0;
-		}*/
-
-		int msgpipe[2];
-		if (pipe(msgpipe)) {
-			fprintf(stderr, "could not create pipe: %s", strerror(errno));
-			NativeCode_destroy(code);
-			return 0;
-		}
-#if 0
-		code->mainWorkRead = msgpipe[0];
-		code->mainWorkWrite = msgpipe[1];
-		int result = fcntl(code->mainWorkRead, F_SETFL, O_NONBLOCK);
-		SLOGW_IF(result != 0, "Could not make main work read pipe "
-				"non-blocking: %s", strerror(errno));
-		result = fcntl(code->mainWorkWrite, F_SETFL, O_NONBLOCK);
-		SLOGW_IF(result != 0, "Could not make main work write pipe "
-				"non-blocking: %s", strerror(errno));
-		code->messageQueue->getLooper()->addFd(
-				code->mainWorkRead, 0, ALOOPER_EVENT_INPUT, mainWorkCallback, code);
-
-		// new android::Looper()
-
-		void *a_looper = malloc(224/*sizeof(android::Looper)*/);
-		_ZN7android6LooperC2Eb(a_looper, true); // TODO: or false?
-		// android::Looper::addFd
-		_ZN7android6Looper5addFdEiiiPFiiiPvES1_(a_looper, code->mainWorkRead, 0, ALOOPER_EVENT_INPUT, mainWorkCallback, code);
-		pthread_create(&looper_thread, NULL, looper_thread_worker, a_looper);
-#endif
-		code->native_activity.callbacks = &code->callbacks;
-		if ((*env)->GetJavaVM(env, &code->native_activity.vm) < 0) {
-			printf("NativeActivity GetJavaVM failed\n");
-			NativeCode_destroy(code);
-			return 0;
-		}
-		code->native_activity.env = env;
-		code->native_activity.clazz = (*env)->NewGlobalRef(env, clazz);
-
-		char *tmp;
-		code->native_activity.internalDataPath = strdup(tmp = (char *)((*env)->GetStringUTFChars(env, internalDataDir, NULL)));
-		(*env)->ReleaseStringUTFChars(env, internalDataDir, tmp);
-
-		if (externalDataDir != NULL) {
-			code->native_activity.externalDataPath = strdup(tmp = (char *)((*env)->GetStringUTFChars(env, externalDataDir, NULL)));
-			(*env)->ReleaseStringUTFChars(env, externalDataDir, tmp);
-		} else {
-			code->native_activity.externalDataPath = NULL; // TODO: or ""?
-		}
-
-		code->native_activity.sdkVersion = sdkVersion;
-
-		code->native_activity.assetManager = AAssetManager_fromJava(env, jAssetMgr);
-
-		if (obbDir != NULL) {
-			code->native_activity.obbPath = (*env)->GetStringUTFChars(env, obbDir, NULL);
-			(*env)->ReleaseStringUTFChars(env, obbDir, code->native_activity.obbPath);
-		} else {
-			code->native_activity.obbPath = NULL; // TODO: or ""?
-		}
-
-		jbyte *rawSavedState = NULL;
-		jsize rawSavedSize = 0;
-		if (savedState != NULL) {
-			rawSavedState = (*env)->GetByteArrayElements(env, savedState, NULL);
-			rawSavedSize = (*env)->GetArrayLength(env, savedState);
-		}
-
-		code->createActivityFunc((struct ANativeActivity *)code, rawSavedState, rawSavedSize);
-
-		if (rawSavedState != NULL) {
-			(*env)->ReleaseByteArrayElements(env, savedState, rawSavedState, 0);
-		}
+static ANativeActivity_createFunc *load(const char *path, const char *function)
+{
+	void *create;
+	if (NativeBridgeAvailable && NativeBridgeAvailable() && NativeBridgeIsSupported(path)) {
+		void *handle = NativeBridgeLoadLibrary(path, RTLD_NOW);
+		create = handle ? NativeBridgeGetTrampoline(handle, function, NULL, 0) : NULL;
+		if (!create)
+			set_load_error(NativeBridgeGetError());
+	} else {
+		void *handle = bionic_dlopen(path, RTLD_NOW);
+		create = handle ? bionic_dlsym(handle, function) : NULL;
+		if (!create)
+			set_load_error(bionic_dlerror());
 	}
+	return (ANativeActivity_createFunc *)create;
+}
 
+// as Android, "" for a directory that there is none of
+static char *path_of(JNIEnv *env, jstring path)
+{
+	return jstring_to_utf8(env, path) ?: strdup("");
+}
+
+JNIEXPORT jlong JNICALL Java_android_app_NativeActivity_loadNativeCode(JNIEnv *env, jobject this, jstring path, jstring function, jstring internal_data_path, jstring obb_path, jstring external_data_path, jint sdk_version, jobject asset_manager, jbyteArray saved_state)
+{
+	static unsigned long last_id;
+	char *path_utf8 = jstring_to_utf8(env, path);
+	char *function_utf8 = jstring_to_utf8(env, function);
+	ANativeActivity_createFunc *create = load(path_utf8, function_utf8);
+	free(path_utf8);
+	free(function_utf8);
+	if (!create)
+		return 0;
+
+	struct native_code *code = calloc(1, sizeof(*code));
+	code->internal_data_path = path_of(env, internal_data_path);
+	code->external_data_path = path_of(env, external_data_path);
+	code->obb_path = path_of(env, obb_path);
+	code->asset_manager = _REF(asset_manager);
+	code->loop = atl_app_current()->loop;
+	code->id = ++last_id;
+	code->next = activities;
+	activities = code;
+	code->activity = (ANativeActivity){
+		.callbacks = &code->callbacks,
+		.vm = jvm,
+		.env = env,
+		.clazz = _REF(this),
+		.internalDataPath = code->internal_data_path,
+		.externalDataPath = code->external_data_path,
+		.sdkVersion = sdk_version,
+		.assetManager = AAssetManager_fromJava(env, asset_manager),
+		.obbPath = code->obb_path,
+	};
+
+	jbyte *state = saved_state ? (*env)->GetByteArrayElements(env, saved_state, NULL) : NULL;
+	create(&code->activity, state, saved_state ? (*env)->GetArrayLength(env, saved_state) : 0);
+	if (state)
+		(*env)->ReleaseByteArrayElements(env, saved_state, state, 0);
 	return _INTPTR(code);
 }
 
-void Java_android_app_NativeActivity_unloadNativeCode(JNIEnv *env, jobject clazz, jlong handle)
+JNIEXPORT jstring JNICALL Java_android_app_NativeActivity_getDlError(JNIEnv *env, jobject this)
 {
-	printf("STUB - unloadNativeCode_native\n");
-	/*if (handle != 0) {
-		struct NativeCode* code = (struct NativeCode*)_PTR(handle);
-		NativeCode_destroy(code);
-	}*/
+	return utf8_to_jstring(env, load_error);
 }
 
-void Java_android_app_NativeActivity_onStartNative(JNIEnv *env, jobject clazz, jlong handle)
+static void window_destroyed(struct native_code *code)
 {
-	if (handle != 0) {
-		struct NativeCode *code = (struct NativeCode *)_PTR(handle);
-		if (code->callbacks.onStart != NULL) {
-			code->callbacks.onStart((ANativeActivity *)code);
-		}
-	}
+	if (!code->window)
+		return;
+	if (code->callbacks.onNativeWindowDestroyed)
+		code->callbacks.onNativeWindowDestroyed(&code->activity, code->window);
+	ANativeWindow_release(code->window);
+	code->window = NULL;
 }
 
-void Java_android_app_NativeActivity_onResumeNative(JNIEnv *env, jobject clazz, jlong handle)
+// the library stays loaded, as on Android
+JNIEXPORT void JNICALL Java_android_app_NativeActivity_unloadNativeCode(JNIEnv *env, jobject this, jlong handle)
 {
-	if (handle != 0) {
-		struct NativeCode *code = (struct NativeCode *)_PTR(handle);
-		if (code->callbacks.onResume != NULL) {
-			code->callbacks.onResume((ANativeActivity *)code);
-		}
-	}
+	struct native_code *code = _PTR(handle);
+	if (!code)
+		return;
+	if (code->callbacks.onDestroy)
+		code->callbacks.onDestroy(&code->activity);
+	struct native_code **link = &activities;
+	while (*link != code)
+		link = &(*link)->next;
+	*link = code->next;
+	if (code->window)
+		ANativeWindow_release(code->window);
+	_UNREF(code->activity.clazz);
+	_UNREF(code->asset_manager);
+	free(code->internal_data_path);
+	free(code->external_data_path);
+	free(code->obb_path);
+	free(code);
 }
 
-jbyteArray Java_android_app_NativeActivity_onSaveInstanceStateNative(JNIEnv *env, jobject clazz, jlong handle)
+// a handle is 0 when onCreate failed; then, or without the callback, the app hears nothing
+#define CALL(handle, callback, ...) do { \
+		struct native_code *code = _PTR(handle); \
+		if (code && code->callbacks.callback) \
+			code->callbacks.callback(&code->activity __VA_OPT__(,) __VA_ARGS__); \
+	} while (0)
+
+JNIEXPORT void JNICALL Java_android_app_NativeActivity_onStartNative(JNIEnv *env, jobject this, jlong handle)
 {
-	printf("STUB - onSaveInstanceState_native\n");
-	/*
-	jbyteArray array = NULL;
-
-	if (handle != 0) {
-		struct NativeCode* code = (struct NativeCode*)_PTR(handle);
-		if (code->callbacks.onSaveInstanceState != NULL) {
-			size_t len = 0;
-			jbyte* state = (jbyte*)code->callbacks.onSaveInstanceState((ANativeActivity *)code, &len);
-			if (len > 0) {
-				array = (*env)->NewByteArray(env, len);
-				if (array != NULL) {
-					(*env)->SetByteArrayRegion(env, array, 0, len, state);
-				}
-			}
-			if (state != NULL) {
-				free(state);
-			}
-		}
-	}
-
-	return array;*/
-	return NULL;
+	CALL(handle, onStart);
 }
 
-void Java_android_app_NativeActivity_onPauseNative(JNIEnv *env, jobject clazz, jlong handle)
+JNIEXPORT void JNICALL Java_android_app_NativeActivity_onResumeNative(JNIEnv *env, jobject this, jlong handle)
 {
-	if (handle != 0) {
-		struct NativeCode *code = (struct NativeCode *)_PTR(handle);
-		if (code->callbacks.onPause != NULL) {
-			code->callbacks.onPause((ANativeActivity *)code);
-		}
-	}
+	CALL(handle, onResume);
 }
 
-void Java_android_app_NativeActivity_onStopNative(JNIEnv *env, jobject clazz, jlong handle)
+JNIEXPORT jbyteArray JNICALL Java_android_app_NativeActivity_onSaveInstanceStateNative(JNIEnv *env, jobject this, jlong handle)
 {
-	if (handle != 0) {
-		struct NativeCode *code = (struct NativeCode *)_PTR(handle);
-		if (code->callbacks.onStop != NULL) {
-			code->callbacks.onStop((ANativeActivity *)code);
-		}
-	}
+	struct native_code *code = _PTR(handle);
+	if (!code || !code->callbacks.onSaveInstanceState)
+		return NULL;
+	size_t size = 0;
+	void *state = code->callbacks.onSaveInstanceState(&code->activity, &size);
+	jbyteArray array = size ? (*env)->NewByteArray(env, size) : NULL;
+	if (array)
+		(*env)->SetByteArrayRegion(env, array, 0, size, state);
+	free(state);
+	return array;
 }
 
-void Java_android_app_NativeActivity_onConfigurationChangedNative(JNIEnv *env, jobject clazz, jlong handle)
+JNIEXPORT void JNICALL Java_android_app_NativeActivity_onPauseNative(JNIEnv *env, jobject this, jlong handle)
 {
-	printf("STUB - onConfigurationChanged_native\n");
-	/*if (handle != 0) {
-		struct NativeCode* code = (struct NativeCode*)_PTR(handle);
-		if (code->callbacks.onConfigurationChanged != NULL) {
-			code->callbacks.onConfigurationChanged((ANativeActivity *)code);
-		}
-	}*/
+	CALL(handle, onPause);
 }
 
-void Java_android_app_NativeActivity_onLowMemoryNative(JNIEnv *env, jobject clazz, jlong handle)
+JNIEXPORT void JNICALL Java_android_app_NativeActivity_onStopNative(JNIEnv *env, jobject this, jlong handle)
 {
-	printf("STUB - onLowMemory_native\n");
-	/*if (handle != 0) {
-		struct NativeCode* code = (struct NativeCode*)_PTR(handle);
-		if (code->callbacks.onLowMemory != NULL) {
-			code->callbacks.onLowMemory((ANativeActivity *)code);
-		}
-	}*/
+	CALL(handle, onStop);
 }
 
-void Java_android_app_NativeActivity_onWindowFocusChangedNative(JNIEnv *env, jobject clazz, jlong handle, jboolean focused)
+JNIEXPORT void JNICALL Java_android_app_NativeActivity_onConfigurationChangedNative(JNIEnv *env, jobject this, jlong handle)
 {
-	if (handle != 0) {
-		struct NativeCode *code = (struct NativeCode *)_PTR(handle);
-		if (code->callbacks.onWindowFocusChanged != NULL) {
-			code->callbacks.onWindowFocusChanged((ANativeActivity *)code, focused ? 1 : 0);
-		}
-	}
+	CALL(handle, onConfigurationChanged);
 }
 
-void Java_android_app_NativeActivity_onSurfaceCreatedNative(JNIEnv *env, jobject clazz, jlong handle, jobject surface)
+JNIEXPORT void JNICALL Java_android_app_NativeActivity_onLowMemoryNative(JNIEnv *env, jobject this, jlong handle)
 {
-	printf("STUB - onSurfaceCreated_native\n");
-	/*	if (handle != 0) {
-		struct NativeCode* code = (struct NativeCode*)_PTR(handle);
-		code->setSurface(surface);
-		if (code->nativeWindow != NULL && code->callbacks.onNativeWindowCreated != NULL) {
-			code->callbacks.onNativeWindowCreated((ANativeActivity *)code, code->nativeWindow.get());
-		}
-	}*/
+	CALL(handle, onLowMemory);
 }
 
-void Java_android_app_NativeActivity_onSurfaceChangedNative(JNIEnv *env, jobject clazz, jlong handle, jobject surface,
-                                                            jint format, jint width, jint height)
+JNIEXPORT void JNICALL Java_android_app_NativeActivity_onWindowFocusChangedNative(JNIEnv *env, jobject this, jlong handle, jboolean focused)
 {
-	if (handle != 0) {
-		struct NativeCode *code = (struct NativeCode *)_PTR(handle);
-		ANativeWindow *oldNativeWindow = code->nativeWindow;
-		NativeCode_setSurface(code, surface);
-		if (oldNativeWindow != code->nativeWindow) {
-			if (oldNativeWindow != NULL && code->callbacks.onNativeWindowDestroyed != NULL) {
-				code->callbacks.onNativeWindowDestroyed((ANativeActivity *)code, oldNativeWindow);
-				ANativeWindow_release(oldNativeWindow); // TODO: can it happen that this will be done by the callback and we will have double free?
-			}
-			if (code->nativeWindow != NULL) {
-				if (code->callbacks.onNativeWindowCreated != NULL) {
-					code->callbacks.onNativeWindowCreated((ANativeActivity *)code, code->nativeWindow);
-				}
-				code->lastWindowWidth = width;
-				code->lastWindowHeight = height;
-			}
-		} else {
-			// Maybe it resized?
-			if (width != code->lastWindowWidth
-			    || height != code->lastWindowHeight) {
-				if (code->callbacks.onNativeWindowResized != NULL) {
-					code->callbacks.onNativeWindowResized((ANativeActivity *)code, code->nativeWindow);
-				}
-			}
-		}
-	}
+	CALL(handle, onWindowFocusChanged, focused);
 }
 
-void Java_android_app_NativeActivity_onSurfaceRedrawNeededNative(JNIEnv *env, jobject clazz, jlong handle, jobject surface /*?*/)
+JNIEXPORT void JNICALL Java_android_app_NativeActivity_onSurfaceCreatedNative(JNIEnv *env, jobject this, jlong handle, jobject surface)
 {
-	printf("STUB - onSurfaceRedrawNeeded_native\n");
-	/*if (handle != 0) {
-		struct NativeCode* code = (struct NativeCode*)_PTR(handle);
-		if (code->nativeWindow != NULL && code->callbacks.onNativeWindowRedrawNeeded != NULL) {
-			code->callbacks.onNativeWindowRedrawNeeded((ANativeActivity *)code, code->nativeWindow.get());
-		}
-	}*/
+	struct native_code *code = _PTR(handle);
+	if (!code)
+		return;
+	code->window = ANativeWindow_fromSurface(env, surface);
+	code->window_width = code->window_height = 0;
+	if (code->window)
+		CALL(handle, onNativeWindowCreated, code->window);
 }
 
-void Java_android_app_NativeActivity_onSurfaceDestroyedNative(JNIEnv *env, jobject clazz, jlong handle)
+/* The first size is the one the window was made with. A new surface always comes with
+ * onSurfaceDestroyedNative, so what changes here is the size. */
+JNIEXPORT void JNICALL Java_android_app_NativeActivity_onSurfaceChangedNative(JNIEnv *env, jobject this, jlong handle, jobject surface, jint format, jint width, jint height)
 {
-	printf("STUB - onSurfaceDestroyed_native\n");
-	/*if (handle != 0) {
-		struct NativeCode* code = (struct NativeCode*)_PTR(handle);
-		if (code->nativeWindow != NULL && code->callbacks.onNativeWindowDestroyed != NULL) {
-			code->callbacks.onNativeWindowDestroyed(code,
-					code->nativeWindow.get());
-		}
-		code->setSurface(NULL);
-	}*/
+	struct native_code *code = _PTR(handle);
+	if (!code || !code->window)
+		return;
+	bool resized = code->window_width && (code->window_width != width || code->window_height != height);
+	code->window_width = width;
+	code->window_height = height;
+	if (resized)
+		CALL(handle, onNativeWindowResized, code->window);
 }
 
-void Java_android_app_NativeActivity_onInputQueueCreatedNative(JNIEnv *env, jobject clazz, jlong handle, jlong queue)
+JNIEXPORT void JNICALL Java_android_app_NativeActivity_onSurfaceRedrawNeededNative(JNIEnv *env, jobject this, jlong handle, jobject surface)
 {
-	printf("STUB - onInputChannelCreated_native\n");
-	if (handle != 0) {
-		struct NativeCode *code = (struct NativeCode *)_PTR(handle);
-		if (code->callbacks.onInputQueueCreated != NULL) {
-			code->callbacks.onInputQueueCreated((ANativeActivity *)code, (AInputQueue *)_PTR(queue));
-		}
-	}
+	struct native_code *code = _PTR(handle);
+	if (code && code->window)
+		CALL(handle, onNativeWindowRedrawNeeded, code->window);
 }
 
-void Java_android_app_NativeActivity_onInputQueueDestroyedNative(JNIEnv *env, jobject clazz, jlong handle, jlong queuePtr)
+JNIEXPORT void JNICALL Java_android_app_NativeActivity_onSurfaceDestroyedNative(JNIEnv *env, jobject this, jlong handle)
 {
-	printf("STUB - onInputChannelDestroyed_native\n");
-	/*if (handle != 0) {
-		struct NativeCode* code = (struct NativeCode*)_PTR(handle);
-		if (code->callbacks.onInputQueueDestroyed != NULL) {
-			AInputQueue* queue = reinterpret_cast<AInputQueue*>(queuePtr);
-			code->callbacks.onInputQueueDestroyed((ANativeActivity *)code, queue);
-		}
-	}*/
+	if (handle)
+		window_destroyed(_PTR(handle));
 }
 
-void Java_android_app_NativeActivity_onContentRectChangedNative(JNIEnv *env, jobject clazz, jlong handle,
-                                                                jint x, jint y, jint w, jint h)
+JNIEXPORT void JNICALL Java_android_app_NativeActivity_onInputQueueCreatedNative(JNIEnv *env, jobject this, jlong handle, jlong queue)
 {
-	printf("STUB - onContentRectChanged_native\n");
-	/*if (handle != 0) {
-		struct NativeCode* code = (struct NativeCode*)_PTR(handle);
-		if (code->callbacks.onContentRectChanged != NULL) {
-			ARect rect;
-			rect.left = x;
-			rect.top = y;
-			rect.right = x+w;
-			rect.bottom = y+h;
-			code->callbacks.onContentRectChanged((ANativeActivity *)code, &rect);
-		}
-	}*/
+	CALL(handle, onInputQueueCreated, _PTR(queue));
+}
+
+JNIEXPORT void JNICALL Java_android_app_NativeActivity_onInputQueueDestroyedNative(JNIEnv *env, jobject this, jlong handle, jlong queue)
+{
+	CALL(handle, onInputQueueDestroyed, _PTR(queue));
+}
+
+JNIEXPORT void JNICALL Java_android_app_NativeActivity_onContentRectChangedNative(JNIEnv *env, jobject this, jlong handle, jint x, jint y, jint width, jint height)
+{
+	CALL(handle, onContentRectChanged, &(ARect){x, y, x + width, y + height});
 }

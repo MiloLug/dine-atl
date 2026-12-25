@@ -501,19 +501,59 @@ JNIEXPORT jlong JNICALL Java_android_view_SurfaceView_native_1constructor
 
 /*
  * Class:     android_view_SurfaceView
+ * Method:    native_setDraws
+ * Signature: (JZ)V
+ */
+JNIEXPORT void JNICALL Java_android_view_SurfaceView_native_1setDraws
+  (JNIEnv *, jobject, jlong, jboolean);
+
+/*
+ * Class:     android_view_SurfaceView
+ * Method:    native_setFixedSize
+ * Signature: (JII)V
+ */
+JNIEXPORT void JNICALL Java_android_view_SurfaceView_native_1setFixedSize
+  (JNIEnv *, jobject, jlong, jint, jint);
+
+/*
+ * Class:     android_view_SurfaceView
+ * Method:    native_setTranslucent
+ * Signature: (JZ)V
+ */
+JNIEXPORT void JNICALL Java_android_view_SurfaceView_native_1setTranslucent
+  (JNIEnv *, jobject, jlong, jboolean);
+
+/*
+ * Class:     android_view_SurfaceView
  * Method:    native_createSnapshot
- * Signature: ()J
+ * Signature: (ZII)J
  */
 JNIEXPORT jlong JNICALL Java_android_view_SurfaceView_native_1createSnapshot
-  (JNIEnv *, jobject);
+  (JNIEnv *, jobject, jboolean, jint, jint);
+
+/*
+ * Class:     android_view_SurfaceView
+ * Method:    native_setCanvasActive
+ * Signature: (JZ)V
+ */
+JNIEXPORT void JNICALL Java_android_view_SurfaceView_native_1setCanvasActive
+  (JNIEnv *, jobject, jlong, jboolean);
+
+/*
+ * Class:     android_view_SurfaceView
+ * Method:    native_waitForDraw
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_view_SurfaceView_native_1waitForDraw
+  (JNIEnv *, jobject, jlong);
 
 /*
  * Class:     android_view_SurfaceView
  * Method:    native_postSnapshot
- * Signature: (JJ)V
+ * Signature: (JJII)V
  */
 JNIEXPORT void JNICALL Java_android_view_SurfaceView_native_1postSnapshot
-  (JNIEnv *, jobject, jlong, jlong);
+  (JNIEnv *, jobject, jlong, jlong, jint, jint);
 
 #ifdef __cplusplus
 }

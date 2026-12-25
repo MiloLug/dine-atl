@@ -557,6 +557,13 @@ dev.dine.framework.graphics.ShaderTest#testPaintsKeepTheirShader
 dev.dine.framework.graphics.ShaderTest#testRadialGradientRunsFromItsCenterAndClamps
 dev.dine.framework.graphics.ShaderTest#testStopsBlendPremultiplied
 dev.dine.framework.graphics.ShaderTest#testSweepGradientTurnsClockwise
+dev.dine.framework.graphics.SurfaceViewTest#testCanvas
+dev.dine.framework.graphics.SurfaceViewTest#testCanvasLoopEndsWithTheSurface
+dev.dine.framework.graphics.SurfaceViewTest#testCanvasPacesALoop
+dev.dine.framework.graphics.SurfaceViewTest#testFormatBeforeTheWindow
+dev.dine.framework.graphics.SurfaceViewTest#testFormats
+dev.dine.framework.graphics.SurfaceViewTest#testGLSurfaceViewFollowsItsSize
+dev.dine.framework.graphics.SurfaceViewTest#testVisibilityAndSize
 dev.dine.framework.graphics.TextTest#testBoldIsNotNarrower
 dev.dine.framework.graphics.TextTest#testBoundsAroundTheBaseline
 dev.dine.framework.graphics.TextTest#testBreakText
@@ -619,6 +626,7 @@ dev.dine.framework.input.FocusTest#testGlobalListenerHearsTheFocusedChildLeaving
 dev.dine.framework.input.FocusTest#testListViewHearsItsFocus
 dev.dine.framework.input.FocusTest#testRemovedFocusedChildLosesFocus
 dev.dine.framework.input.FocusTest#testTouchModeRefusesPlainFocusables
+dev.dine.framework.input.InputMethodServiceTest#testLife
 dev.dine.framework.input.KeyTest#testBackAfterShowSoftInput
 dev.dine.framework.input.KeyTest#testBackReachesOnBackPressed
 dev.dine.framework.input.KeyTest#testDialogTakesBackAndCancels

@@ -13,20 +13,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *
- * From native/android/sensor.cpp and, of frameworks/native's libs/sensor/ (Copyright (C) 2010 The
- * Android Open Source Project), Sensor.cpp, SensorManager.cpp, SensorEventQueue.cpp and BitTube.cpp
- * at android-security-10.0.0_r75, ported to C for dine-atl.
+ * From native/android/sensor.cpp at android-17.0.0_r2, modified.
  */
-
 #include <errno.h>
 #include <poll.h>
 #include <pthread.h>
-#include <stdatomic.h>
 #include <stdlib.h>
-#include <string.h>
 #include <sys/eventfd.h>
 #include <unistd.h>
 
+#define __DEPRECATED_IN(api) // ASensorManager_getInstance is defined here
 #include <android/sensor.h>
 
 #include "src/api-impl-jni/util.h"
@@ -34,86 +30,45 @@
 #include "src/shared/device_hooks.h"
 #include "src/shared/sensor_service.h"
 
-#define LOG_TAG "sensor"
-#define ERROR_INVALID_PARAMETER(message) android_log_printf(ANDROID_LOG_ERROR, LOG_TAG, "%s: " message, __func__)
+#define BAD_VALUE (-EINVAL)
+#define INVALID_OPERATION (-ENOSYS)
 
-// frequently used check
+#define NORMAL_PERIOD_US 200000 // SENSOR_DELAY_NORMAL's
+
+#define ERROR_INVALID_PARAMETER(message) android_log_printf(ANDROID_LOG_ERROR, "sensor", "%s: " message, __func__)
 #define RETURN_IF_NULL(argument, retval) do { \
-		if (!(argument)) { \
+		if (!argument) { \
 			ERROR_INVALID_PARAMETER(#argument " cannot be NULL"); \
 			return retval; \
 		} \
 	} while (0)
 
-// AOSP's status_t
-enum {
-	BAD_VALUE = -EINVAL,
-	INVALID_OPERATION = -ENOSYS,
+struct ASensor {
+	int handle; // its index in the device's list
+	const struct device_sensor *device;
 };
 
-// the Sensor.TYPE_* that <android/sensor.h> leaves out
-enum {
-	SENSOR_TYPE_ORIENTATION = 3,
-	SENSOR_TYPE_TEMPERATURE = 7,
-	SENSOR_TYPE_TILT_DETECTOR = 22,
-	SENSOR_TYPE_WAKE_GESTURE = 23,
-	SENSOR_TYPE_GLANCE_GESTURE = 24,
-	SENSOR_TYPE_PICK_UP_GESTURE = 25,
-	SENSOR_TYPE_WRIST_TILT_GESTURE = 26,
-};
-
-#define SENSOR_DELAY_NORMAL 200000 // µs
-
+// never freed: apps keep the lists and the sensors
 struct ASensorManager {
-	char unused;
+	pthread_mutex_t lock;
+	ASensorRef *list;
+	int n_listed, n_seen;
 };
 
-// an ASensor is the struct device_sensor in atl_device_sensors_list's array
-static const struct device_sensor *device_of(ASensor const *sensor)
-{
-	return (const struct device_sensor *)sensor;
-}
+static ASensorManager the_manager = {.lock = PTHREAD_MUTEX_INITIALIZER};
 
-struct sensor_list {
-	struct sensor_list *previous; // an app may still have it
-	int n_devices;                // atl_device_sensors_list's count when it was made
-	int count;
-	ASensorRef sensors[];
+struct ASensorEventQueue {
+	struct sensor_queue *service_queue;
+	ALooper *looper;
+
+	// a leaf: the service calls signal_queue and release_queue, so nobody calls the service with it held
+	pthread_mutex_t lock;
+	int fd;         // an eventfd; -1 once destroyed
+	int references; // the app's and the service's
+	bool ended;
+	bool has_next;
+	struct sensor_queue_event next; // taken from the service to see whether more waits
 };
-static pthread_mutex_t lists_lock = PTHREAD_MUTEX_INITIALIZER;
-static struct sensor_list *lists; // the newest
-
-// the sensors an app may know of
-static const struct sensor_list *list_sensors(void)
-{
-	const struct device_sensor *devices;
-	pthread_mutex_lock(&lists_lock);
-	int n = atl_device_sensors_list(&devices);
-	if (!lists || lists->n_devices != n) {
-		struct sensor_list *list = malloc(sizeof(*list) + n * sizeof(list->sensors[0]));
-		if (!list)
-			abort();
-		*list = (struct sensor_list){.previous = lists, .n_devices = n};
-		for (int i = 0; i < n; i++) {
-			if (!*sensor_service_permission(&devices[i]))
-				list->sensors[list->count++] = (ASensor const *)&devices[i];
-		}
-		lists = list;
-	}
-	const struct sensor_list *list = lists;
-	pthread_mutex_unlock(&lists_lock);
-	return list;
-}
-
-static ASensor const *first_of_type(int type)
-{
-	const struct sensor_list *list = list_sensors();
-	for (int i = 0; i < list->count; i++) {
-		if (device_of(list->sensors[i])->type == type)
-			return list->sensors[i];
-	}
-	return NULL;
-}
 
 ASensorManager *ASensorManager_getInstance(void)
 {
@@ -122,102 +77,137 @@ ASensorManager *ASensorManager_getInstance(void)
 
 ASensorManager *ASensorManager_getInstanceForPackage(const char *packageName)
 {
-	static ASensorManager instance;
-	return &instance;
+	return &the_manager;
+}
+
+static int get_list(ASensorManager *manager, ASensorList *list)
+{
+	const struct device_sensor *sensors;
+	pthread_mutex_lock(&manager->lock);
+	int n = atl_device_sensors_list(&sensors);
+	if (n > manager->n_seen) {
+		ASensorRef *grown = malloc(n * sizeof(*grown));
+		if (!grown)
+			abort();
+		for (int i = 0; i < manager->n_listed; i++)
+			grown[i] = manager->list[i];
+		for (int i = manager->n_seen; i < n; i++) {
+			if (*sensor_service_permission(&sensors[i]))
+				continue;
+			struct ASensor *sensor = malloc(sizeof(*sensor));
+			if (!sensor)
+				abort();
+			*sensor = (struct ASensor){i, &sensors[i]};
+			grown[manager->n_listed++] = sensor;
+		}
+		manager->list = grown;
+		manager->n_seen = n;
+	}
+	*list = manager->list;
+	int n_listed = manager->n_listed;
+	pthread_mutex_unlock(&manager->lock);
+	return n_listed;
 }
 
 int ASensorManager_getSensorList(ASensorManager *manager, ASensorList *list)
 {
 	RETURN_IF_NULL(manager, BAD_VALUE);
-	const struct sensor_list *sensors = list_sensors();
+	ASensorList ignored;
+	return get_list(manager, list ? list : &ignored);
+}
+
+ssize_t ASensorManager_getDynamicSensorList(ASensorManager *manager, ASensorList *list)
+{
+	RETURN_IF_NULL(manager, BAD_VALUE);
+	static const ASensorRef none[1];
 	if (list)
-		*list = sensors->sensors;
-	return sensors->count;
+		*list = none;
+	return 0;
+}
+
+static ASensor const *first_of_type(ASensorManager *manager, int type)
+{
+	ASensorList list;
+	int n = get_list(manager, &list);
+	for (int i = 0; i < n; i++)
+		if (list[i]->device->type == type)
+			return list[i];
+	return NULL;
+}
+
+// SensorManager::getDefaultSensor's (frameworks/native) types whose default is a wake-up sensor
+static bool default_wakes_up(int type)
+{
+	switch (type) {
+		case ASENSOR_TYPE_PROXIMITY:
+		case ASENSOR_TYPE_SIGNIFICANT_MOTION:
+		case 22: // tilt detector
+		case 23: // wake gesture
+		case 24: // glance gesture
+		case 25: // pick-up gesture
+		case 26: // wrist tilt gesture
+		case ASENSOR_TYPE_LOW_LATENCY_OFFBODY_DETECT:
+			return true;
+	}
+	return false;
 }
 
 ASensor const *ASensorManager_getDefaultSensor(ASensorManager *manager, int type)
 {
 	RETURN_IF_NULL(manager, NULL);
-	switch (type) {
-		// AOSP answers only a wake-up sensor of these types, and no sensor is one
-		case ASENSOR_TYPE_PROXIMITY:
-		case ASENSOR_TYPE_SIGNIFICANT_MOTION:
-		case SENSOR_TYPE_TILT_DETECTOR:
-		case SENSOR_TYPE_WAKE_GESTURE:
-		case SENSOR_TYPE_GLANCE_GESTURE:
-		case SENSOR_TYPE_PICK_UP_GESTURE:
-		case SENSOR_TYPE_WRIST_TILT_GESTURE:
-		case ASENSOR_TYPE_LOW_LATENCY_OFFBODY_DETECT:
-			return NULL;
-		default:
-			return first_of_type(type);
-	}
+	return default_wakes_up(type) ? NULL : first_of_type(manager, type);
 }
 
 ASensor const *ASensorManager_getDefaultSensorEx(ASensorManager *manager, int type, bool wakeUp)
 {
 	RETURN_IF_NULL(manager, NULL);
-	return wakeUp ? NULL : first_of_type(type);
+	return wakeUp ? NULL : first_of_type(manager, type);
 }
 
-struct ASensorEventQueue {
-	struct sensor_queue *events;
-	ALooper *looper;
-	int fd;                 // an eventfd
-	atomic_int references;  // the app's, until the destroy, and the service's, until the release
-	atomic_bool app_ended;
-	/* The oldest event, taken from the service before the app asks for it: only a take tells whether
-	 * events are left. */
-	struct sensor_queue_event next;
-	bool has_next;
-};
-
-static void on_event(void *owner)
+// under the queue's lock, these two
+static void set_readable(ASensorEventQueue *queue)
 {
-	ASensorEventQueue *queue = owner;
-	eventfd_write(queue->fd, 1);
+	if (queue->fd != -1)
+		eventfd_write(queue->fd, 1);
 }
 
-static void drain(ASensorEventQueue *queue)
+// whether it was readable
+static bool clear_readable(ASensorEventQueue *queue)
 {
-	eventfd_t value;
-	eventfd_read(queue->fd, &value);
+	eventfd_t count;
+	return queue->fd != -1 && !eventfd_read(queue->fd, &count);
 }
 
-static void unreference(ASensorEventQueue *queue)
+static void drop_reference(ASensorEventQueue *queue)
 {
-	if (atomic_fetch_sub(&queue->references, 1) == 1) {
-		close(queue->fd);
+	pthread_mutex_lock(&queue->lock);
+	bool last = !--queue->references;
+	pthread_mutex_unlock(&queue->lock);
+	if (last) {
+		pthread_mutex_destroy(&queue->lock);
 		free(queue);
 	}
 }
 
-// at the app's end on the ending thread, maybe after the queue's destroy
-static void on_release(void *owner)
+static void signal_queue(void *owner)
 {
 	ASensorEventQueue *queue = owner;
-	queue->app_ended = true;
-	drain(queue);
-	unreference(queue);
+	pthread_mutex_lock(&queue->lock);
+	if (!queue->ended)
+		set_readable(queue);
+	pthread_mutex_unlock(&queue->lock);
 }
 
-static bool peek(ASensorEventQueue *queue)
+// may run after the app destroyed the queue, when the app's end and that race
+static void release_queue(void *owner)
 {
-	if (!queue->has_next)
-		queue->has_next = sensor_service_take(queue->events, &queue->next, 1) == 1;
-	return queue->has_next && !queue->app_ended;
-}
-
-/* After events went: makes the descriptor readable when one is left, else not. The drain comes
- * before the take, which finds the event of a signal drained; a later signal stays. The app may end
- * between the peek and the write, its own drain already done: hence the last check. */
-static void update_fd(ASensorEventQueue *queue)
-{
-	drain(queue);
-	if (peek(queue))
-		on_event(queue);
-	if (queue->app_ended)
-		drain(queue);
+	ASensorEventQueue *queue = owner;
+	pthread_mutex_lock(&queue->lock);
+	queue->ended = true;
+	queue->has_next = false;
+	clear_readable(queue);
+	pthread_mutex_unlock(&queue->lock);
+	drop_reference(queue);
 }
 
 ASensorEventQueue *ASensorManager_createEventQueue(ASensorManager *manager, ALooper *looper, int ident,
@@ -225,20 +215,20 @@ ASensorEventQueue *ASensorManager_createEventQueue(ASensorManager *manager, ALoo
 {
 	RETURN_IF_NULL(manager, NULL);
 	RETURN_IF_NULL(looper, NULL);
-
-	int fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
-	if (fd < 0) {
-		android_log_printf(ANDROID_LOG_ERROR, LOG_TAG, "%s: eventfd failed (%s)", __func__, strerror(errno));
+	int fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+	if (fd == -1) {
+		ERROR_INVALID_PARAMETER("no file descriptor for the queue");
 		return NULL;
 	}
 	ASensorEventQueue *queue = calloc(1, sizeof(*queue));
 	if (!queue)
 		abort();
-	queue->looper = looper;
+	pthread_mutex_init(&queue->lock, NULL);
 	queue->fd = fd;
 	queue->references = 2;
-	queue->events = sensor_service_queue_new(atl_app_current(), on_event, on_release, queue);
+	queue->looper = looper;
 	ALooper_acquire(looper);
+	queue->service_queue = sensor_service_queue_new(atl_app_current(), signal_queue, release_queue, queue);
 	ALooper_addFd(looper, fd, ident, ALOOPER_EVENT_INPUT, callback, data);
 	return queue;
 }
@@ -247,42 +237,39 @@ int ASensorManager_destroyEventQueue(ASensorManager *manager, ASensorEventQueue 
 {
 	RETURN_IF_NULL(manager, BAD_VALUE);
 	RETURN_IF_NULL(queue, BAD_VALUE);
-
 	ALooper_removeFd(queue->looper, queue->fd);
+	sensor_service_queue_free(queue->service_queue);
+	pthread_mutex_lock(&queue->lock);
+	close(queue->fd);
+	queue->fd = -1;
+	pthread_mutex_unlock(&queue->lock);
 	ALooper_release(queue->looper);
-	sensor_service_queue_free(queue->events);
-	unreference(queue);
+	drop_reference(queue);
 	return 0;
 }
 
 int ASensorManager_createSharedMemoryDirectChannel(ASensorManager *manager, int fd, size_t size)
 {
 	RETURN_IF_NULL(manager, BAD_VALUE);
-
 	if (fd < 0) {
 		ERROR_INVALID_PARAMETER("fd is invalid.");
 		return BAD_VALUE;
 	}
-
 	if (size < sizeof(ASensorEvent)) {
 		ERROR_INVALID_PARAMETER("size has to be greater or equal to sizeof(ASensorEvent).");
 		return BAD_VALUE;
 	}
-
 	return INVALID_OPERATION;
 }
 
-int ASensorManager_createHardwareBufferDirectChannel(ASensorManager *manager, AHardwareBuffer const *buffer,
-                                                     size_t size)
+int ASensorManager_createHardwareBufferDirectChannel(ASensorManager *manager, AHardwareBuffer const *buffer, size_t size)
 {
 	RETURN_IF_NULL(manager, BAD_VALUE);
 	RETURN_IF_NULL(buffer, BAD_VALUE);
-
 	if (size < sizeof(ASensorEvent)) {
 		ERROR_INVALID_PARAMETER("size has to be greater or equal to sizeof(ASensorEvent).");
 		return BAD_VALUE;
 	}
-
 	return INVALID_OPERATION;
 }
 
@@ -294,18 +281,16 @@ void ASensorManager_destroyDirectChannel(ASensorManager *manager, int channelId)
 int ASensorManager_configureDirectReport(ASensorManager *manager, ASensor const *sensor, int channelId, int rate)
 {
 	RETURN_IF_NULL(manager, BAD_VALUE);
-
 	if (!sensor && rate != ASENSOR_DIRECT_RATE_STOP) {
 		ERROR_INVALID_PARAMETER("sensor cannot be null when rate is not ASENSOR_DIRECT_RATE_STOP");
 		return BAD_VALUE;
 	}
-
 	return INVALID_OPERATION;
 }
 
-static int enable(ASensorEventQueue *queue, ASensor const *sensor, int period_us)
+static int enable(ASensorEventQueue *queue, ASensor const *sensor, int32_t period_us)
 {
-	return sensor_service_enable(queue->events, ASensor_getHandle(sensor), period_us, false) ? BAD_VALUE : 0;
+	return sensor_service_enable(queue->service_queue, sensor->handle, period_us, false) ? BAD_VALUE : 0;
 }
 
 int ASensorEventQueue_registerSensor(ASensorEventQueue *queue, ASensor const *sensor, int32_t samplingPeriodUs,
@@ -317,7 +302,6 @@ int ASensorEventQueue_registerSensor(ASensorEventQueue *queue, ASensor const *se
 		ERROR_INVALID_PARAMETER("samplingPeriodUs and maxBatchReportLatencyUs cannot be negative");
 		return BAD_VALUE;
 	}
-
 	return enable(queue, sensor, samplingPeriodUs);
 }
 
@@ -325,21 +309,57 @@ int ASensorEventQueue_enableSensor(ASensorEventQueue *queue, ASensor const *sens
 {
 	RETURN_IF_NULL(queue, BAD_VALUE);
 	RETURN_IF_NULL(sensor, BAD_VALUE);
+	return enable(queue, sensor, NORMAL_PERIOD_US);
+}
 
-	return enable(queue, sensor, SENSOR_DELAY_NORMAL);
+/* Makes the descriptor tell whether an event waits, by taking the next one. The descriptor is emptied
+ * before each take: an event that comes after the take signals again. */
+static void look_ahead(ASensorEventQueue *queue)
+{
+	for (;;) {
+		pthread_mutex_lock(&queue->lock);
+		bool look = !queue->has_next && clear_readable(queue);
+		pthread_mutex_unlock(&queue->lock);
+		struct sensor_queue_event event;
+		if (!look || !sensor_service_take(queue->service_queue, &event, 1))
+			return;
+		pthread_mutex_lock(&queue->lock);
+		if (!queue->ended) {
+			queue->next = event;
+			queue->has_next = true;
+			set_readable(queue);
+		}
+		pthread_mutex_unlock(&queue->lock);
+	}
+}
+
+static bool take_event(ASensorEventQueue *queue, struct sensor_queue_event *event)
+{
+	pthread_mutex_lock(&queue->lock);
+	bool taken = queue->has_next;
+	if (taken)
+		*event = queue->next;
+	queue->has_next = false;
+	pthread_mutex_unlock(&queue->lock);
+	return taken || sensor_service_take(queue->service_queue, event, 1);
+}
+
+static void drop_next_of(ASensorEventQueue *queue, int handle)
+{
+	pthread_mutex_lock(&queue->lock);
+	if (queue->has_next && queue->next.index == handle)
+		queue->has_next = false;
+	pthread_mutex_unlock(&queue->lock);
 }
 
 int ASensorEventQueue_disableSensor(ASensorEventQueue *queue, ASensor const *sensor)
 {
 	RETURN_IF_NULL(queue, BAD_VALUE);
 	RETURN_IF_NULL(sensor, BAD_VALUE);
-
-	int handle = ASensor_getHandle(sensor);
-	if (sensor_service_disable(queue->events, handle))
+	if (sensor_service_disable(queue->service_queue, sensor->handle))
 		return BAD_VALUE;
-	if (queue->next.index == handle)
-		queue->has_next = false;
-	update_fd(queue);
+	drop_next_of(queue, sensor->handle);
+	look_ahead(queue);
 	return 0;
 }
 
@@ -347,14 +367,12 @@ int ASensorEventQueue_setEventRate(ASensorEventQueue *queue, ASensor const *sens
 {
 	RETURN_IF_NULL(queue, BAD_VALUE);
 	RETURN_IF_NULL(sensor, BAD_VALUE);
-
 	if (usec < 0) {
 		ERROR_INVALID_PARAMETER("usec cannot be negative");
 		return BAD_VALUE;
 	}
-
-	// a sensor that isn't enabled fails here, where nothing else changes; the enable would enable it
-	if (sensor_service_withhold(queue->events, ASensor_getHandle(sensor), false))
+	// changes nothing: it fails for a sensor that isn't enabled
+	if (sensor_service_withhold(queue->service_queue, sensor->handle, false))
 		return BAD_VALUE;
 	return enable(queue, sensor, usec);
 }
@@ -362,49 +380,52 @@ int ASensorEventQueue_setEventRate(ASensorEventQueue *queue, ASensor const *sens
 int ASensorEventQueue_hasEvents(ASensorEventQueue *queue)
 {
 	RETURN_IF_NULL(queue, BAD_VALUE);
-
 	struct pollfd pfd = {.fd = queue->fd, .events = POLLIN};
-	int nfd = poll(&pfd, 1, 0);
-	return nfd < 0 ? -errno : nfd; // AOSP's answers -1 for an empty queue, not the documented 0
+	int n = poll(&pfd, 1, 0);
+	return n < 0 ? -errno : n;
+}
+
+static void fill_event(ASensorEvent *out, const struct sensor_queue_event *event)
+{
+	const struct device_sensor *sensors;
+	atl_device_sensors_list(&sensors);
+	*out = (ASensorEvent){
+		.version = sizeof(*out),
+		.sensor = event->index,
+		.type = sensors[event->index].type,
+		.timestamp = event->timestamp_ns,
+	};
+	for (int i = 0; i < SENSOR_SERVICE_VALUES; i++)
+		out->data[i] = event->values[i];
+	switch (out->type) {
+		case ASENSOR_TYPE_ACCELEROMETER:
+		case ASENSOR_TYPE_MAGNETIC_FIELD:
+		case 3: // orientation
+		case ASENSOR_TYPE_GYROSCOPE:
+		case ASENSOR_TYPE_GRAVITY:
+		case ASENSOR_TYPE_LINEAR_ACCELERATION:
+			out->vector.status = event->accuracy;
+			break;
+		case ASENSOR_TYPE_HEART_RATE:
+			out->heart_rate.status = event->accuracy;
+			break;
+	}
 }
 
 ssize_t ASensorEventQueue_getEvents(ASensorEventQueue *queue, ASensorEvent *events, size_t count)
 {
 	RETURN_IF_NULL(queue, BAD_VALUE);
 	RETURN_IF_NULL(events, BAD_VALUE);
-
-	const struct device_sensor *devices;
-	atl_device_sensors_list(&devices);
+	const struct device_sensor *sensors;
+	atl_device_sensors_list(&sensors);
+	struct sensor_queue_event event;
 	size_t n = 0;
-	while (n < count && peek(queue)) {
-		const struct sensor_queue_event *next = &queue->next;
-		const struct device_sensor *device = &devices[next->index];
-		ASensorEvent *event = &events[n++];
-		*event = (ASensorEvent){
-			.version = sizeof(*event),
-			.sensor = next->index,
-			.type = device->type,
-			.timestamp = next->timestamp_ns,
-		};
-		memcpy(event->data, next->values, sizeof(event->data));
-		switch (device->type) {
-			case ASENSOR_TYPE_ACCELEROMETER:
-			case ASENSOR_TYPE_MAGNETIC_FIELD:
-			case SENSOR_TYPE_ORIENTATION:
-			case ASENSOR_TYPE_GYROSCOPE:
-			case ASENSOR_TYPE_GRAVITY:
-			case ASENSOR_TYPE_LINEAR_ACCELERATION:
-				event->vector.status = next->accuracy;
-				break;
-			case ASENSOR_TYPE_HEART_RATE:
-				event->heart_rate.status = next->accuracy;
-				break;
-		}
-		queue->has_next = false;
-		if (sensor_service_reporting_mode(device) == SENSOR_ONE_SHOT)
-			sensor_service_disable(queue->events, next->index);
+	while (n < count && take_event(queue, &event)) {
+		fill_event(&events[n++], &event);
+		if (sensor_service_reporting_mode(&sensors[event.index]) == SENSOR_ONE_SHOT)
+			sensor_service_disable(queue->service_queue, event.index);
 	}
-	update_fd(queue);
+	look_ahead(queue);
 	return n;
 }
 
@@ -417,31 +438,31 @@ int ASensorEventQueue_requestAdditionalInfoEvents(ASensorEventQueue *queue, bool
 const char *ASensor_getName(ASensor const *sensor)
 {
 	RETURN_IF_NULL(sensor, NULL);
-	return device_of(sensor)->name;
+	return sensor->device->name;
 }
 
 const char *ASensor_getVendor(ASensor const *sensor)
 {
 	RETURN_IF_NULL(sensor, NULL);
-	return device_of(sensor)->vendor;
+	return sensor->device->vendor;
 }
 
 int ASensor_getType(ASensor const *sensor)
 {
 	RETURN_IF_NULL(sensor, ASENSOR_TYPE_INVALID);
-	return device_of(sensor)->type;
+	return sensor->device->type;
 }
 
 float ASensor_getResolution(ASensor const *sensor)
 {
 	RETURN_IF_NULL(sensor, ASENSOR_RESOLUTION_INVALID);
-	return device_of(sensor)->resolution;
+	return sensor->device->resolution;
 }
 
 int ASensor_getMinDelay(ASensor const *sensor)
 {
 	RETURN_IF_NULL(sensor, ASENSOR_DELAY_INVALID);
-	return device_of(sensor)->min_delay_us;
+	return sensor->device->min_delay_us;
 }
 
 int ASensor_getFifoMaxEventCount(ASensor const *sensor)
@@ -456,54 +477,54 @@ int ASensor_getFifoReservedEventCount(ASensor const *sensor)
 	return 0;
 }
 
+// Sensor.STRING_TYPE_*
 const char *ASensor_getStringType(ASensor const *sensor)
 {
-	static const char *const names[] = {
-		[ASENSOR_TYPE_ACCELEROMETER] = "android.sensor.accelerometer",
-		[ASENSOR_TYPE_MAGNETIC_FIELD] = "android.sensor.magnetic_field",
-		[SENSOR_TYPE_ORIENTATION] = "android.sensor.orientation",
-		[ASENSOR_TYPE_GYROSCOPE] = "android.sensor.gyroscope",
-		[ASENSOR_TYPE_LIGHT] = "android.sensor.light",
-		[ASENSOR_TYPE_PRESSURE] = "android.sensor.pressure",
-		[SENSOR_TYPE_TEMPERATURE] = "android.sensor.temperature",
-		[ASENSOR_TYPE_PROXIMITY] = "android.sensor.proximity",
-		[ASENSOR_TYPE_GRAVITY] = "android.sensor.gravity",
-		[ASENSOR_TYPE_LINEAR_ACCELERATION] = "android.sensor.linear_acceleration",
-		[ASENSOR_TYPE_ROTATION_VECTOR] = "android.sensor.rotation_vector",
-		[ASENSOR_TYPE_RELATIVE_HUMIDITY] = "android.sensor.relative_humidity",
-		[ASENSOR_TYPE_AMBIENT_TEMPERATURE] = "android.sensor.ambient_temperature",
-		[ASENSOR_TYPE_MAGNETIC_FIELD_UNCALIBRATED] = "android.sensor.magnetic_field_uncalibrated",
-		[ASENSOR_TYPE_GAME_ROTATION_VECTOR] = "android.sensor.game_rotation_vector",
-		[ASENSOR_TYPE_GYROSCOPE_UNCALIBRATED] = "android.sensor.gyroscope_uncalibrated",
-		[ASENSOR_TYPE_SIGNIFICANT_MOTION] = "android.sensor.significant_motion",
-		[ASENSOR_TYPE_STEP_DETECTOR] = "android.sensor.step_detector",
-		[ASENSOR_TYPE_STEP_COUNTER] = "android.sensor.step_counter",
-		[ASENSOR_TYPE_GEOMAGNETIC_ROTATION_VECTOR] = "android.sensor.geomagnetic_rotation_vector",
-		[ASENSOR_TYPE_HEART_RATE] = "android.sensor.heart_rate",
-		[SENSOR_TYPE_TILT_DETECTOR] = "android.sensor.tilt_detector",
-		[SENSOR_TYPE_WAKE_GESTURE] = "android.sensor.wake_gesture",
-		[SENSOR_TYPE_GLANCE_GESTURE] = "android.sensor.glance_gesture",
-		[SENSOR_TYPE_PICK_UP_GESTURE] = "android.sensor.pick_up_gesture",
-		[SENSOR_TYPE_WRIST_TILT_GESTURE] = "android.sensor.wrist_tilt_gesture",
-		[ASENSOR_TYPE_POSE_6DOF] = "android.sensor.pose_6dof",
-		[ASENSOR_TYPE_STATIONARY_DETECT] = "android.sensor.stationary_detect",
-		[ASENSOR_TYPE_MOTION_DETECT] = "android.sensor.motion_detect",
-		[ASENSOR_TYPE_HEART_BEAT] = "android.sensor.heart_beat",
-		[ASENSOR_TYPE_DYNAMIC_SENSOR_META] = "android.sensor.dynamic_sensor_meta",
-		[ASENSOR_TYPE_LOW_LATENCY_OFFBODY_DETECT] = "android.sensor.low_latency_offbody_detect",
-		[ASENSOR_TYPE_ACCELEROMETER_UNCALIBRATED] = "android.sensor.accelerometer_uncalibrated",
-	};
 	RETURN_IF_NULL(sensor, NULL);
-	int type = device_of(sensor)->type;
-	if (type < 0 || type >= (int)(sizeof(names) / sizeof(names[0])) || !names[type])
-		return "";
-	return names[type];
+	static const char *const names[] = {
+		[1] = "android.sensor.accelerometer",
+		[2] = "android.sensor.magnetic_field",
+		[3] = "android.sensor.orientation",
+		[4] = "android.sensor.gyroscope",
+		[5] = "android.sensor.light",
+		[6] = "android.sensor.pressure",
+		[7] = "android.sensor.temperature",
+		[8] = "android.sensor.proximity",
+		[9] = "android.sensor.gravity",
+		[10] = "android.sensor.linear_acceleration",
+		[11] = "android.sensor.rotation_vector",
+		[12] = "android.sensor.relative_humidity",
+		[13] = "android.sensor.ambient_temperature",
+		[14] = "android.sensor.magnetic_field_uncalibrated",
+		[15] = "android.sensor.game_rotation_vector",
+		[16] = "android.sensor.gyroscope_uncalibrated",
+		[17] = "android.sensor.significant_motion",
+		[18] = "android.sensor.step_detector",
+		[19] = "android.sensor.step_counter",
+		[20] = "android.sensor.geomagnetic_rotation_vector",
+		[21] = "android.sensor.heart_rate",
+		[22] = "android.sensor.tilt_detector",
+		[23] = "android.sensor.wake_gesture",
+		[24] = "android.sensor.glance_gesture",
+		[25] = "android.sensor.pick_up_gesture",
+		[26] = "android.sensor.wrist_tilt_gesture",
+		[28] = "android.sensor.pose_6dof",
+		[29] = "android.sensor.stationary_detect",
+		[30] = "android.sensor.motion_detect",
+		[31] = "android.sensor.heart_beat",
+		[32] = "android.sensor.dynamic_sensor_meta",
+		[34] = "android.sensor.low_latency_offbody_detect",
+		[35] = "android.sensor.accelerometer_uncalibrated",
+	};
+	int type = sensor->device->type;
+	const char *name = type >= 0 && (size_t)type < ARRAY_SIZE(names) ? names[type] : NULL;
+	return name ? name : "";
 }
 
 int ASensor_getReportingMode(ASensor const *sensor)
 {
 	RETURN_IF_NULL(sensor, AREPORTING_MODE_INVALID);
-	return sensor_service_reporting_mode(device_of(sensor));
+	return sensor_service_reporting_mode(sensor->device);
 }
 
 bool ASensor_isWakeUpSensor(ASensor const *sensor)
@@ -527,7 +548,5 @@ int ASensor_getHighestDirectReportRateLevel(ASensor const *sensor)
 int ASensor_getHandle(ASensor const *sensor)
 {
 	RETURN_IF_NULL(sensor, ASENSOR_INVALID);
-	const struct device_sensor *devices;
-	atl_device_sensors_list(&devices);
-	return device_of(sensor) - devices;
+	return sensor->handle;
 }

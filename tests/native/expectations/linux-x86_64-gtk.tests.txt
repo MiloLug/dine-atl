@@ -13,6 +13,7 @@ device-sensors
 device-vibrator
 libandroid-configuration
 libandroid-egl
+libandroid-input
 libandroid-looper
 libandroid-native-window
 libandroid-sensor

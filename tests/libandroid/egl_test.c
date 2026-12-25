@@ -4,6 +4,7 @@
 
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <gdk/wayland/gdkwayland.h>
 #include <gtk/gtk.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -316,13 +317,74 @@ static void draw_transparent_red(void)
 	CHECK(bionic_eglSwapBuffers(gl.display, gl.surface));
 }
 
-static void test_opaque(void)
+// it takes the config's alpha and the holder's format to see through
+static void test_opaque(int alpha_size, bool translucent)
 {
-	create((EGLint[]){EGL_RED_SIZE, 8, EGL_ALPHA_SIZE, 0, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_NONE}, 2);
+	SURFACE_VIEW_WIDGET(window.surface_view_widget)->translucent = translucent;
+	create((EGLint[]){EGL_RED_SIZE, 8, EGL_ALPHA_SIZE, alpha_size, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_NONE}, 2);
 	EGLint alpha = -1;
 	eglGetConfigAttrib(gl.display, gl.config, EGL_ALPHA_SIZE, &alpha);
 	on_gl_thread(draw_transparent_red, true);
-	CHECK_SHOWN(1, 1, alpha ? 0 : RED);
+	CHECK_SHOWN(1, 1, alpha && translucent ? RED & 0xffffff : RED);
+	destroy();
+	SURFACE_VIEW_WIDGET(window.surface_view_widget)->translucent = false;
+}
+
+/* The surface has the window's new size, or the buffers' of the app's own, after the next swap. */
+
+static int expected_width, expected_height;
+
+static void draw_and_resize(void)
+{
+	make_current();
+	for (int i = 0; i < 4; i++) {
+		EGLint width = 0, height = 0;
+		clear(0, 1, 0);
+		CHECK(eglQuerySurface(gl.display, gl.surface, EGL_WIDTH, &width) && width == expected_width);
+		CHECK(eglQuerySurface(gl.display, gl.surface, EGL_HEIGHT, &height) && height == expected_height);
+		glEnable(GL_SCISSOR_TEST);
+		glScissor(expected_width - 1, expected_height - 1, 1, 1);
+		clear(1, 0, 0);
+		glDisable(GL_SCISSOR_TEST);
+		if (i == 0) {
+			window.width = expected_width = 2 * WIDTH;
+			window.height = expected_height = HEIGHT / 2;
+		} else if (i == 1) {
+			window.buffer_width = expected_width = WIDTH / 2;
+			window.buffer_height = expected_height = 2 * HEIGHT;
+		} else if (i == 2) {
+			window.buffer_width = window.buffer_height = 0;
+			window.width = expected_width = WIDTH;
+			window.height = expected_height = HEIGHT;
+		}
+		CHECK(bionic_eglSwapBuffers(gl.display, gl.surface));
+	}
+}
+
+// back to a size whose old buffers still wait for the main thread to free them
+static void draw_and_resize_unpaced(void)
+{
+	make_current();
+	CHECK(bionic_eglSwapInterval(gl.display, 0));
+	for (int i = 0; i < 24; i++) {
+		window.width = i / 3 & 1 ? 2 * WIDTH : WIDTH;
+		clear(0, 1, 0);
+		CHECK(bionic_eglSwapBuffers(gl.display, gl.surface));
+	}
+	window.width = WIDTH;
+}
+
+static void test_resize(const EGLint *config_attribs)
+{
+	if (!GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default())) // a pbuffer keeps its size
+		return;
+	create(config_attribs, 2);
+	expected_width = WIDTH;
+	expected_height = HEIGHT;
+	on_gl_thread(draw_and_resize, true);
+	CHECK_SHOWN(WIDTH - 1, 0, RED);
+	CHECK_SHOWN(WIDTH - 2, 0, GREEN);
+	on_gl_thread(draw_and_resize_unpaced, false);
 	destroy();
 }
 
@@ -615,7 +677,10 @@ int main(void)
 	const EGLint es1[] = {EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_DEPTH_SIZE, 16, EGL_NONE};
 	test_window(es2, 2);
 	test_window(es1, 1);
-	test_opaque();
+	test_opaque(0, false);
+	test_opaque(8, false);
+	test_opaque(8, true);
+	test_resize(es2);
 	test_framebuffer(es2);
 	test_pacing(es2);
 	test_surface_lost_in_swap(es2);

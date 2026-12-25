@@ -33,12 +33,14 @@ struct surface;
 struct buffer {
 	struct buffer *next;
 	struct surface *surface;
+	int width, height;
 	EGLImage image;
 	GLuint texture;     // in the surface's copy_context
 	GLuint gdk_texture; // the same storage in gdk_context
 	EGLSyncKHR fence;   // after the copy; its owner is who has the buffer: a swap, show_frame, free_surface
 	GLsync imported;    // in gdk_context, after its wait for the fence; GTK's renderer waits for it
 	bool busy;
+	bool retired; // of an old size, for show_frame to free
 };
 
 struct surface {
@@ -52,11 +54,11 @@ struct surface {
 	bool direct;                  // ATL_DIRECT_EGL: the handle is the host's window surface
 	SurfaceViewWidget *widget;
 	EGLContext copy_context; // of our own, so that no swap touches the app's GL state
-	int width, height;
 	bool opaque;
 
 	GMutex mutex; // what follows, with the buffers' list and busy
 	GCond drawn;
+	int width, height; // changed by swaps
 	struct buffer *buffers;
 	struct buffer *pending; // copied, for show_frame
 	bool show_scheduled;
@@ -181,6 +183,19 @@ static void restore_after_paint(SurfaceViewWidget *widget)
 		g_signal_connect(clock, "after-paint", G_CALLBACK(restore_app_current), NULL);
 }
 
+// with gdk_context current, if there is one
+static void free_buffer(struct buffer *buffer)
+{
+	if (buffer->gdk_texture)
+		glDeleteTextures(1, &buffer->gdk_texture);
+	if (buffer->imported)
+		glDeleteSync(buffer->imported);
+	destroy_fence(buffer);
+	if (buffer->image)
+		eglDestroyImage(buffer->surface->display, buffer->image);
+	free(buffer);
+}
+
 static gboolean free_surface(gpointer data)
 {
 	struct surface *surface = data;
@@ -190,14 +205,7 @@ static gboolean free_surface(gpointer data)
 	while (surface->buffers) {
 		struct buffer *buffer = surface->buffers;
 		surface->buffers = buffer->next;
-		if (buffer->gdk_texture)
-			glDeleteTextures(1, &buffer->gdk_texture);
-		if (buffer->imported)
-			glDeleteSync(buffer->imported);
-		destroy_fence(buffer);
-		if (buffer->image)
-			eglDestroyImage(surface->display, buffer->image);
-		free(buffer);
+		free_buffer(buffer);
 	}
 	if (context)
 		restore_app_current();
@@ -281,6 +289,21 @@ static GLuint import_buffer(struct buffer *buffer, GdkGLContext *context)
 	return buffer->gdk_texture;
 }
 
+static void free_retired_buffers(struct surface *surface)
+{
+	g_mutex_lock(&surface->mutex);
+	for (struct buffer **link = &surface->buffers; *link;) {
+		struct buffer *buffer = *link;
+		if (buffer->retired) {
+			*link = buffer->next;
+			free_buffer(buffer);
+		} else {
+			link = &buffer->next;
+		}
+	}
+	g_mutex_unlock(&surface->mutex);
+}
+
 static gboolean show_frame(gpointer data)
 {
 	struct surface *surface = data;
@@ -292,6 +315,8 @@ static gboolean show_frame(gpointer data)
 
 	GdkGLContext *context = gdk_context(gtk_widget_get_display(GTK_WIDGET(surface->widget)));
 	GLuint id = context ? import_buffer(buffer, context) : 0;
+	if (context)
+		free_retired_buffers(surface);
 	restore_app_current();
 	if (!id) {
 		frame_done(surface);
@@ -302,8 +327,8 @@ static gboolean show_frame(gpointer data)
 	gdk_gl_texture_builder_set_context(builder, context);
 	gdk_gl_texture_builder_set_id(builder, id);
 	gdk_gl_texture_builder_set_sync(builder, buffer->imported);
-	gdk_gl_texture_builder_set_width(builder, surface->width);
-	gdk_gl_texture_builder_set_height(builder, surface->height);
+	gdk_gl_texture_builder_set_width(builder, buffer->width);
+	gdk_gl_texture_builder_set_height(builder, buffer->height);
 	gdk_gl_texture_builder_set_format(builder, surface->opaque ? GDK_MEMORY_R8G8B8X8 : GDK_MEMORY_R8G8B8A8_PREMULTIPLIED);
 	GdkTexture *texture = gdk_gl_texture_builder_build(builder, release_buffer, buffer); // takes show_frame's reference
 	g_object_unref(builder);
@@ -481,8 +506,8 @@ static EGLContext create_copy_context(EGLDisplay display, EGLConfig config)
 	return context;
 }
 
-/* The host surface behind a handle: a pbuffer, or on Wayland a window surface over a wl_surface that is
- * never committed, so never shown. For an app's window it is the latter where it can be: Mesa's software
+/* The host surface behind a handle: a pbuffer, or on Wayland a window surface over a wl_surface that
+ * has no role, so is never shown. For an app's window it is the latter where it can be: Mesa's software
  * driver crashes when it flushes a pbuffer whose context was made without a config. */
 static bool create_offscreen(struct surface *surface, EGLConfig config, int width, int height, const EGLint *pbuffer_attribs, const EGLint *window_attribs)
 {
@@ -532,6 +557,17 @@ EGLSurface bionic_eglCreatePbufferSurface(EGLDisplay display, EGLConfig config, 
 	return handle;
 }
 
+// of its buffers: the app's own from ANativeWindow_setBuffersGeometry, else the widget's
+static void window_size(struct ANativeWindow *native_window, int *width, int *height)
+{
+	*width = g_atomic_int_get(&native_window->buffer_width);
+	*height = g_atomic_int_get(&native_window->buffer_height);
+	if (*width <= 0 || *height <= 0) {
+		*width = ANativeWindow_getWidth(native_window);
+		*height = ANativeWindow_getHeight(native_window);
+	}
+}
+
 EGLSurface bionic_eglCreateWindowSurface(EGLDisplay display, EGLConfig config, struct ANativeWindow *native_window, EGLint const *attrib_list)
 {
 	if (!native_window) {
@@ -559,8 +595,7 @@ EGLSurface bionic_eglCreateWindowSurface(EGLDisplay display, EGLConfig config, s
 			set_error(EGL_BAD_MATCH);
 			goto fail;
 		}
-		surface->width = ANativeWindow_getWidth(native_window);
-		surface->height = ANativeWindow_getHeight(native_window);
+		window_size(native_window, &surface->width, &surface->height);
 		EGLint size[] = {EGL_WIDTH, surface->width, EGL_HEIGHT, surface->height, EGL_NONE, EGL_NONE, EGL_NONE};
 		if (colorspace != EGL_GL_COLORSPACE_LINEAR) { // a host without the extension knows no attribute for it
 			size[4] = EGL_GL_COLORSPACE;
@@ -570,7 +605,8 @@ EGLSurface bionic_eglCreateWindowSurface(EGLDisplay display, EGLConfig config, s
 			goto fail;
 		EGLint alpha = 0;
 		eglGetConfigAttrib(display, config, EGL_ALPHA_SIZE, &alpha);
-		surface->opaque = !alpha;
+		surface->widget = g_object_ref(SURFACE_VIEW_WIDGET(native_window->surface_view_widget));
+		surface->opaque = !alpha || !g_atomic_int_get(&surface->widget->translucent);
 		surface->copy_context = create_copy_context(display, config);
 		if (surface->copy_context == EGL_NO_CONTEXT) {
 			EGLint error = bionic_eglGetError();
@@ -578,7 +614,6 @@ EGLSurface bionic_eglCreateWindowSurface(EGLDisplay display, EGLConfig config, s
 			set_error(error);
 			goto fail;
 		}
-		surface->widget = g_object_ref(SURFACE_VIEW_WIDGET(native_window->surface_view_widget));
 	}
 	ANativeWindow_acquire(native_window);
 	surface->window = native_window;
@@ -672,17 +707,51 @@ static struct buffer *take_buffer(struct surface *surface)
 {
 	g_mutex_lock(&surface->mutex);
 	struct buffer *buffer = surface->buffers;
-	while (buffer && buffer->busy)
+	while (buffer && (buffer->busy || buffer->retired || buffer->width != surface->width || buffer->height != surface->height))
 		buffer = buffer->next;
 	if (!buffer) {
 		buffer = calloc(1, sizeof(*buffer));
 		buffer->surface = surface;
+		buffer->width = surface->width;
+		buffer->height = surface->height;
 		buffer->next = surface->buffers;
 		surface->buffers = buffer;
 	}
 	buffer->busy = true;
 	g_mutex_unlock(&surface->mutex);
 	return buffer;
+}
+
+// with copy_context current: its texture goes here, the rest on the main thread
+static void retire_old_buffers(struct surface *surface)
+{
+	g_mutex_lock(&surface->mutex);
+	for (struct buffer *buffer = surface->buffers; buffer; buffer = buffer->next) {
+		if (buffer->busy || buffer->retired || (buffer->width == surface->width && buffer->height == surface->height))
+			continue;
+		glDeleteTextures(1, &buffer->texture);
+		buffer->retired = true;
+	}
+	g_mutex_unlock(&surface->mutex);
+}
+
+/* After the copy, with copy_context current: the next frame has the window's size. A pbuffer's is fixed.
+ * Mesa looks at the new size only after a swap of its own; the wl_surface has no role, so none is shown. */
+static void follow_window(struct surface *surface)
+{
+	if (!surface->wl_egl_window)
+		return;
+	int width, height;
+	window_size(surface->window, &width, &height);
+	if (width <= 0 || height <= 0 || (width == surface->width && height == surface->height))
+		return;
+	wl_egl_window_resize(surface->wl_egl_window, width, height, 0, 0);
+	eglSwapInterval(surface->display, 0); // or the swap waits for a frame callback that never comes
+	eglSwapBuffers(surface->display, surface->handle);
+	g_mutex_lock(&surface->mutex);
+	surface->width = width;
+	surface->height = height;
+	g_mutex_unlock(&surface->mutex);
 }
 
 // with copy_context current on the surface
@@ -693,14 +762,14 @@ static bool copy_frame(struct surface *surface, struct buffer *buffer)
 		glGenTextures(1, &buffer->texture);
 		glBindTexture(GL_TEXTURE_2D, buffer->texture);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-		glTexImage2D(GL_TEXTURE_2D, 0, format, surface->width, surface->height, 0, format, GL_UNSIGNED_BYTE, NULL);
+		glTexImage2D(GL_TEXTURE_2D, 0, format, buffer->width, buffer->height, 0, format, GL_UNSIGNED_BYTE, NULL);
 		buffer->image = eglCreateImage(surface->display, surface->copy_context, EGL_GL_TEXTURE_2D,
 		                               (EGLClientBuffer)(uintptr_t)buffer->texture, NULL);
 	}
 	if (!buffer->image)
 		return false;
 	glBindTexture(GL_TEXTURE_2D, buffer->texture);
-	glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, surface->width, surface->height);
+	glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, buffer->width, buffer->height);
 	if (buffer->fence) { // of a frame that a newer one replaced; keeps an unpaced app near the GPU
 		fences.client_wait(surface->display, buffer->fence, 0, EGL_FOREVER_KHR);
 		destroy_fence(buffer);
@@ -773,6 +842,10 @@ static EGLBoolean swap_window(struct surface *surface)
 	struct buffer *buffer = take_buffer(surface);
 	EGLBoolean current = eglMakeCurrent(surface->display, surface->handle, surface->handle, surface->copy_context);
 	bool copied = current && copy_frame(surface, buffer);
+	if (current) {
+		retire_old_buffers(surface);
+		follow_window(surface);
+	}
 	if (current)
 		current = make_app_current(surface->display, surface->handle, read, context);
 	if (current && copied) {

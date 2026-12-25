@@ -1,220 +1,299 @@
+/*
+ * Portions Copyright (C) 2006 The Android Open Source Project, from
+ * core/java/android/view/SurfaceView.java at android-4.4.4_r2,
+ * Apache License 2.0; see doc/AOSP.md.
+ */
 package android.view;
 
 import android.atl.ATLCanvas;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.os.SystemClock;
 import android.util.AttributeSet;
 import java.util.ArrayList;
+import java.util.concurrent.locks.ReentrantLock;
 
+/** The surface is the toolkit's widget: it exists while the view is visible in a window and laid out. */
 public class SurfaceView extends View {
-	private static final String TAG = "SurfaceView";
+	// native code uses the widget through a Surface alone, which has to keep the view's finalizer off it
+	private static final class ViewSurface extends Surface {
+		private final SurfaceView view;
 
-	final ArrayList<SurfaceHolder.Callback> mCallbacks = new ArrayList<SurfaceHolder.Callback>();
+		ViewSurface(SurfaceView view) {
+			this.view = view;
+			widget = view.widget;
+		}
+	}
+
+	private final ArrayList<SurfaceHolder.Callback> mCallbacks = new ArrayList<>();
+	private final ReentrantLock mSurfaceLock = new ReentrantLock();
+	private final Surface mSurface = new ViewSurface(this);
+	private final Rect mSurfaceFrame = new Rect();
+	private final Runnable mUpdateSurface = this::updateSurface;
+
+	private boolean mDrawingStopped = true;
+	private boolean mIsCreating;
+	private boolean mSurfaceCreated;
+	private boolean mVisible;
+	private boolean mRequestedVisible;
+	private boolean mWindowVisibility;
+	private boolean mViewVisibility;
+	private int mRequestedWidth = -1;
+	private int mRequestedHeight = -1;
+	private int mRequestedFormat = PixelFormat.RGB_565;
+	private int mFormat = -1;
+	private long mLastLockTime;
+
+	// the size the toolkit gave the surface last; 0 before that and after the window is gone
+	private int mWidth;
+	private int mHeight;
 
 	public SurfaceView(Context context) {
 		super(context);
-
-		mSurface.widget = this.widget;
+		setWillNotDraw(true);
 	}
 
 	public SurfaceView(Context context, AttributeSet attrs) {
 		super(context, attrs);
-
-		mSurface.widget = this.widget;
+		setWillNotDraw(true);
 	}
 
 	public SurfaceView(Context context, AttributeSet attrs, int defStyleAttr) {
-		this(context, attrs, defStyleAttr, 0);
+		super(context, attrs, defStyleAttr);
+		setWillNotDraw(true);
 	}
 
 	public SurfaceView(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
 		super(context, attrs, defStyleAttr, defStyleRes);
-
-		mSurface.widget = this.widget;
+		setWillNotDraw(true);
 	}
-
-	private void surfaceChanged(int format, int width, int height) {
-		for (SurfaceHolder.Callback c : mCallbacks) {
-			c.surfaceChanged(mSurfaceHolder, format, width, height);
-		}
-	}
-
-	private void surfaceCreated() {
-		for (SurfaceHolder.Callback c : mCallbacks) {
-			c.surfaceCreated(mSurfaceHolder);
-		}
-	}
-
-	@Override
-	protected native long native_constructor(Context context, AttributeSet attrs);
-
-	protected native long native_createSnapshot();
-	protected native void native_postSnapshot(long surfaceView, long snapshot);
 
 	public SurfaceHolder getHolder() {
 		return mSurfaceHolder;
 	}
 
-	final Surface mSurface = new Surface();
+	@Override
+	public void setWillNotDraw(boolean willNotDraw) {
+		super.setWillNotDraw(willNotDraw);
+		native_setDraws(widget, !willNotDraw);
+	}
+
+	// View's would draw the toolkit's node into the canvas, which may be the surface's own
+	@Override
+	protected void onDraw(Canvas canvas) {}
+
+	// the surface fills the view, padding or not
+	@Override
+	public void native_setPadding(long widget, int left, int top, int right, int bottom) {}
+
+	@Override
+	protected void onAttachedToWindow() {
+		super.onAttachedToWindow();
+		mViewVisibility = getVisibility() == VISIBLE;
+	}
+
+	@Override
+	protected void onWindowVisibilityChanged(int visibility) {
+		super.onWindowVisibilityChanged(visibility);
+		mWindowVisibility = visibility == VISIBLE;
+		mRequestedVisible = mWindowVisibility && mViewVisibility;
+		updateSurface();
+	}
+
+	@Override
+	public void setVisibility(int visibility) {
+		super.setVisibility(visibility);
+		mViewVisibility = visibility == VISIBLE;
+		mRequestedVisible = mWindowVisibility && mViewVisibility;
+		updateSurface();
+	}
+
+	@Override
+	protected void onDetachedFromWindow() {
+		mRequestedVisible = false;
+		updateSurface();
+		mWidth = mHeight = 0;
+		super.onDetachedFromWindow();
+	}
+
+	@Override
+	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+		int width = mRequestedWidth >= 0
+				? resolveSizeAndState(mRequestedWidth, widthMeasureSpec, 0)
+				: getDefaultSize(0, widthMeasureSpec);
+		int height = mRequestedHeight >= 0
+				? resolveSizeAndState(mRequestedHeight, heightMeasureSpec, 0)
+				: getDefaultSize(0, heightMeasureSpec);
+		setMeasuredDimension(width, height);
+	}
+
+	/** One widget shows the surface and the view: there is no other layer to order it with. */
+	public void setZOrderMediaOverlay(boolean isMediaOverlay) {}
+
+	/** As {@link #setZOrderMediaOverlay}. */
+	public void setZOrderOnTop(boolean onTop) {}
+
+	// from the toolkit's layout, where an app's callback could change the tree under it
+	private void surfaceSized(int width, int height) {
+		if (width == mWidth && height == mHeight)
+			return;
+		mWidth = width;
+		mHeight = height;
+		post(mUpdateSurface);
+	}
+
+	/* A callback may come back in here (setFormat, removeView): what changed is noted before the first
+	 * call. */
+	private void updateSurface() {
+		if (mRequestedVisible && (mWidth <= 0 || mHeight <= 0))
+			return;
+		final boolean formatChanged = mFormat != mRequestedFormat;
+		final boolean sizeChanged = mSurfaceFrame.width() != mWidth || mSurfaceFrame.height() != mHeight;
+		final boolean visibleChanged = mVisible != mRequestedVisible;
+		if (!formatChanged && !sizeChanged && !visibleChanged)
+			return;
+
+		final boolean visible = mVisible = mRequestedVisible;
+		final int width = mWidth;
+		final int height = mHeight;
+		mSurfaceLock.lock();
+		try {
+			mFormat = mRequestedFormat;
+			mDrawingStopped = !visible;
+			mSurfaceFrame.set(0, 0, width, height);
+		} finally {
+			mSurfaceLock.unlock();
+		}
+
+		if (mSurfaceCreated && (formatChanged || !visible)) {
+			mSurfaceCreated = false;
+			native_setCanvasActive(widget, false); // a callback may join the thread that draws
+			for (SurfaceHolder.Callback c : getSurfaceCallbacks())
+				c.surfaceDestroyed(mSurfaceHolder);
+		}
+		native_setTranslucent(widget, PixelFormat.formatHasAlpha(mFormat));
+		if (!visible)
+			return;
+		try {
+			final boolean creating = !mSurfaceCreated;
+			final SurfaceHolder.Callback[] callbacks = getSurfaceCallbacks();
+			if (creating) {
+				mSurfaceCreated = true;
+				native_setCanvasActive(widget, true);
+				mIsCreating = true;
+				for (SurfaceHolder.Callback c : callbacks)
+					c.surfaceCreated(mSurfaceHolder);
+			}
+			for (SurfaceHolder.Callback c : callbacks)
+				c.surfaceChanged(mSurfaceHolder, mFormat, width, height);
+			if (creating || sizeChanged) {
+				for (SurfaceHolder.Callback c : callbacks) {
+					if (c instanceof SurfaceHolder.Callback2)
+						((SurfaceHolder.Callback2) c).surfaceRedrawNeeded(mSurfaceHolder);
+				}
+			}
+		} finally {
+			mIsCreating = false;
+		}
+	}
+
+	private SurfaceHolder.Callback[] getSurfaceCallbacks() {
+		synchronized (mCallbacks) {
+			return mCallbacks.toArray(new SurfaceHolder.Callback[0]);
+		}
+	}
 
 	private final SurfaceHolder mSurfaceHolder = new SurfaceHolder() {
-		private static final String LOG_TAG = "SurfaceHolder";
-
 		@Override
 		public boolean isCreating() {
-			//		return mIsCreating;
-			return false;
+			return mIsCreating;
 		}
 
 		@Override
 		public void addCallback(Callback callback) {
 			synchronized (mCallbacks) {
-				if (mCallbacks.contains(callback) == false) {
+				if (!mCallbacks.contains(callback))
 					mCallbacks.add(callback);
-				}
 			}
 		}
 
 		@Override
 		public void removeCallback(Callback callback) {
-			/*		synchronized (mCallbacks) {
-					mCallbacks.remove(callback);
-					}*/
+			synchronized (mCallbacks) {
+				mCallbacks.remove(callback);
+			}
 		}
 
 		@Override
 		public void setFixedSize(int width, int height) {
-			/*		if (mRequestedWidth != width || mRequestedHeight != height) {
-					mRequestedWidth = width;
-					mRequestedHeight = height;
-					requestLayout();
-					}*/
+			if (mRequestedWidth != width || mRequestedHeight != height) {
+				mRequestedWidth = width;
+				mRequestedHeight = height;
+				native_setFixedSize(widget, width, height);
+				requestLayout();
+			}
 		}
 
 		@Override
 		public void setSizeFromLayout() {
-			/*		if (mRequestedWidth != -1 || mRequestedHeight != -1) {
-					mRequestedWidth = mRequestedHeight = -1;
-					requestLayout();
-					}*/
+			setFixedSize(-1, -1);
 		}
 
 		@Override
 		public void setFormat(int format) {
-			/*
-					// for backward compatibility reason, OPAQUE always
-					// means 565 for SurfaceView
-					if (format == PixelFormat.OPAQUE)
-					format = PixelFormat.RGB_565;
-
-					mRequestedFormat = format;
-					if (mWindow != null) {
-					updateWindow(false, false);
-					}*/
+			// for backward compatibility reason, OPAQUE always means 565 for SurfaceView
+			mRequestedFormat = format == PixelFormat.OPAQUE ? PixelFormat.RGB_565 : format;
+			updateSurface();
 		}
 
-		/**
-		 * @deprecated setType is now ignored.
-		 */
 		@Override
 		@Deprecated
 		public void setType(int type) {}
 
 		@Override
 		public void setKeepScreenOn(boolean screenOn) {
-			//		Message msg = mHandler.obtainMessage(KEEP_SCREEN_ON_MSG);
-			//		msg.arg1 = screenOn ? 1 : 0;
-			//		mHandler.sendMessage(msg);
+			post(() -> SurfaceView.this.setKeepScreenOn(screenOn));
 		}
 
-		/**
-		 * Gets a {@link Canvas} for drawing into the SurfaceView's Surface
-		 *
-		 * After drawing into the provided {@link Canvas}, the caller must
-		 * invoke {@link #unlockCanvasAndPost} to post the new contents to the surface.
-		 *
-		 * The caller must redraw the entire surface.
-		 * @return A canvas for drawing into the surface.
-		 */
 		@Override
 		public Canvas lockCanvas() {
-			return internalLockCanvas(null);
+			return lockCanvas(null);
 		}
 
-		/**
-		 * Gets a {@link Canvas} for drawing into the SurfaceView's Surface
-		 *
-		 * After drawing into the provided {@link Canvas}, the caller must
-		 * invoke {@link #unlockCanvasAndPost} to post the new contents to the surface.
-		 *
-		 * @param inOutDirty A rectangle that represents the dirty region that the caller wants
-		 * to redraw.  This function may choose to expand the dirty rectangle if for example
-		 * the surface has been resized or if the previous contents of the surface were
-		 * not available.  The caller must redraw the entire dirty region as represented
-		 * by the contents of the inOutDirty rectangle upon return from this function.
-		 * The caller may also pass <code>null</code> instead, in the case where the
-		 * entire surface should be redrawn.
-		 * @return A canvas for drawing into the surface.
-		 */
+		// the whole surface is always dirty: each canvas starts empty
 		@Override
 		public Canvas lockCanvas(Rect inOutDirty) {
-			return internalLockCanvas(inOutDirty);
+			mSurfaceLock.lock();
+			if (!mDrawingStopped && !mSurfaceFrame.isEmpty()) {
+				mLastLockTime = SystemClock.uptimeMillis();
+				if (inOutDirty != null)
+					inOutDirty.set(mSurfaceFrame);
+				int width = mSurfaceFrame.width();
+				int height = mSurfaceFrame.height();
+				return new ATLCanvas(native_createSnapshot(!PixelFormat.formatHasAlpha(mFormat), width, height), width, height);
+			}
+
+			// throttled, so that a loop without a surface isn't a busy one
+			long wait = mLastLockTime + 100 - SystemClock.uptimeMillis();
+			if (wait > 0) {
+				try {
+					Thread.sleep(wait);
+				} catch (InterruptedException e) {
+				}
+			}
+			mLastLockTime = SystemClock.uptimeMillis();
+			mSurfaceLock.unlock();
+			return null;
 		}
 
-		private final Canvas internalLockCanvas(Rect dirty) {
-			/*		mSurfaceLock.lock();
-
-					if (DEBUG) Log.i(TAG, "Locking canvas... stopped="
-						+ mDrawingStopped + ", win=" + mWindow);
-
-					Canvas c = null;
-					if (!mDrawingStopped && mWindow != null) {
-					try {
-						c = mSurface.lockCanvas(dirty);
-					} catch (Exception e) {
-						Log.e(LOG_TAG, "Exception locking surface", e);
-					}
-					}
-
-					if (DEBUG) Log.i(TAG, "Returned canvas: " + c);
-					if (c != null) {
-					mLastLockTime = SystemClock.uptimeMillis();
-					return c;
-					}
-
-					// If the Surface is not ready to be drawn, then return null,
-					// but throttle calls to this function so it isn't called more
-					// than every 100ms.
-					long now = SystemClock.uptimeMillis();
-					long nextTime = mLastLockTime + 100;
-					if (nextTime > now) {
-					try {
-						Thread.sleep(nextTime-now);
-					} catch (InterruptedException e) {
-					}
-					now = SystemClock.uptimeMillis();
-					}
-					mLastLockTime = now;
-					mSurfaceLock.unlock();
-			*/
-			if (getWidth() == 0 || getHeight() == 0)
-				return null;
-
-			return new ATLCanvas(native_createSnapshot(), getWidth(), getHeight());
-		}
-
-		/**
-		 * Posts the new contents of the {@link Canvas} to the surface and
-		 * releases the {@link Canvas}.
-		 *
-		 * @param canvas The canvas previously obtained from {@link #lockCanvas}.
-		 */
 		@Override
 		public void unlockCanvasAndPost(Canvas canvas) {
-			native_postSnapshot(widget, ((ATLCanvas)canvas).handle);
-			//		mSurface.unlockCanvasAndPost(canvas);
-			//		mSurfaceLock.unlock();
+			canvas.restoreToCount(1);
+			native_postSnapshot(widget, ((ATLCanvas) canvas).atlHandle(), canvas.getWidth(), canvas.getHeight());
+			mSurfaceLock.unlock();
+			native_waitForDraw(widget);
 		}
 
 		@Override
@@ -224,16 +303,18 @@ public class SurfaceView extends View {
 
 		@Override
 		public Rect getSurfaceFrame() {
-			//		return mSurfaceFrame;
-			return new Rect(0, 0, 400, 400);
+			return mSurfaceFrame;
 		}
 	};
 
-	public void setZOrderOnTop(boolean onTop) {
-		/* TODO */
-	}
-
-	public void setZOrderMediaOverlay(boolean mediaOverlay) {
-		/* TODO */
-	}
+	@Override
+	protected native long native_constructor(Context context, AttributeSet attrs);
+	private native void native_setDraws(long widget, boolean draws);
+	private native void native_setFixedSize(long widget, int width, int height);
+	private native void native_setTranslucent(long widget, boolean translucent);
+	private native long native_createSnapshot(boolean opaque, int width, int height);
+	private native void native_setCanvasActive(long widget, boolean active);
+	// paces the app; not with mSurfaceLock held, which the main thread takes
+	private native void native_waitForDraw(long widget);
+	private native void native_postSnapshot(long widget, long canvas, int width, int height);
 }

@@ -292,6 +292,7 @@ if ui == 'gtk'
       'src/libandroid/input.c',
       'src/libandroid/looper.c',
       'src/libandroid/media.c',
+      'src/libandroid/native_activity.c',
       'src/libandroid/native_window.c',
       'src/libandroid/sensor.c',
       'src/libandroid/trace.c',
@@ -630,7 +631,7 @@ else
     if layer_shell.found()
       main_sources += files('src/api-impl-jni/app/android_atl_ATLKeyboardDialog.c')
       main_args += '-DATL_HAS_OSK'
-      main_deps += layer_shell
+      main_deps = [layer_shell] + main_deps # its wrappers work only when linked before wayland-client
     endif
   else
     main_deps += [cc.find_library('log', dirs: art_libdir / 'art'), libm]
@@ -984,6 +985,12 @@ if not apple
         'test': 'tests/libandroid/egl_test.c',
         'with': ['src/libandroid/egl.c'],
         'deps': [dependency('egl'), dependency('gl'), dependency('wayland-client'), dependency('wayland-egl'), gtk, jni, threads],
+      },
+      'libandroid-input': {
+        'test': 'tests/libandroid/input_test.c',
+        'with': ['src/libandroid/input.c'],
+        'args': ndk_args,
+        'deps': [art_headers, gtk, jni, jni_generated],
       },
       'libandroid-native-window': {
         'test': 'tests/libandroid/native_window_test.c',

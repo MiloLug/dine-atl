@@ -32,6 +32,12 @@ android.app.Dialog
   field window
 android.app.Instrumentation
   create
+android.app.NativeActivity
+  finish
+  setWindowFlags
+  setWindowFormat
+  showIme
+  hideIme
 android.app.NotificationManager
   field context
 # android.atl
@@ -205,7 +211,9 @@ android.net.ConnectivityManager$DeviceNetwork
 android.net.Uri
   parse
   field EMPTY
-# android.media
+# android.inputmethodservice, android.media
+android.inputmethodservice.InputMethodService
+  atlActiveChanged
 android.media.AudioTrack
   atlAppEnded
 android.media.MediaCodec
@@ -307,8 +315,7 @@ android.view.MotionEvent
 android.view.Surface
   field widget
 android.view.SurfaceView
-  surfaceCreated
-  surfaceChanged
+  surfaceSized
 android.view.View
   onDraw
   dispatchDraw

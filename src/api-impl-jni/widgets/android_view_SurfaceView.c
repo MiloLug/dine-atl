@@ -1,218 +1,367 @@
+/* SPDX-License-Identifier: MIT */
 #include <gtk/gtk.h>
+#include <stdlib.h>
 
 #include "../defines.h"
-#include "../util.h"
-#include "jni_calls.h"
-
+#include "../gtk_util.h"
 #include "WrapperWidget.h"
-#include "marshal.h"
+#include "android_view_SurfaceView.h"
+#include "jni_calls.h"
+#include "src/shared/view.h"
+#include "src/slots/gfx.h"
+#include "src/slots/ui.h"
 
 #include "../generated_headers/android_view_SurfaceView.h"
-#include "android_view_SurfaceView.h"
 
-G_DEFINE_TYPE(SurfaceViewWidget, surface_view_widget, GTK_TYPE_WIDGET)
+G_DEFINE_FINAL_TYPE(SurfaceViewWidget, surface_view_widget, GTK_TYPE_WIDGET)
 
-static void surface_view_widget_init(SurfaceViewWidget *surface_view_widget)
+extern GThread *main_thread_id; // backends/loop/glib/loop.c
+
+#define DRAW_TIMEOUT_US (100 * G_TIME_SPAN_MILLISECOND) // egl.c's
+
+static guint resize_signal;
+
+/* The view's node: scales the surface's widget, which has a fixed size if the app asked for one, to the
+ * view, and draws what the view itself draws above it. */
+
+G_DECLARE_FINAL_TYPE(SurfaceNode, surface_node, ATL, SURFACE_NODE, GtkWidget)
+
+struct _SurfaceNode {
+	GtkWidget parent_instance;
+	GtkWidget *surface;
+	int fixed_width, fixed_height; // 0: the view's
+	bool draws;
+};
+
+G_DEFINE_FINAL_TYPE(SurfaceNode, surface_node, GTK_TYPE_WIDGET)
+
+static bool direct_egl(void)
 {
+	return getenv("ATL_DIRECT_EGL") != NULL;
 }
 
-// resize signal copied from GtkDrawingArea
-enum {
-	RESIZE,
-	LAST_SIGNAL
-};
-
-static guint signals[LAST_SIGNAL] = {
-	0,
-};
+// GTK warns about a child it allocates unmeasured
+static void surface_view_widget_measure(GtkWidget *widget, GtkOrientation orientation, int for_size,
+                                        int *minimum, int *natural, int *minimum_baseline, int *natural_baseline)
+{
+	gtk_widget_measure(SURFACE_VIEW_WIDGET(widget)->offload, orientation, -1, NULL, NULL, NULL, NULL);
+	*minimum = *natural = 0;
+}
 
 static void surface_view_widget_size_allocate(GtkWidget *widget, int width, int height, int baseline)
 {
-	g_signal_emit(widget, signals[RESIZE], 0, width, height);
-	for (GtkWidget *child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child)) {
-		gtk_widget_size_allocate(child, &(GtkAllocation){.x = 0, .y = 0, .width = width, .height = height}, baseline);
-	}
+	gtk_widget_allocate(SURFACE_VIEW_WIDGET(widget)->offload, width, height, -1, NULL);
+	if (!gtk_widget_get_realized(widget))
+		return;
+	g_signal_emit(widget, resize_signal, 0, width, height);
+
+	GtkWidget *node = gtk_widget_get_parent(widget);
+	GtkWidget *wrapper = node ? gtk_widget_get_parent(node) : NULL;
+	if (!wrapper)
+		return;
+	JNIEnv *env = get_jni_env();
+	jobject view = (*env)->NewLocalRef(env, WRAPPER_WIDGET(wrapper)->jobj);
+	if (!view)
+		return;
+	jc_SurfaceView_surfaceSized(env, view, width, height);
+	exit_on_exception(env);
+	(*env)->DeleteLocalRef(env, view);
 }
 
-static void surface_view_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
+// GTK would keep the size of a subtree that comes back into a window without allocating it
+static void surface_view_widget_realize(GtkWidget *widget)
 {
-	SurfaceViewWidget *surface_view_widget = SURFACE_VIEW_WIDGET(widget);
-#if (GTK_MAJOR_VERSION >= 4 && GTK_MINOR_VERSION >= 22)
-	if (getenv("ATL_DIRECT_EGL")) {
-		graphene_rect_t bounds = GRAPHENE_RECT_INIT(0, 0, gtk_widget_get_width(widget), gtk_widget_get_height(widget));
-		/* the exact color doesn't really matter with GSK_PORTER_DUFF_CLEAR */
-		GskRenderNode *hole = gsk_color_node_new(&(GdkRGBA){0, 0, 0, 0}, &bounds);
-		GskRenderNode *mask = gsk_color_node_new(&(GdkRGBA){1, 1, 1, 1}, &bounds);
-		GskRenderNode *holepunch = gsk_composite_node_new(hole, mask, GSK_PORTER_DUFF_CLEAR);
-		gtk_snapshot_append_node(snapshot, holepunch);
+	GTK_WIDGET_CLASS(surface_view_widget_parent_class)->realize(widget);
+	gtk_widget_queue_allocate(widget);
+}
+
+static gboolean show_posted(gpointer data);
+
+// with canvas_mutex held
+static void schedule_show(SurfaceViewWidget *self)
+{
+	if (self->show_scheduled)
 		return;
-	}
-#endif
-	if (surface_view_widget->texture) {
-		graphene_rect_t bounds = GRAPHENE_RECT_INIT(0, 0, gtk_widget_get_width(widget), gtk_widget_get_height(widget));
-		if (surface_view_widget->needs_flip) {
-			gtk_snapshot_save(snapshot);
-			gtk_snapshot_translate(snapshot, &GRAPHENE_POINT_INIT(0, gtk_widget_get_height(widget)));
+	self->show_scheduled = TRUE;
+	g_idle_add_full(G_PRIORITY_DEFAULT, show_posted, g_object_ref(self), NULL);
+}
+
+static void canvas_drawn(SurfaceViewWidget *self)
+{
+	g_mutex_lock(&self->canvas_mutex);
+	self->in_flight = FALSE;
+	if (self->posted)
+		schedule_show(self);
+	g_mutex_unlock(&self->canvas_mutex);
+}
+
+static void surface_view_widget_snapshot(GtkWidget *widget, GtkSnapshot *snapshot)
+{
+	SurfaceViewWidget *self = SURFACE_VIEW_WIDGET(widget);
+	int width = gtk_widget_get_width(widget), height = gtk_widget_get_height(widget);
+	if (direct_egl()) {
+		// a hole in what is drawn so far: the native surface is below the window
+		graphene_rect_t bounds = GRAPHENE_RECT_INIT(0, 0, width, height);
+		gtk_snapshot_push_composite(snapshot, GSK_PORTER_DUFF_CLEAR);
+		gtk_snapshot_append_color(snapshot, &(GdkRGBA){0, 0, 0, 1}, &bounds);
+		gtk_snapshot_pop(snapshot);
+		gtk_snapshot_append_color(snapshot, &(GdkRGBA){0, 0, 0, 1}, &bounds);
+		gtk_snapshot_pop(snapshot);
+	} else {
+		gtk_snapshot_save(snapshot);
+		if (self->needs_flip) {
+			gtk_snapshot_translate(snapshot, &GRAPHENE_POINT_INIT(0, height));
 			gtk_snapshot_scale(snapshot, 1, -1);
 		}
-		gtk_snapshot_append_texture(snapshot, surface_view_widget->texture, &bounds);
-		if (surface_view_widget->needs_flip)
-			gtk_snapshot_restore(snapshot);
+		gtk_widget_snapshot_child(widget, self->offload, snapshot);
+		gtk_snapshot_restore(snapshot);
 	}
-	if (surface_view_widget->frame_callback) {
-		surface_view_widget->frame_callback(surface_view_widget);
-		surface_view_widget->frame_callback = NULL;
-	}
+	void (*callback)(SurfaceViewWidget *) = self->frame_callback;
+	self->frame_callback = NULL;
+	if (callback)
+		callback(self);
+	canvas_drawn(self);
 }
 
 static void surface_view_widget_dispose(GObject *object)
 {
-	SurfaceViewWidget *surface_view_widget = SURFACE_VIEW_WIDGET(object);
-	if (surface_view_widget->texture) {
-		g_object_unref(surface_view_widget->texture);
-		surface_view_widget->texture = NULL;
-	}
+	SurfaceViewWidget *self = SURFACE_VIEW_WIDGET(object);
+	g_clear_pointer(&self->offload, gtk_widget_unparent);
+	g_clear_object(&self->texture);
+	g_clear_object(&self->posted);
 	G_OBJECT_CLASS(surface_view_widget_parent_class)->dispose(object);
+}
+
+static void surface_view_widget_finalize(GObject *object)
+{
+	SurfaceViewWidget *self = SURFACE_VIEW_WIDGET(object);
+	g_mutex_clear(&self->canvas_mutex);
+	g_cond_clear(&self->canvas_taken);
+	G_OBJECT_CLASS(surface_view_widget_parent_class)->finalize(object);
 }
 
 static void surface_view_widget_class_init(SurfaceViewWidgetClass *class)
 {
 	GtkWidgetClass *widget_class = GTK_WIDGET_CLASS(class);
-
-	// resize signal copied from GtkDrawingArea
+	widget_class->measure = surface_view_widget_measure;
 	widget_class->size_allocate = surface_view_widget_size_allocate;
+	widget_class->realize = surface_view_widget_realize;
 	widget_class->snapshot = surface_view_widget_snapshot;
 	G_OBJECT_CLASS(class)->dispose = surface_view_widget_dispose;
-
-	signals[RESIZE] =
-	    g_signal_new("resize",
-	                 G_TYPE_FROM_CLASS(class),
-	                 G_SIGNAL_RUN_LAST,
-	                 G_STRUCT_OFFSET(GtkDrawingAreaClass, resize),
-	                 NULL, NULL,
-	                 g_cclosure_user_marshal_VOID__INT_INT,
-	                 G_TYPE_NONE, 2, G_TYPE_INT, G_TYPE_INT);
-	g_signal_set_va_marshaller(signals[RESIZE],
-	                           G_TYPE_FROM_CLASS(class),
-	                           g_cclosure_user_marshal_VOID__INT_INTv);
+	G_OBJECT_CLASS(class)->finalize = surface_view_widget_finalize;
+	resize_signal = g_signal_new("resize", G_TYPE_FROM_CLASS(class), G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
+	                             G_TYPE_NONE, 2, G_TYPE_INT, G_TYPE_INT);
 }
 
-GtkWidget *surface_view_widget_new(void)
+static void surface_view_widget_init(SurfaceViewWidget *self)
 {
-	return g_object_new(surface_view_widget_get_type(), NULL);
+	g_mutex_init(&self->canvas_mutex);
+	g_cond_init(&self->canvas_taken);
+	self->picture = gtk_picture_new();
+	gtk_picture_set_content_fit(GTK_PICTURE(self->picture), GTK_CONTENT_FIT_FILL);
+	self->offload = gtk_graphics_offload_new(self->picture);
+	gtk_widget_set_parent(self->offload, GTK_WIDGET(self));
 }
 
-void surface_view_widget_set_texture(SurfaceViewWidget *surface_view_widget, GdkTexture *texture, gboolean needs_flip)
+static void show(SurfaceViewWidget *self, GdkPaintable *paintable, gboolean needs_flip)
 {
-	if (surface_view_widget->texture)
-		g_object_unref(surface_view_widget->texture);
-	surface_view_widget->texture = texture;
-	surface_view_widget->needs_flip = needs_flip;
-	gtk_widget_queue_draw(GTK_WIDGET(surface_view_widget));
+	self->needs_flip = needs_flip;
+	gtk_picture_set_paintable(GTK_PICTURE(self->picture), paintable);
+	gtk_widget_queue_draw(GTK_WIDGET(self));
 }
 
-// ---
-
-struct jni_callback_data {
-	JavaVM *jvm;
-	jobject this;
-	gint resize_width;
-	gint resize_height;
-};
-
-static gboolean on_resize_delayed(struct jni_callback_data *d)
+void surface_view_widget_set_texture(SurfaceViewWidget *self, GdkTexture *texture, gboolean needs_flip)
 {
-	JNIEnv *env;
-	(*d->jvm)->GetEnv(d->jvm, (void **)&env, JNI_VERSION_1_6);
+	GdkTexture *last = self->texture;
+	self->texture = texture;
+	show(self, GDK_PAINTABLE(texture), needs_flip);
+	g_clear_object(&last);
+}
 
-	// TODO: are there cases where returning RGBA_8888 is a bad idea?
-	// NOTE: we want to call the private method of android.view.SurfaceView, not the related method with this name in the API
-	jc_SurfaceView_surfaceChanged(env, d->this, 1 /*RGBA_8888*/, d->resize_width, d->resize_height);
+static void surface_node_measure(GtkWidget *widget, GtkOrientation orientation, int for_size,
+                                 int *minimum, int *natural, int *minimum_baseline, int *natural_baseline)
+{
+	SurfaceNode *self = ATL_SURFACE_NODE(widget);
+	gtk_widget_measure(self->surface, orientation, -1, NULL, NULL, NULL, NULL);
+	*minimum = 0;
+	*natural = orientation == GTK_ORIENTATION_HORIZONTAL ? self->fixed_width : self->fixed_height;
+}
+
+static void surface_node_size_allocate(GtkWidget *widget, int width, int height, int baseline)
+{
+	SurfaceNode *self = ATL_SURFACE_NODE(widget);
+	int surface_width = width, surface_height = height;
+	GskTransform *transform = NULL;
+	if (width > 0 && height > 0 && (self->fixed_width || self->fixed_height)) {
+		surface_width = self->fixed_width ?: width;
+		surface_height = self->fixed_height ?: height;
+		transform = gsk_transform_scale(NULL, (float)width / surface_width, (float)height / surface_height);
+	}
+	gtk_widget_allocate(self->surface, surface_width, surface_height, -1, transform);
+}
+
+static void draw_view(SurfaceNode *self, GtkSnapshot *snapshot)
+{
+	GtkWidget *widget = GTK_WIDGET(self);
+	JNIEnv *env = get_jni_env();
+	jobject view = (*env)->NewLocalRef(env, WRAPPER_WIDGET(gtk_widget_get_parent(widget))->jobj);
+	if (!view)
+		return;
+	struct gfx_canvas *canvas = (struct gfx_canvas *)snapshot;
+	gtk_snapshot_push_isolation(snapshot, GSK_ISOLATION_BACKGROUND);
+	gfx_canvas_save(canvas);
+	jobject java_canvas = jc_ATLCanvas_new(env, _INTPTR(canvas), gtk_widget_get_width(widget), gtk_widget_get_height(widget));
+	jc_View_draw(env, view, java_canvas);
 	exit_on_exception(env);
-
-	return G_SOURCE_REMOVE;
+	gfx_canvas_restore(canvas);
+	gtk_snapshot_pop(snapshot);
+	(*env)->DeleteLocalRef(env, java_canvas);
+	(*env)->DeleteLocalRef(env, view);
 }
 
-static void on_resize(GtkWidget *self, gint width, gint height, struct jni_callback_data *d)
+static void surface_node_snapshot(GtkWidget *widget, GtkSnapshot *snapshot)
 {
-	d->resize_width = width;
-	d->resize_height = height;
-
-	g_idle_add_full(G_PRIORITY_HIGH_IDLE + 20, G_SOURCE_FUNC(on_resize_delayed), d, NULL);
+	SurfaceNode *self = ATL_SURFACE_NODE(widget);
+	gtk_widget_snapshot_child(widget, self->surface, snapshot);
+	if (self->draws)
+		draw_view(self, snapshot);
 }
 
-static gboolean on_realize_delayed(struct jni_callback_data *d)
+static void surface_node_dispose(GObject *object)
 {
-	JNIEnv *env;
-	(*d->jvm)->GetEnv(d->jvm, (void **)&env, JNI_VERSION_1_6);
-
-	// NOTE: we want to call the private method of android.view.SurfaceView, not the related method with this name in the API
-	jc_SurfaceView_surfaceCreated(env, d->this);
-	exit_on_exception(env);
-
-	return G_SOURCE_REMOVE;
+	g_clear_pointer(&ATL_SURFACE_NODE(object)->surface, gtk_widget_unparent);
+	G_OBJECT_CLASS(surface_node_parent_class)->dispose(object);
 }
 
-static void on_realize(GtkWidget *self, struct jni_callback_data *d)
+static void surface_node_class_init(SurfaceNodeClass *class)
 {
-	g_idle_add_full(G_PRIORITY_HIGH_IDLE + 20, G_SOURCE_FUNC(on_realize_delayed), d, NULL);
+	GtkWidgetClass *widget_class = GTK_WIDGET_CLASS(class);
+	widget_class->measure = surface_node_measure;
+	widget_class->size_allocate = surface_node_size_allocate;
+	widget_class->snapshot = surface_node_snapshot;
+	G_OBJECT_CLASS(class)->dispose = surface_node_dispose;
 }
 
+static void surface_node_init(SurfaceNode *self)
+{
+	self->surface = g_object_new(surface_view_widget_get_type(), NULL);
+	gtk_widget_set_parent(self->surface, GTK_WIDGET(self));
+}
+
+// as ui_view_new, whose nodes ui_view_free takes too
 JNIEXPORT jlong JNICALL Java_android_view_SurfaceView_native_1constructor(JNIEnv *env, jobject this, jobject context, jobject attrs)
 {
-	GtkWidget *wrapper = g_object_ref(wrapper_widget_new());
-	GtkWidget *dummy = surface_view_widget_new();
-	gtk_widget_set_name(dummy, "dummy widget for SurfaceView");
-	GtkWidget *graphics_offload = gtk_graphics_offload_new(dummy);
-	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), graphics_offload);
-	wrapper_widget_set_jobject(WRAPPER_WIDGET(wrapper), env, this);
-	// TODO: is this correct for all usecases? how do we know when it's not?
-	gtk_widget_set_hexpand(wrapper, true);
-	gtk_widget_set_vexpand(wrapper, true);
-
-	JavaVM *jvm;
-	(*env)->GetJavaVM(env, &jvm);
-
-	struct jni_callback_data *callback_data = malloc(sizeof(struct jni_callback_data));
-	callback_data->jvm = jvm;
-	callback_data->this = _REF(this);
-
-	g_signal_connect(dummy, "resize", G_CALLBACK(on_resize), callback_data);
-	g_signal_connect(dummy, "realize", G_CALLBACK(on_realize), callback_data);
-
-	return _INTPTR(graphics_offload);
+	WrapperWidget *wrapper = WRAPPER_WIDGET(g_object_ref(wrapper_widget_new()));
+	GtkWidget *node = g_object_new(surface_node_get_type(), NULL);
+	wrapper_widget_set_child(wrapper, node);
+	struct ui_view_traits traits;
+	atl_view_traits_get(env, this, &traits);
+	// games override onDraw for a call of their own; the node calls it once the view asks to be drawn
+	traits.draws = false;
+	wrapper_widget_setup(wrapper, (struct atl_ref *)_WEAK_REF(this), &traits);
+	view_attach_motion_controllers(wrapper, &traits);
+	char *name = atl_view_class_name(env, this);
+	gtk_widget_set_name(node, name);
+	free(name);
+	return _INTPTR(node);
 }
 
-JNIEXPORT jlong JNICALL Java_android_view_SurfaceView_native_1createSnapshot(JNIEnv *env, jclass class)
+JNIEXPORT void JNICALL Java_android_view_SurfaceView_native_1setDraws(JNIEnv *env, jobject this, jlong widget, jboolean draws)
 {
-	return _INTPTR(gtk_snapshot_new());
+	ATL_SURFACE_NODE(_PTR(widget))->draws = draws;
+	gtk_widget_queue_draw(GTK_WIDGET(_PTR(widget)));
 }
 
-extern GtkWindow *window;
-
-JNIEXPORT void JNICALL Java_android_view_SurfaceView_native_1postSnapshot(JNIEnv *env, jclass class, jlong surface_view, jlong snapshot_ptr)
+JNIEXPORT void JNICALL Java_android_view_SurfaceView_native_1setFixedSize(JNIEnv *env, jobject this, jlong widget, jint width, jint height)
 {
-	GtkWidget *view = GTK_WIDGET(_PTR(surface_view));
-	SurfaceViewWidget *surface_view_widget = SURFACE_VIEW_WIDGET(gtk_widget_get_first_child(view));
-	GtkSnapshot *snapshot = GTK_SNAPSHOT(_PTR(snapshot_ptr));
-	static GType renderer_type = 0;
-	if (!renderer_type) {
-		// Use same renderer type as for onscreen rendering.
-		GdkSurface *surface = gdk_surface_new_toplevel(gdk_display_get_default());
-		GskRenderer *renderer = gsk_renderer_new_for_surface(surface);
-		renderer_type = G_OBJECT_TYPE(renderer);
-		gsk_renderer_unrealize(renderer);
-		g_object_unref(renderer);
-		gdk_surface_destroy(surface);
+	SurfaceNode *node = ATL_SURFACE_NODE(_PTR(widget));
+	node->fixed_width = MAX(width, 0);
+	node->fixed_height = MAX(height, 0);
+	atl_safe_gtk_widget_queue_allocate(GTK_WIDGET(node));
+}
+
+JNIEXPORT void JNICALL Java_android_view_SurfaceView_native_1setTranslucent(JNIEnv *env, jobject this, jlong widget, jboolean translucent)
+{
+	g_atomic_int_set(&SURFACE_VIEW_WIDGET(ATL_SURFACE_NODE(_PTR(widget))->surface)->translucent, translucent);
+}
+
+/* The canvas, on any thread. As with Android's buffer queue, an app draws one picture ahead: a posted one
+ * waits for the draw of the one before, and its thread with it. */
+
+JNIEXPORT jlong JNICALL Java_android_view_SurfaceView_native_1createSnapshot(JNIEnv *env, jobject this, jboolean opaque, jint width, jint height)
+{
+	struct gfx_canvas *canvas = gfx_canvas_new();
+	if (opaque)
+		gtk_snapshot_append_color(GTK_SNAPSHOT(canvas), &(GdkRGBA){0, 0, 0, 1}, &GRAPHENE_RECT_INIT(0, 0, width, height));
+	gtk_snapshot_push_isolation(GTK_SNAPSHOT(canvas), GSK_ISOLATION_BACKGROUND); // else CLEAR clears the window too
+	gfx_canvas_save(canvas);
+	return _INTPTR(canvas);
+}
+
+static gboolean show_posted(gpointer data)
+{
+	SurfaceViewWidget *self = data;
+	g_mutex_lock(&self->canvas_mutex);
+	GdkPaintable *paintable = g_steal_pointer(&self->posted);
+	self->show_scheduled = FALSE;
+	if (paintable)
+		self->in_flight = TRUE;
+	g_cond_broadcast(&self->canvas_taken);
+	g_mutex_unlock(&self->canvas_mutex);
+	if (paintable) {
+		show(self, paintable, FALSE);
+		g_object_unref(paintable);
+		g_clear_object(&self->texture);
 	}
-	GskRenderer *renderer = g_object_new(renderer_type, NULL);
-	gsk_renderer_realize(renderer, NULL, NULL);
-	GskRenderNode *node = gtk_snapshot_free_to_node(snapshot);
-	graphene_rect_t bounds = GRAPHENE_RECT_INIT(0, 0, gtk_widget_get_width(view), gtk_widget_get_height(view));
-	GdkTexture *texture = gsk_renderer_render_texture(renderer, node, &bounds);
-	gsk_render_node_unref(node);
-	gsk_renderer_unrealize(renderer);
-	g_object_unref(renderer);
+	g_object_unref(self);
+	return G_SOURCE_REMOVE;
+}
 
-	surface_view_widget_set_texture(surface_view_widget, texture, FALSE);
+static SurfaceViewWidget *surface_of(jlong widget)
+{
+	return SURFACE_VIEW_WIDGET(ATL_SURFACE_NODE(_PTR(widget))->surface);
+}
+
+JNIEXPORT void JNICALL Java_android_view_SurfaceView_native_1postSnapshot(JNIEnv *env, jobject this, jlong widget, jlong canvas, jint width, jint height)
+{
+	SurfaceViewWidget *surface = surface_of(widget);
+	gfx_canvas_restore(_PTR(canvas));
+	gtk_snapshot_pop(GTK_SNAPSHOT(_PTR(canvas)));
+	GdkPaintable *paintable = gtk_snapshot_free_to_paintable(GTK_SNAPSHOT(_PTR(canvas)), &GRAPHENE_SIZE_INIT(width, height));
+	g_mutex_lock(&surface->canvas_mutex);
+	GdkPaintable *replaced = surface->posted;
+	surface->posted = paintable;
+	if (!surface->in_flight || g_thread_self() == main_thread_id)
+		schedule_show(surface);
+	g_mutex_unlock(&surface->canvas_mutex);
+	g_clear_object(&replaced);
+}
+
+JNIEXPORT void JNICALL Java_android_view_SurfaceView_native_1waitForDraw(JNIEnv *env, jobject this, jlong widget)
+{
+	if (g_thread_self() == main_thread_id) // which draws
+		return;
+	SurfaceViewWidget *surface = surface_of(widget);
+	gint64 end = g_get_monotonic_time() + DRAW_TIMEOUT_US;
+	g_mutex_lock(&surface->canvas_mutex);
+	while (surface->canvas_active && surface->posted) {
+		if (!g_cond_wait_until(&surface->canvas_taken, &surface->canvas_mutex, end)) {
+			if (surface->posted) // a hidden widget: the newer picture takes the undrawn one's place
+				schedule_show(surface);
+			break;
+		}
+	}
+	g_mutex_unlock(&surface->canvas_mutex);
+}
+
+JNIEXPORT void JNICALL Java_android_view_SurfaceView_native_1setCanvasActive(JNIEnv *env, jobject this, jlong widget, jboolean active)
+{
+	SurfaceViewWidget *surface = surface_of(widget);
+	g_mutex_lock(&surface->canvas_mutex);
+	surface->canvas_active = active;
+	surface->in_flight = FALSE; // the widget may have been hidden before its draw
+	if (surface->posted)
+		schedule_show(surface);
+	g_cond_broadcast(&surface->canvas_taken);
+	g_mutex_unlock(&surface->canvas_mutex);
 }

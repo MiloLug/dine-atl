@@ -1,5 +1,11 @@
+/*
+ * Portions Copyright (C) 2007 The Android Open Source Project, from
+ * core/java/android/inputmethodservice/InputMethodService.java at android-17.0.0_r2, Apache License 2.0;
+ * see doc/AOSP.md.
+ */
 package android.inputmethodservice;
 
+import android.app.ActivityThread;
 import android.app.Dialog;
 import android.atl.ATLKeyboardDialog;
 import android.content.Context;
@@ -8,217 +14,368 @@ import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Region;
 import android.os.IBinder;
+import android.os.SystemClock;
+import android.view.ContextThemeWrapper;
 import android.view.Gravity;
+import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.ViewGroup.LayoutParams;
-import android.view.ViewTreeObserver;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
-import android.view.inputmethod.BaseInputConnection;
-import android.view.inputmethod.CompletionInfo;
-import android.view.inputmethod.CorrectionInfo;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputBinding;
 import android.view.inputmethod.InputConnection;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
+/** A keyboard app as the desktop's on-screen keyboard: {@link #launch_keyboard} stands in for the
+ * input method manager service, the compositor's active text field for the client. */
 public class InputMethodService extends AbstractInputMethodService {
-	private LinearLayout kb_box;
-	private View kb_view;
-	private View candidates_view;
-	private Dialog kb_dialog;
+	private final DesktopInputConnection connection = new DesktopInputConnection();
+	private boolean layerShell;
+	private LayoutInflater inflater;
+	private Dialog window;
+	private FrameLayout candidatesFrame;
+	private FrameLayout inputFrame;
+	private View inputView;
+	private InputBinding binding;
+	private EditorInfo editorInfo;
+	private boolean initialized;
+	private boolean viewsCreated;
+	private boolean inputStarted;
+	private boolean inputViewStarted;
+	private boolean candidatesViewStarted;
+	private boolean showInputRequested;
+	private boolean lastShowInputRequested;
+	private boolean windowConfigured;
+	private boolean decorViewVisible;
+	private boolean inputViewShown;
+	private int candidatesVisibility;
 
-	class ATLInputConnection extends BaseInputConnection {
-		protected long nativePtr;
+	// calls atlActiveChanged; false: the desktop has no text fields for us
+	private native boolean nativeStart();
+	private native void nativeHideHost();
+	private native void nativeSetVisible(boolean visible);
+	// each null or 0 for none; the lengths and the cursor in bytes
+	static native void nativeSend(byte[] commit, byte[] preedit, int cursor, int before, int after);
+	// false: no virtual keyboard, or it has no such key
+	static native boolean nativeSendKey(int keyCode, int metaState, boolean down);
 
-		private native long nativeInit();
-		private native boolean nativeSetCompositingText(long ptr, String text, int newCursorPosition);
-		private native boolean nativeSetCompositingRegion(long ptr, int start, int end);
-		private native boolean nativeFinishComposingText(long ptr);
-		private native boolean nativeCommitText(long ptr, String text, int newCursorPosition);
-		private native boolean nativeDeleteSurroundingText(long ptr, int beforeLength, int afterLength);
-		private native boolean nativeSetSelection(long ptr, int start, int end);
-		private native boolean nativeSendKeyEvent(long ptr, long time, long key, long state);
-
-		ATLInputConnection() {
-			super(null, false);
-			nativePtr = nativeInit();
-		}
-
-		@Override
-		public boolean setComposingText(CharSequence text, int newCursorPosition) {
-			return nativeSetCompositingText(nativePtr, text.toString(), newCursorPosition);
-		}
-
-		@Override
-		public boolean setComposingRegion(int start, int end) {
-			return nativeSetCompositingRegion(nativePtr, start, end);
-		}
-
-		@Override
-		public boolean finishComposingText() {
-			return nativeFinishComposingText(nativePtr);
-		}
-
-		@Override
-		public boolean commitText(CharSequence text, int newCursorPosition) {
-			return nativeCommitText(nativePtr, text.toString(), newCursorPosition);
-		}
-
-		@Override
-		public boolean deleteSurroundingText(int beforeLength, int afterLength) {
-			System.out.println("ATLKeyboardIMS: deleteSurroundingText(" + beforeLength + ", " + afterLength + ")");
-			return nativeDeleteSurroundingText(nativePtr, beforeLength, afterLength);
-		}
-
-		@Override
-		public boolean setSelection(int start, int end) {
-			return nativeSetSelection(nativePtr, start, end);
-		}
-
-		@Override
-		public boolean sendKeyEvent(KeyEvent event) {
-			System.out.println("softkeyboard preview: sendKeyEvent(" + event + ")");
-			return nativeSendKeyEvent(nativePtr, event.getEventTime(), event.getKeyCode(), event.getAction());
-		}
-
-		/* these functions are noop on AOSP by default, so we just add a print for debugging purposes and still return false */
-		@Override
-		public boolean commitCompletion(CompletionInfo completionInfo) {
-			System.out.println("softkeyboard preview: commitCompletion(\"" + completionInfo + "\")");
-			return false;
-		}
-
-		@Override
-		public boolean commitCorrection(CorrectionInfo correctionInfo) {
-			System.out.println("softkeyboard preview: commitCorrection(\"" + correctionInfo + "\")");
-			return false;
-		}
-	}
-
-	private InputConnection input_connection = new ATLInputConnection();
-
-	public InputMethodService() {}
-
-	public void launch_keyboard(boolean is_layershell) {
-		if (is_layershell) {
-			kb_dialog = new ATLKeyboardDialog(this);
-		} else { // as AOSP's SoftInputWindow, in the app's window
-			kb_dialog = new Dialog(this);
-			kb_dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_INPUT_METHOD);
-			kb_dialog.getWindow().setGravity(Gravity.BOTTOM);
-			kb_dialog.getWindow().setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT);
-		}
-
-		View decorview = kb_dialog.getWindow().getDecorView();
-		decorview.setLayoutParams(new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-
+	/** @hide ATLKeyboardViewer: the life that the system gives an input method, up to its shown input view */
+	public void launch_keyboard(boolean layerShell) {
+		this.layerShell = layerShell;
+		Context app = ActivityThread.currentApplication();
+		int theme = Resources.selectSystemTheme(0, app.getApplicationInfo().targetSdkVersion,
+		                                        android.R.style.Theme_InputMethod,
+		                                        android.R.style.Theme_Holo_InputMethod,
+		                                        android.R.style.Theme_DeviceDefault_InputMethod,
+		                                        android.R.style.Theme_DeviceDefault_InputMethod);
+		attachBaseContext(new ContextThemeWrapper(app, theme));
 		onCreate();
-
-		AbstractInputMethodImpl impl = onCreateInputMethodInterface();
-		impl.createSession(null);
-
-		// to force portrait version:
-		getResources().getConfiguration().orientation = Configuration.ORIENTATION_PORTRAIT;
-
-		onConfigurationChanged(getResources().getConfiguration());
-
+		onCreateInputMethodInterface(); // as onBind: keyboards set up state in it
+		binding = new InputBinding(connection, null, -1, -1); // another program's text field: no uid to tell
 		onBindInput();
-		onStartInput(new EditorInfo(), false);
-
-		kb_box = new LinearLayout(this);
-		kb_box.setLayoutParams(new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
-		kb_box.setOrientation(LinearLayout.VERTICAL);
-
-		candidates_view = onCreateCandidatesView();
-		kb_view = onCreateInputView();
-
-		if (candidates_view != null)
-			kb_box.addView(candidates_view);
-		kb_box.addView(kb_view);
-
-		kb_dialog.setContentView(kb_box);
-		kb_dialog.show();
-
-		onConfigureWindow(kb_dialog.getWindow(), false, false);
-
-		onComputeInsets(new Insets());
-
-		onStartInputView(new EditorInfo(), false);
+		startInput(connection.editorInfo(), false);
+		showWindow(true);
+		if (layerShell)
+			nativeHideHost();
+		if (nativeStart() && layerShell)
+			nativeSetVisible(false); // until a text field asks
 	}
 
-	public void sendKeyChar(char c) {
-		System.out.println("softkeyboard preview: sendKeyChar('" + c + "')");
+	// from C: the compositor's done event; null text: the field doesn't tell its text
+	private void atlActiveChanged(boolean active, boolean changed, byte[] text, int cursor, int anchor) {
+		if (changed)
+			connection.dropComposing();
+		connection.setSurroundingText(text, cursor, anchor);
+		if (!changed)
+			return;
+		if (active) {
+			startInput(connection.editorInfo(), false);
+			showWindow(true);
+		} else if (layerShell) { // the ordinary window has no other way back
+			finishInput();
+		}
+		if (layerShell)
+			nativeSetVisible(active);
 	}
 
-	public void setInputView(View view) {
-		kb_view = view;
+	@Override
+	public void onCreate() {
+		super.onCreate();
+		inflater = (LayoutInflater)getSystemService(Context.LAYOUT_INFLATER_SERVICE);
+		window = layerShell ? new ATLKeyboardDialog(this) : new Dialog(this);
+		WindowManager.LayoutParams lp = window.getWindow().getAttributes();
+		lp.type = WindowManager.LayoutParams.TYPE_INPUT_METHOD;
+		lp.setTitle("InputMethod");
+		lp.gravity = Gravity.BOTTOM;
+		lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+		lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+		window.getWindow().setAttributes(lp);
+		window.getWindow().setFlags(
+		    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+		    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+		        | WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+		initViews();
 	}
 
-	public void setCandidatesView(View view) {
-		candidates_view = view;
+	// AOSP's layout/input_method.xml without the fullscreen editor
+	private void initViews() {
+		initialized = false;
+		viewsCreated = false;
+		showInputRequested = false;
+		windowConfigured = false;
+		LinearLayout root = new LinearLayout(this);
+		root.setOrientation(LinearLayout.VERTICAL);
+		candidatesFrame = new FrameLayout(this);
+		candidatesFrame.setId(android.R.id.candidatesArea);
+		inputFrame = new FrameLayout(this);
+		inputFrame.setId(android.R.id.inputArea);
+		for (FrameLayout frame : new FrameLayout[] {candidatesFrame, inputFrame})
+			root.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+		window.setContentView(root);
+		inputView = null;
+		inputViewShown = false;
+		candidatesVisibility = getCandidatesHiddenVisibility();
+		candidatesFrame.setVisibility(candidatesVisibility);
+		inputFrame.setVisibility(View.GONE);
 	}
 
-	public InputBinding getCurrentInputBinding() {
-		return new InputBinding(input_connection, null, 0, 0);
+	private void initialize() {
+		if (!initialized) {
+			initialized = true;
+			onInitializeInterface();
+		}
 	}
 
+	public void onInitializeInterface() {}
+
+	@Override
+	public void onConfigurationChanged(Configuration newConfig) {
+		super.onConfigurationChanged(newConfig);
+		boolean visible = decorViewVisible;
+		boolean showingInput = showInputRequested;
+		initViews();
+		inputViewStarted = false;
+		candidatesViewStarted = false;
+		if (inputStarted)
+			startInput(editorInfo, true);
+		if (visible) {
+			if (showingInput)
+				showWindow(true);
+			else if (candidatesVisibility == View.VISIBLE)
+				showWindow(false);
+			else
+				hideWindow();
+		}
+	}
+
+	private void finishViews(boolean finishingInput) {
+		if (inputViewStarted)
+			onFinishInputView(finishingInput);
+		else if (candidatesViewStarted)
+			onFinishCandidatesView(finishingInput);
+		inputViewStarted = false;
+		candidatesViewStarted = false;
+	}
+
+	private void finishInput() {
+		finishViews(true);
+		if (inputStarted)
+			onFinishInput();
+		inputStarted = false;
+	}
+
+	private void startInput(EditorInfo info, boolean restarting) {
+		if (!restarting)
+			finishInput();
+		inputStarted = true;
+		editorInfo = info;
+		initialize();
+		onStartInput(info, restarting);
+		if (!decorViewVisible)
+			return;
+		if (showInputRequested) {
+			inputViewStarted = true;
+			onStartInputView(info, restarting);
+		} else if (candidatesVisibility == View.VISIBLE) {
+			candidatesViewStarted = true;
+			onStartCandidatesView(info, restarting);
+		}
+	}
+
+	public void showWindow(boolean showInput) {
+		boolean wasVisible = decorViewVisible;
+		decorViewVisible = true;
+		if (inputStarted && showInput)
+			showInputRequested = true;
+		initialize();
+		updateFullscreenMode();
+		updateInputViewShown();
+		if (!viewsCreated) {
+			viewsCreated = true;
+			View view = onCreateCandidatesView();
+			if (view != null)
+				setCandidatesView(view);
+		}
+		if (showInputRequested) {
+			if (!inputViewStarted) {
+				inputViewStarted = true;
+				onStartInputView(editorInfo, false);
+			}
+		} else if (!candidatesViewStarted) {
+			candidatesViewStarted = true;
+			onStartCandidatesView(editorInfo, false);
+		}
+		onWindowShown();
+		if (!wasVisible)
+			window.show();
+	}
+
+	public void hideWindow() {
+		finishViews(false);
+		if (decorViewVisible) {
+			window.hide();
+			decorViewVisible = false;
+			onWindowHidden();
+		}
+		updateFullscreenMode();
+	}
+
+	public void onWindowShown() {}
+
+	public void onWindowHidden() {}
+
+	public AbstractInputMethodImpl onCreateInputMethodInterface() {
+		return new InputMethodImpl();
+	}
+
+	// no input method manager service binds
+	@Override
 	public IBinder onBind(Intent intent) {
 		return null;
 	}
 
 	public LayoutInflater getLayoutInflater() {
-		return (LayoutInflater)getSystemService("layout_inflater");
+		return inflater;
 	}
 
-	public boolean onEvaluateInputViewShown() {
-		return true;
+	public Dialog getWindow() {
+		return window;
 	}
 
-	public void setCandidatesViewShown(boolean shown) {
+	public int getMaxWidth() {
+		return ((WindowManager)getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay().getWidth();
 	}
 
-	public void showStatusIcon(int resId) {
+	public InputBinding getCurrentInputBinding() {
+		return binding;
 	}
 
-	public void hideStatusIcon() {
+	public InputConnection getCurrentInputConnection() {
+		return binding != null ? connection : null;
 	}
 
-	public void updateInputViewShown() {
+	public boolean getCurrentInputStarted() {
+		return inputStarted;
 	}
 
+	public EditorInfo getCurrentInputEditorInfo() {
+		return editorInfo;
+	}
+
+	// no fullscreen mode: it edits the client's extracted text, which the desktop doesn't tell
 	public void updateFullscreenMode() {
+		if (windowConfigured && lastShowInputRequested == showInputRequested)
+			return;
+		windowConfigured = true;
+		lastShowInputRequested = showInputRequested;
+		onConfigureWindow(window.getWindow(), false, !showInputRequested);
 	}
 
 	public boolean isFullscreenMode() {
 		return false;
 	}
 
-	public int getMaxWidth() {
-		return (kb_view != null && kb_view.getWidth() > 0) ? kb_view.getWidth() : Resources.getSystem().getDisplayMetrics().widthPixels;
+	public void onConfigureWindow(Window win, boolean isFullscreen, boolean isCandidatesOnly) {
+		window.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+		                             isFullscreen ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT);
 	}
 
-	public EditorInfo getCurrentInputEditorInfo() {
-		return new EditorInfo();
+	public void onComputeInsets(Insets outInsets) {
+		int[] loc = new int[2];
+		if (inputFrame.getVisibility() == View.VISIBLE)
+			inputFrame.getLocationInWindow(loc);
+		else
+			loc[1] = window.getWindow().getDecorView().getHeight();
+		outInsets.contentTopInsets = isFullscreenMode() ? window.getWindow().getDecorView().getHeight() : loc[1];
+		if (candidatesFrame.getVisibility() == View.VISIBLE)
+			candidatesFrame.getLocationInWindow(loc);
+		outInsets.visibleTopInsets = loc[1];
+		outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_VISIBLE;
+		outInsets.touchableRegion.setEmpty();
 	}
 
-	public void requestHideSelf(int flags) {
+	public void updateInputViewShown() {
+		boolean shown = showInputRequested && onEvaluateInputViewShown();
+		if (inputViewShown == shown || !decorViewVisible)
+			return;
+		inputViewShown = shown;
+		inputFrame.setVisibility(shown ? View.VISIBLE : View.GONE);
+		if (inputView == null) {
+			initialize();
+			View view = onCreateInputView();
+			if (view != null)
+				setInputView(view);
+		}
 	}
 
-	public Dialog getWindow() {
-		return kb_dialog;
+	public boolean isInputViewShown() {
+		return inputViewShown && decorViewVisible;
 	}
 
-	public InputConnection getCurrentInputConnection() {
-		return input_connection;
+	// AOSP's asks for a hardware keyboard; whoever launches the on-screen one wants it anyway
+	public boolean onEvaluateInputViewShown() {
+		return true;
 	}
 
-	/* --- */
+	public void setCandidatesViewShown(boolean shown) {
+		int visibility = shown ? View.VISIBLE : getCandidatesHiddenVisibility();
+		if (candidatesVisibility != visibility) {
+			candidatesFrame.setVisibility(visibility);
+			candidatesVisibility = visibility;
+		}
+		if (!showInputRequested && decorViewVisible != shown) {
+			if (shown)
+				showWindow(false);
+			else
+				hideWindow();
+		}
+	}
 
-	public AbstractInputMethodImpl onCreateInputMethodInterface() {
-		return null;
+	public int getCandidatesHiddenVisibility() {
+		return View.INVISIBLE;
+	}
+
+	// as Android without a status bar
+	public void showStatusIcon(int iconResId) {}
+
+	public void hideStatusIcon() {}
+
+	public void setCandidatesView(View view) {
+		setFrameView(candidatesFrame, view);
+	}
+
+	public void setInputView(View view) {
+		setFrameView(inputFrame, view);
+		inputView = view;
+	}
+
+	private static void setFrameView(FrameLayout frame, View view) {
+		frame.removeAllViews();
+		frame.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 	}
 
 	public View onCreateCandidatesView() {
@@ -229,40 +386,90 @@ public class InputMethodService extends AbstractInputMethodService {
 		return null;
 	}
 
-	public void onConfigurationChanged(Configuration configuration) {
+	public void onBindInput() {}
+
+	public void onStartInput(EditorInfo attribute, boolean restarting) {}
+
+	public void onStartInputView(EditorInfo info, boolean restarting) {}
+
+	public void onFinishInputView(boolean finishingInput) {
+		if (!finishingInput)
+			finishComposing();
 	}
 
-	public void onConfigureWindow(Window win, boolean isFullscreen, boolean isCandidatesOnly) {
-	}
+	public void onStartCandidatesView(EditorInfo info, boolean restarting) {}
 
-	public void onComputeInsets(Insets insets) {
-	}
-
-	public void onStartInput(EditorInfo info, boolean restarting) {
+	public void onFinishCandidatesView(boolean finishingInput) {
+		if (!finishingInput)
+			finishComposing();
 	}
 
 	public void onFinishInput() {
+		finishComposing();
 	}
 
-	public void onStartInputView(EditorInfo info, boolean restarting) {
+	private void finishComposing() {
+		InputConnection ic = getCurrentInputConnection();
+		if (ic != null)
+			ic.finishComposingText();
 	}
 
-	public void onBindInput() {
+	public void requestHideSelf(int flags) {
+		if (layerShell)
+			nativeSetVisible(false);
+		else
+			hideWindow();
 	}
 
-	/* --- */
+	public void sendDownUpKeyEvents(int keyEventCode) {
+		InputConnection ic = getCurrentInputConnection();
+		if (ic == null)
+			return;
+		long eventTime = SystemClock.uptimeMillis();
+		int flags = KeyEvent.FLAG_SOFT_KEYBOARD | KeyEvent.FLAG_KEEP_TOUCH_MODE;
+		ic.sendKeyEvent(new KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyEventCode, 0, 0,
+		                             KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags));
+		ic.sendKeyEvent(new KeyEvent(eventTime, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, keyEventCode, 0, 0,
+		                             KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags));
+	}
 
-	public static final class Insets {
-		public int contentTopInsets;
-		public int visibleTopInsets;
-		public final Region touchableRegion = new Region();
-		public static final int TOUCHABLE_INSETS_FRAME = ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_FRAME;
-		public static final int TOUCHABLE_INSETS_CONTENT = ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_CONTENT;
-		public static final int TOUCHABLE_INSETS_VISIBLE = ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_VISIBLE;
-		public static final int TOUCHABLE_INSETS_REGION = ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_REGION;
-		public int touchableInsets;
+	public boolean sendDefaultEditorAction(boolean fromEnterKey) {
+		EditorInfo info = getCurrentInputEditorInfo();
+		if (info == null
+		    || (fromEnterKey && (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0)
+		    || (info.imeOptions & EditorInfo.IME_MASK_ACTION) == EditorInfo.IME_ACTION_NONE)
+			return false;
+		InputConnection ic = getCurrentInputConnection();
+		if (ic != null)
+			ic.performEditorAction(info.imeOptions & EditorInfo.IME_MASK_ACTION);
+		return true;
+	}
+
+	public void sendKeyChar(char charCode) {
+		if (charCode == '\n') {
+			if (!sendDefaultEditorAction(true))
+				sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
+		} else if (charCode >= '0' && charCode <= '9') {
+			sendDownUpKeyEvents(charCode - '0' + KeyEvent.KEYCODE_0);
+		} else {
+			InputConnection ic = getCurrentInputConnection();
+			if (ic != null)
+				ic.commitText(String.valueOf(charCode), 1);
+		}
 	}
 
 	public class InputMethodImpl extends AbstractInputMethodImpl {
+	}
+
+	public static final class Insets {
+		public static final int TOUCHABLE_INSETS_FRAME = 0;
+		public static final int TOUCHABLE_INSETS_CONTENT = 1;
+		public static final int TOUCHABLE_INSETS_VISIBLE = 2;
+		public static final int TOUCHABLE_INSETS_REGION = 3;
+
+		public int contentTopInsets;
+		public int visibleTopInsets;
+		public final Region touchableRegion = new Region();
+		public int touchableInsets;
 	}
 }

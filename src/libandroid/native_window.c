@@ -1,4 +1,5 @@
 #include <dlfcn.h>
+#include <errno.h>
 #include <jni.h> // before openxr_platform.h, which uses jobject
 #include <gdk/wayland/gdkwayland.h>
 #include <gdk/x11/gdkx.h>
@@ -40,7 +41,6 @@ typedef struct ANativeWindow_Buffer {
 	void *bits;
 	uint32_t reserved[6];
 } ANativeWindow_Buffer;
-struct ANativeActivity;
 
 // what egl.c doesn't read: the size now, which the resize signal keeps
 struct window {
@@ -320,7 +320,7 @@ int32_t ANativeWindow_getHeight(ANativeWindow *native_window)
 	return g_atomic_int_get(&((struct window *)native_window)->current_height);
 }
 
-// ATL-305: no CPU buffers, format, geometry or transform yet
+// ATL-305: no CPU buffers, format or transform yet
 int32_t ANativeWindow_getFormat(ANativeWindow *native_window)
 {
 	return -1;
@@ -328,7 +328,13 @@ int32_t ANativeWindow_getFormat(ANativeWindow *native_window)
 
 int32_t ANativeWindow_setBuffersGeometry(ANativeWindow *native_window, int32_t width, int32_t height, int32_t format)
 {
-	return -1;
+	if (width < 0 || height < 0 || !width != !height)
+		return -EINVAL;
+	if (native_window->egl_window && width) // a native surface has the widget's size
+		return -ENOSYS;
+	g_atomic_int_set(&native_window->buffer_width, width);
+	g_atomic_int_set(&native_window->buffer_height, height);
+	return 0; // the EGL config decides the format
 }
 
 int32_t ANativeWindow_lock(ANativeWindow *native_window, ANativeWindow_Buffer *out_buffer, ARect *in_out_dirty_bounds)
@@ -350,8 +356,6 @@ int32_t ANativeWindow_setFrameRate(ANativeWindow *native_window, float frame_rat
 {
 	return 0;
 }
-
-void ANativeActivity_setWindowFormat(struct ANativeActivity *activity, int32_t format) {}
 
 /* Vulkan: the app asks for Android surfaces; these give it the desktop's. */
 

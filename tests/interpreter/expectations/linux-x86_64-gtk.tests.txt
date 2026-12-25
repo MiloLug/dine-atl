@@ -32,6 +32,7 @@ media:main-gtk
 media:player-gtk
 media:speech-gtk
 media:speech-none
+nativeapp:life
 settings:main
 settings:notifications
 settings:slider

@@ -1,14 +1,14 @@
+// SPDX-License-Identifier: MIT
 package android.inputmethodservice;
 
 import android.app.Service;
-import android.content.Context;
 import android.view.inputmethod.InputMethod;
 
 public abstract class AbstractInputMethodService extends Service {
-	public AbstractInputMethodService() {}
-
 	public abstract class AbstractInputMethodImpl implements InputMethod {
-		public void createSession(SessionCallback callback) {
+		// no input method manager service asks for a session
+		public void createSession(InputMethod.SessionCallback callback) {
+			throw new UnsupportedOperationException("no input method sessions");
 		}
 	}
 }

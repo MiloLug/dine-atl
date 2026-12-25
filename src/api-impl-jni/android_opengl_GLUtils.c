@@ -1,86 +1,130 @@
+/*
+ * Portions Copyright (C) 2007 The Android Open Source Project, from
+ * core/jni/android/opengl/util.cpp at android-17.0.0_r2,
+ * Apache License 2.0; see doc/AOSP.md.
+ */
 #include <GLES3/gl3.h>
-#include <jni.h>
+#include <stdbool.h>
 #include <stdlib.h>
 
-#include "../api-impl-jni/defines.h"
+#include "defines.h"
 #include "jni_calls.h"
-#include "generated_headers/android_opengl_GLUtils.h"
-#include "../libandroid/bitmap.h"
-#include "../shared/bitmap.h"
+#include "src/libandroid/bitmap.h"
+#include "src/shared/bitmap.h"
 
-int get_internal_format(int32_t bitmapformat)
+#include "generated_headers/android_opengl_GLUtils.h"
+
+static bool is_accepted(int32_t bitmap_format, int internal_format, int type)
 {
-	switch (bitmapformat) {
+	switch (bitmap_format) {
+		case ANDROID_BITMAP_FORMAT_RGBA_8888:
+			return type == GL_UNSIGNED_BYTE && (internal_format == GL_RGBA || internal_format == GL_SRGB8_ALPHA8);
+		case ANDROID_BITMAP_FORMAT_A_8:
+			return type == GL_UNSIGNED_BYTE && internal_format == GL_ALPHA;
+		case ANDROID_BITMAP_FORMAT_RGBA_4444:
+			return type == GL_UNSIGNED_SHORT_4_4_4_4 && internal_format == GL_RGBA;
+		case ANDROID_BITMAP_FORMAT_RGB_565:
+			return type == GL_UNSIGNED_SHORT_5_6_5 && internal_format == GL_RGB;
+		case ANDROID_BITMAP_FORMAT_RGBA_F16:
+			return type == GL_HALF_FLOAT && internal_format == GL_RGBA16F;
+		default:
+			return false;
+	}
+}
+
+static int pixel_format_of(int internal_format)
+{
+	return internal_format == GL_RGBA16F || internal_format == GL_SRGB8_ALPHA8 ? GL_RGBA : internal_format;
+}
+
+static int internal_format_of(int32_t bitmap_format)
+{
+	switch (bitmap_format) {
 		case ANDROID_BITMAP_FORMAT_A_8:
 			return GL_ALPHA;
 		case ANDROID_BITMAP_FORMAT_RGBA_4444:
-			return GL_RGBA;
 		case ANDROID_BITMAP_FORMAT_RGBA_8888:
 			return GL_RGBA;
 		case ANDROID_BITMAP_FORMAT_RGB_565:
 			return GL_RGB;
 		case ANDROID_BITMAP_FORMAT_RGBA_F16:
 			return GL_RGBA16F;
-		case ANDROID_BITMAP_FORMAT_RGBA_1010102:
-			return GL_RGB10_A2;
 		default:
 			return -1;
 	}
 }
 
-int get_type(int32_t bitmapformat)
+static int type_of(int32_t bitmap_format)
 {
-	switch (bitmapformat) {
+	switch (bitmap_format) {
 		case ANDROID_BITMAP_FORMAT_A_8:
+		case ANDROID_BITMAP_FORMAT_RGBA_8888:
 			return GL_UNSIGNED_BYTE;
 		case ANDROID_BITMAP_FORMAT_RGBA_4444:
 			return GL_UNSIGNED_SHORT_4_4_4_4;
-		case ANDROID_BITMAP_FORMAT_RGBA_8888:
-			return GL_UNSIGNED_BYTE;
 		case ANDROID_BITMAP_FORMAT_RGB_565:
 			return GL_UNSIGNED_SHORT_5_6_5;
 		case ANDROID_BITMAP_FORMAT_RGBA_F16:
 			return GL_HALF_FLOAT;
-		case ANDROID_BITMAP_FORMAT_RGBA_1010102:
-			return GL_UNSIGNED_INT_2_10_10_10_REV;
 		default:
 			return -1;
 	}
 }
 
-int get_pixel_format_from_internal_format(uint32_t internalformat)
+static AndroidBitmapInfo info_of(JNIEnv *env, jobject bitmap)
 {
-	switch (internalformat) {
-		case GL_RGBA16F:
-		case GL_SRGB8_ALPHA8:
-			return GL_RGBA;
-		default:
-			return internalformat;
-	}
+	AndroidBitmapInfo info = {0};
+	AndroidBitmap_getInfo(env, bitmap, &info);
+	return info;
 }
 
-// the pixels in the config's NDK layout, as AndroidBitmap_lockPixels gives them
-JNIEXPORT jint JNICALL Java_android_opengl_GLUtils_native_1texImage2D(
-    JNIEnv *env, jclass this, jint target, jint level, jint internalformat,
-    jobject bitmap, jint type, jint border)
+// a copy: an unlock would write the pixels back and give the bitmap a new generation; NULL without pixels
+static uint8_t *copy_pixels(JNIEnv *env, jobject bitmap, const AndroidBitmapInfo *info)
 {
-	struct AndroidBitmapInfo bitmap_info;
-	AndroidBitmap_getInfo(env, bitmap, &bitmap_info);
-	if (internalformat < 0) {
-		internalformat = get_internal_format(bitmap_info.format);
-	}
-	if (type < 0) {
-		type = get_type(bitmap_info.format);
-	}
+	const struct gfx_bitmap *source = _PTR(jc_Bitmap_getNativeInstance(env, bitmap));
+	if (!source || source->config == GFX_BITMAP_HARDWARE)
+		return NULL;
+	uint8_t *pixels = malloc((size_t)info->stride * info->height);
+	if (pixels)
+		bitmap_pack(source, pixels, info->stride);
+	return pixels;
+}
 
-	GLsizei width = bitmap_info.width;
-	GLsizei height = bitmap_info.height;
-	GLenum format = get_pixel_format_from_internal_format(internalformat);
-	struct gfx_bitmap *native = _PTR(jc_Bitmap_getNativeInstance(env, bitmap));
-	uint8_t *pixels = malloc((size_t)bitmap_info.stride * height);
-	bitmap_pack(native, pixels, bitmap_info.stride);
-	glTexImage2D(target, level, internalformat, width, height, border, format,
-	             type, pixels);
+JNIEXPORT jint JNICALL Java_android_opengl_GLUtils_native_1getInternalFormat(JNIEnv *env, jclass class, jobject bitmap)
+{
+	return internal_format_of(info_of(env, bitmap).format);
+}
+
+JNIEXPORT jint JNICALL Java_android_opengl_GLUtils_native_1getType(JNIEnv *env, jclass class, jobject bitmap)
+{
+	return type_of(info_of(env, bitmap).format);
+}
+
+JNIEXPORT jint JNICALL Java_android_opengl_GLUtils_native_1texImage2D(JNIEnv *env, jclass class, jint target, jint level, jint internal_format, jobject bitmap, jint type, jint border)
+{
+	AndroidBitmapInfo info = info_of(env, bitmap);
+	if (internal_format < 0)
+		internal_format = internal_format_of(info.format);
+	if (type < 0)
+		type = type_of(info.format);
+	uint8_t *pixels = is_accepted(info.format, internal_format, type) ? copy_pixels(env, bitmap, &info) : NULL;
+	if (!pixels)
+		return -1;
+	glTexImage2D(target, level, internal_format, info.width, info.height, border, pixel_format_of(internal_format), type, pixels);
+	free(pixels);
+	return 0;
+}
+
+JNIEXPORT jint JNICALL Java_android_opengl_GLUtils_native_1texSubImage2D(JNIEnv *env, jclass class, jint target, jint level, jint xoffset, jint yoffset, jobject bitmap, jint format, jint type)
+{
+	AndroidBitmapInfo info = info_of(env, bitmap);
+	int internal_format = internal_format_of(info.format);
+	if (format < 0)
+		format = pixel_format_of(internal_format);
+	uint8_t *pixels = is_accepted(info.format, internal_format, type) ? copy_pixels(env, bitmap, &info) : NULL;
+	if (!pixels)
+		return -1;
+	glTexSubImage2D(target, level, xoffset, yoffset, info.width, info.height, format, type, pixels);
 	free(pixels);
 	return 0;
 }

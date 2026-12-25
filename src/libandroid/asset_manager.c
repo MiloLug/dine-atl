@@ -1,135 +1,152 @@
-#include <dirent.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <stdint.h>
-#include <stdio.h>
+/*
+ * Copyright (C) 2010 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * From native/android/asset_manager.cpp at android-17.0.0_r2, modified.
+ */
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <sys/types.h>
-#include <unistd.h>
 
+#include <android/asset_manager.h>
+#include <android/asset_manager_jni.h>
 #include <androidfw/androidfw_c_api.h>
 
 #include "../api-impl-jni/defines.h"
-#include "../api-impl-jni/util.h"
 #include "jni_calls.h"
 
+/* An AAssetManager is libandroidfw's struct AssetManager, an AAsset its struct Asset. */
+
 struct AAssetDir {
-	struct AssetDir *asset_dir;
-	size_t curr_index;
+	struct AssetDir *dir;
+	size_t next;
 };
 
-#define ASSET_DIR "assets/"
-
-int AAsset_openFileDescriptor(struct Asset *asset, off_t *out_start, off_t *out_length)
+AAssetManager *AAssetManager_fromJava(JNIEnv *env, jobject asset_manager)
 {
-	return Asset_openFileDescriptor(asset, out_start, out_length);
+	return _PTR(jc_get_AssetManager_mObject(env, asset_manager));
 }
 
-struct Asset *AAssetManager_open(struct AssetManager *asset_manager, const char *file_name, int mode)
+AAsset *AAssetManager_open(AAssetManager *manager, const char *filename, int mode)
 {
-	char *path = malloc(strlen(ASSET_DIR) + strlen(file_name) + 1);
-	sprintf(path, "%s%s", ASSET_DIR, file_name);
-
-	android_log_printf(ANDROID_LOG_VERBOSE, "[" __FILE__ "]", "AAssetManager_open called for %s\n", file_name);
-	struct Asset *asset = AssetManager_openNonAsset(asset_manager, path, mode);
-
+	if (mode < AASSET_MODE_UNKNOWN || mode > AASSET_MODE_BUFFER)
+		return NULL;
+	static const char root[] = "assets/";
+	char *path = malloc(sizeof(root) + strlen(filename));
+	strcpy(stpcpy(path, root), filename);
+	struct AssetManager *asset_manager = (struct AssetManager *)manager;
+	AssetManager_lock(asset_manager);
+	struct Asset *asset = AssetManager_openNonAsset(asset_manager, path, (enum AccessMode)mode);
+	AssetManager_unlock(asset_manager);
 	free(path);
-
-	return asset;
+	return (AAsset *)asset;
 }
 
-const void *AAsset_getBuffer(struct Asset *asset)
+AAssetDir *AAssetManager_openDir(AAssetManager *manager, const char *dir_name)
 {
-	return Asset_getBuffer(asset, false);
-}
-
-off64_t AAsset_getLength64(struct Asset *asset)
-{
-	return Asset_getLength(asset);
-}
-
-off_t AAsset_getLength(struct Asset *asset)
-{
-	return Asset_getLength(asset);
-}
-
-int AAsset_read(struct Asset *asset, void *buf, size_t count)
-{
-	return Asset_read(asset, buf, count);
-}
-
-off_t AAsset_seek(struct Asset *asset, off_t offset, int whence)
-{
-	return Asset_seek(asset, offset, whence);
-}
-
-off64_t AAsset_seek64(struct Asset *asset, off64_t offset, int whence)
-{
-	return Asset_seek(asset, offset, whence);
-}
-
-off_t AAsset_getRemainingLength(struct Asset *asset)
-{
-	return Asset_getRemainingLength(asset);
-}
-off64_t AAsset_getRemainingLength64(struct Asset *asset)
-{
-	return Asset_getRemainingLength(asset);
-}
-
-int AAsset_isAllocated(struct Asset *asset)
-{
-	return true;
-}
-
-void AAsset_close(struct Asset *asset)
-{
-	Asset_delete(asset);
-}
-
-struct AAssetDir *AAssetManager_openDir(struct AssetManager *asset_manager, const char *dirname)
-{
-	char *dirpath = malloc(strlen(ASSET_DIR) + strlen(dirname) + 1);
-	sprintf(dirpath, "%s%s", ASSET_DIR, dirname);
-
-	struct AssetDir *asset_dir = AssetManager_openDir(asset_manager, dirname);
-
-	struct AAssetDir *dir = malloc(sizeof(struct AAssetDir));
-	dir->asset_dir = asset_dir;
-	dir->curr_index = 0;
-
-	android_log_printf(ANDROID_LOG_VERBOSE, "[" __FILE__ "]", "AAssetManager_openDir called for %s\n", dirpath);
-
+	struct AssetManager *asset_manager = (struct AssetManager *)manager;
+	AAssetDir *dir = calloc(1, sizeof(*dir));
+	AssetManager_lock(asset_manager);
+	dir->dir = AssetManager_openDir(asset_manager, dir_name);
+	AssetManager_unlock(asset_manager);
 	return dir;
 }
 
-const char *AAssetDir_getNextFileName(struct AAssetDir *dir)
+const char *AAssetDir_getNextFileName(AAssetDir *dir)
 {
-	size_t index = dir->curr_index;
-	const size_t max = AssetDir_getFileCount(dir->asset_dir);
-
-	/* skip non-regular files */
-	while ((index < max) && AssetDir_getFileType(dir->asset_dir, index) != FILE_TYPE_REGULAR)
-		index++;
-
-	if (index >= max) {
-		dir->curr_index = index;
-		return NULL;
-	}
-
-	dir->curr_index = index + 1;
-	return AssetDir_getFileName(dir->asset_dir, index);
+	size_t count = AssetDir_getFileCount(dir->dir);
+	while (dir->next < count && AssetDir_getFileType(dir->dir, dir->next) != FILE_TYPE_REGULAR)
+		dir->next++;
+	return dir->next < count ? AssetDir_getFileName(dir->dir, dir->next++) : NULL;
 }
 
-void AAssetDir_close(struct AAssetDir *dir)
+void AAssetDir_rewind(AAssetDir *dir)
 {
-	AssetDir_delete(dir->asset_dir);
+	dir->next = 0;
+}
+
+const char *AAssetDir_getFileName(AAssetDir *dir, int index)
+{
+	return AssetDir_getFileName(dir->dir, index);
+}
+
+void AAssetDir_close(AAssetDir *dir)
+{
+	AssetDir_delete(dir->dir);
 	free(dir);
 }
 
-struct AssetManager *AAssetManager_fromJava(JNIEnv *env, jobject asset_manager)
+int AAsset_read(AAsset *asset, void *buffer, size_t count)
 {
-	return _PTR(jc_get_AssetManager_mObject(env, asset_manager));
+	return Asset_read((struct Asset *)asset, buffer, count);
+}
+
+off_t AAsset_seek(AAsset *asset, off_t offset, int whence)
+{
+	return Asset_seek((struct Asset *)asset, offset, whence);
+}
+
+off64_t AAsset_seek64(AAsset *asset, off64_t offset, int whence)
+{
+	return Asset_seek((struct Asset *)asset, offset, whence);
+}
+
+void AAsset_close(AAsset *asset)
+{
+	Asset_delete((struct Asset *)asset);
+}
+
+const void *AAsset_getBuffer(AAsset *asset)
+{
+	return Asset_getBuffer((struct Asset *)asset, false);
+}
+
+off_t AAsset_getLength(AAsset *asset)
+{
+	return Asset_getLength((struct Asset *)asset);
+}
+
+off64_t AAsset_getLength64(AAsset *asset)
+{
+	return Asset_getLength((struct Asset *)asset);
+}
+
+off_t AAsset_getRemainingLength(AAsset *asset)
+{
+	return Asset_getRemainingLength((struct Asset *)asset);
+}
+
+off64_t AAsset_getRemainingLength64(AAsset *asset)
+{
+	return Asset_getRemainingLength((struct Asset *)asset);
+}
+
+int AAsset_openFileDescriptor(AAsset *asset, off_t *start, off_t *length)
+{
+	off64_t start64 = 0, length64 = 0;
+	int fd = Asset_openFileDescriptor((struct Asset *)asset, &start64, &length64);
+	*start = start64;
+	*length = length64;
+	return fd;
+}
+
+int AAsset_openFileDescriptor64(AAsset *asset, off64_t *start, off64_t *length)
+{
+	return Asset_openFileDescriptor((struct Asset *)asset, start, length);
+}
+
+// the C API can't tell; true is what makes no app write into a mapped file
+int AAsset_isAllocated(AAsset *asset)
+{
+	return 1;
 }

@@ -2,6 +2,7 @@
 /* ANativeWindow_fromSurface (src/libandroid/native_window.c) over a widget of the test's own on a real
  * display. The Surface is a fake: only its widget field is read. */
 
+#include <errno.h>
 #include <gtk/gtk.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -26,6 +27,7 @@ GThread *main_thread_id;
 
 int32_t ANativeWindow_getWidth(struct ANativeWindow *native_window);
 int32_t ANativeWindow_getHeight(struct ANativeWindow *native_window);
+int32_t ANativeWindow_setBuffersGeometry(struct ANativeWindow *native_window, int32_t width, int32_t height, int32_t format);
 
 // a widget with the signal that the SurfaceView's one has
 
@@ -141,6 +143,15 @@ static void test_main_thread_waits(void)
 	pthread_join(thread, NULL);
 	CHECK(result->width == WIDTH && result->height == HEIGHT);
 	CHECK(ANativeWindow_getWidth(result) == WIDTH && ANativeWindow_getHeight(result) == HEIGHT);
+
+	CHECK(ANativeWindow_setBuffersGeometry(result, 7, 0, 0) == -EINVAL);
+	CHECK(ANativeWindow_setBuffersGeometry(result, -7, 5, 0) == -EINVAL);
+	CHECK(result->buffer_width == 0);
+	CHECK(ANativeWindow_setBuffersGeometry(result, 7, 5, 0) == 0);
+	CHECK(result->buffer_width == 7 && result->buffer_height == 5);
+	CHECK(ANativeWindow_getWidth(result) == WIDTH); // Android's too stays the window's
+	CHECK(ANativeWindow_setBuffersGeometry(result, 0, 0, 0) == 0);
+	CHECK(result->buffer_width == 0 && result->buffer_height == 0);
 
 	// before the main loop turned
 	gtk_widget_allocate(widget, 2 * WIDTH, HEIGHT, -1, NULL);

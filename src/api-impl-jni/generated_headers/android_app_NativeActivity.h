@@ -104,10 +104,18 @@ extern "C" {
 /*
  * Class:     android_app_NativeActivity
  * Method:    loadNativeCode
- * Signature: (Ljava/lang/String;Ljava/lang/String;Landroid/os/MessageQueue;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILandroid/content/res/AssetManager;[B)J
+ * Signature: (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILandroid/content/res/AssetManager;[B)J
  */
 JNIEXPORT jlong JNICALL Java_android_app_NativeActivity_loadNativeCode
-  (JNIEnv *, jobject, jstring, jstring, jobject, jstring, jstring, jstring, jint, jobject, jbyteArray);
+  (JNIEnv *, jobject, jstring, jstring, jstring, jstring, jstring, jint, jobject, jbyteArray);
+
+/*
+ * Class:     android_app_NativeActivity
+ * Method:    getDlError
+ * Signature: ()Ljava/lang/String;
+ */
+JNIEXPORT jstring JNICALL Java_android_app_NativeActivity_getDlError
+  (JNIEnv *, jobject);
 
 /*
  * Class:     android_app_NativeActivity
