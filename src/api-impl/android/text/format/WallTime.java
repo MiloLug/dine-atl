@@ -7,8 +7,8 @@ import java.util.GregorianCalendar;
 import java.util.TimeZone;
 
 /**
- * What {@link Time} asks of libcore's ZoneInfo.WallTime, on java.util's zones. No tzdata ships with
- * our libcore: ZoneInfo crashes without it, java.util answers GMT for the names it can't find.
+ * What {@link Time} asks of AOSP's ZoneInfo.WallTime, which our libcore doesn't have: on any
+ * {@link TimeZone}. java.util answers GMT for the names it can't find.
  */
 final class WallTime {
 	private static final long DAY = 24 * 60 * 60 * 1000L;

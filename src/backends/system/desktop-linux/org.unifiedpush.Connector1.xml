@@ -1,24 +1,25 @@
-<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
-<!--
-    SPDX-FileCopyrightText: 2022 Volker Krause <vkrause@kde.org>
-    SPDX-License-Identifier: LGPL-2.0-or-later
--->
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Version 1 of the UnifiedPush D-Bus protocol: specifications/dbus.md at commit
+     69a69d172ecbe2c3ffb9fa9d9ea5df4430191666 of UnifiedPush's repository "specifications" (2022-06-22).
+     An app serves this interface, the distributor calls it. -->
 <node>
-  <interface name="org.unifiedpush.Connector1">
-    <method name="Message">
-      <arg name="token" type="s" direction="in"/>
-      <arg name="message" type="ay" direction="in"/>
-      <arg name="messageIdentifier" type="s" direction="in"/>
-      <annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/>
-    </method>
-    <method name="NewEndpoint">
-      <arg name="token" type="s" direction="in"/>
-      <arg name="endpoint" type="s" direction="in"/>
-      <annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/>
-    </method>
-    <method name="Unregistered">
-      <arg name="token" type="s" direction="in"/>
-      <annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/>
-    </method>
-  </interface>
+	<interface name="org.unifiedpush.Connector1">
+		<method name="Message">
+			<annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/>
+			<arg name="token" type="s" direction="in"/>
+			<!-- the posted bytes, zero bytes included -->
+			<arg name="message" type="ay" direction="in"/>
+			<arg name="messageIdentifier" type="s" direction="in"/>
+		</method>
+		<method name="NewEndpoint">
+			<annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/>
+			<arg name="token" type="s" direction="in"/>
+			<arg name="endpoint" type="s" direction="in"/>
+		</method>
+		<method name="Unregistered">
+			<annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/>
+			<!-- empty when the call confirms the app's own Unregister -->
+			<arg name="token" type="s" direction="in"/>
+		</method>
+	</interface>
 </node>
