@@ -87,6 +87,9 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
 - `ninepatch`: `ninepatch_slices` (the share of stretched sections, shared edges, empty and
   transparent sections, an axis without a stretched one, too little room, divs out of order or
   outside the bitmap); source `tests/shared/ninepatch_test.c`.
+- `path`: the lines a curve is flattened into, for an oval of cubics and one of quads (its area, every
+  point on the curve), and what `path_contains` and `region_set_path` answer just inside and just outside;
+  source `tests/shared/path_test.c`.
 - `device-portal`, gtk only: the `desktop-linux` location backend on a fake location portal on a
   private bus (one session, at EXACT while gps runs, its interval in seconds, a change while a start
   is in flight; fixes to the running providers, their time and unknown values; NotAllowed at

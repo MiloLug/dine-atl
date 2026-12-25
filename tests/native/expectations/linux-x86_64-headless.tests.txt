@@ -18,6 +18,7 @@ media-service
 media-speech
 media-voices
 ninepatch
+path
 pointers
 shell-fd-path
 shell-hooks

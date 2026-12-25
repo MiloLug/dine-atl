@@ -334,21 +334,23 @@ void path_flatten(const struct gfx_path *path, path_line_fn line, void *data)
 			cur_y = p[1];
 			break;
 		case PATH_QUAD:
-		case PATH_CUBIC:
+		case PATH_CUBIC: {
+			float from_x = cur_x, from_y = cur_y;
 			for (int s = 1; s <= FLATTEN; s++) {
 				float t = (float)s / FLATTEN, u = 1 - t, nx, ny;
 				if (path->verbs[i] == PATH_QUAD) {
-					nx = u * u * cur_x + 2 * u * t * p[0] + t * t * p[2];
-					ny = u * u * cur_y + 2 * u * t * p[1] + t * t * p[3];
+					nx = u * u * from_x + 2 * u * t * p[0] + t * t * p[2];
+					ny = u * u * from_y + 2 * u * t * p[1] + t * t * p[3];
 				} else {
-					nx = u * u * u * cur_x + 3 * u * u * t * p[0] + 3 * u * t * t * p[2] + t * t * t * p[4];
-					ny = u * u * u * cur_y + 3 * u * u * t * p[1] + 3 * u * t * t * p[3] + t * t * t * p[5];
+					nx = u * u * u * from_x + 3 * u * u * t * p[0] + 3 * u * t * t * p[2] + t * t * t * p[4];
+					ny = u * u * u * from_y + 3 * u * u * t * p[1] + 3 * u * t * t * p[3] + t * t * t * p[5];
 				}
 				line(data, cur_x, cur_y, nx, ny);
 				cur_x = nx;
 				cur_y = ny;
 			}
 			break;
+		}
 		case PATH_CLOSE:
 			line(data, cur_x, cur_y, start_x, start_y);
 			cur_x = start_x;

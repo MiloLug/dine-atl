@@ -830,6 +830,11 @@ if not apple
       'link_args': ['-fsanitize=address,undefined'],
       'deps': [libm],
     },
+    'path': {
+      'test': 'tests/shared/path_test.c',
+      'with': ['src/shared/path.c', 'src/shared/region.c'],
+      'deps': [graphene, libm],
+    },
     'shell-fd-path': {
       'test': 'tests/shell/fd_path_test.c',
       'with': ['src/shared/fd_path.c'],
