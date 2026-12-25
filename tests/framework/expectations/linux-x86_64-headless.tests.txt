@@ -740,6 +740,7 @@ dev.dine.framework.media.AudioTrackTest#testAReferencedTrackPlaysOnThroughAColle
 dev.dine.framework.media.AudioTrackTest#testBlockingWriteWaits
 dev.dine.framework.media.AudioTrackTest#testBuilder
 dev.dine.framework.media.AudioTrackTest#testHeadPosition
+dev.dine.framework.media.AudioTrackTest#testLatency
 dev.dine.framework.media.AudioTrackTest#testMarkerAndPeriods
 dev.dine.framework.media.AudioTrackTest#testMinBufferSize
 dev.dine.framework.media.AudioTrackTest#testMusicActive
@@ -809,13 +810,16 @@ dev.dine.framework.media.MediaExtractorTest#testTheToneThroughACodec
 dev.dine.framework.media.MediaExtractorTest#testTwoTracksInOrder
 dev.dine.framework.media.MediaExtractorTest#testVideoSamples
 dev.dine.framework.media.MediaMetadataRetrieverTest#testADataSourceStaysOpenUntilTheNextSource
+dev.dine.framework.media.MediaMetadataRetrieverTest#testAnUnknownLength
 dev.dine.framework.media.MediaMetadataRetrieverTest#testRefusedSources
 dev.dine.framework.media.MediaMetadataRetrieverTest#testSources
 dev.dine.framework.media.MediaMetadataRetrieverTest#testTags
 dev.dine.framework.media.MediaMetadataRetrieverTest#testVideos
+dev.dine.framework.media.MediaPlayerTest#testAPrepareOpensOnlyItsOwnSource
 dev.dine.framework.media.MediaPlayerTest#testATimeDiscontinuityRunsNoOverride
 dev.dine.framework.media.MediaPlayerTest#testAttributesAndTracks
 dev.dine.framework.media.MediaPlayerTest#testCallsInWrongStates
+dev.dine.framework.media.MediaPlayerTest#testCookiesNeedACookieManager
 dev.dine.framework.media.MediaPlayerTest#testDescriptors
 dev.dine.framework.media.MediaPlayerTest#testEventsThatComeTogether
 dev.dine.framework.media.MediaPlayerTest#testFailedPrepares
@@ -828,6 +832,7 @@ dev.dine.framework.media.MediaPlayerTest#testMainThreadBlocked
 dev.dine.framework.media.MediaPlayerTest#testMediaDataSource
 dev.dine.framework.media.MediaPlayerTest#testMusicActive
 dev.dine.framework.media.MediaPlayerTest#testNextPlayer
+dev.dine.framework.media.MediaPlayerTest#testNextPlayerPausedBeforeItsStartIsHeard
 dev.dine.framework.media.MediaPlayerTest#testOneOfTwoAppsEnds
 dev.dine.framework.media.MediaPlayerTest#testPlaybackParams
 dev.dine.framework.media.MediaPlayerTest#testPlaysToItsEnd
@@ -839,6 +844,7 @@ dev.dine.framework.media.MediaPlayerTest#testSeeks
 dev.dine.framework.media.MediaPlayerTest#testSyncParams
 dev.dine.framework.media.MediaPlayerTest#testTheAppsEndStopsAReading
 dev.dine.framework.media.MediaPlayerTest#testTimeDiscontinuities
+dev.dine.framework.media.MediaPlayerTest#testTimeDiscontinuityOfAnErrorAndARelease
 dev.dine.framework.media.MediaPlayerTest#testUris
 dev.dine.framework.media.MediaSessionTest#testActive
 dev.dine.framework.media.MediaSessionTest#testCallbackHasEveryMethodWithAnEmptyDefault
@@ -858,6 +864,7 @@ dev.dine.framework.media.SoundPoolTest#testLoads
 dev.dine.framework.media.SoundPoolTest#testLoops
 dev.dine.framework.media.SoundPoolTest#testMusicActive
 dev.dine.framework.media.SoundPoolTest#testPauseAndAutoPause
+dev.dine.framework.media.SoundPoolTest#testPlaysBeforeTheMainThreadHearsOfTheLoad
 dev.dine.framework.media.SoundPoolTest#testPriorityStealing
 dev.dine.framework.media.SoundPoolTest#testRate
 dev.dine.framework.media.SoundPoolTest#testSectionOfAFile

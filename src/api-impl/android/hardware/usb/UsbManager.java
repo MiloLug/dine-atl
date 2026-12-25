@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 package android.hardware.usb;
 
 import java.util.HashMap;

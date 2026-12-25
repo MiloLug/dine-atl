@@ -1,4 +1,5 @@
+/* SPDX-License-Identifier: MIT */
 package android.hardware;
 
-public class ConsumerIrManager {
+public final class ConsumerIrManager {
 }

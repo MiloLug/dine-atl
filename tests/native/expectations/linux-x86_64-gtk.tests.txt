@@ -2,6 +2,7 @@ device-access
 device-connectivity
 device-delivery
 device-desktop-access
+device-desktop-vibrator
 device-hooks
 device-iio
 device-location
@@ -24,6 +25,7 @@ media-desktop-sound
 media-desktop-speech
 media-focus
 media-hooks
+media-mpris
 media-none
 media-player-service
 media-service

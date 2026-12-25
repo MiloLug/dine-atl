@@ -1,3 +1,5 @@
+#include <stdlib.h>
+
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_media_SoundPool.h"
 #include "src/api-impl-jni/util.h"
@@ -6,11 +8,14 @@
 #include "app.h"
 #include "media_service.h"
 
+_Static_assert(android_media_SoundPool_STATE_LOADING == MEDIA_SERVICE_SOUND_LOADING && android_media_SoundPool_STATE_LOADED == MEDIA_SERVICE_SOUND_LOADED,
+               "SoundPool.STATE_* are the service's");
+
 JNIEXPORT jlong JNICALL Java_android_media_SoundPool_native_1load(JNIEnv *env, jclass class, jstring path, jlong key)
 {
-	const char *chars = (*env)->GetStringUTFChars(env, path, NULL);
-	struct media_service_sound *sound = media_service_sound_load(atl_app_current(), chars, key);
-	(*env)->ReleaseStringUTFChars(env, path, chars);
+	char *path_utf8 = jstring_to_utf8(env, path);
+	struct media_service_sound *sound = path_utf8 ? media_service_sound_load(atl_app_current(), path_utf8, key) : NULL;
+	free(path_utf8);
 	return _INTPTR(sound);
 }
 

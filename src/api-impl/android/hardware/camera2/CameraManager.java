@@ -1,5 +1,8 @@
+/* SPDX-License-Identifier: MIT */
 package android.hardware.camera2;
 
-public class CameraManager {
-	public String[] getCameraIdList() { return new String[] {}; }
+public final class CameraManager {
+	public String[] getCameraIdList() throws CameraAccessException {
+		return new String[0];
+	}
 }

@@ -1,4 +1,5 @@
+/* SPDX-License-Identifier: MIT */
 package android.media.tv;
 
-public class TvInputManager {
+public final class TvInputManager {
 }

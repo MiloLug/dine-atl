@@ -1,9 +1,4 @@
-/*
- * Portions Copyright (C) 2009 The Android Open Source Project, from frameworks/av
- * media/libstagefright/StagefrightMetadataRetriever.cpp and
- * media/extractors/mp4/MPEG4Extractor.cpp at android-security-10.0.0_r75, Apache License 2.0; see
- * doc/AOSP.md.
- */
+/* SPDX-License-Identifier: MIT */
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,77 +13,92 @@
 
 #define KEY(name) android_media_MediaMetadataRetriever_METADATA_KEY_##name
 
-static void set_text(JNIEnv *env, jobjectArray values, int key, const char *text)
+// false: an OutOfMemoryError is pending
+static bool put(JNIEnv *env, jobjectArray values, int key, const char *text)
 {
-	if (!text || (*env)->ExceptionCheck(env)) // an OutOfMemoryError
-		return;
+	if (!text)
+		return true;
 	jstring string = utf8_to_jstring(env, text);
 	if (!string)
-		return;
+		return false;
 	(*env)->SetObjectArrayElement(env, values, key, string);
 	(*env)->DeleteLocalRef(env, string);
+	return true;
 }
 
-static void set_number(JNIEnv *env, jobjectArray values, int key, int64_t number)
+static bool put_number(JNIEnv *env, jobjectArray values, int key, int64_t number)
 {
-	char digits[24];
-	snprintf(digits, sizeof(digits), "%" PRId64, number);
-	set_text(env, values, key, digits);
+	char text[24];
+	snprintf(text, sizeof(text), "%" PRId64, number);
+	return put(env, values, key, text);
 }
 
-/* The value of each METADATA_KEY_* below METADATA_KEYS, null where there is none, and in picture[0] the
- * cover; null: the file at path can't be taken apart. */
+static bool put_track(JNIEnv *env, jobjectArray values, const struct media_metadata *metadata)
+{
+	bool mp4 = metadata->mime && (!strcmp(metadata->mime, "audio/mp4") || !strcmp(metadata->mime, "video/mp4"));
+	if (!mp4 || !metadata->track || strchr(metadata->track, '/'))
+		return put(env, values, KEY(CD_TRACK_NUMBER), metadata->track);
+	char text[32]; // MPEG4Extractor gives the count also when the file has none
+	snprintf(text, sizeof(text), "%.20s/0", metadata->track);
+	return put(env, values, KEY(CD_TRACK_NUMBER), text);
+}
+
+static int64_t bit_rate(const struct media_metadata *metadata, const char *path)
+{
+	struct stat file;
+	if (metadata->bit_rate > 0)
+		return metadata->bit_rate;
+	if (metadata->duration_us <= 0 || stat(path, &file))
+		return 0;
+	return (int64_t)(file.st_size * 8e6 / metadata->duration_us);
+}
+
+static bool put_all(JNIEnv *env, jobjectArray values, const struct media_metadata *metadata, const char *path)
+{
+	int64_t rate = bit_rate(metadata, path);
+	return put_track(env, values, metadata)
+	       && put(env, values, KEY(ALBUM), metadata->album)
+	       && put(env, values, KEY(ARTIST), metadata->artist)
+	       && put(env, values, KEY(GENRE), metadata->genre)
+	       && put(env, values, KEY(TITLE), metadata->title)
+	       && put(env, values, KEY(YEAR), metadata->year)
+	       && put(env, values, KEY(MIMETYPE), metadata->mime)
+	       && put(env, values, KEY(ALBUMARTIST), metadata->album_artist)
+	       && put_number(env, values, KEY(DURATION), ((metadata->duration_us > 0 ? metadata->duration_us : 0) + 500) / 1000)
+	       && (rate <= 0 || put_number(env, values, KEY(BITRATE), rate))
+	       && (!metadata->audio || put(env, values, KEY(HAS_AUDIO), "yes"))
+	       && (!metadata->video
+	           || (put(env, values, KEY(HAS_VIDEO), "yes")
+	               && put_number(env, values, KEY(VIDEO_WIDTH), metadata->width)
+	               && put_number(env, values, KEY(VIDEO_HEIGHT), metadata->height)
+	               && put_number(env, values, KEY(VIDEO_ROTATION), metadata->rotation)));
+}
+
+static bool put_picture(JNIEnv *env, jobjectArray picture, const struct media_metadata *metadata)
+{
+	if (!metadata->picture_size)
+		return true;
+	jbyteArray bytes = (*env)->NewByteArray(env, metadata->picture_size);
+	if (!bytes)
+		return false;
+	(*env)->SetByteArrayRegion(env, bytes, 0, metadata->picture_size, metadata->picture);
+	(*env)->SetObjectArrayElement(env, picture, 0, bytes);
+	return true;
+}
+
 JNIEXPORT jobjectArray JNICALL Java_android_media_MediaMetadataRetriever_native_1read(JNIEnv *env, jclass class, jstring path, jobjectArray picture)
 {
 	char *path_utf8 = jstring_to_utf8(env, path);
-	struct media_metadata *found = media_metadata_open(path_utf8);
-	struct stat file;
-	int64_t size = found && !stat(path_utf8, &file) ? file.st_size : 0;
+	if (!path_utf8)
+		return NULL;
+	jobjectArray values = NULL;
+	struct media_metadata *metadata = media_metadata_open(path_utf8);
+	if (metadata) {
+		values = (*env)->NewObjectArray(env, android_media_MediaMetadataRetriever_METADATA_KEYS, jc_class(env, JC_CLASS_String), NULL);
+		if (values && !(put_all(env, values, metadata, path_utf8) && put_picture(env, picture, metadata)))
+			values = NULL;
+		media_metadata_close(metadata);
+	}
 	free(path_utf8);
-	if (!found)
-		return NULL;
-
-	jobjectArray values = (*env)->NewObjectArray(env, android_media_MediaMetadataRetriever_METADATA_KEYS, jc_class(env, JC_CLASS_String), NULL);
-	if (!values) {
-		media_metadata_close(found);
-		return NULL;
-	}
-	set_text(env, values, KEY(MIMETYPE), found->mime);
-	set_text(env, values, KEY(TITLE), found->title);
-	set_text(env, values, KEY(ARTIST), found->artist);
-	set_text(env, values, KEY(ALBUM), found->album);
-	set_text(env, values, KEY(ALBUMARTIST), found->album_artist);
-	set_text(env, values, KEY(GENRE), found->genre);
-	set_text(env, values, KEY(YEAR), found->year);
-	char track[32];
-	bool mp4 = found->mime && (!strcmp(found->mime, "audio/mp4") || !strcmp(found->mime, "video/mp4"));
-	if (found->track) { // Android gives an MP4 file's always with the count, 0 when unknown
-		snprintf(track, sizeof(track), mp4 && !strchr(found->track, '/') ? "%s/0" : "%s", found->track);
-		set_text(env, values, KEY(CD_TRACK_NUMBER), track);
-	}
-
-	/* Copyright (C) 2009 The Android Open Source Project */
-	set_number(env, values, KEY(DURATION), (found->duration_us + 500) / 1000);
-	if (found->audio)
-		set_text(env, values, KEY(HAS_AUDIO), "yes");
-	if (found->video) {
-		set_text(env, values, KEY(HAS_VIDEO), "yes");
-		set_number(env, values, KEY(VIDEO_WIDTH), found->width);
-		set_number(env, values, KEY(VIDEO_HEIGHT), found->height);
-		set_number(env, values, KEY(VIDEO_ROTATION), found->rotation);
-	}
-	if (found->bit_rate > 0)
-		set_number(env, values, KEY(BITRATE), found->bit_rate);
-	else if (size && found->duration_us > 0)
-		set_number(env, values, KEY(BITRATE), (int64_t)(size * 8E6 / found->duration_us));
-
-	if (found->picture && !(*env)->ExceptionCheck(env)) {
-		jbyteArray bytes = (*env)->NewByteArray(env, (jsize)found->picture_size);
-		if (bytes) { // else an OutOfMemoryError is pending
-			(*env)->SetByteArrayRegion(env, bytes, 0, (jsize)found->picture_size, found->picture);
-			(*env)->SetObjectArrayElement(env, picture, 0, bytes);
-		}
-	}
-	media_metadata_close(found);
 	return values;
 }

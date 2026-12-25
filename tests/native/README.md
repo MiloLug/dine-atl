@@ -71,6 +71,10 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   (one-shots and waveforms as its VibrateThread plays them, timed from each device call's return,
   an on longer than the slot takes as pieces, the last vibration winning but for its two rules, prebaked effects and their fallbacks,
   cancel by token, app end); source `tests/device/vibrator_test.c`.
+- `device-desktop-vibrator`, gtk only: the `desktop-linux` vibrator on a fake udev and event node (the
+  device with rumble taken, a periodic wave where there is none, the gain once, an effect's length and its
+  one place, stops before the next and at an off);
+  source `tests/device/desktop_vibrator_test.c`.
 - `device-iio`, gtk only: the `desktop-linux` backend's IIO accelerometer on a fake sysfs tree in
   the build dir (its name, scale and range; values negated and turned by the mount matrix; the
   timer's period and stop); source `tests/device/iio_test.c`.
@@ -138,19 +142,23 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   loads); source `tests/media/voices_test.c`.
 - `media-codec-data` (gtk): the join of a video's csd-0 and csd-1 under AddressSanitizer, each of its own
   size; source `tests/media/codec_data_test.c`.
+- `media-mpris` (gtk): MediaSession's MPRIS player on a private bus (the properties for each state and action, the
+  place as it plays, a track's texts and id, which callback each method reaches, a method without its action);
+  source `tests/media/mpris_test.c`.
 - `media-desktop-codec` (gtk): the `desktop-linux` audio decoders on the packets of a 440 Hz tone: every
   frame of AAC, HE-AAC, MP3, Opus and FLAC, times, a packet's frames in parts, a full decoder, a broken
   packet, flush and drain, AAC with ADTS headers; source `tests/media/desktop_codec_test.c`.
 - `media-desktop-extractor` (gtk): the `desktop-linux` extractor under AddressSanitizer, on a clip with sync
   pictures at 0, 0.4 and 0.8 s and a tone: formats and codec data, samples with times, flags and start
   codes, every seek mode, the same in Matroska, MPEG-TS and fragmented MP4; MP3, ADTS, Ogg Opus, FLAC,
-  Vorbis, PCM as 16-bit, HEVC's units; junk, a playlist, a cut and a deleted file; a file's tags, cover,
-  type and size for MediaMetadataRetriever. FFmpeg's muxers make the
-  further files; source `tests/media/desktop_extractor_test.c`.
+  Vorbis, PCM as 16-bit, HEVC's units; ALAC, which has no track but its tags; an edit list, a variable
+  frame rate; what a seek in a long file reads; junk, a playlist, a cut and a deleted file; a file's
+  tags, cover, type and size for MediaMetadataRetriever. FFmpeg's muxers make the further files; source `tests/media/desktop_extractor_test.c`.
 - `media-desktop-player` (gtk): the `desktop-linux` player on a fake output stream, silent: m4a, mp3,
   ogg, wav and a video's sound to their last frame, the place after each kind of seek, loops with no
-  gap, speed, pauses, files that fail, a clip without sound, a machine with no output device; http,
-  its user agent and cookies, HLS, a server that hangs, is slow, knows no ranges or breaks off, all
+  gap, speed, pauses, files that fail, a clip without sound, a machine with no output device or one
+  that opens slowly, a prepared player at rest; http, its user agent and cookies, HLS, a server that
+  hangs, is slow, knows no ranges, gives them unannounced or breaks off, all
   on 127.0.0.1 (`ffmpeg` makes the clips and the HLS files); source
   `tests/media/desktop_player_test.c`.
 - `media-desktop-sound` (gtk): the `desktop-linux` sounds on a fake output stream, silent:

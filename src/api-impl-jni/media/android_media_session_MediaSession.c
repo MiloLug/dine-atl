@@ -1,115 +1,271 @@
+/* SPDX-License-Identifier: MIT */
+#include <pthread.h>
+#include <stdlib.h>
+
 #include "../defines.h"
+#include "../generated_headers/android_media_session_MediaSession.h"
 #include "../util.h"
+#include "src/shared/upcall.h"
 #include "jni_calls.h"
 
 #include "mpris-dbus.h"
 
-#include "../generated_headers/android_media_session_MediaSession.h"
-#include "../generated_headers/android_os_SystemClock.h"
+// PlaybackState.STATE_*
+enum {
+	STATE_NONE = 0,
+	STATE_STOPPED = 1,
+	STATE_PAUSED = 2,
+	STATE_PLAYING = 3,
+	STATE_ERROR = 7,
+};
+// PlaybackState.ACTION_*
+enum {
+	ACTION_PAUSE = 1 << 1,
+	ACTION_PLAY = 1 << 2,
+	ACTION_SKIP_TO_PREVIOUS = 1 << 4,
+	ACTION_SKIP_TO_NEXT = 1 << 5,
+	ACTION_SEEK_TO = 1 << 8,
+	ACTION_PLAY_PAUSE = 1 << 9,
+};
 
-#define MPRIS_OBJECT_NAME "/org/mpris/MediaPlayer2"
+MediaPlayer2Player *mpris_player; // android_app_NotificationManager.c exports it
 
-MediaPlayer2Player *mpris_player = NULL;
-static jobject callback = NULL;
-static jlong last_position = 0; // playback_position - SystemClock.elapsedRealtime in ms
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; // the rest; no JNI call that runs Java under it
+static struct {
+	int state;
+	jlong actions;
+	jlong position, updated; // ms, updated on atl_elapsed_ns's clock
+} playback;
+static char *track[3]; // title, artist, art URL
+static char *track_id;
+static jobject callback; // a global ref
 
-// one of MediaSession.Callback's methods
-typedef void callback_method(JNIEnv *env, jobject callback);
-
-static gboolean on_media_player_handle_action(MediaPlayer2Player *mpris_player, GDBusMethodInvocation *invocation, callback_method *method)
+static jlong now_ms(void)
 {
-	if (callback) {
-		JNIEnv *env = get_jni_env();
-		method(env, callback);
-		exit_on_exception(env);
-	}
-	g_dbus_method_invocation_return_value(invocation, g_variant_new("()"));
+	return atl_elapsed_ns() / 1000000;
+}
+
+// under the lock
+static jlong place_ms(void)
+{
+	jlong place = playback.position;
+	if (playback.state == STATE_PLAYING && playback.updated > 0)
+		place += now_ms() - playback.updated;
+	return MAX(place, 0);
+}
+
+// The generated skeleton answers Position with the value last set, and clients poll it.
+typedef MediaPlayer2PlayerSkeleton AtlMprisPlayer;
+typedef MediaPlayer2PlayerSkeletonClass AtlMprisPlayerClass;
+G_DEFINE_TYPE(AtlMprisPlayer, atl_mpris_player, TYPE_MEDIA_PLAYER2_PLAYER_SKELETON)
+
+enum { PROP_POSITION = 1 };
+
+static void get_property(GObject *object, guint id, GValue *value, GParamSpec *pspec)
+{
+	pthread_mutex_lock(&lock);
+	g_value_set_int64(value, place_ms() * 1000);
+	pthread_mutex_unlock(&lock);
+}
+
+// GObject wants one, as the skeleton's property is writable; the place is playback's alone
+static void set_property(GObject *object, guint id, const GValue *value, GParamSpec *pspec)
+{
+}
+
+static void atl_mpris_player_class_init(AtlMprisPlayerClass *class)
+{
+	G_OBJECT_CLASS(class)->get_property = get_property;
+	G_OBJECT_CLASS(class)->set_property = set_property;
+	g_object_class_override_property(G_OBJECT_CLASS(class), PROP_POSITION, "position");
+}
+
+static void atl_mpris_player_init(AtlMprisPlayer *player)
+{
+}
+
+static bool can(jlong actions)
+{
+	pthread_mutex_lock(&lock);
+	bool can = playback.actions & actions;
+	pthread_mutex_unlock(&lock);
+	return can;
+}
+
+// a local ref, or NULL
+static jobject current_callback(JNIEnv *env)
+{
+	pthread_mutex_lock(&lock);
+	jobject current = callback ? (*env)->NewLocalRef(env, callback) : NULL;
+	pthread_mutex_unlock(&lock);
+	return current;
+}
+
+static void call(void (*method)(JNIEnv *env, jobject callback))
+{
+	JNIEnv *env = get_jni_env();
+	jobject current = current_callback(env);
+	if (!current)
+		return;
+	method(env, current);
+	clear_app_exception(env);
+	(*env)->DeleteLocalRef(env, current);
+}
+
+static void seek_to(jlong ms)
+{
+	JNIEnv *env = get_jni_env();
+	jobject current = current_callback(env);
+	if (!current)
+		return;
+	jc_MediaSession_Callback_onSeekTo(env, current, ms);
+	clear_app_exception(env);
+	(*env)->DeleteLocalRef(env, current);
+}
+
+static gboolean on_play(MediaPlayer2Player *player, GDBusMethodInvocation *invocation, gpointer data)
+{
+	if (can(ACTION_PLAY | ACTION_PLAY_PAUSE))
+		call(jc_MediaSession_Callback_onPlay);
+	media_player2_player_complete_play(player, invocation);
 	return TRUE;
 }
 
-static gboolean on_media_player_handle_play_pause(MediaPlayer2Player *mpris_player, GDBusMethodInvocation *invocation, gpointer user_data)
+static gboolean on_pause(MediaPlayer2Player *player, GDBusMethodInvocation *invocation, gpointer data)
 {
-	gboolean is_playing = !strcmp("Playing", media_player2_player_get_playback_status(mpris_player));
-	return on_media_player_handle_action(mpris_player, invocation, is_playing ? jc_MediaSession_Callback_onPause : jc_MediaSession_Callback_onPlay);
-}
-
-static gboolean on_media_player_handle_seek(MediaPlayer2Player *mpris_player, GDBusMethodInvocation *invocation, gint64 offset_us, gpointer user_data)
-{
-	if (callback) {
-		JNIEnv *env = get_jni_env();
-		last_position += offset_us / 1000;
-		jc_MediaSession_Callback_onSeekTo(env, callback, last_position + Java_android_os_SystemClock_elapsedRealtime(env, NULL));
-		exit_on_exception(env);
-	}
-	media_player2_player_complete_seek(mpris_player, invocation);
+	if (can(ACTION_PAUSE | ACTION_PLAY_PAUSE))
+		call(jc_MediaSession_Callback_onPause);
+	media_player2_player_complete_pause(player, invocation);
 	return TRUE;
 }
 
-static gboolean on_media_player_handle_set_position(MediaPlayer2Player *mpris_player, GDBusMethodInvocation *invocation, GVariant *trackid, gint64 pos_us, gpointer user_data)
+static bool active(int state)
 {
-	if (callback) {
-		JNIEnv *env = get_jni_env();
-		jc_MediaSession_Callback_onSeekTo(env, callback, pos_us / 1000);
-		exit_on_exception(env);
+	return state != STATE_NONE && state != STATE_STOPPED && state != STATE_PAUSED && state != STATE_ERROR;
+}
+
+static gboolean on_play_pause(MediaPlayer2Player *player, GDBusMethodInvocation *invocation, gpointer data)
+{
+	pthread_mutex_lock(&lock);
+	bool pause = active(playback.state);
+	pthread_mutex_unlock(&lock);
+	if (!can(ACTION_PLAY_PAUSE | (pause ? ACTION_PAUSE : ACTION_PLAY))) {
+		g_dbus_method_invocation_return_error(invocation, G_DBUS_ERROR, G_DBUS_ERROR_NOT_SUPPORTED,
+		                                      "The app can't %s now", pause ? "pause" : "play");
+		return TRUE;
 	}
-	media_player2_player_complete_set_position(mpris_player, invocation);
+	call(pause ? jc_MediaSession_Callback_onPause : jc_MediaSession_Callback_onPlay);
+	media_player2_player_complete_play_pause(player, invocation);
 	return TRUE;
 }
 
-#define ACTION_PAUSE            (1 << 1)
-#define ACTION_PLAY             (1 << 2)
-#define ACTION_SKIP_TO_PREVIOUS (1 << 4)
-#define ACTION_SKIP_TO_NEXT     (1 << 5)
-#define ACTION_SEEK_TO          (1 << 8)
-
-JNIEXPORT void JNICALL Java_android_media_session_MediaSession_nativeSetState(JNIEnv *env, jobject this, jint state,
-                                                                              jlong actions, jlong position, jlong update_time, jstring title_str, jstring artist_str, jstring art_url_str)
+static gboolean on_next(MediaPlayer2Player *player, GDBusMethodInvocation *invocation, gpointer data)
 {
-	const char *playback_states[] = {"None", "Stopped", "Paused", "Playing"};
-	if (!mpris_player) {
-		mpris_player = media_player2_player_skeleton_new();
-		g_object_connect(mpris_player,
-		                 "signal::handle-play", on_media_player_handle_action, jc_MediaSession_Callback_onPlay,
-		                 "signal::handle-pause", on_media_player_handle_action, jc_MediaSession_Callback_onPause,
-		                 "signal::handle-next", on_media_player_handle_action, jc_MediaSession_Callback_onSkipToNext,
-		                 "signal::handle-previous", on_media_player_handle_action, jc_MediaSession_Callback_onSkipToPrevious,
-		                 "signal::handle-play-pause", on_media_player_handle_play_pause, NULL,
-		                 "signal::handle-seek", on_media_player_handle_seek, NULL,
-		                 "signal::handle-set-position", on_media_player_handle_set_position, NULL,
-		                 NULL);
-	}
-	media_player2_player_set_playback_status(mpris_player, playback_states[state < 4 ? state : 0]);
-	media_player2_player_set_position(mpris_player, position * 1000);
-	last_position = position - update_time;
-	media_player2_player_set_can_control(mpris_player, !!(actions));
-	media_player2_player_set_can_play(mpris_player, !!(actions & ACTION_PLAY));
-	media_player2_player_set_can_pause(mpris_player, !!(actions & ACTION_PAUSE));
-	media_player2_player_set_can_seek(mpris_player, !!(actions & ACTION_SEEK_TO));
-	media_player2_player_set_can_go_next(mpris_player, !!(actions & ACTION_SKIP_TO_NEXT));
-	media_player2_player_set_can_go_previous(mpris_player, !!(actions & ACTION_SKIP_TO_PREVIOUS));
+	if (can(ACTION_SKIP_TO_NEXT))
+		call(jc_MediaSession_Callback_onSkipToNext);
+	media_player2_player_complete_next(player, invocation);
+	return TRUE;
+}
 
-	GVariantDict dict;
-	g_variant_dict_init(&dict, NULL);
-	g_variant_dict_insert(&dict, "mpris:trackid", "s", MPRIS_OBJECT_NAME "/Track/0");
-	if (art_url_str) {
-		const char *art_url = (*env)->GetStringUTFChars(env, art_url_str, NULL);
-		g_variant_dict_insert(&dict, "mpris:artUrl", "s", art_url);
-		(*env)->ReleaseStringUTFChars(env, art_url_str, art_url);
+static gboolean on_previous(MediaPlayer2Player *player, GDBusMethodInvocation *invocation, gpointer data)
+{
+	if (can(ACTION_SKIP_TO_PREVIOUS))
+		call(jc_MediaSession_Callback_onSkipToPrevious);
+	media_player2_player_complete_previous(player, invocation);
+	return TRUE;
+}
+
+static gboolean on_seek(MediaPlayer2Player *player, GDBusMethodInvocation *invocation, gint64 offset_us, gpointer data)
+{
+	pthread_mutex_lock(&lock);
+	jlong place = place_ms();
+	pthread_mutex_unlock(&lock);
+	if (can(ACTION_SEEK_TO))
+		seek_to(MAX(place + offset_us / 1000, 0));
+	media_player2_player_complete_seek(player, invocation);
+	return TRUE;
+}
+
+static gboolean on_set_position(MediaPlayer2Player *player, GDBusMethodInvocation *invocation, const char *id,
+                                gint64 position_us, gpointer data)
+{
+	pthread_mutex_lock(&lock);
+	bool current = !g_strcmp0(id, track_id);
+	pthread_mutex_unlock(&lock);
+	if (current && position_us >= 0 && can(ACTION_SEEK_TO))
+		seek_to(position_us / 1000);
+	media_player2_player_complete_set_position(player, invocation);
+	return TRUE;
+}
+
+static MediaPlayer2Player *new_player(void)
+{
+	MediaPlayer2Player *player = g_object_new(atl_mpris_player_get_type(), NULL);
+	g_signal_connect(player, "handle-play", G_CALLBACK(on_play), NULL);
+	g_signal_connect(player, "handle-pause", G_CALLBACK(on_pause), NULL);
+	g_signal_connect(player, "handle-play-pause", G_CALLBACK(on_play_pause), NULL);
+	g_signal_connect(player, "handle-next", G_CALLBACK(on_next), NULL);
+	g_signal_connect(player, "handle-previous", G_CALLBACK(on_previous), NULL);
+	g_signal_connect(player, "handle-seek", G_CALLBACK(on_seek), NULL);
+	g_signal_connect(player, "handle-set-position", G_CALLBACK(on_set_position), NULL);
+	media_player2_player_set_can_control(player, TRUE);
+	return player;
+}
+
+// under the lock; takes texts. Another track gets another id, which ends a late SetPosition for the one before.
+static void set_track(MediaPlayer2Player *player, char *texts[3])
+{
+	static unsigned tracks;
+	bool same = track_id;
+	for (int i = 0; i < 3; i++) {
+		same = same && !g_strcmp0(track[i], texts[i]);
+		free(track[i]);
+		track[i] = texts[i];
 	}
-	if (title_str) {
-		const char *title = (*env)->GetStringUTFChars(env, title_str, NULL);
-		g_variant_dict_insert(&dict, "xesam:title", "s", title);
-		(*env)->ReleaseStringUTFChars(env, title_str, title);
-	}
-	if (artist_str) {
-		const char *artist = (*env)->GetStringUTFChars(env, artist_str, NULL);
-		g_variant_dict_insert(&dict, "xesam:artist", "s", artist);
-		(*env)->ReleaseStringUTFChars(env, artist_str, artist);
-	}
-	media_player2_player_set_metadata(mpris_player, g_variant_dict_end(&dict));
+	if (same)
+		return;
+	g_free(track_id);
+	track_id = g_strdup_printf("/dev/dine/track/%u", ++tracks);
+
+	GVariantBuilder metadata;
+	g_variant_builder_init(&metadata, G_VARIANT_TYPE_VARDICT);
+	g_variant_builder_add(&metadata, "{sv}", "mpris:trackid", g_variant_new_object_path(track_id));
+	if (track[0])
+		g_variant_builder_add(&metadata, "{sv}", "xesam:title", g_variant_new_string(track[0]));
+	if (track[1])
+		g_variant_builder_add(&metadata, "{sv}", "xesam:artist", g_variant_new_strv((const char *const *)&track[1], 1));
+	if (track[2])
+		g_variant_builder_add(&metadata, "{sv}", "mpris:artUrl", g_variant_new_string(track[2]));
+	media_player2_player_set_metadata(player, g_variant_builder_end(&metadata));
+}
+
+JNIEXPORT void JNICALL Java_android_media_session_MediaSession_nativeSetState(JNIEnv *env, jobject this, jint state, jlong actions, jlong position, jlong update_time, jstring title, jstring subtitle, jstring icon_uri)
+{
+	char *texts[] = {jstring_to_utf8(env, title), jstring_to_utf8(env, subtitle), jstring_to_utf8(env, icon_uri)};
+	pthread_mutex_lock(&lock);
+	MediaPlayer2Player *player = mpris_player ? mpris_player : new_player();
+	playback.state = state;
+	playback.actions = actions;
+	playback.position = position;
+	playback.updated = update_time;
+	set_track(player, texts);
+	media_player2_player_set_playback_status(player, active(state) ? "Playing" : state == STATE_PAUSED ? "Paused" : "Stopped");
+	media_player2_player_set_can_play(player, (actions & (ACTION_PLAY | ACTION_PLAY_PAUSE)) != 0);
+	media_player2_player_set_can_pause(player, (actions & (ACTION_PAUSE | ACTION_PLAY_PAUSE)) != 0);
+	media_player2_player_set_can_go_next(player, (actions & ACTION_SKIP_TO_NEXT) != 0);
+	media_player2_player_set_can_go_previous(player, (actions & ACTION_SKIP_TO_PREVIOUS) != 0);
+	media_player2_player_set_can_seek(player, (actions & ACTION_SEEK_TO) != 0);
+	mpris_player = player;
+	pthread_mutex_unlock(&lock);
 }
 
 JNIEXPORT void JNICALL Java_android_media_session_MediaSession_nativeSetCallback(JNIEnv *env, jobject this, jobject new_callback)
 {
-	callback = _REF(new_callback);
+	jobject ref = new_callback ? (*env)->NewGlobalRef(env, new_callback) : NULL;
+	pthread_mutex_lock(&lock);
+	jobject old = callback;
+	callback = ref;
+	pthread_mutex_unlock(&lock);
+	if (old)
+		(*env)->DeleteGlobalRef(env, old);
 }

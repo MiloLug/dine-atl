@@ -1,4 +1,5 @@
+/* SPDX-License-Identifier: MIT */
 package android.media.session;
 
-public class MediaSessionManager {
+public final class MediaSessionManager {
 }

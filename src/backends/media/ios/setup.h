@@ -50,6 +50,9 @@ NSString *media_ios_mime(uint32_t type);
 struct media_extractor;
 AVURLAsset *media_ios_asset(const struct media_extractor *extractor);
 #endif
+/* codec.m's: puts a layout's channel descriptions into AudioFormat's order. */
+struct AudioChannelLayout;
+void media_ios_order_channels(struct AudioChannelLayout *layout);
 /* vorbis.c's: a player of an Ogg Vorbis file, which AVPlayer can't play. The calls mean what the slot's
  * media_player_* do and upcall as they do; held: it keeps its place, whatever its app starts. The open
  * takes file over. */

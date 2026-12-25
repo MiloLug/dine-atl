@@ -1,421 +1,434 @@
-/*
- * Android MediaCodec implementation for Android Translation Layer
- *
- * Large part of the video decoding code was taken from https://git.sr.ht/~emersion/vaapi-decoder/tree/wayland/
- */
-
-#include <libavutil/frame.h>
-#include <libavutil/hwcontext.h>
-#include <libavutil/pixfmt.h>
-#include <stdio.h>
-
-#include <gdk/gdk.h>
-#include <gtk/gtk.h>
-
+/* SPDX-License-Identifier: MIT */
 #include <drm_fourcc.h>
+#include <gtk/gtk.h>
 #include <libavcodec/avcodec.h>
+#include <libavutil/cpu.h>
+#include <libavutil/hwcontext.h>
 #include <libavutil/hwcontext_drm.h>
-#include <libavutil/pixdesc.h>
 #include <libswscale/swscale.h>
-
-#include <stdlib.h>
+#include <stdatomic.h>
+#include <string.h>
 
 #include "../defines.h"
+#include "../generated_headers/android_media_MediaCodec.h"
 #include "../util.h"
+#include "../widgets/android_view_SurfaceView.h"
 #include "codec_data.h"
 #include "jni_calls.h"
-#include "../generated_headers/android_media_MediaCodec.h"
-#include "../../libandroid/native_window.h"
-#include "../widgets/android_view_SurfaceView.h"
-#include "jni.h"
 
-struct ATL_codec_context {
-	AVCodecContext *codec;
-	struct SwsContext *sws; // for software decoding
-	SurfaceViewWidget *surface_view_widget; // a reference; each scheduled frame holds its own
-	struct codec_data extradata;
+#define MAX_THREADS 4
+#define EXTRA_HW_FRAMES 10   // Java's 4 outputs, and what waits for its time or shows
+#define OUTPUT_SIZE (int)sizeof(AVFrame *) // what an output buffer holds
+
+/* Where a codec's frames show, shared with the frames that wait: the codec and the window may go first. */
+struct screen {
+	atomic_int refs;
+	GtkWidget *widget;      // the SurfaceView's; its last unref is GTK's thread's
+	atomic_bool no_dmabufs; // GTK or the driver refused one
 };
 
-static gboolean unref_widget(void *widget)
+struct codec {
+	const AVCodec *av_codec;
+	AVCodecContext *context;
+	int error; // the open's; the calls that move data return it
+	struct codec_data csd;
+	bool csd_due; // goes in front of the next packet taken
+	struct screen *screen;
+	struct SwsContext *scaler;
+};
+
+// one frame on its way to the screen; frame or texture
+struct shot {
+	struct screen *screen;
+	AVFrame *frame; // a hardware one
+	GdkTexture *texture;
+};
+
+static gboolean drop_screen(gpointer data)
 {
-	g_object_unref(widget);
+	struct screen *screen = data;
+	g_object_unref(screen->widget);
+	g_free(screen);
 	return G_SOURCE_REMOVE;
 }
 
-JNIEXPORT jlong JNICALL Java_android_media_MediaCodec_native_1constructor(JNIEnv *env, jobject this, jstring codec_name)
+static void screen_unref(struct screen *screen)
 {
-	const char *name = (*env)->GetStringUTFChars(env, codec_name, NULL);
-	const AVCodec *codec = avcodec_find_decoder_by_name(name);
-	(*env)->ReleaseStringUTFChars(env, codec_name, name);
-	if (!codec)
-		return 0;
-	AVCodecContext *codec_ctx = avcodec_alloc_context3(codec);
-
-	struct ATL_codec_context *ctx = calloc(1, sizeof(struct ATL_codec_context));
-	ctx->codec = codec_ctx;
-	return _INTPTR(ctx);
+	if (atomic_fetch_sub(&screen->refs, 1) == 1)
+		g_idle_add(drop_screen, screen);
 }
 
-/*
- * Helper functions for hardware accelerated video decoding using Wayland DMA-Buf protocol
- */
-
-static const struct {
-	uint32_t format;
-	int nb_layers;
-	uint32_t layers[AV_DRM_MAX_PLANES];
-} drm_format_map[] = {
-	{DRM_FORMAT_NV12, 2, {DRM_FORMAT_R8, DRM_FORMAT_GR88}},
-};
-
-static uint32_t get_drm_frame_format(const AVDRMFrameDescriptor *drm_frame_desc)
+static struct codec *get(jlong handle)
 {
-	if (drm_frame_desc->nb_layers == 1) {
-		return drm_frame_desc->layers[0].format;
-	}
-	for (size_t i = 0; i < ARRAY_SIZE(drm_format_map); i++) {
-		if (drm_format_map[i].nb_layers != drm_frame_desc->nb_layers) {
-			continue;
-		}
-		int match = 1;
-		for (int j = 0; j < drm_frame_desc->nb_layers; j++) {
-			match &= drm_frame_desc->layers[j].format == drm_format_map[i].layers[j];
-		}
-		if (match) {
-			return drm_format_map[i].format;
-		}
-	}
-	return DRM_FORMAT_INVALID;
+	return _PTR(handle);
 }
 
-static enum AVPixelFormat get_hw_format(AVCodecContext *ctx,
-                                        const enum AVPixelFormat *pix_fmts)
+static void set_colors(struct SwsContext *scaler, const AVFrame *frame)
 {
-	size_t i;
-	for (i = 0; pix_fmts[i] != AV_PIX_FMT_NONE; i++) {
-		if (pix_fmts[i] == AV_PIX_FMT_VAAPI || pix_fmts[i] == AV_PIX_FMT_DRM_PRIME) {
-			return pix_fmts[i];
-		}
-	}
-
-	fprintf(stderr, "Failed to find HW pixel format\n");
-	if (i > 0) {
-		printf("falling back to software decode\n");
-		return pix_fmts[i - 1]; // last pixel format should be for software decoding
-	}
-	return AV_PIX_FMT_NONE;
+	int space = frame->colorspace;
+	if (space == AVCOL_SPC_UNSPECIFIED || space == AVCOL_SPC_RGB)
+		space = frame->height >= 720 ? AVCOL_SPC_BT709 : AVCOL_SPC_SMPTE170M;
+	const int *to = sws_getCoefficients(SWS_CS_DEFAULT);
+	sws_setColorspaceDetails(scaler, sws_getCoefficients(space), frame->color_range == AVCOL_RANGE_JPEG, to, 1, 0, 1 << 16, 1 << 16);
 }
 
-struct render_frame_data {
-	AVFrame *frame;
-	GdkTexture *texture; // for software decoding
-	SurfaceViewWidget *surface_view_widget;
-	long release_time_ns; // wall-clock (monotonic, ns) at which the frame should be shown; 0 = now
-};
-
-// 5ms lead time (~0.5 vsync) to correct possible GTK + the Wayland compositor latency
-#define RENDER_LEAD_US (5000)
-
-// schedule a render so the frame reaches the screen by (or fractionally before) its release time
-static guint schedule_render(GSourceFunc render_fn, struct render_frame_data *data, GdkTexture *texture)
+// NULL: it can't be converted
+static GdkTexture *picture(struct SwsContext **scaler, const AVFrame *frame)
 {
-	gint64 delay_us = 0;
-	if (data->release_time_ns > 0)
-		delay_us = (data->release_time_ns - RENDER_LEAD_US * 1000 - g_get_monotonic_time() * 1000) / 1000; // all in ns
-	if (delay_us > 0)
-		return g_timeout_add_full(G_PRIORITY_DEFAULT_IDLE, MAX(delay_us / 1000, 1), render_fn, data, NULL);
-	return g_idle_add(render_fn, data);
-}
+	int width = frame->width, height = frame->height;
+	if (width <= 0 || height <= 0 || width > INT_MAX / 8)
+		return NULL;
+	*scaler = sws_getCachedContext(*scaler, width, height, frame->format, width, height, AV_PIX_FMT_RGB0, SWS_BILINEAR, NULL, NULL, NULL);
+	if (!*scaler)
+		return NULL;
+	set_colors(*scaler, frame);
 
-static void handle_dmabuftexture_destroy(void *data)
-{
-	AVFrame *drm_frame = data;
-	av_frame_free(&drm_frame);
-}
-
-// NULL: the frame is still the caller's
-static GdkTexture *import_drm_frame_desc_as_texture(const AVDRMFrameDescriptor *drm_frame_desc, int width, int height, AVFrame *drm_frame)
-{
-	// VA-API drivers may use separate layers with one plane each, or a single
-	// layer with multiple planes. We need to handle both.
-	uint32_t drm_format = get_drm_frame_format(drm_frame_desc);
-	if (drm_format == DRM_FORMAT_INVALID) {
-		fprintf(stderr, "Failed to get DRM frame format\n");
+	int stride = FFALIGN(width * 4, 64);
+	size_t size = (size_t)stride * height;
+	uint8_t *pixels = av_malloc(size);
+	if (!pixels)
+		return NULL;
+	if (sws_scale(*scaler, (const uint8_t *const *)frame->data, frame->linesize, 0, height, &pixels, &stride) != height) {
+		av_free(pixels);
 		return NULL;
 	}
+	GBytes *bytes = g_bytes_new_with_free_func(pixels, size, av_free, pixels);
+	GdkTexture *texture = gdk_memory_texture_new(width, height, GDK_MEMORY_R8G8B8X8, bytes, stride);
+	g_bytes_unref(bytes);
+	return texture;
+}
+
+// of a hardware frame, by a copy
+static GdkTexture *copied_picture(struct SwsContext **scaler, const AVFrame *frame)
+{
+	GdkTexture *texture = NULL;
+	AVFrame *copy = av_frame_alloc();
+	if (copy && av_hwframe_transfer_data(copy, frame, 0) >= 0 && av_frame_copy_props(copy, frame) >= 0)
+		texture = picture(scaler, copy);
+	av_frame_free(&copy);
+	return texture;
+}
+
+// one for all planes, where the driver exports each as a layer of its own; 0: unknown
+static uint32_t whole_fourcc(const AVFrame *frame, const AVDRMFrameDescriptor *drm)
+{
+	if (drm->nb_layers == 1)
+		return drm->layers[0].format;
+	if (!frame->hw_frames_ctx)
+		return 0;
+	switch (((AVHWFramesContext *)frame->hw_frames_ctx->data)->sw_format) {
+		case AV_PIX_FMT_NV12:
+			return DRM_FORMAT_NV12;
+		case AV_PIX_FMT_P010:
+			return DRM_FORMAT_P010;
+		case AV_PIX_FMT_P012:
+			return DRM_FORMAT_P012;
+		case AV_PIX_FMT_P016:
+			return DRM_FORMAT_P016;
+		case AV_PIX_FMT_YUV420P:
+			return DRM_FORMAT_YUV420;
+		default:
+			return 0;
+	}
+}
+
+static void describe_colors(GdkDmabufTextureBuilder *builder, const AVFrame *frame)
+{
+	int space = frame->colorspace;
+	if (space == AVCOL_SPC_UNSPECIFIED)
+		space = frame->height >= 720 ? AVCOL_SPC_BT709 : AVCOL_SPC_SMPTE170M;
+	GdkCicpParams *cicp = gdk_cicp_params_new();
+	gdk_cicp_params_set_color_primaries(cicp, AVCOL_PRI_BT709);
+	gdk_cicp_params_set_transfer_function(cicp, AVCOL_TRC_IEC61966_2_1);
+	gdk_cicp_params_set_matrix_coefficients(cicp, space);
+	gdk_cicp_params_set_range(cicp, frame->color_range == AVCOL_RANGE_JPEG ? GDK_CICP_RANGE_FULL : GDK_CICP_RANGE_NARROW);
+	GdkColorState *colors = gdk_cicp_params_build_color_state(cicp, NULL);
+	if (colors) { // else GTK goes by the format
+		gdk_dmabuf_texture_builder_set_color_state(builder, colors);
+		gdk_color_state_unref(colors);
+	}
+	g_object_unref(cicp);
+}
+
+static void free_frame(gpointer frame)
+{
+	av_frame_free((AVFrame **)&frame);
+}
+
+// over the hardware frame's own memory; NULL: the driver or GTK refuses. GTK's thread only.
+static GdkTexture *dmabuf_picture(GdkDisplay *display, const AVFrame *frame)
+{
+	AVFrame *mapped = av_frame_alloc(); // holds the hardware frame
+	if (!mapped)
+		return NULL;
+	mapped->format = AV_PIX_FMT_DRM_PRIME;
+	int result = frame->format == AV_PIX_FMT_DRM_PRIME ? av_frame_ref(mapped, frame) : av_hwframe_map(mapped, frame, AV_HWFRAME_MAP_READ);
+	if (result < 0) {
+		av_frame_free(&mapped);
+		return NULL;
+	}
+	const AVDRMFrameDescriptor *drm = (const AVDRMFrameDescriptor *)mapped->data[0];
+	uint32_t fourcc = whole_fourcc(frame, drm);
 	GdkDmabufTextureBuilder *builder = gdk_dmabuf_texture_builder_new();
-	gdk_dmabuf_texture_builder_set_display(builder, gdk_display_get_default());
-	int k = 0;
-	for (int i = 0; i < drm_frame_desc->nb_layers; i++) {
-		const AVDRMLayerDescriptor *drm_layer = &drm_frame_desc->layers[i];
-
-		for (int j = 0; j < drm_layer->nb_planes; j++) {
-			const AVDRMPlaneDescriptor *drm_plane = &drm_layer->planes[j];
-			const AVDRMObjectDescriptor *drm_object =
-			    &drm_frame_desc->objects[drm_plane->object_index];
-
-			gdk_dmabuf_texture_builder_set_modifier(builder, drm_object->format_modifier);
-			gdk_dmabuf_texture_builder_set_offset(builder, k, drm_plane->offset);
-			gdk_dmabuf_texture_builder_set_stride(builder, k, drm_plane->pitch);
-			gdk_dmabuf_texture_builder_set_fd(builder, k, drm_object->fd);
-			k++;
+	gdk_dmabuf_texture_builder_set_display(builder, display);
+	gdk_dmabuf_texture_builder_set_width(builder, frame->width);
+	gdk_dmabuf_texture_builder_set_height(builder, frame->height);
+	gdk_dmabuf_texture_builder_set_fourcc(builder, fourcc);
+	gdk_dmabuf_texture_builder_set_modifier(builder, drm->objects[0].format_modifier);
+	unsigned planes = 0;
+	for (int l = 0; l < drm->nb_layers; l++) {
+		for (int p = 0; p < drm->layers[l].nb_planes && planes < AV_DRM_MAX_PLANES; p++, planes++) {
+			const AVDRMPlaneDescriptor *plane = &drm->layers[l].planes[p];
+			gdk_dmabuf_texture_builder_set_fd(builder, planes, drm->objects[plane->object_index].fd);
+			gdk_dmabuf_texture_builder_set_offset(builder, planes, plane->offset);
+			gdk_dmabuf_texture_builder_set_stride(builder, planes, plane->pitch);
 		}
 	}
-	gdk_dmabuf_texture_builder_set_n_planes(builder, k);
-	gdk_dmabuf_texture_builder_set_width(builder, width);
-	gdk_dmabuf_texture_builder_set_height(builder, height);
-	gdk_dmabuf_texture_builder_set_fourcc(builder, drm_format);
+	gdk_dmabuf_texture_builder_set_n_planes(builder, planes);
+	describe_colors(builder, frame);
+
 	GError *error = NULL;
-	GdkTexture *texture = gdk_dmabuf_texture_builder_build(builder, handle_dmabuftexture_destroy, drm_frame, &error);
-	if (error) {
-		fprintf(stderr, "Failed to build texture: %s\n", error->message);
-		g_error_free(error);
-	}
+	GdkTexture *texture = fourcc && planes ? gdk_dmabuf_texture_builder_build(builder, free_frame, mapped, &error) : NULL;
+	if (!texture)
+		av_frame_free(&mapped);
+	if (error)
+		g_debug("MediaCodec: no dmabuf texture: %s", error->message);
+	g_clear_error(&error);
 	g_object_unref(builder);
 	return texture;
 }
 
-JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1video(JNIEnv *env, jobject this, jlong codec, jobject csd0, jobject csd1, jobject surface_obj)
+static gboolean show(gpointer data)
 {
-	struct ATL_codec_context *ctx = _PTR(codec);
-	AVCodecContext *codec_ctx = ctx->codec;
+	struct shot *shot = data;
+	struct screen *screen = shot->screen;
+	GtkWidget *view = gtk_widget_get_first_child(screen->widget); // none once the widget is disposed
+	if (!view)
+		return G_SOURCE_REMOVE;
+	if (shot->frame) {
+		shot->texture = dmabuf_picture(gtk_widget_get_display(view), shot->frame);
+		if (!shot->texture) {
+			struct SwsContext *scaler = NULL;
+			if (!atomic_exchange(&screen->no_dmabufs, true))
+				fprintf(stderr, "MediaCodec: a hardware frame can't be shown as it is; frames are copied\n");
+			shot->texture = copied_picture(&scaler, shot->frame);
+			sws_freeContext(scaler);
+		}
+	}
+	if (shot->texture)
+		surface_view_widget_set_texture(SURFACE_VIEW_WIDGET(view), g_steal_pointer(&shot->texture), FALSE);
+	return G_SOURCE_REMOVE;
+}
+
+static void free_shot(gpointer data)
+{
+	struct shot *shot = data;
+	av_frame_free(&shot->frame);
+	g_clear_object(&shot->texture);
+	screen_unref(shot->screen);
+	g_free(shot);
+}
+
+static gboolean dispatch(GSource *source, GSourceFunc callback, gpointer data)
+{
+	return callback(data);
+}
+
+// at time_ns on CLOCK_MONOTONIC, which is GLib's too; takes frame and texture
+static void show_at(struct screen *screen, AVFrame *frame, GdkTexture *texture, int64_t time_ns)
+{
+	static GSourceFuncs funcs = {.dispatch = dispatch};
+	struct shot *shot = g_new0(struct shot, 1);
+	atomic_fetch_add(&screen->refs, 1);
+	*shot = (struct shot){.screen = screen, .frame = frame, .texture = texture};
+	GSource *source = g_source_new(&funcs, sizeof(GSource));
+	g_source_set_callback(source, show, shot, free_shot);
+	g_source_set_ready_time(source, MAX(time_ns, 0) / 1000);
+	g_source_attach(source, NULL);
+	g_source_unref(source);
+}
+
+JNIEXPORT jlong JNICALL Java_android_media_MediaCodec_native_1constructor(JNIEnv *env, jobject this, jstring name)
+{
+	const char *chars = (*env)->GetStringUTFChars(env, name, NULL);
+	const AVCodec *av_codec = chars ? avcodec_find_decoder_by_name(chars) : NULL;
+	if (chars)
+		(*env)->ReleaseStringUTFChars(env, name, chars);
+	if (!av_codec || av_codec->type != AVMEDIA_TYPE_VIDEO)
+		return 0;
+	struct codec *codec = g_new0(struct codec, 1);
+	codec->av_codec = av_codec;
+	codec->error = AVERROR(EINVAL); // not started
+	codec->context = avcodec_alloc_context3(av_codec);
+	if (!codec->context) {
+		g_free(codec);
+		return 0;
+	}
+	return _INTPTR(codec);
+}
+
+static void append_csd(JNIEnv *env, struct codec_data *csd, jobject buffer)
+{
+	if (!buffer)
+		return;
 	jarray array_ref;
 	jbyte *array;
-
-	printf("Java_android_media_MediaCodec_native_1configure_video(%s)\n", codec_ctx->codec->name);
-
-	/* For some reason, using AVCodecContext.extradata doesn't work with livestreams.
-	   As a workaround, we inject the extradata into the first frame. */
-	jobject csd[] = {csd0, csd1};
-	for (size_t i = 0; i < ARRAY_SIZE(csd); i++) {
-		if (!csd[i])
-			continue;
-		int size = get_nio_buffer_size(env, csd[i]);
-		codec_data_append(&ctx->extradata, get_nio_buffer(env, csd[i], &array_ref, &array), size);
-		release_nio_buffer(env, array_ref, array);
-	}
-
-	int i = 0;
-	while (1) {
-		const AVCodecHWConfig *config = avcodec_get_hw_config(codec_ctx->codec, i);
-		if (!config) {
-			fprintf(stderr, "Decoder %s doesn't support pixel format VAAPI or DRM_PRIME\n",
-			        codec_ctx->codec->name);
-			break;
-		}
-
-		if ((config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) && (config->pix_fmt == AV_PIX_FMT_VAAPI || config->pix_fmt == AV_PIX_FMT_DRM_PRIME)) {
-			fprintf(stderr, "Selected pixel format %s\n", av_get_pix_fmt_name(config->pix_fmt));
-			codec_ctx->get_format = get_hw_format;
-
-			AVBufferRef *hw_device_ctx = NULL;
-			int ret = av_hwdevice_ctx_create(&hw_device_ctx, config->device_type, NULL, NULL, 0);
-			if (ret >= 0) {
-				codec_ctx->hw_device_ctx = hw_device_ctx;
-				break;
-			}
-		}
-
-		i++;
-	}
-
-	ctx->surface_view_widget = g_object_ref(SURFACE_VIEW_WIDGET(gtk_widget_get_first_child(_PTR(jc_get_Surface_widget(env, surface_obj)))));
-}
-
-JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1start(JNIEnv *env, jobject this, jlong codec)
-{
-	struct ATL_codec_context *ctx = _PTR(codec);
-	AVCodecContext *codec_ctx = ctx->codec;
-
-	if (avcodec_open2(codec_ctx, codec_ctx->codec, NULL) < 0) {
-		printf("Codec cannot be found");
-	}
-}
-
-JNIEXPORT jint JNICALL Java_android_media_MediaCodec_native_1queueInputBuffer(JNIEnv *env, jobject this, jlong codec, jobject buffer, jlong presentationTimeUs)
-{
-	jarray array_ref = NULL;
-	jbyte *array = NULL;
-	int ret;
-	struct ATL_codec_context *ctx = _PTR(codec);
-	AVCodecContext *codec_ctx = ctx->codec;
-	AVPacket *pkt = NULL;
-	if (buffer) { // buffer can be null if we're sending EOF
-		pkt = av_packet_alloc();
-		pkt->size = get_nio_buffer_size(env, buffer);
-		pkt->data = get_nio_buffer(env, buffer, &array_ref, &array);
-		if (ctx->extradata.size) {
-			codec_data_append(&ctx->extradata, pkt->data, pkt->size);
-			pkt->data = ctx->extradata.bytes;
-			pkt->size = ctx->extradata.size;
-		}
-		pkt->pts = presentationTimeUs;
-	}
-	ret = avcodec_send_packet(codec_ctx, pkt);
-	if (ret < 0 && ret != AVERROR(EAGAIN)) {
-		fprintf(stderr, "Error while sending packet: %d = %s\n", ret, av_err2str(ret));
-	}
-	if (buffer) {
-		release_nio_buffer(env, array_ref, array);
-		av_packet_free(&pkt);
-		free(ctx->extradata.bytes); // the decoder copied it
-		ctx->extradata = (struct codec_data){0};
-	}
-	return ret;
-}
-
-// 0, or FFmpeg's error: AVERROR(EAGAIN), AVERROR_EOF after the drain, any other for a broken packet
-JNIEXPORT jint JNICALL Java_android_media_MediaCodec_native_1dequeueOutputBuffer(JNIEnv *env, jobject this, jlong codec, jobject buffer, jobject buffer_info)
-{
-	struct ATL_codec_context *ctx = _PTR(codec);
-	AVFrame *frame = av_frame_alloc();
-	jarray array_ref;
-	jbyte *array;
-
-	int ret = avcodec_receive_frame(ctx->codec, frame);
-	if (ret < 0) {
-		av_frame_free(&frame);
-		return ret;
-	}
-
-	// copy frame pointer into data buffer to be read by releaseOutputBuffer function
-	uint8_t *raw_buffer = get_nio_buffer(env, buffer, &array_ref, &array);
-	*((AVFrame **)raw_buffer) = frame;
+	int size = get_nio_buffer_size(env, buffer);
+	const void *bytes = get_nio_buffer(env, buffer, &array_ref, &array);
+	if (bytes)
+		codec_data_append(csd, bytes, size);
 	release_nio_buffer(env, array_ref, array);
-	jc_set_MediaCodec_BufferInfo_flags(env, buffer_info, 0);
-	jc_set_MediaCodec_BufferInfo_presentationTimeUs(env, buffer_info, frame->pts);
-	jc_set_MediaCodec_BufferInfo_offset(env, buffer_info, 0);
-	jc_set_MediaCodec_BufferInfo_size(env, buffer_info, sizeof(AVFrame *));
+	clear_app_exception(env); // a read-only buffer's: the constructor in Java must get through
+}
+
+JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1video(JNIEnv *env, jobject this, jlong handle, jobject csd0, jobject csd1, jobject surface)
+{
+	struct codec *codec = get(handle);
+	if (codec->av_codec->id != AV_CODEC_ID_VP9) { // its CodecPrivate is not of the stream
+		append_csd(env, &codec->csd, csd0);
+		append_csd(env, &codec->csd, csd1);
+	}
+	codec->csd_due = codec->csd.size;
+	struct screen *screen = g_new0(struct screen, 1);
+	screen->refs = 1;
+	screen->widget = g_object_ref(_PTR(jc_get_Surface_widget(env, surface)));
+	codec->screen = screen;
+}
+
+// of the first kind that has a device here and frames GTK can take; else software decodes
+static void open_hardware(struct codec *codec)
+{
+	const AVCodecHWConfig *config;
+	for (int i = 0; (config = avcodec_get_hw_config(codec->av_codec, i)); i++) {
+		if (!(config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX))
+			continue;
+		if (config->device_type != AV_HWDEVICE_TYPE_VAAPI && config->device_type != AV_HWDEVICE_TYPE_DRM)
+			continue;
+		if (av_hwdevice_ctx_create(&codec->context->hw_device_ctx, config->device_type, NULL, NULL, 0) >= 0) {
+			codec->context->extra_hw_frames = EXTRA_HW_FRAMES;
+			return;
+		}
+	}
+}
+
+JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1start(JNIEnv *env, jobject this, jlong handle)
+{
+	struct codec *codec = get(handle);
+	codec->context->pkt_timebase = (AVRational){1, 1000000};
+	codec->context->thread_count = MIN(av_cpu_count(), MAX_THREADS);
+	codec->context->thread_type = FF_THREAD_SLICE; // each frame thread would hold a frame back
+	open_hardware(codec);
+	codec->error = avcodec_open2(codec->context, codec->av_codec, NULL);
+	if (codec->error == AVERROR(EAGAIN) || codec->error == AVERROR_EOF)
+		codec->error = AVERROR_UNKNOWN; // Java takes those two for a decoder that works
+	if (codec->error < 0)
+		fprintf(stderr, "MediaCodec: %s didn't open: %s\n", codec->av_codec->name, av_err2str(codec->error));
+	else
+		codec->error = 0;
+}
+
+// the codec data in front of the bytes, when it is due
+static int fill_packet(JNIEnv *env, struct codec *codec, AVPacket *packet, jobject buffer)
+{
+	size_t csd = codec->csd_due ? codec->csd.size : 0;
+	int size = get_nio_buffer_size(env, buffer);
+	int result = av_new_packet(packet, csd + size);
+	if (result < 0)
+		return result;
+	if (csd)
+		memcpy(packet->data, codec->csd.bytes, csd);
+	jarray array_ref;
+	jbyte *array;
+	const void *bytes = get_nio_buffer(env, buffer, &array_ref, &array);
+	if (bytes)
+		memcpy(packet->data + csd, bytes, size);
+	release_nio_buffer(env, array_ref, array);
+	return bytes ? 0 : AVERROR(EINVAL);
+}
+
+JNIEXPORT jint JNICALL Java_android_media_MediaCodec_native_1queueInputBuffer(JNIEnv *env, jobject this, jlong handle, jobject buffer, jlong time_us)
+{
+	struct codec *codec = get(handle);
+	if (codec->error)
+		return codec->error;
+	if (!buffer)
+		return avcodec_send_packet(codec->context, NULL);
+
+	AVPacket *packet = av_packet_alloc();
+	if (!packet)
+		return AVERROR(ENOMEM);
+	int result = fill_packet(env, codec, packet, buffer);
+	if (result >= 0) {
+		packet->pts = time_us;
+		result = avcodec_send_packet(codec->context, packet);
+		if (result != AVERROR(EAGAIN))
+			codec->csd_due = false;
+	}
+	av_packet_free(&packet);
+	return result;
+}
+
+JNIEXPORT jint JNICALL Java_android_media_MediaCodec_native_1dequeueOutputBuffer(JNIEnv *env, jobject this, jlong handle, jobject buffer, jobject info)
+{
+	struct codec *codec = get(handle);
+	if (codec->error)
+		return codec->error;
+	AVFrame *frame = av_frame_alloc();
+	if (!frame)
+		return AVERROR(ENOMEM);
+	int result = avcodec_receive_frame(codec->context, frame);
+	if (result < 0) {
+		av_frame_free(&frame);
+		return result;
+	}
+	memcpy((*env)->GetDirectBufferAddress(env, buffer), &frame, OUTPUT_SIZE);
+	jc_set_MediaCodec_BufferInfo_flags(env, info, 0);
+	jc_set_MediaCodec_BufferInfo_offset(env, info, 0);
+	jc_set_MediaCodec_BufferInfo_size(env, info, OUTPUT_SIZE);
+	jc_set_MediaCodec_BufferInfo_presentationTimeUs(env, info, frame->pts != AV_NOPTS_VALUE ? frame->pts : 0);
 	return 0;
 }
 
-// callback to perform wayland stuff on main thread
-static gboolean render_frame(void *data)
+JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1releaseOutputBuffer(JNIEnv *env, jobject this, jlong handle, jobject buffer, jboolean render, jlong time_ns)
 {
-	struct render_frame_data *d = (struct render_frame_data *)data;
-	AVFrame *frame = d->frame;
-	int ret;
-
-	AVFrame *drm_frame;
-	if (frame->format != AV_PIX_FMT_DRM_PRIME) {
-		drm_frame = av_frame_alloc();
-		drm_frame->format = AV_PIX_FMT_DRM_PRIME;
-		drm_frame->hw_frames_ctx = av_buffer_ref(frame->hw_frames_ctx);
-
-		// Convert the VA-API frame into a DMA-BUF frame
-		ret = av_hwframe_map(drm_frame, frame, 0);
-		if (ret < 0) {
-			fprintf(stderr, "Failed to map frame: %s\n", av_err2str(ret));
-			av_frame_free(&drm_frame);
-			av_frame_free(&frame);
-			g_object_unref(d->surface_view_widget);
-			free(d);
-			return G_SOURCE_REMOVE;
-		}
-		av_frame_free(&frame);
-	} else {
-		drm_frame = frame;
-	}
-
-	AVDRMFrameDescriptor *drm_frame_desc = (void *)drm_frame->data[0];
-
-	GdkTexture *texture = import_drm_frame_desc_as_texture(drm_frame_desc, drm_frame->width, drm_frame->height, drm_frame);
-	if (texture)
-		surface_view_widget_set_texture(d->surface_view_widget, texture, FALSE);
-	else
-		av_frame_free(&drm_frame);
-	g_object_unref(d->surface_view_widget);
-	free(d);
-
-	return G_SOURCE_REMOVE;
-}
-
-static gboolean render_texture(void *data)
-{
-	struct render_frame_data *d = (struct render_frame_data *)data;
-
-	surface_view_widget_set_texture(d->surface_view_widget, d->texture, FALSE);
-	g_object_unref(d->surface_view_widget);
-	free(d);
-	return G_SOURCE_REMOVE;
-}
-
-JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1releaseOutputBuffer(JNIEnv *env, jobject this, jlong codec, jobject buffer, jboolean render, jlong presentationTimeNs)
-{
-	struct ATL_codec_context *ctx = _PTR(codec);
-	jarray array_ref;
-	jbyte *array;
+	struct codec *codec = get(handle);
+	void *address = (*env)->GetDirectBufferAddress(env, buffer);
 	AVFrame *frame;
-
-	AVFrame **raw_buffer = get_nio_buffer(env, buffer, &array_ref, &array);
-	frame = *raw_buffer;
-	*raw_buffer = NULL;
-	release_nio_buffer(env, array_ref, array);
-
+	memcpy(&frame, address, OUTPUT_SIZE);
+	memset(address, 0, OUTPUT_SIZE);
 	if (!frame)
 		return;
-
 	if (!render) {
-		fprintf(stderr, "skipping %dx%d frame!\n", frame->width, frame->height);
 		av_frame_free(&frame);
 		return;
 	}
-
-	if (!frame->hw_frames_ctx) {
-		const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(frame->format);
-		enum AVPixelFormat gdk_pix_fmt;
-		GdkMemoryFormat gdk_mem_fmt;
-		int stride;
-		if (desc != NULL && (desc->flags & AV_PIX_FMT_FLAG_ALPHA)) {
-			gdk_pix_fmt = AV_PIX_FMT_RGBA;
-			gdk_mem_fmt = GDK_MEMORY_R8G8B8A8;
-			stride = frame->width * 4;
-		} else {
-			gdk_pix_fmt = AV_PIX_FMT_RGB24;
-			gdk_mem_fmt = GDK_MEMORY_R8G8B8;
-			stride = frame->width * 3;
-		}
-
-		// use swscale to convert YUV to RGB
-		ctx->sws = sws_getCachedContext(ctx->sws, frame->width, frame->height, frame->format,
-		                                frame->width, frame->height, gdk_pix_fmt, 0, NULL, NULL, NULL);
-		guchar *data_rgb = g_try_malloc0(frame->height * stride);
-		sws_scale(ctx->sws, (const uint8_t *const *)frame->data, frame->linesize, 0,
-		          frame->height, (uint8_t *[1]){data_rgb}, (int[1]){stride});
-
-		GBytes *bytes = g_bytes_new_take(data_rgb, frame->height * stride);
-		GdkTexture *texture = gdk_memory_texture_new(frame->width, frame->height, gdk_mem_fmt, bytes, stride);
-		struct render_frame_data *data = malloc(sizeof(struct render_frame_data));
-		data->texture = texture;
-		data->surface_view_widget = g_object_ref(ctx->surface_view_widget);
-		data->release_time_ns = presentationTimeNs;
-		schedule_render(render_texture, data, texture);
-		g_bytes_unref(bytes);
-		av_frame_free(&frame);
+	bool hardware = frame->hw_frames_ctx || frame->format == AV_PIX_FMT_DRM_PRIME;
+	if (hardware && !atomic_load(&codec->screen->no_dmabufs)) {
+		show_at(codec->screen, frame, NULL, time_ns);
 		return;
 	}
-
-	struct render_frame_data *data = malloc(sizeof(struct render_frame_data));
-	data->frame = frame;
-	data->release_time_ns = presentationTimeNs;
-	data->surface_view_widget = g_object_ref(ctx->surface_view_widget);
-	schedule_render(render_frame, data, NULL);
+	GdkTexture *texture = hardware ? copied_picture(&codec->scaler, frame) : picture(&codec->scaler, frame);
+	av_frame_free(&frame);
+	if (texture)
+		show_at(codec->screen, NULL, texture, time_ns);
 }
 
-JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1flush(JNIEnv *env, jobject this, jlong codec)
+JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1flush(JNIEnv *env, jobject this, jlong handle)
 {
-	struct ATL_codec_context *ctx = _PTR(codec);
-	avcodec_flush_buffers(ctx->codec);
+	struct codec *codec = get(handle);
+	if (codec->error)
+		return;
+	avcodec_flush_buffers(codec->context);
+	codec->csd_due = codec->csd.size;
 }
 
-JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1release(JNIEnv *env, jobject this, jlong codec)
+JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1release(JNIEnv *env, jobject this, jlong handle)
 {
-	struct ATL_codec_context *ctx = _PTR(codec);
-	sws_freeContext(ctx->sws);
-	free(ctx->extradata.bytes);
-	// this may be the finalizer's thread, and the last reference takes the widget apart
-	if (ctx->surface_view_widget)
-		g_idle_add(unref_widget, ctx->surface_view_widget);
-	avcodec_free_context(&ctx->codec);
-	free(ctx);
+	struct codec *codec = get(handle);
+	avcodec_free_context(&codec->context);
+	sws_freeContext(codec->scaler);
+	free(codec->csd.bytes);
+	if (codec->screen)
+		screen_unref(codec->screen);
+	g_free(codec);
 }

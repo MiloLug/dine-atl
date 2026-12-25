@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -56,12 +57,14 @@ static uint64_t written;
 static int fake_rate, fake_channels, starved, hurry = 4;
 static float fake_left, fake_right;
 static atomic_int opens, closes, lag; // lag: frames the device holds, also once it ran dry, as pulse's
+static atomic_int open_ms; // how long the device takes to open
 static atomic_bool no_device;
 
 struct media_out *media_out_open(int rate, int channels, enum media_encoding encoding, int buffer_frames)
 {
 	if (no_device)
 		return NULL;
+	sleep_ms(open_ms);
 	check(encoding == MEDIA_ENCODING_PCM_FLOAT, "the stream takes floats");
 	opens++;
 	pthread_mutex_lock(&lock);
@@ -411,6 +414,50 @@ static void pauses(const char *path)
 	close_player(player);
 }
 
+static long switches(void)
+{
+	struct rusage usage;
+	getrusage(RUSAGE_SELF, &usage);
+	return usage.ru_nvcsw;
+}
+
+static void rests(const char *path)
+{
+	struct media_player *player = prepare(path);
+	sleep_ms(300);
+	long before = switches();
+	sleep_ms(1000);
+	check(switches() - before < 25, "a prepared player with its stock sleeps");
+	media_player_start(player);
+	sleep_ms(100);
+	media_player_pause(player);
+	sleep_ms(300);
+	before = switches();
+	sleep_ms(1000);
+	check(switches() - before < 25, "and so does a paused one");
+	media_player_start(player);
+	check(reaches(&completed, 1, 5000) && written == 3 * RATE, "a start wakes it");
+	close_player(player);
+}
+
+static void slow_device(const char *path)
+{
+	open_ms = 600;
+	struct media_player *player = prepare(path);
+	media_player_start(player);
+	sleep_ms(100);
+	int64_t since = now_ms();
+	media_player_position(player);
+	media_player_pause(player);
+	check(now_ms() - since < 200, "calls don't wait for the device to open");
+	sleep_ms(800);
+	check(written == 0, "nothing plays after the pause");
+	media_player_start(player);
+	check(reaches(&completed, 1, 5000) && written == RATE / 2 && follows(0, 0, RATE / 2), "it plays whole on the device that opened meanwhile");
+	close_player(player);
+	open_ms = 0;
+}
+
 static void loops(const char *path)
 {
 	hurry = 1;
@@ -468,6 +515,19 @@ static void loops(const char *path)
 	media_player_loop(player, false);
 	check(reaches(&completed, 1, 2000) && media_player_position(player) == 40, "it ends too");
 	close_player(player);
+
+	// GStreamer now and then lost a round's seek, in one player of some twenty
+	bool all_end = true;
+	for (int i = 0; i < 30 && all_end; i++) {
+		player = prepare(blink);
+		media_player_loop(player, true);
+		media_player_start(player);
+		sleep_ms(200 + i);
+		media_player_loop(player, false);
+		all_end = reaches(&completed, 1, 2000);
+		close_player(player);
+	}
+	check(all_end, "no round is lost");
 	hurry = 4;
 }
 
@@ -538,6 +598,12 @@ static void broken(void)
 	put(file, 26, 4);
 	fclose(file);
 	fails(path, MEDIA_PLAYER_ERROR_MALFORMED);
+	wav(path, RATE);
+	file = fopen(path, "r+b");
+	fseek(file, 22, SEEK_SET);
+	put(file, 0, 2); // no channels
+	fclose(file);
+	fails(path, MEDIA_PLAYER_ERROR_MALFORMED);
 
 	unlink(path);
 }
@@ -547,6 +613,18 @@ static void odd(const char *path)
 	// no length in the file
 	make("-f lavfi -i sine=frequency=440:sample_rate=44100:duration=3 -c:a libmp3lame -b:a 96k -write_xing 0 plain.mp3");
 	plays_whole(in_dir("plain.mp3"), 3030, 44100, 133632, 1152);
+	// the guess from its loud start is too short
+	make("-f lavfi -i 'aevalsrc=if(lt(t\\,1)\\,random(0)\\,0):s=44100:d=6' -c:a libmp3lame -q:a 0 -write_xing 0 guessed.mp3");
+	struct media_player *guessed = prepare(in_dir("guessed.mp3"));
+	check(duration > 0 && duration < 5000, "a guessed length");
+	media_player_start(guessed);
+	int furthest = 0;
+	for (int64_t since = now_ms(); !completed && now_ms() - since < 5000; sleep_ms(1)) {
+		int at = media_player_position(guessed);
+		furthest = at > furthest ? at : furthest;
+	}
+	check(completed && furthest == duration, "the place never passes the length");
+	close_player(guessed);
 	make("-f lavfi -i testsrc=size=160x120:rate=10:duration=1 -c:v libx264 -pix_fmt yuv420p mute.mp4");
 	plays_whole(in_dir("mute.mp4"), 1000, 48000, 48000, 0);
 	make("-f lavfi -i testsrc=size=160x120 -frames:v 1 picture.png");
@@ -619,13 +697,15 @@ static void odd(const char *path)
 	no_device = false;
 }
 
-/* The server: files of dir. hang: it takes requests and answers none; no_ranges: it doesn't know them;
- * slow: a body comes at 80 % of the wav's own pace; cut: bytes of a body after which it breaks off, and
- * refuses what comes then. */
+/* The server: files of dir. */
 
 static int port;
-static atomic_bool hang, no_ranges, slow;
-static atomic_int cut, hung, left_hung, requests;
+static atomic_bool hang;          // it takes requests and answers none
+static atomic_bool no_ranges;     // it doesn't know them
+static atomic_bool silent_ranges; // it honours them and says so nowhere
+static atomic_bool slow;          // a body comes at 80 % of the wav's own pace
+static atomic_int cut;            // bytes of a body after which it breaks off, and refuses what comes then
+static atomic_int hung, left_hung, requests;
 static char last_request[4096]; // under lock
 
 static void answer(int peer)
@@ -664,10 +744,10 @@ static void answer(int peer)
 	if (range && !no_ranges) {
 		sscanf(range + 15, "%ld-%ld", &from, &to);
 		snprintf(header, sizeof(header), "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes %ld-%ld/%ld\r\n"
-		         "Accept-Ranges: bytes\r\nContent-Length: %ld\r\nConnection: close\r\n\r\n", from, to, size, to - from + 1);
+		         "%sContent-Length: %ld\r\nConnection: close\r\n\r\n", from, to, size, silent_ranges ? "" : "Accept-Ranges: bytes\r\n", to - from + 1);
 	} else {
 		snprintf(header, sizeof(header), "HTTP/1.1 200 OK\r\n%sContent-Length: %ld\r\nConnection: close\r\n\r\n",
-		         no_ranges ? "" : "Accept-Ranges: bytes\r\n", size);
+		         no_ranges || silent_ranges ? "" : "Accept-Ranges: bytes\r\n", size);
 	}
 	send(peer, header, strlen(header), MSG_NOSIGNAL);
 	fseek(file, from, SEEK_SET);
@@ -740,6 +820,9 @@ static bool requested(const char *header)
 static void http(void)
 {
 	const char *cookies[] = {"id=7; path=/", "elsewhere=1; domain=example.org", "deep=1; path=/deep", "b=2", NULL};
+	// qtdemux jumps over a sound this large to the index behind it
+	make("-f lavfi -i anoisesrc=sample_rate=48000:duration=5 -ac 2 -c:a aac -b:a 512k noise.m4a");
+	make("-stream_loop 45 -i noise.m4a -c copy index_last.mp4");
 	struct media_player *player = open_source(&(struct media_player_source){url("long.wav"), "Dine test", cookies});
 	check(reaches(&prepared, 1, 10000), "http is prepared");
 	check(near(duration, 3000, 1), "an http file's duration");
@@ -770,6 +853,17 @@ static void http(void)
 	check(reaches(&seeked, 1, 2000) && !errors, "a seek it can't do still ends");
 	close_player(player);
 	no_ranges = false;
+
+	silent_ranges = true;
+	player = prepare(url("half.wav"));
+	check(one_speed, "no word of ranges, and none was asked for");
+	close_player(player);
+	player = prepare(url("index_last.mp4"));
+	check(!one_speed, "an answered range shows that it can seek");
+	media_player_seek(player, 500, MEDIA_PLAYER_SEEK_CLOSEST);
+	check(reaches(&seeked, 1, 5000) && near(media_player_position(player), 500, 2), "and it does");
+	close_player(player);
+	silent_ranges = false;
 
 	fails(url("missing.wav"), MEDIA_PLAYER_ERROR_IO);
 	make("-f lavfi -i sine=duration=1 -c:a g723_1 -ar 8000 -ac 1 -b:a 6300 undecoded.mkv");
@@ -832,6 +926,7 @@ static void breaks_off(void)
 	check(reaches(&errors, 1, 30000), "a stream that breaks off fails");
 	check(extra == MEDIA_PLAYER_ERROR_IO && errors == 1 && !completed, "with an error, not an end");
 	check(near(written, 3 * RATE / 2, RATE / 10) && follows(0, 0, RATE), "after what came");
+	check(percent > 0 && percent < 60, "and is never told as buffered whole");
 	close_player(player);
 	cut = 0;
 }
@@ -882,6 +977,8 @@ int main(void)
 	seeks(in_dir("long.wav"));
 	seek_modes();
 	pauses(in_dir("half.wav"));
+	rests(in_dir("long.wav"));
+	slow_device(in_dir("half.wav"));
 	loops(in_dir("half.wav"));
 	speeds(in_dir("long.wav"));
 	broken();

@@ -7,10 +7,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#undef android_media_AudioTrack_GAIN_MIN
-#define android_media_AudioTrack_GAIN_MIN 0.0f
-#undef android_media_AudioTrack_GAIN_MAX
-#define android_media_AudioTrack_GAIN_MAX 1.0f
 #undef android_media_AudioTrack_PLAYSTATE_STOPPED
 #define android_media_AudioTrack_PLAYSTATE_STOPPED 1L
 #undef android_media_AudioTrack_PLAYSTATE_PAUSED
@@ -49,6 +45,10 @@ extern "C" {
 #define android_media_AudioTrack_PERFORMANCE_MODE_LOW_LATENCY 1L
 #undef android_media_AudioTrack_PERFORMANCE_MODE_POWER_SAVING
 #define android_media_AudioTrack_PERFORMANCE_MODE_POWER_SAVING 2L
+#undef android_media_AudioTrack_GAIN_MIN
+#define android_media_AudioTrack_GAIN_MIN 0.0f
+#undef android_media_AudioTrack_GAIN_MAX
+#define android_media_AudioTrack_GAIN_MAX 1.0f
 #undef android_media_AudioTrack_OUT_CHANNEL_COUNT_MAX
 #define android_media_AudioTrack_OUT_CHANNEL_COUNT_MAX 8L
 #undef android_media_AudioTrack_SUPPORTED_OUT_CHANNELS
@@ -61,10 +61,6 @@ extern "C" {
 #define android_media_AudioTrack_NATIVE_PAUSED 2L
 #undef android_media_AudioTrack_NATIVE_FLUSHED
 #define android_media_AudioTrack_NATIVE_FLUSHED 3L
-#undef android_media_AudioTrack_POLL_MIN_MS
-#define android_media_AudioTrack_POLL_MIN_MS 2L
-#undef android_media_AudioTrack_POLL_MAX_MS
-#define android_media_AudioTrack_POLL_MAX_MS 20L
 /*
  * Class:     android_media_AudioTrack
  * Method:    native_open
@@ -96,38 +92,6 @@ JNIEXPORT void JNICALL Java_android_media_AudioTrack_native_1drop
  */
 JNIEXPORT void JNICALL Java_android_media_AudioTrack_native_1release
   (JNIEnv *, jclass, jlong);
-
-/*
- * Class:     android_media_AudioTrack
- * Method:    native_write_byte
- * Signature: (J[BIIIIZZ)I
- */
-JNIEXPORT jint JNICALL Java_android_media_AudioTrack_native_1write_1byte
-  (JNIEnv *, jclass, jlong, jbyteArray, jint, jint, jint, jint, jboolean, jboolean);
-
-/*
- * Class:     android_media_AudioTrack
- * Method:    native_write_short
- * Signature: (J[SIIIZZ)I
- */
-JNIEXPORT jint JNICALL Java_android_media_AudioTrack_native_1write_1short
-  (JNIEnv *, jclass, jlong, jshortArray, jint, jint, jint, jboolean, jboolean);
-
-/*
- * Class:     android_media_AudioTrack
- * Method:    native_write_float
- * Signature: (J[FIIIZZ)I
- */
-JNIEXPORT jint JNICALL Java_android_media_AudioTrack_native_1write_1float
-  (JNIEnv *, jclass, jlong, jfloatArray, jint, jint, jint, jboolean, jboolean);
-
-/*
- * Class:     android_media_AudioTrack
- * Method:    native_write_native_bytes
- * Signature: (JLjava/nio/ByteBuffer;IIIIZZ)I
- */
-JNIEXPORT jint JNICALL Java_android_media_AudioTrack_native_1write_1native_1bytes
-  (JNIEnv *, jclass, jlong, jobject, jint, jint, jint, jint, jboolean, jboolean);
 
 /*
  * Class:     android_media_AudioTrack
@@ -187,6 +151,22 @@ JNIEXPORT jboolean JNICALL Java_android_media_AudioTrack_native_1timestamp
 
 /*
  * Class:     android_media_AudioTrack
+ * Method:    native_volume
+ * Signature: (JFF)V
+ */
+JNIEXPORT void JNICALL Java_android_media_AudioTrack_native_1volume
+  (JNIEnv *, jclass, jlong, jfloat, jfloat);
+
+/*
+ * Class:     android_media_AudioTrack
+ * Method:    native_position
+ * Signature: (J)I
+ */
+JNIEXPORT jint JNICALL Java_android_media_AudioTrack_native_1position
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_media_AudioTrack
  * Method:    native_set_position
  * Signature: (JI)Z
  */
@@ -203,11 +183,35 @@ JNIEXPORT jboolean JNICALL Java_android_media_AudioTrack_native_1set_1loop
 
 /*
  * Class:     android_media_AudioTrack
- * Method:    native_volume
- * Signature: (JFF)V
+ * Method:    native_write_byte
+ * Signature: (J[BIIIIZZ)I
  */
-JNIEXPORT void JNICALL Java_android_media_AudioTrack_native_1volume
-  (JNIEnv *, jclass, jlong, jfloat, jfloat);
+JNIEXPORT jint JNICALL Java_android_media_AudioTrack_native_1write_1byte
+  (JNIEnv *, jclass, jlong, jbyteArray, jint, jint, jint, jint, jboolean, jboolean);
+
+/*
+ * Class:     android_media_AudioTrack
+ * Method:    native_write_short
+ * Signature: (J[SIIIIZZ)I
+ */
+JNIEXPORT jint JNICALL Java_android_media_AudioTrack_native_1write_1short
+  (JNIEnv *, jclass, jlong, jshortArray, jint, jint, jint, jint, jboolean, jboolean);
+
+/*
+ * Class:     android_media_AudioTrack
+ * Method:    native_write_float
+ * Signature: (J[FIIIIZZ)I
+ */
+JNIEXPORT jint JNICALL Java_android_media_AudioTrack_native_1write_1float
+  (JNIEnv *, jclass, jlong, jfloatArray, jint, jint, jint, jint, jboolean, jboolean);
+
+/*
+ * Class:     android_media_AudioTrack
+ * Method:    native_write_direct
+ * Signature: (JLjava/nio/ByteBuffer;IIIIZZ)I
+ */
+JNIEXPORT jint JNICALL Java_android_media_AudioTrack_native_1write_1direct
+  (JNIEnv *, jclass, jlong, jobject, jint, jint, jint, jint, jboolean, jboolean);
 
 #ifdef __cplusplus
 }

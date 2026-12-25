@@ -498,6 +498,7 @@ static void sounds(void)
 	media_extractor_close(extractor);
 	samples = samples_of(made("tone.flac"), 1, 0);
 	check(samples->n == file.n && samples->bytes == file.size && !memcmp(samples->data, file.first, file.size), "every packet");
+	sound_seeks(raw("tags_flac.flac"), 1, 0);
 
 	subject = "vorbis";
 	remux(raw("blip_ogg.ogg"), made("blip.mkv"), "matroska", NULL);
@@ -604,6 +605,139 @@ static void hevc(void)
 	extractor = opened(made("hevc.mp4"), 1, &formats);
 	check(formats->csd[0].size == sizeof(csd) - 7, "a set that reaches past the end is left out");
 	media_extractor_close(extractor);
+}
+
+// by another name, as long as the first
+static void rename_all(uint8_t *bytes, size_t size, const char *from, const char *to)
+{
+	int n = 0;
+	for (size_t i = 0; i + 4 <= size; i++) {
+		if (!memcmp(bytes + i, from, 4)) {
+			memcpy(bytes + i, to, 4);
+			n++;
+		}
+	}
+	check(n > 0, "the atom to rename");
+}
+
+static void no_known_track(void)
+{
+	static uint8_t bytes[64 * 1024];
+	subject = "ALAC";
+	size_t size = read_file(raw("tags_m4a.m4a"), bytes, sizeof(bytes));
+	rename_all(bytes, size, "mp4a", "alac");
+	rename_all(bytes, size, "esds", "free");
+	write_file(made("alac.m4a"), bytes, size);
+	const struct media_track_format *formats;
+	media_extractor_close(opened(made("alac.m4a"), 0, &formats));
+	struct media_metadata *found = media_metadata_open(made("alac.m4a"));
+	check(found && found->title && !strcmp(found->title, "Dine t\xc3\xa4g") && found->picture_size == 96, "its title and cover");
+	check(found && found->mime && !strcmp(found->mime, "audio/mp4") && !found->audio && near(found->duration_us, 200000, 50000), "its type and length");
+	if (found)
+		media_metadata_close(found);
+}
+
+static void video_times(void)
+{
+	static const uint8_t picture[] = {0, 0, 1, 0xb6, 0x10};
+	struct made_packet packets[10];
+	AVCodecParameters *params = parameters(AVMEDIA_TYPE_VIDEO, AV_CODEC_ID_MPEG4, NULL, 0);
+	params->width = params->height = 64;
+
+	subject = "video with an edit list";
+	for (int i = 0; i < N(packets); i++)
+		packets[i] = (struct made_packet){picture, sizeof(picture), 1};
+	mux(made("edited.mp4"), "mp4", params, 10, -5, packets, N(packets));
+	struct samples *samples = samples_of(made("edited.mp4"), 1, 0);
+	check(samples->n == N(packets), "the samples before the edit too");
+	for (int i = 0; i < samples->n; i++)
+		check(samples->time_us[i] == (i > 5 ? (i - 5) * 100000 : 0), "times from the edit on");
+
+	subject = "video of a variable rate";
+	for (int i = 0; i < N(packets); i++)
+		packets[i].duration = i % 2 ? 1 : 5;
+	mux(made("variable.mp4"), "mp4", params, 30, 0, packets, N(packets));
+	const struct media_track_format *formats;
+	struct media_extractor *extractor = opened(made("variable.mp4"), 1, &formats);
+	check(formats->frame_rate == 10, "samples over duration");
+	media_extractor_close(extractor);
+	avcodec_parameters_free(&params);
+}
+
+static long long bytes_read(void)
+{
+	long long bytes = 0;
+	FILE *io = fopen("/proc/self/io", "r");
+	if (!io || fscanf(io, "rchar: %lld", &bytes) != 1)
+		must(AVERROR(EIO));
+	fclose(io);
+	return bytes;
+}
+
+// n packets of packet_us in the size bytes at data, many times; a seek back reads at most 1/part of the file
+static void long_sound(const char *name, const void *data, size_t size, int n, double packet_us, int part)
+{
+	enum { TIMES = 400 };
+	subject = name;
+	FILE *out = fopen(made(name), "wb");
+	for (int i = 0; i < TIMES; i++)
+		fwrite(data, 1, size, out);
+	fclose(out);
+	const struct media_track_format *formats;
+	struct media_extractor *extractor = opened(made(name), 1, &formats);
+	struct media_track *track = media_track_open(extractor, 0);
+	long long whole = TIMES * (long long)size, before = bytes_read();
+	// between two packets
+	double far = packet_us * ((int)(n * TIMES * 0.9) + 0.5), near = packet_us * ((int)(n * TIMES * 0.6) + 0.5);
+	double at = seek(track, (int64_t)far, MEDIA_PLAYER_SEEK_PREVIOUS_SYNC);
+	check(at <= far && at > far - 2 * packet_us, "the packet before");
+	check(bytes_read() - before < whole, "one pass at most");
+	before = bytes_read();
+	at = seek(track, (int64_t)near, MEDIA_PLAYER_SEEK_PREVIOUS_SYNC);
+	check(at <= near && at > near - 2 * packet_us, "the packet before, going back");
+	check(bytes_read() - before < whole / part, "with no more than it needs");
+	media_track_close(track);
+	media_extractor_close(extractor);
+}
+
+// where a jump lands inside a frame: a seek gives the packet that a read from the start has there
+static void program_stream(void)
+{
+	static uint8_t bytes[64 * 1024];
+	subject = "long.mpg";
+	char from[512];
+	snprintf(from, sizeof(from), "%s", made("long.mp3"));
+	remux(from, made("long.mpg"), "mpeg", NULL);
+	const struct media_track_format *formats;
+	struct media_extractor *extractor = opened(made("long.mpg"), 1, &formats);
+	struct media_track *reading = media_track_open(extractor, 0), *seeking = media_track_open(extractor, 0);
+	struct media_sample sample, there;
+	for (int64_t target = 20500000; target < 200000000; target += 20500000) {
+		int64_t time_us = -1;
+		size_t size = 0;
+		while (media_track_read(reading, &sample) == MEDIA_TRACK_SAMPLE && sample.time_us <= target) {
+			time_us = sample.time_us;
+			size = FFMIN(sample.size, sizeof(bytes));
+			memcpy(bytes, sample.data, size);
+		}
+		media_track_seek(seeking, target, MEDIA_PLAYER_SEEK_PREVIOUS_SYNC);
+		check(media_track_read(seeking, &there) == MEDIA_TRACK_SAMPLE && there.time_us == time_us && there.size == size
+		          && !memcmp(there.data, bytes, size),
+		      "the packet before");
+	}
+	media_track_close(reading);
+	media_track_close(seeking);
+	media_extractor_close(extractor);
+}
+
+static void long_sounds(void)
+{
+	static uint8_t adts[64 * 1024];
+	load("packets_mp3.bin", 1152);
+	long_sound("long.mp3", file.first, file.size, file.n, 1152 * 1e6 / file.rate, 10);
+	size_t size = read_file(made("tone.aac"), adts, sizeof(adts));
+	long_sound("long.aac", adts, size, samples_of(made("tone.aac"), 1, 0)->n, 1024 * 1e6 / 44100, 1);
+	program_stream();
 }
 
 static void others(void)
@@ -733,12 +867,16 @@ int main(void)
 	sounds();
 	pcm();
 	hevc();
+	no_known_track();
+	video_times();
+	long_sounds();
 	others();
 	metadata();
 	subject = "at the end";
 	check(open_files() == files, "every file is closed");
 	static const char *const FILES[] = {"clip.mkv", "fragmented.mp4", "clip.ts", "tone.aac", "tone.opus", "tone.flac", "blip.mkv", "u8.wav", "s24.wav",
-	                                    "s32.wav", "f32.wav", "f32-2.wav", "s16be.mov", "hevc.mp4", "empty", "junk", "list.m3u8", "cut.mp3", "edited.m4a", "large.wav", "tone.webm"};
+	                                    "s32.wav", "f32.wav", "f32-2.wav", "s16be.mov", "hevc.mp4", "empty", "junk", "list.m3u8", "cut.mp3", "edited.m4a", "large.wav", "tone.webm",
+	                                    "alac.m4a", "edited.mp4", "variable.mp4", "long.mp3", "long.aac", "long.mpg"};
 	for (int i = 0; i < N(FILES); i++)
 		unlink(made(FILES[i]));
 	rmdir(dir);

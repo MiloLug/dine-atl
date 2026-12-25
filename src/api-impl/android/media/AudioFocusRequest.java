@@ -12,15 +12,22 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From media/java/android/media/AudioFocusRequest.java at android-17.0.0_r2, modified.
  */
 
 package android.media;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.annotation.SystemApi;
+import android.annotation.TestApi;
 import android.media.AudioManager.OnAudioFocusChangeListener;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.ravenwood.annotation.RavenwoodKeepWholeClass;
 
 /**
  * A class to encapsulate information about an audio focus request.
@@ -36,8 +43,8 @@ import android.os.Looper;
  * but there is only one the user would really listen to (focus on), while the other plays in
  * the background. An example of this is driving directions being spoken while music plays at
  * a reduced volume (a.k.a. ducking).
- * <p>When an application requests audio focus, it expresses its intention to “own” audio focus to
- * play audio. Let’s review the different types of focus requests, the return value after a request,
+ * <p>When an application requests audio focus, it expresses its intention to "own" audio focus to
+ * play audio. Let's review the different types of focus requests, the return value after a request,
  * and the responses to a loss.
  * <p class="note">Note: applications should not play anything until granted focus.</p>
  *
@@ -48,7 +55,7 @@ import android.os.Looper;
  * <li>{@link AudioManager#AUDIOFOCUS_GAIN} expresses the fact that your application is now the
  * sole source of audio that the user is listening to. The duration of the audio playback is
  * unknown, and is possibly very long: after the user finishes interacting with your application,
- * (s)he doesn’t expect another audio stream to resume. Examples of uses of this focus gain are
+ * (s)he doesn't expect another audio stream to resume. Examples of uses of this focus gain are
  * for music playback, for a game or a video player.</li>
  *
  * <li>{@link AudioManager#AUDIOFOCUS_GAIN_TRANSIENT} is for a situation when you know your
@@ -57,20 +64,20 @@ import android.os.Looper;
  * for playing an alarm, or during a VoIP call. The playback is known to be finite: the alarm will
  * time-out or be dismissed, the VoIP call has a beginning and an end. When any of those events
  * ends, and if the user was listening to music when it started, the user expects music to resume,
- * but didn’t wish to listen to both at the same time.</li>
+ * but didn't wish to listen to both at the same time.</li>
  *
  * <li>{@link AudioManager#AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK}: this focus request type is similar
  * to {@code AUDIOFOCUS_GAIN_TRANSIENT} for the temporary aspect of the focus request, but it also
  * expresses the fact during the time you own focus, you allow another application to keep playing
- * at a reduced volume, “ducked”. Examples are when playing driving directions or notifications,
- * it’s ok for music to keep playing, but not loud enough that it would prevent the directions to
- * be hard to understand. A typical attenuation by the “ducked” application is a factor of 0.2f
+ * at a reduced volume, "ducked". Examples are when playing driving directions or notifications,
+ * it's ok for music to keep playing, but not loud enough that it would prevent the directions to
+ * be hard to understand. A typical attenuation by the "ducked" application is a factor of 0.2f
  * (or -14dB), that can for instance be applied with {@code MediaPlayer.setVolume(0.2f)} when
  * using this class for playback.</li>
  *
  * <li>{@link AudioManager#AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE} is also for a temporary request,
  * but also expresses that your application expects the device to not play anything else. This is
- * typically used if you are doing audio recording or speech recognition, and don’t want for
+ * typically used if you are doing audio recording or speech recognition, and don't want for
  * examples notifications to be played by the system during that time.</li>
  * </ul>
  *
@@ -80,6 +87,16 @@ import android.os.Looper;
  * {@link AudioFocusRequest.Builder#Builder(int)}, or
  * with {@link AudioFocusRequest.Builder#setFocusGain(int)} after copying an existing instance with
  * {@link AudioFocusRequest.Builder#Builder(AudioFocusRequest)}.
+ *
+ * <aside class="note"><b>Note:</b>
+ * If an app targets Android 15 (API level 35) or higher, it cannot request
+ * audio focus unless it's the top app or running a foreground service.
+ * This requirement is similar to the
+ * <a href="/media/media3/session/background-playback#service-declaration">requirements
+ * for audio playback</a>. If an app requests audio focus when it does not meet
+ * these requirements, the method returns
+ * {@link AudioManager#AUDIOFOCUS_REQUEST_FAILED}.
+ * </aside>
  *
  * <h3>Qualifying your focus request</h3>
  * <h4>Use case requiring a focus request</h4>
@@ -213,310 +230,367 @@ import android.os.Looper;
  * </pre>
  */
 
+@RavenwoodKeepWholeClass
 public final class AudioFocusRequest {
 
-	// default attributes for the request when not specified
-	private final static AudioAttributes FOCUS_DEFAULT_ATTR = new AudioAttributes.Builder()
-	                                                              .setUsage(AudioAttributes.USAGE_MEDIA)
-	                                                              .build();
+    // default attributes for the request when not specified
+    private final static AudioAttributes FOCUS_DEFAULT_ATTR = new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA).build();
 
-	/** @hide */
+    @Hide
+    public static final String KEY_ACCESSIBILITY_FORCE_FOCUS_DUCKING = "a11y_force_ducking";
 
-	private final @Nullable OnAudioFocusChangeListener mFocusListener;
-	private final @Nullable Handler mListenerHandler;
-	private final @NonNull AudioAttributes mAttr;
-	private final int mFocusGain;
-	private final int mFlags;
+    private final @Nullable OnAudioFocusChangeListener mFocusListener;
+    private final @Nullable Handler mListenerHandler;
+    private final @NonNull AudioAttributes mAttr;
+    private final int mFocusGain;
+    private final int mFlags;
 
-	private AudioFocusRequest(OnAudioFocusChangeListener listener, Handler handler,
-	                          AudioAttributes attr, int focusGain, int flags) {
-		mFocusListener = listener;
-		mListenerHandler = handler;
-		mFocusGain = focusGain;
-		mAttr = attr;
-		mFlags = flags;
-	}
+    private AudioFocusRequest(OnAudioFocusChangeListener listener, Handler handler,
+            AudioAttributes attr, int focusGain, int flags) {
+        mFocusListener = listener;
+        mListenerHandler = handler;
+        mFocusGain = focusGain;
+        mAttr = attr;
+        mFlags = flags;
+    }
 
-	/**
-	 * @hide
-	 * Checks whether a focus gain constant is a valid value for an audio focus request.
-	 * @param focusGain value to check
-	 * @return true if focusGain is a valid value for an audio focus request.
-	 */
-	final static boolean isValidFocusGain(int focusGain) {
-		switch (focusGain) {
-			case AudioManager.AUDIOFOCUS_GAIN:
-			case AudioManager.AUDIOFOCUS_GAIN_TRANSIENT:
-			case AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK:
-			case AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE:
-				return true;
-			default:
-				return false;
-		}
-	}
+    /**
+     * Checks whether a focus gain constant is a valid value for an audio focus request.
+     * @param focusGain value to check
+     * @return true if focusGain is a valid value for an audio focus request.
+     */
+    @Hide
+    final static boolean isValidFocusGain(int focusGain) {
+        switch (focusGain) {
+            case AudioManager.AUDIOFOCUS_GAIN:
+            case AudioManager.AUDIOFOCUS_GAIN_TRANSIENT:
+            case AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK:
+            case AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE:
+                return true;
+            default:
+                return false;
+        }
+    }
 
-	/**
-	 * Returns the {@link AudioAttributes} set for this {@code AudioFocusRequest}, or the default
-	 * attributes if none were set.
-	 * @return non-null {@link AudioAttributes}.
-	 */
-	public @NonNull AudioAttributes getAudioAttributes() {
-		return mAttr;
-	}
+    /**
+     * Returns the focus change listener set for this {@code AudioFocusRequest}.
+     * @return null if no {@link AudioManager.OnAudioFocusChangeListener} was set.
+     */
+    @TestApi
+    public @Nullable OnAudioFocusChangeListener getOnAudioFocusChangeListener() {
+        return mFocusListener;
+    }
 
-	/** @hide */
-	public @Nullable OnAudioFocusChangeListener getOnAudioFocusChangeListener() {
-		return mFocusListener;
-	}
+    /**
+     * Returns the {@link Handler} to be used for the focus change listener.
+     * @return the same {@code Handler} set in.
+     *   {@link Builder#setOnAudioFocusChangeListener(OnAudioFocusChangeListener, Handler)}, or null
+     *   if no listener was set.
+     */
+    @Hide
+    public @Nullable Handler getOnAudioFocusChangeListenerHandler() {
+        return mListenerHandler;
+    }
 
-	/** @hide */
-	public @Nullable Handler getOnAudioFocusChangeListenerHandler() {
-		return mListenerHandler;
-	}
+    /**
+     * Returns the {@link AudioAttributes} set for this {@code AudioFocusRequest}, or the default
+     * attributes if none were set.
+     * @return non-null {@link AudioAttributes}.
+     */
+    public @NonNull AudioAttributes getAudioAttributes() {
+        return mAttr;
+    }
 
-	/** @hide */
-	public int getFlags() {
-		return mFlags;
-	}
+    /**
+     * Returns the type of audio focus request configured for this {@code AudioFocusRequest}.
+     * @return one of {@link AudioManager#AUDIOFOCUS_GAIN},
+     * {@link AudioManager#AUDIOFOCUS_GAIN_TRANSIENT},
+     * {@link AudioManager#AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK}, and
+     * {@link AudioManager#AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE}.
+     */
+    public int getFocusGain() {
+        return mFocusGain;
+    }
 
-	/**
-	 * Returns the type of audio focus request configured for this {@code AudioFocusRequest}.
-	 * @return one of {@link AudioManager#AUDIOFOCUS_GAIN},
-	 * {@link AudioManager#AUDIOFOCUS_GAIN_TRANSIENT},
-	 * {@link AudioManager#AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK}, and
-	 * {@link AudioManager#AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE}.
-	 */
-	public int getFocusGain() {
-		return mFocusGain;
-	}
+    /**
+     * Returns whether the application that would use this {@code AudioFocusRequest} would pause
+     * when it is requested to duck.
+     * @return the duck/pause behavior.
+     */
+    public boolean willPauseWhenDucked() {
+        return (mFlags & AudioManager.AUDIOFOCUS_FLAG_PAUSES_ON_DUCKABLE_LOSS)
+                == AudioManager.AUDIOFOCUS_FLAG_PAUSES_ON_DUCKABLE_LOSS;
+    }
 
-	/**
-	 * Returns whether the application that would use this {@code AudioFocusRequest} would pause
-	 * when it is requested to duck.
-	 * @return the duck/pause behavior.
-	 */
-	public boolean willPauseWhenDucked() {
-		return (mFlags & AudioManager.AUDIOFOCUS_FLAG_PAUSES_ON_DUCKABLE_LOSS)
-		    == AudioManager.AUDIOFOCUS_FLAG_PAUSES_ON_DUCKABLE_LOSS;
-	}
+    /**
+     * Returns whether the application that would use this {@code AudioFocusRequest} supports
+     * a focus gain granted after a temporary request failure.
+     * @return whether delayed focus gain is supported.
+     */
+    public boolean acceptsDelayedFocusGain() {
+        return (mFlags & AudioManager.AUDIOFOCUS_FLAG_DELAY_OK)
+                == AudioManager.AUDIOFOCUS_FLAG_DELAY_OK;
+    }
 
-	/**
-	 * Returns whether the application that would use this {@code AudioFocusRequest} supports
-	 * a focus gain granted after a temporary request failure.
-	 * @return whether delayed focus gain is supported.
-	 */
-	public boolean acceptsDelayedFocusGain() {
-		return (mFlags & AudioManager.AUDIOFOCUS_FLAG_DELAY_OK)
-		    == AudioManager.AUDIOFOCUS_FLAG_DELAY_OK;
-	}
+    /**
+     * Returns whether audio focus will be locked (i.e. focus cannot change) as a result of this
+     * focus request being successful.
+     * @return whether this request will lock focus.
+     */
+    @SystemApi
+    public boolean locksFocus() {
+        return (mFlags & AudioManager.AUDIOFOCUS_FLAG_LOCK)
+                == AudioManager.AUDIOFOCUS_FLAG_LOCK;
+    }
 
-	/**
-	 * Builder class for {@link AudioFocusRequest} objects.
-	 * <p>See {@link AudioFocusRequest} for an example of building an instance with this builder.
-	 * <br>The default values for the instance to be built are:
-	 * <table>
-	 * <tr><td>focus listener and handler</td><td>none</td></tr>
-	 * <tr><td>{@code AudioAttributes}</td><td>attributes with usage set to
-	 *     {@link AudioAttributes#USAGE_MEDIA}</td></tr>
-	 * <tr><td>pauses on duck</td><td>false</td></tr>
-	 * <tr><td>supports delayed focus grant</td><td>false</td></tr>
-	 * </table>
-	 */
-	public static final class Builder {
-		private OnAudioFocusChangeListener mFocusListener;
-		private Handler mListenerHandler;
-		private AudioAttributes mAttr = FOCUS_DEFAULT_ATTR;
-		private int mFocusGain;
-		private boolean mPausesOnDuck = false;
-		private boolean mDelayedFocus = false;
-		private boolean mA11yForceDucking = false;
+    public int getFlags() {
+        return mFlags;
+    }
 
-		/**
-		 * Constructs a new {@code Builder}, and specifies how audio focus
-		 * will be requested. Valid values for focus requests are
-		 * {@link AudioManager#AUDIOFOCUS_GAIN}, {@link AudioManager#AUDIOFOCUS_GAIN_TRANSIENT},
-		 * {@link AudioManager#AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK}, and
-		 * {@link AudioManager#AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE}.
-		 * <p>By default there is no focus change listener, delayed focus is not supported, ducking
-		 * is suitable for the application, and the <code>AudioAttributes</code>
-		 * have a usage of {@link AudioAttributes#USAGE_MEDIA}.
-		 * @param focusGain the type of audio focus gain that will be requested
-		 * @throws IllegalArgumentException thrown when an invalid focus gain type is used
-		 */
-		public Builder(int focusGain) {
-			setFocusGain(focusGain);
-		}
+    /**
+     * Builder class for {@link AudioFocusRequest} objects.
+     * <p>See {@link AudioFocusRequest} for an example of building an instance with this builder.
+     * <br>The default values for the instance to be built are:
+     * <table>
+     * <tr><td>focus listener and handler</td><td>none</td></tr>
+     * <tr><td>{@code AudioAttributes}</td><td>attributes with usage set to
+     *     {@link AudioAttributes#USAGE_MEDIA}</td></tr>
+     * <tr><td>pauses on duck</td><td>false</td></tr>
+     * <tr><td>supports delayed focus grant</td><td>false</td></tr>
+     * </table>
+     */
+    public static final class Builder {
+        private OnAudioFocusChangeListener mFocusListener;
+        private Handler mListenerHandler;
+        private AudioAttributes mAttr = FOCUS_DEFAULT_ATTR;
+        private int mFocusGain;
+        private boolean mPausesOnDuck = false;
+        private boolean mDelayedFocus = false;
+        private boolean mFocusLocked = false;
+        private boolean mA11yForceDucking = false;
 
-		/**
-		 * Constructs a new {@code Builder} with all the properties of the {@code AudioFocusRequest}
-		 * passed as parameter.
-		 * Use this method when you want a new request to differ only by some properties.
-		 * @param requestToCopy the non-null {@code AudioFocusRequest} to build a duplicate from.
-		 * @throws IllegalArgumentException thrown when a null {@code AudioFocusRequest} is used.
-		 */
-		public Builder(@NonNull AudioFocusRequest requestToCopy) {
-			if (requestToCopy == null) {
-				throw new IllegalArgumentException("Illegal null AudioFocusRequest");
-			}
-			mAttr = requestToCopy.mAttr;
-			mFocusListener = requestToCopy.mFocusListener;
-			mListenerHandler = requestToCopy.mListenerHandler;
-			mFocusGain = requestToCopy.mFocusGain;
-			mPausesOnDuck = requestToCopy.willPauseWhenDucked();
-			mDelayedFocus = requestToCopy.acceptsDelayedFocusGain();
-		}
+        /**
+         * Constructs a new {@code Builder}, and specifies how audio focus
+         * will be requested. Valid values for focus requests are
+         * {@link AudioManager#AUDIOFOCUS_GAIN}, {@link AudioManager#AUDIOFOCUS_GAIN_TRANSIENT},
+         * {@link AudioManager#AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK}, and
+         * {@link AudioManager#AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE}.
+         * <p>By default there is no focus change listener, delayed focus is not supported, ducking
+         * is suitable for the application, and the <code>AudioAttributes</code>
+         * have a usage of {@link AudioAttributes#USAGE_MEDIA}.
+         * @param focusGain the type of audio focus gain that will be requested
+         * @throws IllegalArgumentException thrown when an invalid focus gain type is used
+         */
+        public Builder(int focusGain) {
+            setFocusGain(focusGain);
+        }
 
-		/**
-		 * Sets the type of focus gain that will be requested.
-		 * Use this method to replace the focus gain when building a request by modifying an
-		 * existing {@code AudioFocusRequest} instance.
-		 * @param focusGain the type of audio focus gain that will be requested.
-		 * @return this {@code Builder} instance
-		 * @throws IllegalArgumentException thrown when an invalid focus gain type is used
-		 */
-		public @NonNull Builder setFocusGain(int focusGain) {
-			if (!isValidFocusGain(focusGain)) {
-				throw new IllegalArgumentException("Illegal audio focus gain type " + focusGain);
-			}
-			mFocusGain = focusGain;
-			return this;
-		}
+        /**
+         * Constructs a new {@code Builder} with all the properties of the {@code AudioFocusRequest}
+         * passed as parameter.
+         * Use this method when you want a new request to differ only by some properties.
+         * @param requestToCopy the non-null {@code AudioFocusRequest} to build a duplicate from.
+         * @throws IllegalArgumentException thrown when a null {@code AudioFocusRequest} is used.
+         */
+        public Builder(@NonNull AudioFocusRequest requestToCopy) {
+            if (requestToCopy == null) {
+                throw new IllegalArgumentException("Illegal null AudioFocusRequest");
+            }
+            mAttr = requestToCopy.mAttr;
+            mFocusListener = requestToCopy.mFocusListener;
+            mListenerHandler = requestToCopy.mListenerHandler;
+            mFocusGain = requestToCopy.mFocusGain;
+            mPausesOnDuck = requestToCopy.willPauseWhenDucked();
+            mDelayedFocus = requestToCopy.acceptsDelayedFocusGain();
+        }
 
-		/**
-		 * Sets the listener called when audio focus changes after being requested with
-		 *   {@link AudioManager#requestAudioFocus(AudioFocusRequest)}, and until being abandoned
-		 *   with {@link AudioManager#abandonAudioFocusRequest(AudioFocusRequest)}.
-		 *   Note that only focus changes (gains and losses) affecting the focus owner are reported,
-		 *   not gains and losses of other focus requesters in the system.<br>
-		 *   Notifications are delivered on the {@link Looper} associated with the one of
-		 *   the creation of the {@link AudioManager} used to request focus
-		 *   (see {@link AudioManager#requestAudioFocus(AudioFocusRequest)}).
-		 * @param listener the listener receiving the focus change notifications.
-		 * @return this {@code Builder} instance.
-		 * @throws NullPointerException thrown when a null focus listener is used.
-		 */
-		public @NonNull Builder setOnAudioFocusChangeListener(
-		    @NonNull OnAudioFocusChangeListener listener) {
-			if (listener == null) {
-				throw new NullPointerException("Illegal null focus listener");
-			}
-			mFocusListener = listener;
-			mListenerHandler = null;
-			return this;
-		}
+        /**
+         * Sets the type of focus gain that will be requested.
+         * Use this method to replace the focus gain when building a request by modifying an
+         * existing {@code AudioFocusRequest} instance.
+         * @param focusGain the type of audio focus gain that will be requested.
+         * @return this {@code Builder} instance
+         * @throws IllegalArgumentException thrown when an invalid focus gain type is used
+         */
+        public @NonNull Builder setFocusGain(int focusGain) {
+            if (!isValidFocusGain(focusGain)) {
+                throw new IllegalArgumentException("Illegal audio focus gain type " + focusGain);
+            }
+            mFocusGain = focusGain;
+            return this;
+        }
 
-		/**
-		 * Sets the listener called when audio focus changes after being requested with
-		 *   {@link AudioManager#requestAudioFocus(AudioFocusRequest)}, and until being abandoned
-		 *   with {@link AudioManager#abandonAudioFocusRequest(AudioFocusRequest)}.
-		 *   Note that only focus changes (gains and losses) affecting the focus owner are reported,
-		 *   not gains and losses of other focus requesters in the system.
-		 * @param listener the listener receiving the focus change notifications.
-		 * @param handler the {@link Handler} for the thread on which to execute
-		 *   the notifications.
-		 * @return this {@code Builder} instance.
-		 * @throws NullPointerException thrown when a null focus listener or handler is used.
-		 */
-		public @NonNull Builder setOnAudioFocusChangeListener(
-		    @NonNull OnAudioFocusChangeListener listener, @NonNull Handler handler) {
-			if (listener == null || handler == null) {
-				throw new NullPointerException("Illegal null focus listener or handler");
-			}
-			mFocusListener = listener;
-			mListenerHandler = handler;
-			return this;
-		}
+        /**
+         * Sets the listener called when audio focus changes after being requested with
+         *   {@link AudioManager#requestAudioFocus(AudioFocusRequest)}, and until being abandoned
+         *   with {@link AudioManager#abandonAudioFocusRequest(AudioFocusRequest)}.
+         *   Note that only focus changes (gains and losses) affecting the focus owner are reported,
+         *   not gains and losses of other focus requesters in the system.<br>
+         *   Notifications are delivered on the {@link Looper} associated with the one of
+         *   the creation of the {@link AudioManager} used to request focus
+         *   (see {@link AudioManager#requestAudioFocus(AudioFocusRequest)}).
+         * @param listener the listener receiving the focus change notifications.
+         * @return this {@code Builder} instance.
+         * @throws NullPointerException thrown when a null focus listener is used.
+         */
+        public @NonNull Builder setOnAudioFocusChangeListener(
+                @NonNull OnAudioFocusChangeListener listener) {
+            if (listener == null) {
+                throw new NullPointerException("Illegal null focus listener");
+            }
+            mFocusListener = listener;
+            mListenerHandler = null;
+            return this;
+        }
 
-		@NonNull Builder setOnAudioFocusChangeListenerInt(OnAudioFocusChangeListener listener, Handler handler) {
-			mFocusListener = listener;
-			mListenerHandler = handler;
-			return this;
-		}
+        /**
+         * Internal listener setter, no null checks on listener nor handler
+         * @param listener
+         * @param handler
+         * @return this {@code Builder} instance.
+         */
+        @Hide
+        @NonNull Builder setOnAudioFocusChangeListenerInt(
+                OnAudioFocusChangeListener listener, Handler handler) {
+            mFocusListener = listener;
+            mListenerHandler = handler;
+            return this;
+        }
 
-		/**
-		 * Sets the {@link AudioAttributes} to be associated with the focus request, and which
-		 * describe the use case for which focus is requested.
-		 * As the focus requests typically precede audio playback, this information is used on
-		 * certain platforms to declare the subsequent playback use case. It is therefore good
-		 * practice to use in this method the same {@code AudioAttributes} as used for
-		 * playback, see for example {@link MediaPlayer#setAudioAttributes(AudioAttributes)} in
-		 * {@code MediaPlayer} or {@link AudioTrack.Builder#setAudioAttributes(AudioAttributes)}
-		 * in {@code AudioTrack}.
-		 * @param attributes the {@link AudioAttributes} for the focus request.
-		 * @return this {@code Builder} instance.
-		 * @throws NullPointerException thrown when using null for the attributes.
-		 */
-		public @NonNull Builder setAudioAttributes(@NonNull AudioAttributes attributes) {
-			if (attributes == null) {
-				throw new NullPointerException("Illegal null AudioAttributes");
-			}
-			mAttr = attributes;
-			return this;
-		}
+        /**
+         * Sets the listener called when audio focus changes after being requested with
+         *   {@link AudioManager#requestAudioFocus(AudioFocusRequest)}, and until being abandoned
+         *   with {@link AudioManager#abandonAudioFocusRequest(AudioFocusRequest)}.
+         *   Note that only focus changes (gains and losses) affecting the focus owner are reported,
+         *   not gains and losses of other focus requesters in the system.
+         * @param listener the listener receiving the focus change notifications.
+         * @param handler the {@link Handler} for the thread on which to execute
+         *   the notifications.
+         * @return this {@code Builder} instance.
+         * @throws NullPointerException thrown when a null focus listener or handler is used.
+         */
+        public @NonNull Builder setOnAudioFocusChangeListener(
+                @NonNull OnAudioFocusChangeListener listener, @NonNull Handler handler) {
+            if (listener == null || handler == null) {
+                throw new NullPointerException("Illegal null focus listener or handler");
+            }
+            mFocusListener = listener;
+            mListenerHandler = handler;
+            return this;
+        }
 
-		/**
-		 * Declare the intended behavior of the application with regards to audio ducking.
-		 * See more details in the {@link AudioFocusRequest} class documentation.
-		 * @param pauseOnDuck use {@code true} if the application intends to pause audio playback
-		 *    when losing focus with {@link AudioManager#AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK}.
-		 *    If {@code true}, note that you must also set a focus listener to receive such an
-		 *    event, with
-		 *    {@link #setOnAudioFocusChangeListener(OnAudioFocusChangeListener, Handler)}.
-		 * @return this {@code Builder} instance.
-		 */
-		public @NonNull Builder setWillPauseWhenDucked(boolean pauseOnDuck) {
-			mPausesOnDuck = pauseOnDuck;
-			return this;
-		}
+        /**
+         * Sets the {@link AudioAttributes} to be associated with the focus request, and which
+         * describe the use case for which focus is requested.
+         * As the focus requests typically precede audio playback, this information is used on
+         * certain platforms to declare the subsequent playback use case. It is therefore good
+         * practice to use in this method the same {@code AudioAttributes} as used for
+         * playback, see for example {@link MediaPlayer#setAudioAttributes(AudioAttributes)} in
+         * {@code MediaPlayer} or {@link AudioTrack.Builder#setAudioAttributes(AudioAttributes)}
+         * in {@code AudioTrack}.
+         * @param attributes the {@link AudioAttributes} for the focus request.
+         * @return this {@code Builder} instance.
+         * @throws NullPointerException thrown when using null for the attributes.
+         */
+        public @NonNull Builder setAudioAttributes(@NonNull AudioAttributes attributes) {
+            if (attributes == null) {
+                throw new NullPointerException("Illegal null AudioAttributes");
+            }
+            mAttr = attributes;
+            return this;
+        }
 
-		/**
-		 * Marks this focus request as compatible with delayed focus.
-		 * See more details about delayed focus in the {@link AudioFocusRequest} class
-		 * documentation.
-		 * @param acceptsDelayedFocusGain use {@code true} if the application supports delayed
-		 *    focus. If {@code true}, note that you must also set a focus listener to be notified
-		 *    of delayed focus gain, with
-		 *    {@link #setOnAudioFocusChangeListener(OnAudioFocusChangeListener, Handler)}.
-		 * @return this {@code Builder} instance
-		 */
-		public @NonNull Builder setAcceptsDelayedFocusGain(boolean acceptsDelayedFocusGain) {
-			mDelayedFocus = acceptsDelayedFocusGain;
-			return this;
-		}
+        /**
+         * Declare the intended behavior of the application with regards to audio ducking.
+         * See more details in the {@link AudioFocusRequest} class documentation.
+         * @param pauseOnDuck use {@code true} if the application intends to pause audio playback
+         *    when losing focus with {@link AudioManager#AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK}.
+         *    If {@code true}, note that you must also set a focus listener to receive such an
+         *    event, with
+         *    {@link #setOnAudioFocusChangeListener(OnAudioFocusChangeListener, Handler)}.
+         * @return this {@code Builder} instance.
+         */
+        public @NonNull Builder setWillPauseWhenDucked(boolean pauseOnDuck) {
+            mPausesOnDuck = pauseOnDuck;
+            return this;
+        }
 
-		/**
-		 * Marks this focus request as forcing ducking, regardless of the conditions in which
-		 * the system would or would not enforce ducking.
-		 * Forcing ducking will only be honored when requesting AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
-		 * with an {@link AudioAttributes} usage of
-		 * {@link AudioAttributes#USAGE_ASSISTANCE_ACCESSIBILITY}, coming from an accessibility
-		 * service, and will be ignored otherwise.
-		 * @param forceDucking {@code true} to force ducking
-		 * @return this {@code Builder} instance
-		 */
-		public @NonNull Builder setForceDucking(boolean forceDucking) {
-			mA11yForceDucking = forceDucking;
-			return this;
-		}
+        /**
+         * Marks this focus request as compatible with delayed focus.
+         * See more details about delayed focus in the {@link AudioFocusRequest} class
+         * documentation.
+         * @param acceptsDelayedFocusGain use {@code true} if the application supports delayed
+         *    focus. If {@code true}, note that you must also set a focus listener to be notified
+         *    of delayed focus gain, with
+         *    {@link #setOnAudioFocusChangeListener(OnAudioFocusChangeListener, Handler)}.
+         * @return this {@code Builder} instance
+         */
+        public @NonNull Builder setAcceptsDelayedFocusGain(boolean acceptsDelayedFocusGain) {
+            mDelayedFocus = acceptsDelayedFocusGain;
+            return this;
+        }
 
-		/**
-		 * Builds a new {@code AudioFocusRequest} instance combining all the information gathered
-		 * by this {@code Builder}'s configuration methods.
-		 * @return the {@code AudioFocusRequest} instance qualified by all the properties set
-		 *   on this {@code Builder}.
-		 * @throws IllegalStateException thrown when attempting to build a focus request that is set
-		 *    to accept delayed focus, or to pause on duck, but no focus change listener was set.
-		 */
-		public AudioFocusRequest build() {
-			if ((mDelayedFocus || mPausesOnDuck) && (mFocusListener == null)) {
-				throw new IllegalStateException(
-				    "Can't use delayed focus or pause on duck without a listener");
-			}
-			final int flags = 0
-			                | (mDelayedFocus ? AudioManager.AUDIOFOCUS_FLAG_DELAY_OK : 0)
-			                | (mPausesOnDuck ? AudioManager.AUDIOFOCUS_FLAG_PAUSES_ON_DUCKABLE_LOSS : 0);
-			return new AudioFocusRequest(mFocusListener, mListenerHandler,
-			                             mAttr, mFocusGain, flags);
-		}
-	}
+        /**
+         * Marks this focus request as locking audio focus so granting is temporarily disabled.
+         * This feature can only be used by owners of a registered
+         * {@link android.media.audiopolicy.AudioPolicy} in
+         * {@link AudioManager#requestAudioFocus(AudioFocusRequest, android.media.audiopolicy.AudioPolicy)}.
+         * Setting to false is the same as the default behavior.
+         * @param focusLocked true when locking focus
+         * @return this {@code Builder} instance
+         */
+        @SystemApi
+        public @NonNull Builder setLocksFocus(boolean focusLocked) {
+            mFocusLocked = focusLocked;
+            return this;
+        }
+
+        /**
+         * Marks this focus request as forcing ducking, regardless of the conditions in which
+         * the system would or would not enforce ducking.
+         * Forcing ducking will only be honored when requesting AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+         * with an {@link AudioAttributes} usage of
+         * {@link AudioAttributes#USAGE_ASSISTANCE_ACCESSIBILITY}, coming from an accessibility
+         * service, and will be ignored otherwise.
+         * @param forceDucking {@code true} to force ducking
+         * @return this {@code Builder} instance
+         */
+        public @NonNull Builder setForceDucking(boolean forceDucking) {
+            mA11yForceDucking = forceDucking;
+            return this;
+        }
+
+        /**
+         * Builds a new {@code AudioFocusRequest} instance combining all the information gathered
+         * by this {@code Builder}'s configuration methods.
+         * @return the {@code AudioFocusRequest} instance qualified by all the properties set
+         *   on this {@code Builder}.
+         * @throws IllegalStateException thrown when attempting to build a focus request that is set
+         *    to accept delayed focus, or to pause on duck, but no focus change listener was set.
+         */
+        public AudioFocusRequest build() {
+            if ((mDelayedFocus || mPausesOnDuck) && (mFocusListener == null)) {
+                throw new IllegalStateException(
+                        "Can't use delayed focus or pause on duck without a listener");
+            }
+            if (mA11yForceDucking) {
+                final Bundle extraInfo;
+                if (mAttr.getBundle() == null) {
+                    extraInfo = new Bundle();
+                } else {
+                    extraInfo = mAttr.getBundle();
+                }
+                // checking of usage and focus request is done server side
+                extraInfo.putBoolean(KEY_ACCESSIBILITY_FORCE_FOCUS_DUCKING, true);
+                mAttr = new AudioAttributes.Builder(mAttr).addBundle(extraInfo).build();
+            }
+            final int flags = 0
+                    | (mDelayedFocus ? AudioManager.AUDIOFOCUS_FLAG_DELAY_OK : 0)
+                    | (mPausesOnDuck ? AudioManager.AUDIOFOCUS_FLAG_PAUSES_ON_DUCKABLE_LOSS : 0)
+                    | (mFocusLocked  ? AudioManager.AUDIOFOCUS_FLAG_LOCK : 0);
+            return new AudioFocusRequest(mFocusListener, mListenerHandler,
+                    mAttr, mFocusGain, flags);
+        }
+    }
 }

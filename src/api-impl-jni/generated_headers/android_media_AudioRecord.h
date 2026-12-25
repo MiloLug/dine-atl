@@ -29,8 +29,6 @@ extern "C" {
 #define android_media_AudioRecord_READ_BLOCKING 0L
 #undef android_media_AudioRecord_READ_NON_BLOCKING
 #define android_media_AudioRecord_READ_NON_BLOCKING 1L
-#undef android_media_AudioRecord_ERROR_SETUP_NATIVEINITFAILED
-#define android_media_AudioRecord_ERROR_SETUP_NATIVEINITFAILED -20L
 /*
  * Class:     android_media_AudioRecord
  * Method:    native_open

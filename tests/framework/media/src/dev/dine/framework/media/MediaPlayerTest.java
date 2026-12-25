@@ -16,6 +16,7 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.PowerManager;
 import java.io.File;
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
@@ -23,7 +24,9 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.net.CookieHandler;
 import java.net.HttpCookie;
+import java.net.URI;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -39,6 +42,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 // On the stepped test sink: a file is its bytes as 4-byte frames at 48000 Hz, so 192 bytes play for
 // 1 ms and 48 frames of the clock; an empty one can't be prepared.
@@ -156,6 +160,18 @@ public class MediaPlayerTest extends android.test.InstrumentationTestCase {
 		FutureTask<T> task = new FutureTask<>(call);
 		handler.post(task);
 		return task.get(5, TimeUnit.SECONDS);
+	}
+
+	// the players' Looper does nothing until the latch opens
+	private CountDownLatch blockLooper() {
+		CountDownLatch busy = new CountDownLatch(1);
+		handler.post(() -> {
+			try {
+				busy.await(5, TimeUnit.SECONDS);
+			} catch (InterruptedException e) {
+			}
+		});
+		return busy;
 	}
 
 	private MediaPlayer player(Events events) throws Exception {
@@ -448,6 +464,31 @@ public class MediaPlayerTest extends android.test.InstrumentationTestCase {
 		first.setNextMediaPlayer(null);
 	}
 
+	public void testNextPlayerPausedBeforeItsStartIsHeard() throws Exception {
+		Field field = MediaPlayer.class.getDeclaredField("mWakeLock");
+		field.setAccessible(true);
+		for (boolean pauses : new boolean[] {false, true}) {
+			Events next_events = new Events();
+			MediaPlayer first = prepared(10), next = player(next_events);
+			next.setWakeMode(context(), PowerManager.PARTIAL_WAKE_LOCK);
+			next.setDataSource(file(20 * MS).getPath());
+			next.prepare();
+			next_events.next("prepared");
+			first.setNextMediaPlayer(next);
+			first.start();
+			CountDownLatch busy = blockLooper();
+			step(10);
+			for (int i = 0; i < 500 && !next.isPlaying(); i++)
+				Thread.sleep(10);
+			if (pauses)
+				next.pause();
+			busy.countDown();
+			events.next("completed");
+			next_events.next("info " + MediaPlayer.MEDIA_INFO_STARTED_AS_NEXT);
+			assertEquals("awake while it plays", !pauses, ((PowerManager.WakeLock)field.get(next)).isHeld());
+		}
+	}
+
 	public void testPlaybackParams() throws Exception {
 		MediaPlayer player = prepared(100);
 		assertEquals("prepared, not paused", 1f, player.getPlaybackParams().getSpeed());
@@ -475,6 +516,7 @@ public class MediaPlayerTest extends android.test.InstrumentationTestCase {
 	public void testSyncParams() throws Exception {
 		MediaPlayer player = prepared(10);
 		assertEquals(SyncParams.SYNC_SOURCE_DEFAULT, player.getSyncParams().getSyncSource());
+		assertEquals("AVSyncSettings' default", 0.044f, player.getSyncParams().getTolerance());
 		player.setSyncParams(new SyncParams().setTolerance(0.5f));
 		assertEquals(0.5f, player.getSyncParams().getTolerance());
 		assertThrows(IllegalArgumentException.class, () -> player.setSyncParams(new SyncParams().setSyncSource(SyncParams.SYNC_SOURCE_AUDIO)));
@@ -501,6 +543,31 @@ public class MediaPlayerTest extends android.test.InstrumentationTestCase {
 		player.prepare();
 		player.start();
 		assertNull(heard.poll(200, TimeUnit.MILLISECONDS));
+	}
+
+	public void testTimeDiscontinuityOfAnErrorAndARelease() throws Exception {
+		MediaPlayer player = player();
+		LinkedBlockingQueue<MediaTimestamp> heard = new LinkedBlockingQueue<>();
+		player.setOnMediaTimeDiscontinuityListener((mp, timestamp) -> heard.add(timestamp));
+		player.setDataSource(new Data(0));
+		player.prepareAsync();
+		events.next("error 1 " + MediaPlayer.MEDIA_ERROR_IO);
+		assertEquals(MediaTimestamp.TIMESTAMP_UNKNOWN, heard.poll(5, TimeUnit.SECONDS));
+		events.none();
+		MediaPlayer playing = prepared(10);
+		playing.start();
+		playing.setOnMediaTimeDiscontinuityListener((mp, timestamp) -> heard.add(timestamp));
+		playing.setAudioSessionId(1);
+		events.next("error " + INVALID_OPERATION + " 0");
+		assertNull("a wrong call's error stops no sound", heard.poll(200, TimeUnit.MILLISECONDS));
+		MediaPlayer released = prepared(10);
+		// a Handler that the release doesn't clear
+		released.setOnMediaTimeDiscontinuityListener((mp, timestamp) -> heard.add(timestamp), new Handler(thread.getLooper()));
+		CountDownLatch busy = blockLooper();
+		released.start();
+		released.release();
+		busy.countDown();
+		assertNull("nothing after a release", heard.poll(200, TimeUnit.MILLISECONDS));
 	}
 
 	/* Its overrides and its reset take a lock of the app's. */
@@ -686,6 +753,58 @@ public class MediaPlayerTest extends android.test.InstrumentationTestCase {
 		player.release();
 		assertEquals(0, data.closed.getCount());
 		assertEquals(0, copied());
+	}
+
+	public void testAPrepareOpensOnlyItsOwnSource() throws Exception {
+		MediaPlayer player = player();
+		for (int i = 0; i < 100; i++) {
+			player.setDataSource(new Data(10 * MS));
+			player.setOnPreparedListener(null); // the first may end before the reset
+			player.prepareAsync();
+			player.reset();
+			player.setOnPreparedListener(events);
+			AtomicInteger begins = new AtomicInteger();
+			Data second = new Data(20 * MS) {
+				@Override
+				public int readAt(long position, byte[] buffer, int offset, int count) {
+					if (position == 0)
+						begins.incrementAndGet();
+					return super.readAt(position, buffer, offset, count);
+				}
+			};
+			player.setDataSource(second);
+			player.prepareAsync();
+			events.next("prepared");
+			assertEquals(20, player.getDuration());
+			assertEquals("read once", 1, begins.get());
+			assertEquals("still open", 1, second.closed.getCount());
+			player.reset();
+			assertTrue(second.closed.await(5, TimeUnit.SECONDS));
+		}
+		waitForNoCopies();
+		events.none();
+	}
+
+	public void testCookiesNeedACookieManager() throws Exception {
+		CookieHandler before = CookieHandler.getDefault();
+		CookieHandler.setDefault(new CookieHandler() {
+			@Override
+			public Map<String, List<String>> get(URI uri, Map<String, List<String>> headers) {
+				return Collections.emptyMap();
+			}
+
+			@Override
+			public void put(URI uri, Map<String, List<String>> headers) {
+			}
+		});
+		try {
+			MediaPlayer player = player();
+			Uri uri = Uri.fromFile(file(MS));
+			assertThrows(IllegalArgumentException.class, () -> player.setDataSource(context(), uri, null, Collections.emptyList()));
+			player.setDataSource(context(), uri, null, null);
+		} finally {
+			CookieHandler.setDefault(before);
+		}
 	}
 
 	public void testReleaseWhileASourceIsRead() throws Exception {

@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 
@@ -98,6 +99,22 @@ public class MediaMetadataRetrieverTest extends android.test.InstrumentationTest
 		assertNull(retriever.extractMetadata(METADATA_KEY_VIDEO_WIDTH));
 		assertNull(retriever.extractMetadata(METADATA_KEY_VIDEO_ROTATION));
 	}
+
+	public void testAnUnknownLength() throws Exception {
+		if (!reads())
+			return;
+		byte[] flac = bytes(R.raw.tags_flac);
+		// STREAMINFO's count of samples, 36 bits; 0: unknown
+		flac[21] &= 0xf0;
+		Arrays.fill(flac, 22, 26, (byte)0);
+		File file = File.createTempFile("retriever", null, getInstrumentation().getTargetContext().getCacheDir());
+		files.add(file);
+		Files.write(file.toPath(), flac);
+		retriever.setDataSource(file.getPath());
+		assertEquals("Dine t\u00e4g", retriever.extractMetadata(METADATA_KEY_TITLE));
+		assertEquals("0", retriever.extractMetadata(METADATA_KEY_DURATION));
+	}
+
 
 	public void testTags() throws Exception {
 		if (!reads())

@@ -14,6 +14,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
@@ -154,6 +155,38 @@ public class SoundPoolTest extends android.test.InstrumentationTestCase {
 		assertEquals("nor plays", 0, pool.play(empty, 1, 1, 0, 0, 1));
 		assertTrue("a loaded sample plays", pool.play(first, 1, 1, 0, 0, 1) != 0);
 	}
+
+	public void testPlaysBeforeTheMainThreadHearsOfTheLoad() throws Exception {
+		SoundPool pool = pool(2);
+		int kept = pool.load(file(400).getPath(), 1), unloaded = pool.load(file(400).getPath(), 1);
+		CountDownLatch blocked = new CountDownLatch(1), busy = new CountDownLatch(1);
+		new Handler(Looper.getMainLooper()).post(() -> {
+			blocked.countDown();
+			try {
+				busy.await(10, TimeUnit.SECONDS);
+			} catch (InterruptedException e) {
+			}
+		});
+		assertTrue(blocked.await(5, TimeUnit.SECONDS));
+		try {
+			ATLTestHooks.stepMediaClock(0);
+			assertTrue("decoded is ready", pool.play(kept, 1, 1, 0, 0, 1) != 0);
+			assertEquals(1, playing());
+			assertTrue(pool.unload(unloaded));
+			assertNull(loaded.poll());
+		} finally {
+			busy.countDown();
+		}
+		int[] ids = {unloaded, kept}; // the unload told its own at once
+		for (int id : ids) {
+			Loaded load = loaded.poll(5, TimeUnit.SECONDS);
+			assertNotNull(load);
+			assertEquals(id, load.sampleId);
+			assertEquals("its decode had ended", 0, load.status);
+		}
+		assertNull("each is told once", loaded.poll(200, TimeUnit.MILLISECONDS));
+	}
+
 
 	public void testListenerLooper() throws Exception {
 		thread = new HandlerThread("listener");

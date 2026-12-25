@@ -1,4 +1,7 @@
+/* SPDX-License-Identifier: MIT */
 package android.media;
 
-public class AudioDeviceInfo {
+public final class AudioDeviceInfo {
+	private AudioDeviceInfo() {
+	}
 }

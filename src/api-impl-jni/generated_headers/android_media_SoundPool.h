@@ -7,22 +7,18 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#undef android_media_SoundPool_SAMPLE_LOADED
-#define android_media_SoundPool_SAMPLE_LOADED 1L
-#undef android_media_SoundPool_IDLE_PRIORITY
-#define android_media_SoundPool_IDLE_PRIORITY -1L
 #undef android_media_SoundPool_MAX_CHANNELS
 #define android_media_SoundPool_MAX_CHANNELS 32L
-#undef android_media_SoundPool_ERROR_DECODE
-#define android_media_SoundPool_ERROR_DECODE -2147483648L
-#undef android_media_SoundPool_IDLE
-#define android_media_SoundPool_IDLE 0L
-#undef android_media_SoundPool_PAUSED
-#define android_media_SoundPool_PAUSED 1L
-#undef android_media_SoundPool_PLAYING
-#define android_media_SoundPool_PLAYING 2L
-#undef android_media_SoundPool_SOUND_LOADED
-#define android_media_SoundPool_SOUND_LOADED 1L
+#undef android_media_SoundPool_IDLE_PRIORITY
+#define android_media_SoundPool_IDLE_PRIORITY -1L
+#undef android_media_SoundPool_STATUS_UNLOADED
+#define android_media_SoundPool_STATUS_UNLOADED -1L
+#undef android_media_SoundPool_STATUS_UNKNOWN_ERROR
+#define android_media_SoundPool_STATUS_UNKNOWN_ERROR -2147483648L
+#undef android_media_SoundPool_STATE_LOADING
+#define android_media_SoundPool_STATE_LOADING 0L
+#undef android_media_SoundPool_STATE_LOADED
+#define android_media_SoundPool_STATE_LOADED 1L
 /*
  * Class:     android_media_SoundPool
  * Method:    native_load

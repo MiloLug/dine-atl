@@ -1,21 +1,34 @@
+/* SPDX-License-Identifier: MIT */
 package android.hardware.display;
 
 import android.os.Handler;
 import android.view.Display;
 
+/** The default display is the only one and never changes, so listeners hear nothing. */
 public final class DisplayManager {
-	public static interface DisplayListener {}
+	public Display getDisplay(int displayId) {
+		return displayId == 0 ? new Display() : null;
+	}
 
-	public Display getDisplay(int dummy) {
-		return new Display();
+	public Display[] getDisplays() {
+		return new Display[] {new Display()};
 	}
 
 	public void registerDisplayListener(DisplayListener listener, Handler handler) {
+		if (listener == null)
+			throw new IllegalArgumentException("listener must not be null");
 	}
 
-	public void unregisterDisplayListener(DisplayListener listener) {}
+	public void unregisterDisplayListener(DisplayListener listener) {
+		if (listener == null)
+			throw new IllegalArgumentException("listener must not be null");
+	}
 
-	public Display[] getDisplays() {
-		return new Display[0];
+	public interface DisplayListener {
+		void onDisplayAdded(int displayId);
+
+		void onDisplayRemoved(int displayId);
+
+		void onDisplayChanged(int displayId);
 	}
 }

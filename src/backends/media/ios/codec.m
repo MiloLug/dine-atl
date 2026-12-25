@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "src/backends/media/ios/setup.h"
 #include "src/slots/media.h"
 
 #define N_TYPES (sizeof(known) / sizeof(*known))
@@ -130,6 +131,14 @@ static int channel_rank(AudioChannelLabel label)
 	}
 }
 
+void media_ios_order_channels(AudioChannelLayout *layout)
+{
+	layout->mChannelLayoutTag = kAudioChannelLayoutTag_UseChannelDescriptions;
+	qsort_b(layout->mChannelDescriptions, layout->mNumberChannelDescriptions, sizeof(*layout->mChannelDescriptions), ^(const void *a, const void *b) {
+		return channel_rank(((const AudioChannelDescription *)a)->mChannelLabel) - channel_rank(((const AudioChannelDescription *)b)->mChannelLabel);
+	});
+}
+
 static void order_channels(AudioConverterRef converter, AudioChannelLayoutTag tag)
 {
 	UInt32 size = 0;
@@ -140,10 +149,7 @@ static void order_channels(AudioConverterRef converter, AudioChannelLayoutTag ta
 	if (!status)
 		status = AudioFormatGetProperty(kAudioFormatProperty_ChannelLayoutForTag, sizeof(tag), &tag, &size, layout);
 	if (!status) {
-		layout->mChannelLayoutTag = kAudioChannelLayoutTag_UseChannelDescriptions;
-		qsort_b(layout->mChannelDescriptions, layout->mNumberChannelDescriptions, sizeof(*layout->mChannelDescriptions), ^(const void *a, const void *b) {
-			return channel_rank(((const AudioChannelDescription *)a)->mChannelLabel) - channel_rank(((const AudioChannelDescription *)b)->mChannelLabel);
-		});
+		media_ios_order_channels(layout);
 		status = AudioConverterSetProperty(converter, kAudioConverterOutputChannelLayout, size, layout);
 	}
 	if (status)

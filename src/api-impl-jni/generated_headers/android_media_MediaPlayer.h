@@ -71,8 +71,6 @@ extern "C" {
 #define android_media_MediaPlayer_MEDIA_ERROR 100L
 #undef android_media_MediaPlayer_MEDIA_INFO
 #define android_media_MediaPlayer_MEDIA_INFO 200L
-#undef android_media_MediaPlayer_MEDIA_TIME_DISCONTINUITY
-#define android_media_MediaPlayer_MEDIA_TIME_DISCONTINUITY 211L
 #undef android_media_MediaPlayer_STATE_ERROR
 #define android_media_MediaPlayer_STATE_ERROR 0L
 #undef android_media_MediaPlayer_STATE_IDLE
@@ -87,12 +85,14 @@ extern "C" {
 #define android_media_MediaPlayer_STATE_STOPPED 64L
 #undef android_media_MediaPlayer_STATE_COMPLETE
 #define android_media_MediaPlayer_STATE_COMPLETE 128L
-#undef android_media_MediaPlayer_STATES_PLAYABLE
-#define android_media_MediaPlayer_STATES_PLAYABLE 184L
+#undef android_media_MediaPlayer_STATES_ACTIVE
+#define android_media_MediaPlayer_STATES_ACTIVE 184L
 #undef android_media_MediaPlayer_INVALID_OPERATION
 #define android_media_MediaPlayer_INVALID_OPERATION -38L
 #undef android_media_MediaPlayer_BAD_VALUE
 #define android_media_MediaPlayer_BAD_VALUE -22L
+#undef android_media_MediaPlayer_DEFAULT_SYNC_TOLERANCE
+#define android_media_MediaPlayer_DEFAULT_SYNC_TOLERANCE 0.044f
 /*
  * Class:     android_media_MediaPlayer
  * Method:    getDuration
@@ -100,14 +100,6 @@ extern "C" {
  */
 JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_getDuration
   (JNIEnv *, jobject);
-
-/*
- * Class:     android_media_MediaPlayer
- * Method:    setNextMediaPlayer
- * Signature: (Landroid/media/MediaPlayer;)V
- */
-JNIEXPORT void JNICALL Java_android_media_MediaPlayer_setNextMediaPlayer
-  (JNIEnv *, jobject, jobject);
 
 /*
  * Class:     android_media_MediaPlayer
@@ -124,6 +116,14 @@ JNIEXPORT void JNICALL Java_android_media_MediaPlayer_setLooping
  */
 JNIEXPORT jboolean JNICALL Java_android_media_MediaPlayer_isLooping
   (JNIEnv *, jobject);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    setNextMediaPlayer
+ * Signature: (Landroid/media/MediaPlayer;)V
+ */
+JNIEXPORT void JNICALL Java_android_media_MediaPlayer_setNextMediaPlayer
+  (JNIEnv *, jobject, jobject);
 
 /*
  * Class:     android_media_MediaPlayer
@@ -215,19 +215,19 @@ JNIEXPORT jboolean JNICALL Java_android_media_MediaPlayer_native_1isPlaying
 
 /*
  * Class:     android_media_MediaPlayer
- * Method:    native_getCurrentPosition
- * Signature: ()I
- */
-JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1getCurrentPosition
-  (JNIEnv *, jobject);
-
-/*
- * Class:     android_media_MediaPlayer
  * Method:    native_seekTo
  * Signature: (II)V
  */
 JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1seekTo
   (JNIEnv *, jobject, jint, jint);
+
+/*
+ * Class:     android_media_MediaPlayer
+ * Method:    native_getCurrentPosition
+ * Signature: ()I
+ */
+JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1getCurrentPosition
+  (JNIEnv *, jobject);
 
 /*
  * Class:     android_media_MediaPlayer

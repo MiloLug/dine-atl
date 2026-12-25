@@ -88,9 +88,9 @@ static struct track *current(struct extractor *extractor)
 
 JNIEXPORT jlong JNICALL Java_android_media_MediaExtractor_native_1open(JNIEnv *env, jclass class, jstring path)
 {
-	const char *chars = (*env)->GetStringUTFChars(env, path, NULL);
-	struct media_extractor *media = media_extractor_open(chars);
-	(*env)->ReleaseStringUTFChars(env, path, chars);
+	char *path_utf8 = jstring_to_utf8(env, path);
+	struct media_extractor *media = path_utf8 ? media_extractor_open(path_utf8) : NULL;
+	free(path_utf8);
 	if (!media)
 		return 0;
 

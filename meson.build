@@ -607,10 +607,11 @@ else
       sources: 'src/api-impl-jni/widgets/marshal.list',
       valist_marshallers: true,
     )
-    main_sources += gnome.gdbus_codegen('mpris-dbus',
+    mpris = gnome.gdbus_codegen('mpris-dbus',
       sources: 'src/api-impl-jni/media/org.mpris.MediaPlayer2.xml',
       interface_prefix: 'org.mpris',
     )
+    main_sources += mpris
     main_args += '-D_LARGEFILE64_SOURCE'
     main_deps += [
       dependency('egl'),
@@ -885,6 +886,12 @@ if not apple
         'test': 'tests/device/desktop_access_test.c',
         'with': ['src/backends/device/desktop-linux/access.c'],
       },
+      'device-desktop-vibrator': {
+        'test': 'tests/device/desktop_vibrator_test.c',
+        'with': ['src/backends/device/desktop-linux/vibrator.c'],
+        'link_args': ['-Wl,--wrap=open,--wrap=open64,--wrap=close,--wrap=ioctl,--wrap=write'],
+        'deps': [dependency('gudev-1.0')],
+      },
       'device-iio': {
         'test': 'tests/device/iio_test.c',
         'with': ['src/backends/device/desktop-linux/sensors.c'],
@@ -960,6 +967,12 @@ if not apple
         'with': ['src/api-impl-jni/media/codec_data.c'],
         'args': ['-fsanitize=address'],
         'link_args': ['-fsanitize=address'],
+      },
+      'media-mpris': {
+        'test': 'tests/media/mpris_test.c',
+        'with': ['src/api-impl-jni/media/android_media_session_MediaSession.c', mpris],
+        'deps': [dependency('gio-unix-2.0'), jni, jni_generated, threads],
+        'bus': 'tests/device/portal-bus.conf',
       },
       'libandroid-egl': {
         'test': 'tests/libandroid/egl_test.c',

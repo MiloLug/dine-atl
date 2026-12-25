@@ -84,6 +84,11 @@ public class AudioTrackTest extends android.test.InstrumentationTestCase {
 		assertEquals(AudioTrack.ERROR_BAD_VALUE, AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_INVALID));
 	}
 
+	public void testLatency() {
+		// two of the device's bursts, 256 frames each, and the track's buffer
+		assertEquals(10 + 100, stereo(RATE / 10).getLatency());
+	}
+
 	public void testStates() {
 		AudioTrack track = stream(AudioFormat.ENCODING_DEFAULT, AudioFormat.CHANNEL_OUT_STEREO, 0);
 		assertEquals(AudioTrack.STATE_INITIALIZED, track.getState());
