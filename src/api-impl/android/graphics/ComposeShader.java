@@ -1,35 +1,109 @@
+/*
+ * Copyright (C) 2007 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * From graphics/java/android/graphics/ComposeShader.java at android-security-10.0.0_r75, modified.
+ */
+
 package android.graphics;
 
+import android.annotation.NonNull;
+
+/** A subclass of shader that returns the composition of two other shaders, combined by
+    an {@link android.graphics.Xfermode} subclass.
+*/
 public class ComposeShader extends Shader {
-	private final Shader shaderA;
-	private final Shader shaderB;
-	private final int mode;
 
-	public ComposeShader(Shader shaderA, Shader shaderB, Xfermode mode) {
-		this(shaderA, shaderB, ((PorterDuffXfermode)mode).porterDuffMode);
-	}
+    Shader mShaderA;
+    private long mNativeInstanceShaderA;
+    Shader mShaderB;
+    private long mNativeInstanceShaderB;
+    private int mPorterDuffMode;
 
-	public ComposeShader(Shader shaderA, Shader shaderB, PorterDuff.Mode mode) {
-		this(shaderA, shaderB, mode.nativeInt);
-	}
+    /**
+     * Create a new compose shader, given shaders A, B, and a combining mode.
+     * When the mode is applied, it will be given the result from shader A as its
+     * "dst", and the result from shader B as its "src".
+     *
+     * @param shaderA  The colors from this shader are seen as the "dst" by the mode
+     * @param shaderB  The colors from this shader are seen as the "src" by the mode
+     * @param mode     The mode that combines the colors from the two shaders. If mode
+     *                 is null, then SRC_OVER is assumed.
+     */
+    @Deprecated
+    public ComposeShader(@NonNull Shader shaderA, @NonNull Shader shaderB, @NonNull Xfermode mode) {
+        this(shaderA, shaderB, mode.porterDuffMode);
+    }
 
-	public ComposeShader(Shader shaderA, Shader shaderB, BlendMode blendMode) {
-		this(shaderA, shaderB, blendMode.getXfermode().porterDuffMode);
-	}
+    /**
+     * Create a new compose shader, given shaders A, B, and a combining PorterDuff mode.
+     * When the mode is applied, it will be given the result from shader A as its
+     * "dst", and the result from shader B as its "src".
+     *
+     * @param shaderA  The colors from this shader are seen as the "dst" by the mode
+     * @param shaderB  The colors from this shader are seen as the "src" by the mode
+     * @param mode     The PorterDuff mode that combines the colors from the two shaders.
+     *
+     */
+    public ComposeShader(@NonNull Shader shaderA, @NonNull Shader shaderB,
+            @NonNull PorterDuff.Mode mode) {
+        this(shaderA, shaderB, mode.nativeInt);
+    }
 
-	private ComposeShader(Shader shaderA, Shader shaderB, int mode) {
-		if (shaderA == null || shaderB == null)
-			throw new IllegalArgumentException("Shader parameters must not be null");
-		this.shaderA = shaderA;
-		this.shaderB = shaderB;
-		this.mode = mode;
-	}
+    /**
+     * Create a new compose shader, given shaders A, B, and a combining PorterDuff mode.
+     * When the mode is applied, it will be given the result from shader A as its
+     * "dst", and the result from shader B as its "src".
+     *
+     * @param shaderA  The colors from this shader are seen as the "dst" by the mode
+     * @param shaderB  The colors from this shader are seen as the "src" by the mode
+     * @param blendMode The blend mode that combines the colors from the two shaders.
+    */
+    public ComposeShader(@NonNull Shader shaderA, @NonNull Shader shaderB,
+            @NonNull BlendMode blendMode) {
+        this(shaderA, shaderB, blendMode.getXfermode().porterDuffMode);
+    }
 
-	// shaderA is the mode's destination, shaderB its source
-	@Override
-	long createNativeInstance(long nativeMatrix) {
-		return nativeCreate(nativeMatrix, shaderA.getNativeInstance(), shaderB.getNativeInstance(), mode);
-	}
+    private ComposeShader(Shader shaderA, Shader shaderB, int nativeMode) {
+        if (shaderA == null || shaderB == null) {
+            throw new IllegalArgumentException("Shader parameters must not be null");
+        }
 
-	private static native long nativeCreate(long matrix, long dst, long src, int mode);
+        mShaderA = shaderA;
+        mShaderB = shaderB;
+        mPorterDuffMode = nativeMode;
+    }
+
+    @Override
+    long createNativeInstance(long nativeMatrix) {
+        mNativeInstanceShaderA = mShaderA.getNativeInstance();
+        mNativeInstanceShaderB = mShaderB.getNativeInstance();
+        return nativeCreate(nativeMatrix,
+                mShaderA.getNativeInstance(), mShaderB.getNativeInstance(), mPorterDuffMode);
+    }
+
+    /** @hide */
+    @Override
+    protected void verifyNativeInstance() {
+        if (mShaderA.getNativeInstance() != mNativeInstanceShaderA
+                || mShaderB.getNativeInstance() != mNativeInstanceShaderB) {
+            // Child shader native instance has been updated,
+            // so our cached native instance is no longer valid - discard it
+            discardNativeInstance();
+        }
+    }
+
+    private static native long nativeCreate(long nativeMatrix,
+            long nativeShaderA, long nativeShaderB, int porterDuffMode);
 }

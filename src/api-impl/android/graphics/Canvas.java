@@ -1,334 +1,100 @@
-/*
- * Portions Copyright (C) 2006 The Android Open Source Project, from
- * graphics/java/android/graphics/Canvas.java and BaseCanvas.java at android-security-10.0.0_r75,
- * Apache License 2.0; see doc/AOSP.md.
- */
+/* Portions Copyright (C) 2006 The Android Open Source Project, from graphics/java/android/graphics/Canvas.java
+ * and BaseCanvas.java at android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md. */
 package android.graphics;
 
 import android.atl.ATLCanvas;
-import android.content.res.Resources;
 import android.graphics.drawable.Drawable;
-import android.util.Log;
+import java.util.Arrays;
 
+/**
+ * Draws into a Bitmap's pixels at once. The calls that others are made of go to an ATLCanvas over
+ * the bitmap; ATLCanvas and Picture's recording canvas override them.
+ */
 public class Canvas {
+	public static final int MATRIX_SAVE_FLAG = 0x01;
+	public static final int CLIP_SAVE_FLAG = 0x02;
+	public static final int HAS_ALPHA_LAYER_SAVE_FLAG = 0x04;
+	public static final int FULL_COLOR_LAYER_SAVE_FLAG = 0x08;
+	public static final int CLIP_TO_LAYER_SAVE_FLAG = 0x10;
+	public static final int ALL_SAVE_FLAG = 0x1F;
 
-	public static enum EdgeType {
-		BW;
+	public enum EdgeType {
+		BW,
+		AA
 	}
-	public static final int HAS_ALPHA_LAYER_SAVE_FLAG = (1 << 2);
+
+	/** Owns its gfx canvas: a draw keeps this object alive, not the Canvas in front of it. */
+	private static class BitmapCanvas extends ATLCanvas {
+		BitmapCanvas(Bitmap bitmap) {
+			super(Bitmap.native_canvas_new(bitmap.getNativeInstance()), bitmap.getWidth(), bitmap.getHeight());
+		}
+
+		void free() {
+			long canvas = handle;
+			handle = 0;
+			if (canvas != 0)
+				Bitmap.native_canvas_free(canvas);
+		}
+
+		@Override
+		protected void finalize() throws Throwable {
+			try {
+				free();
+			} finally {
+				super.finalize();
+			}
+		}
+	}
 
 	private Bitmap bitmap;
-	private long bitmap_canvas; // a Canvas(Bitmap)'s gfx canvas, which atl_canvas draws into
-	private ATLCanvas atl_canvas;
+	private int density = Bitmap.DENSITY_NONE;
+	/** Where the calls go. Made when first needed, as an ATLCanvas, itself a Canvas, needs none. */
+	private ATLCanvas target;
 
 	public Canvas() {
-		if (!(this instanceof ATLCanvas)) {
-			atl_canvas = new ATLCanvas(0, 0, 0);
+	}
+
+	/** Takes an immutable bitmap too, unlike Android. */
+	public Canvas(Bitmap bitmap) {
+		throwIfCannotDraw(bitmap);
+		attach(bitmap);
+	}
+
+	private void attach(Bitmap bitmap) {
+		target = new BitmapCanvas(bitmap);
+		this.bitmap = bitmap;
+		density = bitmap.mDensity;
+	}
+
+	private ATLCanvas target() {
+		if (target == null)
+			target = new ATLCanvas(0, 0, 0);
+		return target;
+	}
+
+	/** Picture's: only state, for a canvas that keeps its draws itself. */
+	void atlKeepState(int width, int height) {
+		target = new ATLCanvas(0, width, height);
+	}
+
+	public void setBitmap(Bitmap bitmap) {
+		if (isHardwareAccelerated())
+			throw new RuntimeException("Can't set a bitmap device on a HW accelerated canvas");
+		if (bitmap != null) {
+			if (!bitmap.isMutable())
+				throw new IllegalStateException();
+			throwIfCannotDraw(bitmap);
 		}
-	}
-
-	public Canvas(Bitmap bmp) {
-		atl_canvas = new ATLCanvas(0, 0, 0);
-		attach(bmp);
-	}
-
-	// a Picture's recording: delegate keeps the calls
-	Canvas(ATLCanvas delegate) {
-		atl_canvas = delegate;
-	}
-
-	/** @hide the gfx canvas the next draw goes into, 0: none */
-	public long atlHandle() {
-		return atl_canvas.handle;
-	}
-
-	/** @hide Drawable.draw's: the drawable's native paintable at 0, 0 in width x height */
-	public void atlDrawDrawable(Drawable drawable, int width, int height) {
-		atl_canvas.atlDrawDrawable(drawable, width, height);
-	}
-
-	@SuppressWarnings("deprecation")
-	@Override
-	protected void finalize() throws Throwable {
-		try {
-			if (bitmap_canvas != 0)
-				Bitmap.native_canvas_free(bitmap_canvas);
-			bitmap_canvas = 0;
-		} finally {
-			super.finalize();
-		}
-	}
-
-	public int save() {
-		return atl_canvas.save();
-	}
-	public void restore() {
-		atl_canvas.restore();
-	}
-
-	public int getSaveCount() {
-		return atl_canvas.getSaveCount();
-	}
-
-	// ---
-
-	/**
-	 * Draw the specified Rect using the specified paint. The rectangle will
-	 * be filled or framed based on the Style in the paint.
-	 *
-	 * @param rect  The rect to be drawn
-	 * @param paint The paint used to draw the rect
-	 */
-	public void drawRect(RectF r, Paint paint) {
-		drawRect(r.left, r.top, r.right, r.bottom, paint);
-	}
-
-	/**
-	 * Draw the specified Rect using the specified Paint. The rectangle
-	 * will be filled or framed based on the Style in the paint.
-	 *
-	 * @param r        The rectangle to be drawn.
-	 * @param paint    The paint used to draw the rectangle
-	 */
-	public void drawRect(Rect r, Paint paint) {
-		drawRect(r.left, r.top, r.right, r.bottom, paint);
-	}
-
-	/**
-	 * Draw the specified Rect using the specified paint. The rectangle will
-	 * be filled or framed based on the Style in the paint.
-	 *
-	 * @param left   The left side of the rectangle to be drawn
-	 * @param top    The top side of the rectangle to be drawn
-	 * @param right  The right side of the rectangle to be drawn
-	 * @param bottom The bottom side of the rectangle to be drawn
-	 * @param paint  The paint used to draw the rect
-	 */
-	public void drawRect(float left, float top, float right, float bottom, Paint paint) {
-		atl_canvas.drawRect(left, top, right, bottom, paint);
-	}
-
-	// ---
-	/**
-	 * Preconcat the current matrix with the specified rotation.
-	 *
-	 * @param degrees The amount to rotate, in degrees
-	 */
-	public void rotate(float degrees) {
-		atl_canvas.rotate(degrees);
-	}
-
-	/**
-	 * Preconcat the current matrix with the specified rotation.
-	 *
-	 * @param degrees The amount to rotate, in degrees
-	 * @param px The x-coord for the pivot point (unchanged by the rotation)
-	 * @param py The y-coord for the pivot point (unchanged by the rotation)
-	 */
-	public void rotate(float degrees, float px, float py) {
-		translate(px, py);
-		rotate(degrees);
-		translate(-px, -py);
-	}
-	// ---
-	/**
-	 * Draw the text, with origin at (x,y), using the specified paint. The
-	 * origin is interpreted based on the Align setting in the paint.
-	 *
-	 * @param text  The text to be drawn
-	 * @param x     The x-coordinate of the origin of the text being drawn
-	 * @param y     The y-coordinate of the origin of the text being drawn
-	 * @param paint The paint used for the text (e.g. color, size, style)
-	 */
-	public void drawText(String text, float x, float y, Paint paint) {
-		atl_canvas.drawText(text, x, y, paint);
-	}
-
-	/**
-	 * Draw the text, with origin at (x,y), using the specified paint.
-	 * The origin is interpreted based on the Align setting in the paint.
-	 *
-	 * @param text  The text to be drawn
-	 * @param start The index of the first character in text to draw
-	 * @param end   (end - 1) is the index of the last character in text to draw
-	 * @param x     The x-coordinate of the origin of the text being drawn
-	 * @param y     The y-coordinate of the origin of the text being drawn
-	 * @param paint The paint used for the text (e.g. color, size, style)
-	 */
-	public void drawText(String text, int start, int end, float x, float y, Paint paint) {
-		drawText(text.substring(start, end), x, y, paint);
-	}
-
-	/**
-	 * Draw the specified range of text, specified by start/end, with its
-	 * origin at (x,y), in the specified Paint. The origin is interpreted
-	 * based on the Align setting in the Paint.
-	 *
-	 * @param text     The text to be drawn
-	 * @param start    The index of the first character in text to draw
-	 * @param end      (end - 1) is the index of the last character in text
-	 *                 to draw
-	 * @param x        The x-coordinate of origin for where to draw the text
-	 * @param y        The y-coordinate of origin for where to draw the text
-	 * @param paint The paint used for the text (e.g. color, size, style)
-	 */
-	public void drawText(CharSequence text, int start, int end, float x, float y, Paint paint) {
-		drawText(text.toString().substring(start, end), x, y, paint);
-		/*if (text instanceof String || text instanceof SpannedString
-		      || text instanceof SpannableString) {
-		    native_drawText(mNativeCanvas, text.toString(), start, end, x, y,
-			    paint.mBidiFlags, paint.mNativePaint);
-		} else if (text instanceof GraphicsOperations) {
-		    ((GraphicsOperations) text).drawText(this, start, end, x, y,
-			    paint);
+		ATLCanvas old = target;
+		if (bitmap != null) {
+			attach(bitmap);
 		} else {
-		    char[] buf = TemporaryBuffer.obtain(end - start);
-		    TextUtils.getChars(text, start, end, buf, 0);
-		    native_drawText(mNativeCanvas, buf, 0, end - start, x, y,
-			    paint.mBidiFlags, paint.mNativePaint);
-		    TemporaryBuffer.recycle(buf);
-		}*/
-	}
-
-	public void drawText(char text[], int index, int count, float x, float y, Paint paint) {
-		drawText(new String(text, index, count), x, y, paint);
-	}
-
-	public void drawTextOnPath(String text, Path path, float x_offset, float y_offset, Paint paint) {
-		Log.w("Canvas", "STUB: drawTextOnPath");
-	}
-
-	// ---
-	/**
-	 * <p>Draw the specified arc, which will be scaled to fit inside the
-	 * specified oval.</p>
-	 *
-	 * <p>If the start angle is negative or >= 360, the start angle is treated
-	 * as start angle modulo 360.</p>
-	 *
-	 * <p>If the sweep angle is >= 360, then the oval is drawn
-	 * completely. Note that this differs slightly from SkPath::arcTo, which
-	 * treats the sweep angle modulo 360. If the sweep angle is negative,
-	 * the sweep angle is treated as sweep angle modulo 360</p>
-	 *
-	 * <p>The arc is drawn clockwise. An angle of 0 degrees correspond to the
-	 * geometric angle of 0 degrees (3 o'clock on a watch.)</p>
-	 *
-	 * @param oval       The bounds of oval used to define the shape and size
-	 *                   of the arc
-	 * @param startAngle Starting angle (in degrees) where the arc begins
-	 * @param sweepAngle Sweep angle (in degrees) measured clockwise
-	 * @param useCenter If true, include the center of the oval in the arc, and
-			    close it if it is being stroked. This will draw a wedge
-	 * @param paint      The paint used to draw the arc
-	 */
-	public void drawArc(RectF oval, float startAngle, float sweepAngle, boolean useCenter,
-	                    Paint paint) {
-		if (oval == null) {
-			throw new NullPointerException();
+			target = null;
+			this.bitmap = null;
+			density = Bitmap.DENSITY_NONE;
 		}
-		drawArc(oval.left, oval.top, oval.right, oval.bottom, startAngle, sweepAngle, useCenter, paint);
-	}
-	// ---
-	/**
-	 * Preconcat the current matrix with the specified scale.
-	 *
-	 * @param sx The amount to scale in X
-	 * @param sy The amount to scale in Y
-	 */
-	public /*native*/ void scale(float sx, float sy) {
-		atl_canvas.scale(sx, sy);
-	}
-
-	/**
-	 * Preconcat the current matrix with the specified scale.
-	 *
-	 * @param sx The amount to scale in X
-	 * @param sy The amount to scale in Y
-	 * @param px The x-coord for the pivot point (unchanged by the scale)
-	 * @param py The y-coord for the pivot point (unchanged by the scale)
-	 */
-	public final void scale(float sx, float sy, float px, float py) {
-		translate(px, py);
-		scale(sx, sy);
-		translate(-px, -py);
-	}
-	// ---
-	/**
-	 * Draw the specified bitmap, with its top/left corner at (x,y), using
-	 * the specified paint, transformed by the current matrix.
-	 *
-	 * <p>Note: if the paint contains a maskfilter that generates a mask which
-	 * extends beyond the bitmap's original width/height (e.g. BlurMaskFilter),
-	 * then the bitmap will be drawn as if it were in a Shader with CLAMP mode.
-	 * Thus the color outside of the original width/height will be the edge
-	 * color replicated.
-	 *
-	 * <p>If the bitmap and canvas have different densities, this function
-	 * will take care of automatically scaling the bitmap to draw at the
-	 * same density as the canvas.
-	 *
-	 * @param bitmap The bitmap to be drawn
-	 * @param left   The position of the left side of the bitmap being drawn
-	 * @param top    The position of the top side of the bitmap being drawn
-	 * @param paint  The paint used to draw the bitmap (may be null)
-	 */
-	public void drawBitmap(Bitmap bitmap, float left, float top, Paint paint) {
-		drawBitmap(bitmap, null, new RectF(left, top, left + bitmap.getWidth(), top + bitmap.getHeight()), paint);
-	}
-
-	/**
-	 * Draw the specified bitmap, scaling/translating automatically to fill
-	 * the destination rectangle. If the source rectangle is not null, it
-	 * specifies the subset of the bitmap to draw.
-	 *
-	 * <p>Note: if the paint contains a maskfilter that generates a mask which
-	 * extends beyond the bitmap's original width/height (e.g. BlurMaskFilter),
-	 * then the bitmap will be drawn as if it were in a Shader with CLAMP mode.
-	 * Thus the color outside of the original width/height will be the edge
-	 * color replicated.
-	 *
-	 * <p>This function <em>ignores the density associated with the bitmap</em>.
-	 * This is because the source and destination rectangle coordinate
-	 * spaces are in their respective densities, so must already have the
-	 * appropriate scaling factor applied.
-	 *
-	 * @param bitmap The bitmap to be drawn
-	 * @param src    May be null. The subset of the bitmap to be drawn
-	 * @param dst    The rectangle that the bitmap will be scaled/translated
-	 *               to fit into
-	 * @param paint  May be null. The paint used to draw the bitmap
-	 */
-	public void drawBitmap(Bitmap bitmap, Rect src, RectF dst, Paint paint) {
-		throwIfCannotDraw(bitmap);
-		atl_canvas.drawBitmap(bitmap, src, dst, paint);
-	}
-
-	/**
-	 * Draw the specified bitmap, scaling/translating automatically to fill
-	 * the destination rectangle. If the source rectangle is not null, it
-	 * specifies the subset of the bitmap to draw.
-	 *
-	 * <p>Note: if the paint contains a maskfilter that generates a mask which
-	 * extends beyond the bitmap's original width/height (e.g. BlurMaskFilter),
-	 * then the bitmap will be drawn as if it were in a Shader with CLAMP mode.
-	 * Thus the color outside of the original width/height will be the edge
-	 * color replicated.
-	 *
-	 * <p>This function <em>ignores the density associated with the bitmap</em>.
-	 * This is because the source and destination rectangle coordinate
-	 * spaces are in their respective densities, so must already have the
-	 * appropriate scaling factor applied.
-	 *
-	 * @param bitmap The bitmap to be drawn
-	 * @param src    May be null. The subset of the bitmap to be drawn
-	 * @param dst    The rectangle that the bitmap will be scaled/translated
-	 *               to fit into
-	 * @param paint  May be null. The paint used to draw the bitmap
-	 */
-	public void drawBitmap(Bitmap bitmap, Rect src, Rect dst, Paint paint) {
-		throwIfCannotDraw(bitmap);
-		atl_canvas.drawBitmap(bitmap, src, dst, paint);
+		if (old instanceof BitmapCanvas)
+			((BitmapCanvas)old).free();
 	}
 
 	/* Copyright (C) 2006 The Android Open Source Project */
@@ -336,142 +102,152 @@ public class Canvas {
 		if (bitmap.isRecycled()) {
 			throw new RuntimeException("Canvas: trying to use a recycled bitmap " + bitmap);
 		}
-	}
-
-	/**
-	 * Treat the specified array of colors as a bitmap, and draw it. This gives
-	 * the same result as first creating a bitmap from the array, and then
-	 * drawing it, but this method avoids explicitly creating a bitmap object
-	 * which can be more efficient if the colors are changing often.
-	 *
-	 * @param colors Array of colors representing the pixels of the bitmap
-	 * @param offset Offset into the array of colors for the first pixel
-	 * @param stride The number of colors in the array between rows (must be
-	 *               >= width or <= -width).
-	 * @param x The X coordinate for where to draw the bitmap
-	 * @param y The Y coordinate for where to draw the bitmap
-	 * @param width The width of the bitmap
-	 * @param height The height of the bitmap
-	 * @param hasAlpha True if the alpha channel of the colors contains valid
-	 *                 values. If false, the alpha byte is ignored (assumed to
-	 *                 be 0xFF for every pixel).
-	 * @param paint  May be null. The paint used to draw the bitmap
-	 */
-	public void drawBitmap(int[] colors, int offset, int stride, float x, float y,
-	                       int width, int height, boolean hasAlpha, Paint paint) {
-		Log.w("Canvas", "STUB: drawBitmap(colors, offset, ...)");
-		/*        // check for valid input
-			if (width < 0) {
-			    throw new IllegalArgumentException("width must be >= 0");
-			}
-			if (height < 0) {
-			    throw new IllegalArgumentException("height must be >= 0");
-			}
-			if (Math.abs(stride) < width) {
-			    throw new IllegalArgumentException("abs(stride) must be >= width");
-			}
-			int lastScanline = offset + (height - 1) * stride;
-			int length = colors.length;
-			if (offset < 0 || (offset + width > length) || lastScanline < 0
-				|| (lastScanline + width > length)) {
-			    throw new ArrayIndexOutOfBoundsException();
-			}
-			// quick escape if there's nothing to draw
-			if (width == 0 || height == 0) {
-			    return;
-			}
-			// punch down to native for the actual draw
-			native_drawBitmap(mNativeCanvas, colors, offset, stride, x, y, width, height, hasAlpha,
-				paint != null ? paint.mNativePaint : 0);*/
-	}
-
-	/**
-	 * Legacy version of drawBitmap(int[] colors, ...) that took ints for x,y
-	 */
-	public void drawBitmap(int[] colors, int offset, int stride, int x, int y,
-	                       int width, int height, boolean hasAlpha, Paint paint) {
-		// call through to the common float version
-		drawBitmap(colors, offset, stride, (float)x, (float)y, width, height,
-		           hasAlpha, paint);
-	}
-
-	/**
-	 * Draw the bitmap using the specified matrix.
-	 *
-	 * @param bitmap The bitmap to draw
-	 * @param matrix The matrix used to transform the bitmap when it is drawn
-	 * @param paint  May be null. The paint used to draw the bitmap
-	 */
-	public void drawBitmap(Bitmap bitmap, Matrix matrix, Paint paint) {
-		save();
-		concat(matrix);
-		drawBitmap(bitmap, 0, 0, paint);
-		restore();
-	}
-	// ---
-	/**
-	 * Draw a line segment with the specified start and stop x,y coordinates,
-	 * using the specified paint.
-	 *
-	 * <p>Note that since a line is always "framed", the Style is ignored in the paint.</p>
-	 *
-	 * <p>Degenerate lines (length is 0) will not be drawn.</p>
-	 *
-	 * @param startX The x-coordinate of the start point of the line
-	 * @param startY The y-coordinate of the start point of the line
-	 * @param paint  The paint used to draw the line
-	 */
-	public void drawLine(float startX, float startY, float stopX, float stopY, Paint paint) {
-		atl_canvas.drawLine(startX, startY, stopX, stopY, paint);
-	}
-
-	public void drawLines(float[] points, Paint paint) {
-		drawLines(points, 0, points.length, paint);
-	}
-
-	public void drawLines(float[] points, int offset, int count, Paint paint) {
-		atl_canvas.drawLines(points, offset, count, paint);
-	}
-
-	public void setBitmap(Bitmap bitmap) {
-		if (bitmap != null && !bitmap.isMutable()) {
-			throw new IllegalStateException("Bitmap must be mutable");
+		if (!bitmap.isPremultiplied() && bitmap.getConfig() == Bitmap.Config.ARGB_8888 &&
+		    bitmap.hasAlpha()) {
+			throw new RuntimeException("Canvas: trying to use a non-premultiplied bitmap "
+			                           + bitmap);
 		}
-		attach(bitmap);
 	}
 
-	private void attach(Bitmap bitmap) {
+	/** @hide the gfx canvas to draw into, 0 for none */
+	public long atlHandle() {
+		return target().atlHandle();
+	}
+
+	public boolean isHardwareAccelerated() {
+		return false;
+	}
+
+	public int getWidth() {
+		return target().getWidth();
+	}
+
+	public int getHeight() {
+		return target().getHeight();
+	}
+
+	public int getDensity() {
+		return density;
+	}
+
+	public void setDensity(int density) {
 		if (bitmap != null)
-			throwIfCannotDraw(bitmap);
-		if (bitmap_canvas != 0)
-			Bitmap.native_canvas_free(bitmap_canvas);
-		this.bitmap = bitmap;
-		bitmap_canvas = bitmap == null ? 0 : Bitmap.native_canvas_new(bitmap.getNativeInstance());
-		atl_canvas.handle = bitmap_canvas;
-		atl_canvas.atlReset(bitmap == null ? 0 : bitmap.getWidth(), bitmap == null ? 0 : bitmap.getHeight());
+			bitmap.setDensity(density);
+		this.density = density;
 	}
 
-	public void drawPath(Path path, Paint paint) {
-		atl_canvas.drawPath(path, paint);
+	public int save() {
+		return target().save();
 	}
 
-	public void restoreToCount(int count) {
-		if (count < 1)
-			throw new IllegalArgumentException("count must be >= 1");
-		while (getSaveCount() > count)
+	/** Saves the matrix and the clip whatever the flags are. */
+	public int save(int saveFlags) {
+		return save();
+	}
+
+	/** @hide the call of all layers; bounds: null for none, blend_mode: SkBlendMode's number */
+	public int atlSaveLayer(RectF bounds, int alpha, int blend_mode) {
+		return target().atlSaveLayer(bounds, alpha, blend_mode);
+	}
+
+	public int saveLayer(RectF bounds, Paint paint) {
+		return paint != null ? atlSaveLayer(bounds, paint.getAlpha(), paint.atlBlendMode())
+		                     : atlSaveLayer(bounds, 255, Xfermode.DEFAULT);
+	}
+
+	public int saveLayer(RectF bounds, Paint paint, int saveFlags) {
+		return saveLayer(bounds, paint);
+	}
+
+	public int saveLayer(float left, float top, float right, float bottom, Paint paint) {
+		return saveLayer(new RectF(left, top, right, bottom), paint);
+	}
+
+	public int saveLayer(float left, float top, float right, float bottom, Paint paint, int saveFlags) {
+		return saveLayer(left, top, right, bottom, paint);
+	}
+
+	public int saveLayerAlpha(RectF bounds, int alpha) {
+		return atlSaveLayer(bounds, Math.min(255, Math.max(0, alpha)), Xfermode.DEFAULT);
+	}
+
+	public int saveLayerAlpha(RectF bounds, int alpha, int saveFlags) {
+		return saveLayerAlpha(bounds, alpha);
+	}
+
+	public int saveLayerAlpha(float left, float top, float right, float bottom, int alpha) {
+		return saveLayerAlpha(new RectF(left, top, right, bottom), alpha);
+	}
+
+	public int saveLayerAlpha(float left, float top, float right, float bottom, int alpha, int saveFlags) {
+		return saveLayerAlpha(left, top, right, bottom, alpha);
+	}
+
+	public void restore() {
+		target().restore();
+	}
+
+	public int getSaveCount() {
+		return target().getSaveCount();
+	}
+
+	public void restoreToCount(int saveCount) {
+		if (saveCount < 1)
+			throw new IllegalArgumentException("Underflow in restoreToCount - more restores than saves");
+		while (getSaveCount() > saveCount)
 			restore();
 	}
 
-	public void drawRoundRect(float left, float top, float right, float bottom, float rx, float ry, Paint paint) {
-		atl_canvas.drawRoundRect(left, top, right, bottom, rx, ry, paint);
+	public void translate(float dx, float dy) {
+		target().translate(dx, dy);
 	}
 
-	public void drawRoundRect(RectF rect, float rx, float ry, Paint paint) {
-		drawRoundRect(rect.left, rect.top, rect.right, rect.bottom, rx, ry, paint);
+	public void scale(float sx, float sy) {
+		target().scale(sx, sy);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public final void scale(float sx, float sy, float px, float py) {
+		if (sx == 1.0f && sy == 1.0f) return;
+		translate(px, py);
+		scale(sx, sy);
+		translate(-px, -py);
+	}
+
+	public void rotate(float degrees) {
+		target().rotate(degrees);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public void rotate(float degrees, float px, float py) {
+		if (degrees == 0.0f) return;
+		translate(px, py);
+		rotate(degrees);
+		translate(-px, -py);
+	}
+
+	public void skew(float sx, float sy) {
+		Matrix skew = new Matrix();
+		skew.setSkew(sx, sy);
+		concat(skew);
+	}
+
+	public void concat(Matrix matrix) {
+		target().concat(matrix);
+	}
+
+	/** Null for identity. A singular matrix can't be left: only a restore ends it. */
+	public void setMatrix(Matrix matrix) {
+		Matrix change = new Matrix();
+		if (!getMatrix().invert(change))
+			return;
+		if (matrix != null)
+			change.preConcat(matrix);
+		concat(change);
 	}
 
 	public void getMatrix(Matrix matrix) {
-		atl_canvas.getMatrix(matrix);
+		target().getMatrix(matrix);
 	}
 
 	public Matrix getMatrix() {
@@ -480,103 +256,99 @@ public class Canvas {
 		return matrix;
 	}
 
-	public void translate(float dx, float dy) {
-		atl_canvas.translate(dx, dy);
+	// clip: each call answers whether anything is left of it
+
+	public boolean clipRect(float left, float top, float right, float bottom) {
+		return target().clipRect(left, top, right, bottom);
 	}
 
-	public void drawCircle(float cx, float cy, float radius, Paint paint) {
-		atl_canvas.drawCircle(cx, cy, radius, paint);
+	/** Every op but DIFFERENCE intersects. */
+	public boolean clipRect(float left, float top, float right, float bottom, Region.Op op) {
+		return target().clipRect(left, top, right, bottom, op);
 	}
 
-	public void drawOval(float left, float top, float right, float bottom, Paint paint) {
-		atl_canvas.drawOval(left, top, right, bottom, paint);
+	public boolean clipRect(int left, int top, int right, int bottom) {
+		return clipRect((float)left, (float)top, (float)right, (float)bottom);
+	}
+
+	public boolean clipRect(Rect rect) {
+		return clipRect((float)rect.left, (float)rect.top, (float)rect.right, (float)rect.bottom);
+	}
+
+	public boolean clipRect(Rect rect, Region.Op op) {
+		return clipRect(rect.left, rect.top, rect.right, rect.bottom, op);
+	}
+
+	public boolean clipRect(RectF rect) {
+		return clipRect(rect.left, rect.top, rect.right, rect.bottom);
+	}
+
+	public boolean clipRect(RectF rect, Region.Op op) {
+		return clipRect(rect.left, rect.top, rect.right, rect.bottom, op);
+	}
+
+	public boolean clipOutRect(float left, float top, float right, float bottom) {
+		return clipRect(left, top, right, bottom, Region.Op.DIFFERENCE);
+	}
+
+	public boolean clipOutRect(int left, int top, int right, int bottom) {
+		return clipRect(left, top, right, bottom, Region.Op.DIFFERENCE);
+	}
+
+	public boolean clipOutRect(Rect rect) {
+		return clipRect(rect, Region.Op.DIFFERENCE);
+	}
+
+	public boolean clipOutRect(RectF rect) {
+		return clipRect(rect, Region.Op.DIFFERENCE);
+	}
+
+	public boolean clipPath(Path path) {
+		return target().clipPath(path);
+	}
+
+	/** Every op but DIFFERENCE intersects. */
+	public boolean clipPath(Path path, Region.Op op) {
+		return target().clipPath(path, op);
+	}
+
+	public boolean clipOutPath(Path path) {
+		return clipPath(path, Region.Op.DIFFERENCE);
+	}
+
+	/** The clip's bounds in the current space; false and empty when nothing can be drawn. */
+	public boolean getClipBounds(Rect bounds) {
+		return target().getClipBounds(bounds);
 	}
 
 	public Rect getClipBounds() {
-		Rect rect = new Rect();
-		getClipBounds(rect);
-		return rect;
+		Rect bounds = new Rect();
+		getClipBounds(bounds);
+		return bounds;
 	}
 
-	public void concat(Matrix matrix) {
-		atl_canvas.concat(matrix);
+	public boolean quickReject(float left, float top, float right, float bottom, EdgeType type) {
+		return target().quickReject(left, top, right, bottom, type);
 	}
 
-	public void setMatrix(Matrix matrix) {
-		Matrix transform = getMatrix();
-		if (transform.isIdentity()) {
-			transform = matrix;
-		} else {
-			getMatrix().invert(transform); // revert the current matrix
-			transform.preConcat(matrix);   // apply the new matrix
-		}
-		concat(transform);
+	public boolean quickReject(RectF rect, EdgeType type) {
+		return quickReject(rect.left, rect.top, rect.right, rect.bottom, type);
 	}
 
-	public int getWidth() {
-		return atl_canvas.getWidth();
+	public boolean quickReject(Path path, EdgeType type) {
+		if (path.isInverseFillType())
+			return !getClipBounds(null);
+		RectF bounds = new RectF();
+		path.computeBounds(bounds, true);
+		return quickReject(bounds, type);
 	}
 
-	public int getHeight() {
-		return atl_canvas.getHeight();
+	public void drawPaint(Paint paint) {
+		target().drawPaint(paint);
 	}
 
 	public void drawColor(int color) {
-		Paint paint = new Paint();
-		paint.setColor(color);
-		drawPaint(paint);
-	}
-
-	public void drawARGB(int a, int r, int g, int b) {
-		drawColor(Color.argb(a, r, g, b));
-	}
-
-	public int saveLayer(RectF bounds, Paint paint, int flags) {
-		return saveLayer(bounds, paint);
-	}
-
-	public int saveLayer(RectF bounds, Paint paint) {
-		return atlSaveLayer(bounds, paint != null ? paint.getAlpha() : 255, paint != null ? paint.atlBlend() : PorterDuffXfermode.DEFAULT);
-	}
-
-	public int saveLayer(float left, float top, float right, float bottom, Paint paint, int flags) {
-		return saveLayer(new RectF(left, top, right, bottom), paint);
-	}
-
-	public int saveLayer(float left, float top, float right, float bottom, Paint paint) {
-		return saveLayer(new RectF(left, top, right, bottom), paint);
-	}
-
-	public int saveLayerAlpha(RectF bounds, int alpha, int flags) {
-		return saveLayerAlpha(bounds, alpha);
-	}
-
-	public int saveLayerAlpha(RectF bounds, int alpha) {
-		return atlSaveLayer(bounds, Math.min(255, Math.max(0, alpha)), PorterDuffXfermode.DEFAULT);
-	}
-
-	public int saveLayerAlpha(float left, float top, float right, float bottom, int alpha, int flags) {
-		return saveLayerAlpha(new RectF(left, top, right, bottom), alpha);
-	}
-
-	public int saveLayerAlpha(float left, float top, float right, float bottom, int alpha) {
-		return saveLayerAlpha(new RectF(left, top, right, bottom), alpha);
-	}
-
-	/** @hide every saveLayer's: bounds null for none; mode a BlendMode's number (PorterDuff.Mode's nativeInt) */
-	public int atlSaveLayer(RectF bounds, int alpha, int mode) {
-		return atl_canvas.atlSaveLayer(bounds, alpha, mode);
-	}
-
-	public void drawOval(RectF oval, Paint paint) {
-		drawOval(oval.left, oval.top, oval.right, oval.bottom, paint);
-	}
-
-	public void drawColor(int color, PorterDuff.Mode mode) {
-		Paint paint = new Paint();
-		paint.setColor(color);
-		paint.setXfermode(new PorterDuffXfermode(mode));
-		drawPaint(paint);
+		drawColor(color, BlendMode.SRC_OVER);
 	}
 
 	public void drawColor(int color, BlendMode mode) {
@@ -586,144 +358,310 @@ public class Canvas {
 		drawPaint(paint);
 	}
 
-	public boolean clipRect(int left, int top, int right, int bottom) {
-		return clipRect((float)left, top, right, bottom);
+	public void drawColor(int color, PorterDuff.Mode mode) {
+		drawColor(color, BlendMode.fromValue(mode.nativeInt));
 	}
 
-	public boolean clipRect(float left, float top, float right, float bottom) {
-		return clipRect(left, top, right, bottom, Region.Op.INTERSECT);
+	public void drawARGB(int a, int r, int g, int b) {
+		drawColor(Color.argb(a, r, g, b));
 	}
 
-	public boolean clipRect(Rect rect) {
-		return clipRect((float)rect.left, rect.top, rect.right, rect.bottom);
+	public void drawRGB(int r, int g, int b) {
+		drawColor(Color.rgb(r, g, b));
 	}
 
-	public boolean clipRect(Rect rect, Region.Op op) {
-		return clipRect((float)rect.left, rect.top, rect.right, rect.bottom, op);
-	}
-
-	public boolean clipPath(Path path) {
-		return atl_canvas.clipPath(path);
-	}
-
-	public boolean clipPath(Path path, Region.Op op) {
-		return atl_canvas.clipPath(path, op);
-	}
-
-	public boolean clipOutRect(RectF rect) {
-		return clipRect(rect, Region.Op.DIFFERENCE);
-	}
-
-	public boolean clipOutRect(Rect rect) {
-		return clipRect(rect, Region.Op.DIFFERENCE);
-	}
-
-	public boolean clipOutRect(float left, float top, float right, float bottom) {
-		return clipRect(left, top, right, bottom, Region.Op.DIFFERENCE);
-	}
-
-	public boolean clipOutRect(int left, int top, int right, int bottom) {
-		return clipRect((float)left, top, right, bottom, Region.Op.DIFFERENCE);
-	}
-
-	public boolean clipOutPath(Path path) {
-		return clipPath(path, Region.Op.DIFFERENCE);
-	}
-
-	public boolean isHardwareAccelerated() {
-		return false;
-	}
-
-	public boolean clipRect(RectF rect) {
-		return clipRect(rect.left, rect.top, rect.right, rect.bottom);
-	}
-
-	public boolean clipRect(float left, float top, float right, float bottom, Region.Op op) {
-		return atl_canvas.clipRect(left, top, right, bottom, op);
-	}
-
-	public boolean clipRect(RectF rect, Region.Op op) {
-		return clipRect(rect.left, rect.top, rect.right, rect.bottom, op);
-	}
-
-	public void drawArc(float left, float top, float right, float bottom, float startAngle, float sweepAngle, boolean useCenter, Paint paint) {
-		atl_canvas.drawArc(left, top, right, bottom, startAngle, sweepAngle, useCenter, paint);
-	}
-
-	public boolean getClipBounds(Rect outRect) {
-		return atl_canvas.getClipBounds(outRect);
-	}
-
-	public void drawPaint(Paint paint) {
-		// GskColorNode needs a fixed size. Draw a large rectangle to fill the whole viewport.
-		// Values should not be near MAXINT to avoid overflow in the renderer.
-		drawRect(-100000, -100000, 100000, 100000, paint);
-	}
-
-	/* Copyright (C) 2006 The Android Open Source Project */
-	public void drawPicture(Picture picture) {
-		picture.endRecording();
-		int restoreCount = save();
-		picture.draw(this);
-		restoreToCount(restoreCount);
-	}
-
-	/* Copyright (C) 2006 The Android Open Source Project */
-	public void drawPicture(Picture picture, RectF dst) {
-		save();
-		translate(dst.left, dst.top);
-		if (picture.getWidth() > 0 && picture.getHeight() > 0)
-			scale(dst.width() / picture.getWidth(), dst.height() / picture.getHeight());
-		drawPicture(picture);
-		restore();
-	}
-
-	/* Copyright (C) 2006 The Android Open Source Project */
-	public void drawPicture(Picture picture, Rect dst) {
-		save();
-		translate(dst.left, dst.top);
-		if (picture.getWidth() > 0 && picture.getHeight() > 0)
-			scale((float)dst.width() / picture.getWidth(), (float)dst.height() / picture.getHeight());
-		drawPicture(picture);
-		restore();
-	}
-
-	/* As Skia draws it (SkDraw::drawPoints): a hairline point is one device pixel, a wide one a square
-	 * of the stroke width, a circle with a round cap; the paint's style is taken as fill. */
 	public void drawPoint(float x, float y, Paint paint) {
-		Paint fill = new Paint(paint);
-		fill.setStyle(Paint.Style.FILL);
-		float width = paint.getStrokeWidth();
-		if (width == 0) {
-			float[] device = {x, y};
-			Matrix matrix = getMatrix(), inverse = new Matrix();
-			matrix.mapPoints(device);
-			if (!matrix.invert(inverse) || Float.isNaN(device[0]) || Float.isNaN(device[1]))
-				return;
-			float left = (float)Math.floor(device[0]), top = (float)Math.floor(device[1]);
-			int count = save();
-			concat(inverse);
-			drawRect(left, top, left + 1, top + 1, fill);
-			restoreToCount(count);
-		} else if (paint.getStrokeCap() == Paint.Cap.ROUND) {
-			drawCircle(x, y, width / 2, fill);
-		} else {
-			drawRect(x - width / 2, y - width / 2, x + width / 2, y + width / 2, fill);
-		}
+		target().drawPoint(x, y, paint);
+	}
+
+	public void drawPoints(float[] pts, int offset, int count, Paint paint) {
+		target().drawPoints(pts, offset, count, paint);
 	}
 
 	public void drawPoints(float[] pts, Paint paint) {
 		drawPoints(pts, 0, pts.length, paint);
 	}
 
-	// count: values, two to a point
-	public void drawPoints(float[] pts, int offset, int count, Paint paint) {
-		ATLCanvas.atlCheckRange(pts, offset, count);
-		for (int i = offset; i + 1 < offset + count; i += 2)
-			drawPoint(pts[i], pts[i + 1], paint);
+	public void drawLine(float startX, float startY, float stopX, float stopY, Paint paint) {
+		target().drawLine(startX, startY, stopX, stopY, paint);
 	}
 
-	public boolean quickReject(float left, float top, float right, float bottom, EdgeType edgeType) {
-		return false;
+	public void drawLines(float[] pts, int offset, int count, Paint paint) {
+		target().drawLines(pts, offset, count, paint);
+	}
+
+	public void drawLines(float[] pts, Paint paint) {
+		drawLines(pts, 0, pts.length, paint);
+	}
+
+	public void drawRect(float left, float top, float right, float bottom, Paint paint) {
+		target().drawRect(left, top, right, bottom, paint);
+	}
+
+	public void drawRect(Rect r, Paint paint) {
+		drawRect(r.left, r.top, r.right, r.bottom, paint);
+	}
+
+	public void drawRect(RectF rect, Paint paint) {
+		drawRect(rect.left, rect.top, rect.right, rect.bottom, paint);
+	}
+
+	public void drawRoundRect(float left, float top, float right, float bottom, float rx, float ry, Paint paint) {
+		target().drawRoundRect(left, top, right, bottom, rx, ry, paint);
+	}
+
+	public void drawRoundRect(RectF rect, float rx, float ry, Paint paint) {
+		drawRoundRect(rect.left, rect.top, rect.right, rect.bottom, rx, ry, paint);
+	}
+
+	public void drawOval(float left, float top, float right, float bottom, Paint paint) {
+		target().drawOval(left, top, right, bottom, paint);
+	}
+
+	public void drawOval(RectF oval, Paint paint) {
+		drawOval(oval.left, oval.top, oval.right, oval.bottom, paint);
+	}
+
+	public void drawCircle(float cx, float cy, float radius, Paint paint) {
+		target().drawCircle(cx, cy, radius, paint);
+	}
+
+	public void drawArc(float left, float top, float right, float bottom, float startAngle, float sweepAngle, boolean useCenter, Paint paint) {
+		target().drawArc(left, top, right, bottom, startAngle, sweepAngle, useCenter, paint);
+	}
+
+	public void drawArc(RectF oval, float startAngle, float sweepAngle, boolean useCenter, Paint paint) {
+		drawArc(oval.left, oval.top, oval.right, oval.bottom, startAngle, sweepAngle, useCenter, paint);
+	}
+
+	public void drawPath(Path path, Paint paint) {
+		target().drawPath(path, paint);
+	}
+
+	public void drawPicture(Picture picture) {
+		picture.endRecording();
+		int count = save();
+		picture.draw(this);
+		restoreToCount(count);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public void drawPicture(Picture picture, RectF dst) {
+		save();
+		translate(dst.left, dst.top);
+		if (picture.getWidth() > 0 && picture.getHeight() > 0) {
+			scale(dst.width() / picture.getWidth(), dst.height() / picture.getHeight());
+		}
+		drawPicture(picture);
+		restore();
+	}
+
+	public void drawPicture(Picture picture, Rect dst) {
+		drawPicture(picture, new RectF(dst));
+	}
+
+	/** @hide the drawable's own native content at 0,0; Drawable.draw's */
+	public void atlDrawDrawable(Drawable drawable, int width, int height) {
+		target().atlDrawDrawable(drawable, width, height);
+	}
+
+	// bitmaps; a null paint is opaque and takes the nearest texel
+
+	public void drawBitmap(Bitmap bitmap, Rect src, RectF dst, Paint paint) {
+		target().drawBitmap(bitmap, src, dst, paint);
+	}
+
+	public void drawBitmap(Bitmap bitmap, Rect src, Rect dst, Paint paint) {
+		target().drawBitmap(bitmap, src, dst, paint);
+	}
+
+	public void drawBitmap(Bitmap bitmap, float left, float top, Paint paint) {
+		throwIfCannotDraw(bitmap);
+		drawBitmap(bitmap, null, new RectF(left, top, left + bitmap.getWidth(), top + bitmap.getHeight()), paint);
+	}
+
+	public void drawBitmap(Bitmap bitmap, Matrix matrix, Paint paint) {
+		throwIfCannotDraw(bitmap);
+		save();
+		concat(matrix);
+		drawBitmap(bitmap, 0, 0, paint);
+		restore();
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public void drawBitmap(int[] colors, int offset, int stride, float x, float y, int width, int height, boolean hasAlpha, Paint paint) {
+		if (width < 0) {
+			throw new IllegalArgumentException("width must be >= 0");
+		}
+		if (height < 0) {
+			throw new IllegalArgumentException("height must be >= 0");
+		}
+		if (Math.abs(stride) < width) {
+			throw new IllegalArgumentException("abs(stride) must be >= width");
+		}
+		int lastScanline = offset + (height - 1) * stride;
+		int length = colors.length;
+		if (offset < 0 || (offset + width > length) || lastScanline < 0
+		    || (lastScanline + width > length)) {
+			throw new ArrayIndexOutOfBoundsException();
+		}
+		if (width == 0 || height == 0) {
+			return;
+		}
+		if (!hasAlpha) {
+			colors = colors.clone();
+			for (int i = 0; i < length; i++)
+				colors[i] |= 0xff000000;
+		}
+		drawOwnBitmap(Bitmap.createBitmap(colors, offset, stride, width, height, Bitmap.Config.ARGB_8888), x, y, paint);
+	}
+
+	/** Takes the bitmap; Picture's recorder keeps it for its replays. */
+	void drawOwnBitmap(Bitmap bitmap, float x, float y, Paint paint) {
+		drawBitmap(bitmap, x, y, paint);
+		bitmap.recycle();
+	}
+
+	public void drawBitmap(int[] colors, int offset, int stride, int x, int y, int width, int height, boolean hasAlpha, Paint paint) {
+		drawBitmap(colors, offset, stride, (float)x, (float)y, width, height, hasAlpha, paint);
+	}
+
+	public void drawText(String text, float x, float y, Paint paint) {
+		target().drawText(text, x, y, paint);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	private static void checkText(int length, int start, int end) {
+		if ((start | end | (end - start) | (length - end)) < 0) {
+			throw new IndexOutOfBoundsException();
+		}
+	}
+
+	public void drawText(String text, int start, int end, float x, float y, Paint paint) {
+		checkText(text.length(), start, end);
+		drawText(text.substring(start, end), x, y, paint);
+	}
+
+	public void drawText(CharSequence text, int start, int end, float x, float y, Paint paint) {
+		checkText(text.length(), start, end);
+		drawText(text.subSequence(start, end).toString(), x, y, paint);
+	}
+
+	public void drawText(char[] text, int index, int count, float x, float y, Paint paint) {
+		checkText(text.length, index, index + count);
+		drawText(new String(text, index, count), x, y, paint);
+	}
+
+	/** The context's letters don't shape the run's. */
+	public void drawTextRun(CharSequence text, int start, int end, int contextStart, int contextEnd, float x, float y, boolean isRtl, Paint paint) {
+		if ((start | end | contextStart | contextEnd | start - contextStart | end - start
+		     | contextEnd - end | text.length() - contextEnd) < 0) {
+			throw new IndexOutOfBoundsException();
+		}
+		drawText(text, start, end, x, y, paint);
+	}
+
+	public void drawTextRun(char[] text, int index, int count, int contextIndex, int contextCount, float x, float y, boolean isRtl, Paint paint) {
+		if ((index | count | contextIndex | contextCount | index - contextIndex
+		     | (contextIndex + contextCount) - (index + count)
+		     | text.length - (contextIndex + contextCount)) < 0) {
+			throw new IndexOutOfBoundsException();
+		}
+		drawText(text, index, count, x, y, paint);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public void drawPosText(char[] text, int index, int count, float[] pos, Paint paint) {
+		if (index < 0 || index + count > text.length || count * 2 > pos.length) {
+			throw new IndexOutOfBoundsException();
+		}
+		for (int i = 0; i < count; i++) {
+			drawText(text, index + i, 1, pos[i * 2], pos[i * 2 + 1], paint);
+		}
+	}
+
+	public void drawPosText(String text, float[] pos, Paint paint) {
+		drawPosText(text.toCharArray(), 0, text.length(), pos, paint);
+	}
+
+	public void drawTextOnPath(char[] text, int index, int count, Path path, float hOffset, float vOffset, Paint paint) {
+		if (index < 0 || index + count > text.length) {
+			throw new ArrayIndexOutOfBoundsException();
+		}
+		drawTextOnPath(new String(text, index, count), path, hOffset, vOffset, paint);
+	}
+
+	/** Each cluster turned with the path's first contour at its middle, as SkiaCanvas::drawLayoutOnPath. */
+	public void drawTextOnPath(String text, Path path, float hOffset, float vOffset, Paint paint) {
+		float[] points = firstContour(path);
+		if (text.isEmpty() || points.length < 4)
+			return;
+		float length = 0;
+		for (int i = 2; i < points.length; i += 2)
+			length += segmentLength(points, i);
+
+		float[] widths = new float[text.length()];
+		paint.getTextWidths(text, widths);
+		float advance = 0;
+		for (float width : widths)
+			advance += width;
+		float x = hOffset;
+		if (paint.getTextAlign() == Paint.Align.CENTER)
+			x += (length - advance) / 2;
+		else if (paint.getTextAlign() == Paint.Align.RIGHT)
+			x += length - advance;
+		Paint left = new Paint(paint);
+		left.setTextAlign(Paint.Align.LEFT);
+
+		for (int start = 0, end; start < widths.length; start = end) {
+			for (end = start + 1; end < widths.length && widths[end] == 0; end++)
+				; // the units after a cluster's first are 0 wide
+			float half = widths[start] / 2;
+			save();
+			concat(alongPath(points, length, x + half));
+			drawText(text.substring(start, end), -half, vOffset, left);
+			restore();
+			x += widths[start];
+		}
+	}
+
+	private static float segmentLength(float[] points, int end) {
+		return (float)Math.hypot(points[end] - points[end - 2], points[end + 1] - points[end - 1]);
+	}
+
+	private static float[] firstContour(Path path) {
+		float[] approximation = path.approximate(0.25f); // (fraction of the length, x, y) for each point
+		float[] points = new float[approximation.length / 3 * 2];
+		int n = 0;
+		for (int i = 0; i < approximation.length; i += 3) {
+			float x = approximation[i + 1], y = approximation[i + 2];
+			// the next contour starts elsewhere at no distance
+			if (i > 0 && approximation[i] == approximation[i - 3] && (x != points[n - 2] || y != points[n - 1]))
+				break;
+			points[n++] = x;
+			points[n++] = y;
+		}
+		return Arrays.copyOf(points, n);
+	}
+
+	/** Moves the origin to the point at distance along the lines, with the x axis along the line there. */
+	private static Matrix alongPath(float[] points, float length, float distance) {
+		distance = Math.max(0, Math.min(length, distance));
+		int i = 2;
+		float segment = segmentLength(points, i);
+		while (i + 2 < points.length && (segment == 0 || distance > segment)) {
+			distance -= segment;
+			i += 2;
+			segment = segmentLength(points, i);
+		}
+		float cos = 1, sin = 0;
+		if (segment > 0) {
+			cos = (points[i] - points[i - 2]) / segment;
+			sin = (points[i + 1] - points[i - 1]) / segment;
+		}
+		Matrix matrix = new Matrix();
+		matrix.setSinCos(sin, cos);
+		matrix.postTranslate(points[i - 2] + cos * distance, points[i - 1] + sin * distance);
+		return matrix;
 	}
 }

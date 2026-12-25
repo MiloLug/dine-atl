@@ -12,128 +12,110 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From graphics/java/android/graphics/PorterDuffColorFilter.java at android-security-10.0.0_r75, modified.
  */
 
 package android.graphics;
+
+import android.annotation.ColorInt;
+import android.annotation.NonNull;
 
 /**
  * A color filter that can be used to tint the source pixels using a single
  * color and a specific {@link PorterDuff Porter-Duff composite mode}.
  */
 public class PorterDuffColorFilter extends ColorFilter {
-	private int mColor;
-	private PorterDuff.Mode mMode;
+    @ColorInt
+    private int mColor;
+    private PorterDuff.Mode mMode;
 
-	/**
-	 * Create a color filter that uses the specified color and Porter-Duff mode.
-	 *
-	 * @param color The ARGB source color used with the specified Porter-Duff mode
-	 * @param mode The porter-duff mode that is applied
-	 *
-	 * @see Color
-	 * @see #setColor(int)
-	 * @see #setMode(android.graphics.PorterDuff.Mode)
-	 */
-	public PorterDuffColorFilter(int color, PorterDuff.Mode mode) {
-		mColor = color;
-		mMode = mode;
-		update();
-	}
+    /**
+     * Create a color filter that uses the specified color and Porter-Duff mode.
+     *
+     * @param color The ARGB source color used with the specified Porter-Duff mode
+     * @param mode The porter-duff mode that is applied
+     *
+     * @see Color
+     */
+    public PorterDuffColorFilter(@ColorInt int color, @NonNull PorterDuff.Mode mode) {
+        mColor = color;
+        mMode = mode;
+    }
 
-	/**
-	 * Returns the ARGB color used to tint the source pixels when this filter
-	 * is applied.
-	 *
-	 * @see Color
-	 * @see #setColor(int)
-	 *
-	 * @hide
-	 */
-	public int getColor() {
-		return mColor;
-	}
+    /**
+     * Returns the ARGB color used to tint the source pixels when this filter
+     * is applied.
+     *
+     * @see Color
+     *
+     * @hide
+     */
+    @ColorInt
+    public int getColor() {
+        return mColor;
+    }
 
-	/**
-	 * Specifies the color to tint the source pixels with when this color
-	 * filter is applied.
-	 *
-	 * @param color An ARGB {@link Color color}
-	 *
-	 * @see Color
-	 * @see #getColor()
-	 * @see #getMode()
-	 *
-	 * @hide
-	 */
-	public void setColor(int color) {
-		mColor = color;
-		update();
-	}
+    /**
+     * Returns the Porter-Duff mode used to composite this color filter's
+     * color with the source pixel when this filter is applied.
+     *
+     * @see PorterDuff
+     *
+     * @hide
+     */
+    public PorterDuff.Mode getMode() {
+        return mMode;
+    }
 
-	/**
-	 * Returns the Porter-Duff mode used to composite this color filter's
-	 * color with the source pixel when this filter is applied.
-	 *
-	 * @see PorterDuff
-	 * @see #setMode(android.graphics.PorterDuff.Mode)
-	 *
-	 * @hide
-	 */
-	public PorterDuff.Mode getMode() {
-		return mMode;
-	}
+    /* From graphics/java/android/graphics/PorterDuffColorFilter.java at android-8.1.0_r81 */
+    /**
+     * A Paint takes the change with its next setColorFilter.
+     *
+     * @hide
+     */
+    public void setColor(@ColorInt int color) {
+        mColor = color;
+    }
 
-	/**
-	 * Specifies the Porter-Duff mode to use when compositing this color
-	 * filter's color with the source pixel at draw time.
-	 *
-	 * @see PorterDuff
-	 * @see #getMode()
-	 * @see #getColor()
-	 *
-	 * @hide
-	 */
-	public void setMode(PorterDuff.Mode mode) {
-		mMode = mode;
-		update();
-	}
+    /**
+     * @see #setColor(int)
+     *
+     * @hide
+     */
+    public void setMode(@NonNull PorterDuff.Mode mode) {
+        if (mode == null) {
+            throw new IllegalArgumentException("mode must be non-null");
+        }
+        mMode = mode;
+    }
 
-	private void update() {
-		// destroyFilter(native_instance);
-		// native_instance = native_CreatePorterDuffFilter(mColor, mMode.nativeInt);
-	}
+    /** @hide */
+    @Override
+    public int atlMode() {
+        return mMode.nativeInt;
+    }
 
-	@Override
-	public boolean equals(Object object) {
-		if (this == object) {
-			return true;
-		}
-		if (object == null || getClass() != object.getClass()) {
-			return false;
-		}
-		final PorterDuffColorFilter other = (PorterDuffColorFilter)object;
-		if (mColor != other.mColor || mMode != other.mMode) {
-			return false;
-		}
-		return true;
-	}
+    /** @hide */
+    @Override
+    public int atlColor() {
+        return mColor;
+    }
 
-	@Override
-	public int hashCode() {
-		return 31 * mMode.hashCode() + mColor;
-	}
+    @Override
+    public boolean equals(Object object) {
+        if (this == object) {
+            return true;
+        }
+        if (object == null || getClass() != object.getClass()) {
+            return false;
+        }
+        final PorterDuffColorFilter other = (PorterDuffColorFilter) object;
+        return (mColor == other.mColor && mMode.nativeInt == other.mMode.nativeInt);
+    }
 
-	private static native long native_CreatePorterDuffFilter(int srcColor, int porterDuffMode);
-
-	/** @hide */
-	@Override
-	public int atlMode() {
-		return mMode.nativeInt;
-	}
-
-	/** @hide */
-	@Override
-	public int atlColor() {
-		return mColor;
-	}
+    @Override
+    public int hashCode() {
+        return 31 *  mMode.hashCode() + mColor;
+    }
 }

@@ -190,4 +190,57 @@ public class TextTest extends TestCase {
 		assertTrue("the ellipsis starts at " + start, start == 3 || start == 5);
 		assertTrue("the ellipsized line is " + layout.getLineWidth(0) + " wide in " + (int)room, layout.getLineWidth(0) <= (int)room + 1);
 	}
+
+	private static float[] widths(Paint paint, String text) {
+		float[] widths = new float[text.length()];
+		paint.getTextWidths(text, widths);
+		return widths;
+	}
+
+	// the letters one by one, in either direction and where the two meet
+	public void testWidthsOfRightToLeftText() {
+		Paint paint = paint(30);
+		for (String text : new String[] {"\u05d0", "\u05d0\u05d1\u05d2", "a\u05d0", "ab \u05d0\u05d1\u05d2"}) {
+			float[] widths = widths(paint, text);
+			for (int i = 0; i < widths.length; i++)
+				assertEquals(text + " " + i, paint.measureText(text.substring(i, i + 1)), widths[i], 1.5f);
+		}
+	}
+
+	public void testASeparatorHasNoWidth() {
+		Paint paint = paint(30);
+		float[] widths = widths(paint, "a\nb");
+		assertEquals(paint.measureText("a"), widths[0], 1.5f);
+		assertEquals(paint.measureText("b"), widths[2], 1.5f);
+	}
+
+	public void testAdvancesInARun() {
+		Paint paint = paint(30);
+		char[] text = "abcd".toCharArray();
+		assertEquals(paint.measureText("ab"), paint.getRunAdvance(text, 0, 4, 0, 4, false, 2), 1.5f);
+		assertEquals(paint.measureText("b"), paint.getRunAdvance("abcd", 1, 4, 0, 4, false, 2), 1.5f);
+		assertEquals(0, paint.getOffsetForAdvance(text, 0, 4, 0, 4, false, -5));
+		assertEquals(2, paint.getOffsetForAdvance(text, 0, 4, 0, 4, false, paint.measureText("ab") + 1));
+		assertEquals(4, paint.getOffsetForAdvance("abcd", 1, 4, 0, 4, false, 10000));
+	}
+
+	// "->" is one glyph in Adwaita Sans, gtk's default font: all its width is at its first letter
+	public void testALigatureIsOneCluster() {
+		Paint paint = paint(30);
+		float[] widths = widths(paint, "a->b");
+		assertEquals(paint.measureText("->"), widths[1], 1.5f);
+		assertEquals(0f, widths[2]);
+		assertEquals(paint.measureText("b"), widths[3], 1.5f);
+		assertEquals("in the middle of it", widths[0] + widths[1] / 2, paint.getRunAdvance("a->b", 0, 4, 0, 4, false, 2), 0.01f);
+		assertEquals(widths[0] + widths[1], paint.getRunAdvance("a->b", 0, 4, 0, 4, false, 3), 0.01f);
+	}
+
+	public void testAPointedLetterIsOneCluster() {
+		Paint paint = paint(30);
+		float[] widths = widths(paint, "\u05d0\u05d1\u05bc\u05d2");
+		assertEquals(paint.measureText("\u05d1"), widths[1], 1.5f);
+		assertEquals(0f, widths[2]);
+		assertEquals(paint.measureText("\u05d2"), widths[3], 1.5f);
+		assertEquals(widths[0] + widths[1], paint.getRunAdvance("\u05d0\u05d1\u05bc\u05d2", 0, 4, 0, 4, true, 2), 0.01f);
+	}
 }

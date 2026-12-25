@@ -1,18 +1,21 @@
 package dev.dine.framework.graphics;
 
 import android.atl.ATLCanvas;
+import android.atl.ATLTestHooks;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Picture;
+import android.graphics.PorterDuff;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Region;
-import junit.framework.TestCase;
+import android.graphics.Shader;
 
-public class CanvasTest extends TestCase {
+public class CanvasTest extends android.test.InstrumentationTestCase {
 	// AdaptiveIconDrawable makes one: it draws nowhere but keeps its state
 	public void testCanvasWithoutBitmap() {
 		Canvas canvas = new Canvas();
@@ -322,5 +325,247 @@ public class CanvasTest extends TestCase {
 		Bitmap bitmap = Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888);
 		picture.draw(new Canvas(bitmap));
 		assertHole(bitmap);
+	}
+
+	private static Paint color(int color) {
+		Paint paint = new Paint();
+		paint.setColor(color);
+		return paint;
+	}
+
+	interface Drawing {
+		void draw(Canvas canvas);
+	}
+
+	private static Bitmap drawn(int width, int height, Drawing drawing) {
+		Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+		drawing.draw(new Canvas(bitmap));
+		return bitmap;
+	}
+
+	/* As drawn(), but as a view draws, for the backend that can draw one here (gsk); else null. */
+	private Bitmap drawnInAView(final int width, final int height, final Drawing drawing) {
+		final Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+		final boolean[] works = new boolean[1];
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				ATLCanvas canvas = ATLTestHooks.newViewCanvas(width, height);
+				drawing.draw(canvas);
+				works[0] = ATLTestHooks.drawViewCanvas(canvas, bitmap);
+			}
+		});
+		return works[0] ? bitmap : null;
+	}
+
+	public void testSetMatrixOfNullIsTheIdentity() {
+		Canvas canvas = new Canvas(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888));
+		canvas.translate(3, 3);
+		canvas.setMatrix(null);
+		assertTrue(canvas.getMatrix().isIdentity());
+	}
+
+	public void testQuickReject() {
+		Canvas canvas = new Canvas(Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888));
+		assertFalse(canvas.quickReject(5, 5, 20, 20, Canvas.EdgeType.BW));
+		assertTrue(canvas.quickReject(10, 0, 20, 20, Canvas.EdgeType.BW));
+		canvas.translate(-10, 0);
+		assertFalse(canvas.quickReject(new RectF(10, 0, 20, 20), Canvas.EdgeType.AA));
+		canvas.clipRect(0, 0, 12, 10);
+		assertTrue(canvas.quickReject(new RectF(12, 0, 20, 20), Canvas.EdgeType.AA));
+		Path path = new Path();
+		path.addRect(11, 1, 20, 20, Path.Direction.CW);
+		assertFalse(canvas.quickReject(path, Canvas.EdgeType.BW));
+	}
+
+	public void testInverseFillsCoverTheOutside() {
+		final Path path = new Path();
+		path.addRect(2, 2, 6, 6, Path.Direction.CW);
+		path.setFillType(Path.FillType.INVERSE_WINDING);
+		Bitmap filled = drawn(8, 8, new Drawing() {
+			public void draw(Canvas canvas) {
+				canvas.drawPath(path, color(0xffff0000));
+			}
+		});
+		Bitmap clipped = drawn(8, 8, new Drawing() {
+			public void draw(Canvas canvas) {
+				canvas.clipPath(path);
+				canvas.drawColor(0xffff0000);
+			}
+		});
+		for (Bitmap bitmap : new Bitmap[] {filled, clipped}) {
+			assertEquals(0xffff0000, bitmap.getPixel(1, 1));
+			assertEquals(0, bitmap.getPixel(4, 4));
+			assertEquals(0xffff0000, bitmap.getPixel(7, 7));
+		}
+	}
+
+	public void testDrawBitmapOfColors() {
+		final int[] colors = {0, 0xffff0000, 0xff00ff00, 0, 0xff0000ff, 0x00123456};
+		Drawing drawing = new Drawing() {
+			public void draw(Canvas canvas) {
+				canvas.drawBitmap(colors, 1, 3, 1f, 0f, 2, 2, true, null);
+			}
+		};
+		Bitmap bitmap = drawn(4, 3, drawing);
+		assertEquals(0, bitmap.getPixel(0, 0));
+		assertEquals(0xffff0000, bitmap.getPixel(1, 0));
+		assertEquals(0xff00ff00, bitmap.getPixel(2, 0));
+		assertEquals(0xff0000ff, bitmap.getPixel(1, 1));
+		assertEquals(0, bitmap.getPixel(2, 1));
+	}
+
+	// ATL-123: SkPaint covers the union of the two once
+	public void testFillAndStrokeCoversOnce() {
+		Drawing drawing = new Drawing() {
+			public void draw(Canvas canvas) {
+				Paint paint = new Paint();
+				paint.setShader(new LinearGradient(0, 0, 20, 0, 0xffff0000, 0xffff0000, Shader.TileMode.CLAMP));
+				paint.setAlpha(0x80);
+				paint.setStyle(Paint.Style.FILL_AND_STROKE);
+				paint.setStrokeWidth(6);
+				canvas.drawRect(5, 5, 15, 15, paint);
+			}
+		};
+		for (Bitmap bitmap : new Bitmap[] {drawn(20, 20, drawing), drawnInAView(20, 20, drawing)}) {
+			if (bitmap == null)
+				continue;
+			assertEquals("fill", 0x80, bitmap.getPixel(10, 10) >>> 24, 2);
+			assertEquals("under the stroke", 0x80, bitmap.getPixel(6, 10) >>> 24, 2);
+			assertEquals("stroke", 0x80, bitmap.getPixel(3, 10) >>> 24, 2);
+			assertEquals(0, bitmap.getPixel(1, 10));
+		}
+	}
+
+	public void testClipsAndLayersEndWithTheirRestore() {
+		Drawing drawing = new Drawing() {
+			public void draw(Canvas canvas) {
+				Path circle = new Path();
+				circle.addCircle(10, 10, 6, Path.Direction.CW);
+				canvas.save();
+				canvas.clipPath(circle);
+				canvas.clipOutRect(8, 8, 12, 12);
+				canvas.saveLayerAlpha(null, 0x80);
+				canvas.translate(100, 0);
+				canvas.drawColor(0xffff0000);
+				canvas.restore();
+				canvas.restore();
+				canvas.drawRect(0, 0, 2, 2, color(0xff0000ff));
+			}
+		};
+		for (Bitmap bitmap : new Bitmap[] {drawn(20, 20, drawing), drawnInAView(20, 20, drawing)}) {
+			if (bitmap == null)
+				continue;
+			assertEquals("in the circle", 0x80, bitmap.getPixel(6, 10) >>> 24, 2);
+			assertEquals("cut out", 0, bitmap.getPixel(10, 10));
+			assertEquals("outside the circle", 0, bitmap.getPixel(18, 18));
+			assertEquals("after the restore", 0xff0000ff, bitmap.getPixel(1, 1));
+		}
+	}
+
+	public void testClearInsideAPathClipKeepsTheOutside() {
+		Drawing drawing = new Drawing() {
+			public void draw(Canvas canvas) {
+				canvas.drawColor(0xff0000ff);
+				Path circle = new Path();
+				circle.addCircle(10, 10, 5, Path.Direction.CW);
+				canvas.clipPath(circle);
+				canvas.drawColor(0, PorterDuff.Mode.CLEAR);
+			}
+		};
+		for (Bitmap bitmap : new Bitmap[] {drawn(20, 20, drawing), drawnInAView(20, 20, drawing)}) {
+			if (bitmap == null)
+				continue;
+			assertEquals(0, bitmap.getPixel(10, 10));
+			assertEquals("in the clip's box", 0xff0000ff, bitmap.getPixel(5, 5));
+		}
+	}
+
+	// headless draws no text into bitmaps
+	public void testTextOnAPathFollowsIt() {
+		final Path down = new Path();
+		down.moveTo(20, 0);
+		down.lineTo(20, 100);
+		Bitmap bitmap = drawn(60, 100, new Drawing() {
+			public void draw(Canvas canvas) {
+				Paint paint = color(0xffff0000);
+				paint.setTextSize(20);
+				canvas.drawTextOnPath("MMMM", down, 0, 0, paint);
+			}
+		});
+		int right = 0, bottom = 0; // the glyphs stand to the right of a path that goes down
+		for (int y = 0; y < 100; y++) {
+			for (int x = 0; x < 60; x++) {
+				if (bitmap.getPixel(x, y) >>> 24 > 0x80) {
+					right = Math.max(right, x);
+					bottom = Math.max(bottom, y);
+				}
+			}
+		}
+		assertTrue("right " + right, right > 28 && right < 45);
+		assertTrue("bottom " + bottom, bottom > 50);
+	}
+
+	public void testNullTextIsRefused() {
+		Canvas bitmap = new Canvas(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888));
+		for (Canvas canvas : new Canvas[] {bitmap, new Picture().beginRecording(4, 4)}) {
+			try {
+				canvas.drawText((String)null, 0, 0, new Paint());
+				fail();
+			} catch (NullPointerException e) {
+			}
+		}
+	}
+
+	public void testAPathInATranslucentGradient() {
+		Drawing drawing = new Drawing() {
+			public void draw(Canvas canvas) {
+				Paint paint = new Paint();
+				paint.setAlpha(0x80);
+				paint.setShader(new LinearGradient(0, 0, 40, 0, 0xffff0000, 0x80ff0000, Shader.TileMode.CLAMP));
+				Path rings = new Path();
+				rings.addCircle(10, 10, 8, Path.Direction.CW);
+				rings.addCircle(10, 10, 3, Path.Direction.CW);
+				rings.setFillType(Path.FillType.EVEN_ODD);
+				canvas.drawPath(rings, paint);
+				Path line = new Path();
+				line.moveTo(22, 10);
+				line.lineTo(38, 10);
+				paint.setStyle(Paint.Style.STROKE);
+				paint.setStrokeWidth(4);
+				canvas.drawPath(line, paint);
+			}
+		};
+		for (Bitmap bitmap : new Bitmap[] {drawn(40, 20, drawing), drawnInAView(40, 20, drawing)}) {
+			if (bitmap == null)
+				continue;
+			assertEquals("in the ring", 0x79, bitmap.getPixel(4, 10) >>> 24, 3);
+			assertEquals("in its hole", 0, bitmap.getPixel(10, 10));
+			assertEquals("outside", 0, bitmap.getPixel(1, 1));
+			assertEquals("on the line", 0x50, bitmap.getPixel(30, 10) >>> 24, 3);
+			assertEquals("beside the line", 0, bitmap.getPixel(30, 14));
+		}
+	}
+
+	public void testColorsDrawAndStayInAPicture() {
+		final int[] colors = {0xffff0000, 0xff00ff00, 0xff0000ff, 0xffffffff};
+		Drawing drawing = new Drawing() {
+			public void draw(Canvas canvas) {
+				canvas.drawBitmap(colors, 0, 2, 0f, 0f, 2, 2, true, null);
+			}
+		};
+		final Picture picture = new Picture();
+		drawing.draw(picture.beginRecording(2, 2));
+		picture.endRecording();
+		Drawing replay = new Drawing() {
+			public void draw(Canvas canvas) {
+				canvas.drawPicture(picture);
+			}
+		};
+		for (Bitmap bitmap : new Bitmap[] {drawn(2, 2, drawing), drawnInAView(2, 2, drawing), drawn(2, 2, replay), drawn(2, 2, replay)}) {
+			if (bitmap == null)
+				continue;
+			assertEquals(0xff00ff00, bitmap.getPixel(1, 0));
+			assertEquals(0xff0000ff, bitmap.getPixel(0, 1));
+		}
 	}
 }

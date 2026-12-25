@@ -1,284 +1,598 @@
-/*
- * Portions Copyright (C) 2006 The Android Open Source Project, from
- * graphics/java/android/graphics/Paint.java at android-security-10.0.0_r75,
- * Apache License 2.0; see doc/AOSP.md.
- */
+/* Portions Copyright (C) 2006 The Android Open Source Project, from graphics/java/android/graphics/Paint.java
+ * at android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md. */
 package android.graphics;
 
+import android.graphics.fonts.FontVariationAxis;
+import android.os.LocaleList;
+import android.text.TextUtils;
+import java.text.BreakIterator;
 import java.util.Locale;
 
+/**
+ * Drawing state. What the gfx slot draws with is in the native paint; the settings it has no call
+ * for (path effects, shadow layers, mask filters, hinting, text scale and skew, letter spacing, font
+ * features, the miter limit) are kept here and only read back.
+ */
 public class Paint {
-	public static final int ANTI_ALIAS_FLAG = (1 << 0);
-	public static final int FILTER_BITMAP_FLAG = (1 << 1);
-	public static final int DITHER_FLAG = (1 << 2);
-	public static final int UNDERLINE_TEXT_FLAG = (1 << 3);
-	public static final int STRIKE_THRU_TEXT_FLAG = (1 << 4);
-	public static final int FAKE_BOLD_TEXT_FLAG = (1 << 5);
-	public static final int LINEAR_TEXT_FLAG = (1 << 6);
-	public static final int SUBPIXEL_TEXT_FLAG = (1 << 7);
-	public static final int DEV_KERN_TEXT_FLAG = (1 << 8);
-	public static final int LCD_RENDER_TEXT_FLAG = (1 << 9);
-	public static final int EMBEDDED_BITMAP_TEXT_FLAG = (1 << 10);
-	public static final int AUTO_HINTING_TEXT_FLAG = (1 << 11);
-	public static final int VERTICAL_TEXT_FLAG = (1 << 12);
-
-	public long paint; // native paint
-	private Xfermode xfermode;
-	private Shader shader;
-	private long native_shader; // the shader's native the native paint holds
-	private Align align = Align.LEFT;
-	private ColorFilter color_filter;
-	private Typeface typeface;
+	public static final int ANTI_ALIAS_FLAG = 0x01;
+	public static final int FILTER_BITMAP_FLAG = 0x02;
+	public static final int DITHER_FLAG = 0x04;
+	public static final int UNDERLINE_TEXT_FLAG = 0x08;
+	public static final int STRIKE_THRU_TEXT_FLAG = 0x10;
+	public static final int FAKE_BOLD_TEXT_FLAG = 0x20;
+	public static final int LINEAR_TEXT_FLAG = 0x40;
+	public static final int SUBPIXEL_TEXT_FLAG = 0x80;
+	/** @hide */
+	public static final int DEV_KERN_TEXT_FLAG = 0x100;
+	/** @hide */
+	public static final int LCD_RENDER_TEXT_FLAG = 0x200;
+	public static final int EMBEDDED_BITMAP_TEXT_FLAG = 0x400;
+	/** @hide */
+	public static final int AUTO_HINTING_TEXT_FLAG = 0x800;
+	/** @hide */
+	public static final int VERTICAL_TEXT_FLAG = 0x1000;
 
 	/* Copyright (C) 2006 The Android Open Source Project */
-	// always set on a new or reset Paint, whatever flags it is given
-	private static final int HIDDEN_DEFAULT_PAINT_FLAGS = DEV_KERN_TEXT_FLAG | EMBEDDED_BITMAP_TEXT_FLAG | FILTER_BITMAP_FLAG;
+	// These flags are always set on a new/reset paint, even if flags 0 is passed.
+	static final int HIDDEN_DEFAULT_PAINT_FLAGS = DEV_KERN_TEXT_FLAG | EMBEDDED_BITMAP_TEXT_FLAG
+	                                              | FILTER_BITMAP_FLAG;
+
+	public static final int HINTING_OFF = 0x0;
+	public static final int HINTING_ON = 0x1;
+
+	private static final float DEFAULT_MITER = 4; // Skia's
+
+	public enum Style {
+		FILL,
+		STROKE,
+		FILL_AND_STROKE;
+
+		/** @hide by ordinal */
+		public static final Style[] values = values();
+	}
+
+	public enum Cap {
+		BUTT,
+		ROUND,
+		SQUARE;
+
+		/** @hide by ordinal */
+		public static final Cap[] values = values();
+	}
+
+	public enum Join {
+		MITER,
+		ROUND,
+		BEVEL;
+
+		/** @hide by ordinal */
+		public static final Join[] values = values();
+	}
+
+	public enum Align {
+		LEFT,
+		CENTER,
+		RIGHT
+	}
+
+	/** @hide the struct gfx_paint; its shader is as of the last setShader or getNativeInstance */
+	public long paint;
+
+	private int flags;
+	private Shader shader;
+	private long native_shader; // paint's; its reference keeps the address from being used again
+	private ColorFilter color_filter;
+	private Xfermode xfermode;
+	private Typeface typeface;
+	private Align align = Align.LEFT;
+	private PathEffect path_effect;
+	private MaskFilter mask_filter;
+	private float miter = DEFAULT_MITER;
+	private int hinting = HINTING_ON;
+	private float text_scale = 1;
+	private float text_skew;
+	private float letter_spacing;
+	private float word_spacing;
+	private boolean elegant_text_height;
+	private LocaleList locales = LocaleList.getAdjustedDefault();
+	private String font_features;
+	private float shadow_radius, shadow_dx, shadow_dy;
+	private int shadow_color;
 
 	public Paint() {
 		this(0);
 	}
 
 	public Paint(int flags) {
-		paint = native_create();
+		paint = nativeCreate();
 		setFlags(flags | HIDDEN_DEFAULT_PAINT_FLAGS);
 	}
 
 	public Paint(Paint paint) {
-		this.paint = native_clone(paint.paint);
-		copyJavaState(paint);
-	}
-
-	// text styles nothing native draws: TextView sends them as text runs (TextPaint's spans)
-	private boolean underline_text;
-	private boolean strike_thru_text;
-	private boolean fake_bold_text;
-	private float text_scale_x = 1;
-	private float text_skew_x;
-	private float letter_spacing;
-	// the flag bits nothing here acts on, reported as set; the ones above and the filter flag are kept apart
-	private int passive_flags;
-	private static final int ACTIVE_FLAGS = FILTER_BITMAP_FLAG | UNDERLINE_TEXT_FLAG | STRIKE_THRU_TEXT_FLAG | FAKE_BOLD_TEXT_FLAG;
-
-	private void setFlag(int flag, boolean on) {
-		passive_flags = on ? passive_flags | flag : passive_flags & ~flag;
-	}
-
-	private void copyJavaState(Paint src) {
-		underline_text = src.underline_text;
-		strike_thru_text = src.strike_thru_text;
-		fake_bold_text = src.fake_bold_text;
-		text_scale_x = src.text_scale_x;
-		text_skew_x = src.text_skew_x;
-		letter_spacing = src.letter_spacing;
-		passive_flags = src.passive_flags;
-		xfermode = src.xfermode;
-		shader = src.shader;
-		native_shader = src.native_shader;
-		align = src.align;
-		color_filter = src.color_filter;
-		typeface = src.typeface;
+		this.paint = nativeClone(paint.getNativeInstance());
+		copyFields(paint);
 	}
 
 	@Override
 	protected void finalize() throws Throwable {
 		try {
-			if (paint != 0) // a constructor that threw
-				native_recycle(paint);
+			nativeFree(paint);
+			paint = 0;
 		} finally {
 			super.finalize();
 		}
 	}
 
-	public void setColor(int color) {
-		native_set_color(paint, color);
+	private void replaceNative(long replacement) {
+		long old = paint;
+		paint = replacement;
+		nativeFree(old);
 	}
 
-	public void setARGB(int a, int r, int g, int b) {
-		setColor(Color.argb(a, r, g, b));
+	public void reset() {
+		replaceNative(nativeCreate());
+		setFlags(HIDDEN_DEFAULT_PAINT_FLAGS);
+		shader = null;
+		native_shader = 0;
+		color_filter = null;
+		xfermode = null;
+		typeface = null;
+		align = Align.LEFT;
+		path_effect = null;
+		mask_filter = null;
+		miter = DEFAULT_MITER;
+		hinting = HINTING_ON;
+		text_scale = 1;
+		text_skew = 0;
+		letter_spacing = 0;
+		word_spacing = 0;
+		elegant_text_height = false;
+		locales = LocaleList.getAdjustedDefault();
+		font_features = null;
+		clearShadowLayer();
 	}
 
-	public int getColor() {
-		return native_get_color(paint);
+	public void set(Paint src) {
+		if (this == src)
+			return;
+		replaceNative(nativeClone(src.getNativeInstance()));
+		copyFields(src);
 	}
 
-	public void setAlpha(int a) {
-		native_set_alpha(paint, a);
+	private void copyFields(Paint src) {
+		flags = src.flags;
+		shader = src.shader;
+		native_shader = src.native_shader;
+		color_filter = src.color_filter;
+		xfermode = src.xfermode;
+		typeface = src.typeface;
+		align = src.align;
+		path_effect = src.path_effect;
+		mask_filter = src.mask_filter;
+		miter = src.miter;
+		hinting = src.hinting;
+		text_scale = src.text_scale;
+		text_skew = src.text_skew;
+		letter_spacing = src.letter_spacing;
+		word_spacing = src.word_spacing;
+		elegant_text_height = src.elegant_text_height;
+		locales = src.locales;
+		font_features = src.font_features;
+		shadow_radius = src.shadow_radius;
+		shadow_dx = src.shadow_dx;
+		shadow_dy = src.shadow_dy;
+		shadow_color = src.shadow_color;
 	}
 
-	public int getAlpha() {
-		return native_get_alpha(paint);
+	/** @hide the native paint, with a local matrix that the shader got since */
+	public long getNativeInstance() {
+		long current = shader != null ? shader.getNativeInstance() : 0;
+		if (current != native_shader) {
+			nativeSetShader(paint, current);
+			native_shader = current;
+		}
+		return paint;
+	}
+
+	/** Picture's copy: it keeps the shader's local matrix of now, and has no Shader to show. */
+	static Paint atlSnapshot(Paint src) {
+		if (src == null)
+			return null;
+		Paint copy = new Paint(src);
+		copy.shader = null;
+		copy.native_shader = 0; // so that getNativeInstance leaves the native's
+		return copy;
+	}
+
+	public int getFlags() {
+		return flags;
+	}
+
+	public void setFlags(int flags) {
+		this.flags = flags;
+		nativeSetFilterBitmap(paint, (flags & FILTER_BITMAP_FLAG) != 0);
+	}
+
+	private boolean hasFlag(int flag) {
+		return (flags & flag) != 0;
+	}
+
+	private void setFlag(int flag, boolean on) {
+		setFlags(on ? flags | flag : flags & ~flag);
+	}
+
+	public int getHinting() {
+		return hinting;
+	}
+
+	public void setHinting(int mode) {
+		hinting = mode;
+	}
+
+	public boolean isAntiAlias() {
+		return hasFlag(ANTI_ALIAS_FLAG);
 	}
 
 	public void setAntiAlias(boolean aa) {
 		setFlag(ANTI_ALIAS_FLAG, aa);
 	}
 
-	// the flag only: every backend antialiases (:=bug-tracker::ATL-137=:)
-	public boolean isAntiAlias() {
-		return (passive_flags & ANTI_ALIAS_FLAG) != 0;
+	public boolean isDither() {
+		return hasFlag(DITHER_FLAG);
 	}
 
-	public boolean setFontVariationSettings(String fvs) {
-		return true;
+	public void setDither(boolean dither) {
+		setFlag(DITHER_FLAG, dither);
 	}
 
-	public void setStrokeWidth(float width) {
-		native_set_stroke_width(paint, width);
-	}
-	public void setTextSize(float size) {
-		native_set_text_size(paint, size);
+	public boolean isLinearText() {
+		return hasFlag(LINEAR_TEXT_FLAG);
 	}
 
-	public Typeface setTypeface(Typeface typeface) {
-		this.typeface = typeface;
-		Typeface font = typeface != null ? typeface : Typeface.DEFAULT;
-		native_set_typeface(paint, font.family, font.getStyle());
-		return typeface;
+	public void setLinearText(boolean linearText) {
+		setFlag(LINEAR_TEXT_FLAG, linearText);
 	}
 
-	private static void checkRange(int length, int start, int end) {
-		if ((start | end | (end - start) | (length - end)) < 0)
-			throw new IndexOutOfBoundsException();
+	public boolean isSubpixelText() {
+		return hasFlag(SUBPIXEL_TEXT_FLAG);
 	}
 
-	public void getTextBounds(String text, int start, int end, Rect bounds) {
-		checkRange(text.length(), start, end);
-		native_get_text_bounds(paint, text, start, end, bounds);
-	}
-	public void getTextBounds(CharSequence text, int start, int end, Rect bounds) {
-		getTextBounds(text.toString(), start, end, bounds);
-	}
-	public void getTextBounds(char[] text, int index, int count, Rect bounds) {
-		getTextBounds(new String(text, index, count), 0, count, bounds);
+	public void setSubpixelText(boolean subpixelText) {
+		setFlag(SUBPIXEL_TEXT_FLAG, subpixelText);
 	}
 
-	public int getTextWidths(String text, int start, int end, float[] widths) {
-		checkRange(text.length(), start, end);
-		if (end - start > widths.length)
-			throw new ArrayIndexOutOfBoundsException();
-		native_get_text_widths(paint, text, start, end, widths);
-		return end - start;
+	public boolean isUnderlineText() {
+		return hasFlag(UNDERLINE_TEXT_FLAG);
 	}
-	public int getTextWidths(String text, float[] widths) {
-		return getTextWidths(text, 0, text.length(), widths);
+
+	public void setUnderlineText(boolean underlineText) {
+		setFlag(UNDERLINE_TEXT_FLAG, underlineText);
 	}
-	public int getTextWidths(CharSequence text, int start, int end, float[] widths) {
-		return getTextWidths(text.toString(), start, end, widths);
+
+	public boolean isStrikeThruText() {
+		return hasFlag(STRIKE_THRU_TEXT_FLAG);
 	}
-	public int getTextWidths(char[] text, int index, int count, float[] widths) {
-		return getTextWidths(new String(text, index, count), 0, count, widths);
+
+	public void setStrikeThruText(boolean strikeThruText) {
+		setFlag(STRIKE_THRU_TEXT_FLAG, strikeThruText);
 	}
+
+	public boolean isFakeBoldText() {
+		return hasFlag(FAKE_BOLD_TEXT_FLAG);
+	}
+
+	public void setFakeBoldText(boolean fakeBoldText) {
+		setFlag(FAKE_BOLD_TEXT_FLAG, fakeBoldText);
+	}
+
+	public boolean isFilterBitmap() {
+		return hasFlag(FILTER_BITMAP_FLAG);
+	}
+
 	public void setFilterBitmap(boolean filter) {
-		native_set_filter_bitmap(paint, filter);
+		setFlag(FILTER_BITMAP_FLAG, filter);
 	}
 
-	public void setFlags(int flags) {
-		passive_flags = flags & ~ACTIVE_FLAGS;
-		setFilterBitmap((flags & FILTER_BITMAP_FLAG) != 0);
-		underline_text = (flags & UNDERLINE_TEXT_FLAG) != 0;
-		strike_thru_text = (flags & STRIKE_THRU_TEXT_FLAG) != 0;
-		fake_bold_text = (flags & FAKE_BOLD_TEXT_FLAG) != 0;
+	public Style getStyle() {
+		return Style.values[nativeGetStyle(paint)];
 	}
 
 	public void setStyle(Style style) {
-		native_set_style(paint, style.ordinal());
+		nativeSetStyle(paint, style.ordinal());
 	}
 
-	public float ascent() {
-		return getFontMetrics().ascent;
+	public int getColor() {
+		return nativeGetColor(paint);
 	}
 
-	public float measureText(char[] text, int index, int count) {
-		return measureText(new String(text, index, count));
-	}
-	public float measureText(String text, int start, int end) {
-		checkRange(text.length(), start, end);
-		return native_measure_text(paint, text, start, end);
-	}
-	public float measureText(String text) {
-		return measureText(text, 0, text.length());
-	}
-	public float measureText(CharSequence text, int start, int end) {
-		return measureText(text.toString(), start, end);
+	public void setColor(int color) {
+		nativeSetColor(paint, color);
 	}
 
-	public ColorFilter setColorFilter(ColorFilter colorFilter) {
-		if (colorFilter != null)
-			native_set_color_filter(paint, colorFilter.atlMode(), colorFilter.atlColor(), colorFilter.atlMatrix());
-		else
-			native_set_color_filter(paint, -1, 0, null);
-		color_filter = colorFilter;
-		return colorFilter;
+	/** An sRGB color long. */
+	public void setColor(long color) {
+		setColor(Color.toArgb(color));
+	}
+
+	public int getAlpha() {
+		return Color.alpha(getColor());
+	}
+
+	public void setAlpha(int a) {
+		nativeSetAlpha(paint, Math.max(0, Math.min(255, a)));
+	}
+
+	public void setARGB(int a, int r, int g, int b) {
+		setColor(Color.argb(a, r, g, b));
+	}
+
+	public float getStrokeWidth() {
+		return nativeGetStrokeWidth(paint);
+	}
+
+	/** 0 is a hairline: 1 wide, before the canvas's matrix (bug-tracker ATL-46). */
+	public void setStrokeWidth(float width) {
+		if (width >= 0) // SkPaint ignores the others
+			nativeSetStrokeWidth(paint, width);
+	}
+
+	public float getStrokeMiter() {
+		return miter;
+	}
+
+	public void setStrokeMiter(float miter) {
+		if (miter >= 0)
+			this.miter = miter;
+	}
+
+	public Cap getStrokeCap() {
+		return Cap.values[nativeGetStrokeCap(paint)];
+	}
+
+	public void setStrokeCap(Cap cap) {
+		nativeSetStrokeCap(paint, cap.ordinal());
+	}
+
+	public Join getStrokeJoin() {
+		return Join.values[nativeGetStrokeJoin(paint)];
+	}
+
+	public void setStrokeJoin(Join join) {
+		nativeSetStrokeJoin(paint, join.ordinal());
+	}
+
+	/** A stroke's outline can't be computed: dst becomes src, and false says "not to be filled", as for a hairline. */
+	public boolean getFillPath(Path src, Path dst) {
+		dst.set(src);
+		return getStyle() == Style.FILL;
+	}
+
+	public Shader getShader() {
+		return shader;
+	}
+
+	public Shader setShader(Shader shader) {
+		long current = shader != null ? shader.getNativeInstance() : 0; // throws for a recycled bitmap
+		nativeSetShader(paint, current);
+		native_shader = current;
+		this.shader = shader;
+		return shader;
 	}
 
 	public ColorFilter getColorFilter() {
 		return color_filter;
 	}
 
-	public Shader setShader(Shader shader) {
-		this.shader = shader;
-		getNativeInstance();
-		return shader;
+	/** Takes the filter as it is now; one that changes later needs another call. */
+	public ColorFilter setColorFilter(ColorFilter filter) {
+		if (filter != null)
+			nativeSetColorFilter(paint, filter.atlMode(), filter.atlColor(), filter.atlMatrix());
+		else
+			nativeSetColorFilter(paint, -1, 0, null);
+		color_filter = filter;
+		return filter;
 	}
 
-	/** @hide the native paint, its shader's native up to date (a new local matrix makes a new one) */
-	public long getNativeInstance() {
-		long native_instance = shader != null ? shader.getNativeInstance() : 0;
-		if (native_instance != native_shader) {
-			native_set_shader(paint, native_instance);
-			native_shader = native_instance;
-		}
-		return paint;
+	public Xfermode getXfermode() {
+		return xfermode;
 	}
 
-	public enum Style {
-		/**
-		 * Geometry and text drawn with this style will be filled, ignoring all
-		 * stroke-related settings in the paint.
-		 */
-		FILL,
-		/**
-		 * Geometry and text drawn with this style will be stroked, respecting
-		 * the stroke-related fields on the paint.
-		 */
-		STROKE,
-		/**
-		 * Geometry and text drawn with this style will be both filled and
-		 * stroked at the same time, respecting the stroke-related fields on
-		 * the paint. This mode can give unexpected results if the geometry
-		 * is oriented counter-clockwise. This restriction does not apply to
-		 * either FILL or STROKE.
-		 */
-		FILL_AND_STROKE;
-
-		public static final Style values[] = Style.values();
+	public Xfermode setXfermode(Xfermode xfermode) {
+		this.xfermode = xfermode;
+		nativeSetBlend(paint, atlBlendMode());
+		return xfermode;
 	}
 
+	public BlendMode getBlendMode() {
+		return xfermode != null ? BlendMode.fromValue(xfermode.porterDuffMode) : null;
+	}
+
+	public void setBlendMode(BlendMode blendmode) {
+		setXfermode(blendmode != null ? blendmode.getXfermode() : null);
+	}
+
+	/** An SkBlendMode number. */
+	int atlBlendMode() {
+		return xfermode != null ? xfermode.porterDuffMode : Xfermode.DEFAULT;
+	}
+
+	public PathEffect getPathEffect() {
+		return path_effect;
+	}
+
+	public PathEffect setPathEffect(PathEffect effect) {
+		path_effect = effect;
+		return effect;
+	}
+
+	public MaskFilter getMaskFilter() {
+		return mask_filter;
+	}
+
+	public MaskFilter setMaskFilter(MaskFilter maskfilter) {
+		mask_filter = maskfilter;
+		return maskfilter;
+	}
+
+	public Typeface getTypeface() {
+		return typeface;
+	}
+
+	/** Null is the default typeface. */
+	public Typeface setTypeface(Typeface typeface) {
+		Typeface drawn = typeface != null ? typeface : Typeface.DEFAULT;
+		nativeSetTypeface(paint, drawn.family, drawn.getStyle());
+		this.typeface = typeface;
+		return typeface;
+	}
+
+	public void setShadowLayer(float radius, float dx, float dy, int shadowColor) {
+		shadow_radius = radius;
+		shadow_dx = dx;
+		shadow_dy = dy;
+		shadow_color = shadowColor;
+	}
+
+	public void clearShadowLayer() {
+		setShadowLayer(0, 0, 0, 0);
+	}
+
+	/** @hide */
+	public boolean hasShadowLayer() {
+		return shadow_radius > 0;
+	}
+
+	public float getShadowLayerRadius() {
+		return shadow_radius;
+	}
+
+	public float getShadowLayerDx() {
+		return shadow_dx;
+	}
+
+	public float getShadowLayerDy() {
+		return shadow_dy;
+	}
+
+	public int getShadowLayerColor() {
+		return shadow_color;
+	}
+
+	public Align getTextAlign() {
+		return align;
+	}
+
+	public void setTextAlign(Align align) {
+		nativeSetTextAlign(paint, align.ordinal());
+		this.align = align;
+	}
+
+	public Locale getTextLocale() {
+		return locales.get(0);
+	}
+
+	public LocaleList getTextLocales() {
+		return locales;
+	}
+
+	public void setTextLocale(Locale locale) {
+		if (locale == null)
+			throw new IllegalArgumentException("locale cannot be null");
+		locales = new LocaleList(locale);
+	}
+
+	public void setTextLocales(LocaleList locales) {
+		if (locales == null || locales.isEmpty())
+			throw new IllegalArgumentException("locales cannot be null or empty");
+		this.locales = locales;
+	}
+
+	public boolean isElegantTextHeight() {
+		return elegant_text_height;
+	}
+
+	public void setElegantTextHeight(boolean elegant) {
+		elegant_text_height = elegant;
+	}
+
+	public float getTextSize() {
+		return nativeGetTextSize(paint);
+	}
+
+	public void setTextSize(float textSize) {
+		if (textSize >= 0) // SkFont ignores the others
+			nativeSetTextSize(paint, textSize);
+	}
+
+	public float getTextScaleX() {
+		return text_scale;
+	}
+
+	public void setTextScaleX(float scaleX) {
+		text_scale = scaleX;
+	}
+
+	public float getTextSkewX() {
+		return text_skew;
+	}
+
+	public void setTextSkewX(float skewX) {
+		text_skew = skewX;
+	}
+
+	public float getLetterSpacing() {
+		return letter_spacing;
+	}
+
+	public void setLetterSpacing(float letterSpacing) {
+		letter_spacing = letterSpacing;
+	}
+
+	public float getWordSpacing() {
+		return word_spacing;
+	}
+
+	public void setWordSpacing(float wordSpacing) {
+		word_spacing = wordSpacing;
+	}
+
+	public String getFontFeatureSettings() {
+		return font_features;
+	}
+
+	public void setFontFeatureSettings(String settings) {
+		font_features = settings != null && settings.isEmpty() ? null : settings;
+	}
+
+	/** None is ever in effect. */
+	public String getFontVariationSettings() {
+		return null;
+	}
+
+	/** No typeface here has an axis, so only the empty setting takes effect. */
+	public boolean setFontVariationSettings(String settings) {
+		if (settings == null || settings.isEmpty())
+			return true;
+		FontVariationAxis.fromFontVariationSettings(settings); // throws for a malformed one
+		return false;
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
 	public static class FontMetrics {
-		/**
-		 * The maximum distance above the baseline for the tallest glyph in
-		 * the font at a given text size.
-		 */
+		/** The maximum distance above the baseline for the tallest glyph in the font at a given text size. */
 		public float top;
-		/**
-		 * The recommended distance above the baseline for singled spaced text.
-		 */
+		/** The recommended distance above the baseline for singled spaced text. */
 		public float ascent;
-		/**
-		 * The recommended distance below the baseline for singled spaced text.
-		 */
+		/** The recommended distance below the baseline for singled spaced text. */
 		public float descent;
-		/**
-		 * The maximum distance below the baseline for the lowest glyph in
-		 * the font at a given text size.
-		 */
+		/** The maximum distance below the baseline for the lowest glyph in the font at a given text size. */
 		public float bottom;
-		/**
-		 * The recommended additional space to add between lines of text.
-		 */
+		/** The recommended additional space to add between lines of text. */
 		public float leading;
 	}
 
+	/* Copyright (C) 2006 The Android Open Source Project */
+	/** FontMetrics in ints, for clients that lay text out on whole pixels. */
 	public static class FontMetricsInt {
 		public int top;
 		public int ascent;
@@ -288,322 +602,272 @@ public class Paint {
 
 		@Override
 		public String toString() {
-			return "FontMetricsInt: top=" + top + " ascent=" + ascent + " descent=" + descent + " bottom=" + bottom + " leading=" + leading;
+			return "FontMetricsInt: top=" + top + " ascent=" + ascent +
+			       " descent=" + descent + " bottom=" + bottom +
+			       " leading=" + leading;
 		}
 	}
 
-	public int getFlags() {
-		return passive_flags | (isFilterBitmap() ? FILTER_BITMAP_FLAG : 0) | (underline_text ? UNDERLINE_TEXT_FLAG : 0) | (strike_thru_text ? STRIKE_THRU_TEXT_FLAG : 0) | (fake_bold_text ? FAKE_BOLD_TEXT_FLAG : 0);
-	}
-
-	public /*native*/ int getHinting() { return 0; }
-	public /*native*/ void setHinting(int mode) {}
-
-	public void setDither(boolean dither) {
-		setFlag(DITHER_FLAG, dither);
-	}
-	public boolean isDither() {
-		return (passive_flags & DITHER_FLAG) != 0;
-	}
-
-	public void setLinearText(boolean linearText) {
-		setFlag(LINEAR_TEXT_FLAG, linearText);
-	}
-	public void setSubpixelText(boolean subpixelText) {
-		setFlag(SUBPIXEL_TEXT_FLAG, subpixelText);
-	}
-	public void setUnderlineText(boolean underlineText) {
-		underline_text = underlineText;
-	}
-	public boolean isUnderlineText() {
-		return underline_text;
-	}
-	public void setStrikeThruText(boolean strikeThruText) {
-		strike_thru_text = strikeThruText;
-	}
-	public boolean isStrikeThruText() {
-		return strike_thru_text;
-	}
-	public void setFakeBoldText(boolean fakeBoldText) {
-		fake_bold_text = fakeBoldText;
-	}
-
-	public float getStrokeWidth() {
-		return native_get_stroke_width(paint);
-	}
-
-	public /*native*/ float getStrokeMiter() { return 0; }
-	public /*native*/ void setStrokeMiter(float miter) {}
-	public /*native*/ float getTextSize() {
-		return native_get_text_size(paint);
-	}
-
-	public float getTextScaleX() {
-		return text_scale_x;
-	}
-	public void setTextScaleX(float scaleX) {
-		text_scale_x = scaleX;
-	}
-	public float getTextSkewX() {
-		return text_skew_x;
-	}
-	public void setTextSkewX(float skewX) {
-		text_skew_x = skewX;
+	/** The distance above the baseline, negative. */
+	public float ascent() {
+		return getFontMetrics().ascent;
 	}
 
 	public float descent() {
 		return getFontMetrics().descent;
 	}
+
+	/** Fills metrics unless it is null, and returns the line spacing. */
 	public float getFontMetrics(FontMetrics metrics) {
-		return native_get_font_metrics(paint, metrics);
-	}
-	public int getFontMetricsInt(FontMetricsInt fmi) {
-		return native_get_font_metrics_int(paint, fmi);
-	}
-
-	public void setShadowLayer(float radius, float dx, float dy, int color) {}
-
-	public Xfermode setXfermode(Xfermode xfermode) {
-		this.xfermode = xfermode;
-		native_set_blend(paint, atlBlend());
-		return xfermode;
-	}
-
-	// its blend mode's number (SkBlendMode's)
-	int atlBlend() {
-		return xfermode instanceof PorterDuffXfermode ? ((PorterDuffXfermode)xfermode).porterDuffMode : PorterDuffXfermode.DEFAULT;
-	}
-
-	public Xfermode getXfermode() {
-		return xfermode;
-	}
-
-	public void setBlendMode(BlendMode blendmode) {
-		setXfermode(blendmode == null ? null : blendmode.getXfermode());
-	}
-
-	public BlendMode getBlendMode() {
-		if (this.xfermode instanceof PorterDuffXfermode) {
-			return BlendMode.fromValue(((PorterDuffXfermode)this.xfermode).porterDuffMode);
-		}
-		return null;
-	}
-
-	public void setLetterSpacing(float spacing) {
-		letter_spacing = spacing;
-	}
-
-	public enum Cap {
-		/**
-		 * The stroke ends with the path, and does not project beyond it.
-		 */
-		BUTT,
-		/**
-		 * The stroke projects out as a semicircle, with the center at the
-		 * end of the path.
-		 */
-		ROUND,
-		/**
-		 * The stroke projects out as a square, with the center at the end
-		 * of the path.
-		 */
-		SQUARE;
-
-		public static final Cap values[] = Cap.values();
-	}
-
-	public enum Join {
-		/**
-		 * The outer edges of a join meet at a sharp angle
-		 */
-		MITER,
-		/**
-		 * The outer edges of a join meet in a circular arc.
-		 */
-		ROUND,
-		/**
-		 * The outer edges of a join meet with a straight line
-		 */
-		BEVEL;
-
-		public static final Join values[] = Join.values();
-	}
-
-	public enum Align {
-		LEFT,
-		CENTER,
-		RIGHT,
-	}
-
-	public void setStrokeCap(Cap cap) {
-		native_set_stroke_cap(paint, cap.ordinal());
-	}
-
-	public void setStrokeJoin(Join join) {
-		native_set_stroke_join(paint, join.ordinal());
-	}
-
-	public Typeface getTypeface() {
-		return typeface;
-	}
-
-	public void setTextAlign(Align align) {
-		this.align = align;
-		native_set_text_align(paint, align.ordinal());
-	}
-
-	public Shader getShader() {
-		return shader;
-	}
-
-	public PathEffect getPathEffect() {
-		return new PathEffect();
-	}
-
-	public PathEffect setPathEffect(PathEffect effect) {
-		return effect;
-	}
-
-	// count < 0: backwards from the end of [index, index - count)
-	public int breakText(char[] text, int index, int count, float maxWidth, float[] measuredWidth) {
-		if (index < 0 || text.length - index < Math.abs(count))
-			throw new ArrayIndexOutOfBoundsException();
-		return breakText(new String(text, index, Math.abs(count)), count >= 0, maxWidth, measuredWidth);
-	}
-	public int breakText(String text, boolean measureForwards, float maxWidth, float[] measuredWidth) {
-		return breakText(text, 0, text.length(), measureForwards, maxWidth, measuredWidth);
-	}
-	public int breakText(CharSequence text, int start, int end, boolean measureForwards, float maxWidth, float[] measuredWidth) {
-		int count = end - start;
-		float[] widths = new float[count];
-		getTextWidths(text, start, end, widths);
-		float width = 0;
-		int n = 0;
-		for (; n < count; n++) {
-			int i = measureForwards ? n : count - 1 - n;
-			if (width + widths[i] > maxWidth)
-				break;
-			width += widths[i];
-		}
-		// a pair whose low surrogate (width 0) fit without its high one
-		if (!measureForwards && n > 0 && n < count && Character.isLowSurrogate(text.charAt(start + count - n)))
-			n--;
-		if (measuredWidth != null && measuredWidth.length > 0)
-			measuredWidth[0] = width;
-		return n;
-	}
-
-	public void clearShadowLayer() {}
-
-	public boolean hasShadowLayer() {
-		return false;
+		return nativeGetFontMetrics(paint, metrics);
 	}
 
 	public FontMetrics getFontMetrics() {
-		FontMetrics metrics = new FontMetrics();
-		native_get_font_metrics(paint, metrics);
-		return metrics;
+		FontMetrics fm = new FontMetrics();
+		getFontMetrics(fm);
+		return fm;
 	}
 
-	public void setFontMetricsInt(FontMetricsInt fmi) {}
+	/** Fills fmi unless it is null, and returns the line spacing. */
+	public int getFontMetricsInt(FontMetricsInt fmi) {
+		return nativeGetFontMetricsInt(paint, fmi);
+	}
 
 	public FontMetricsInt getFontMetricsInt() {
-		FontMetricsInt fmi = new FontMetricsInt();
-		native_get_font_metrics_int(paint, fmi);
-		return fmi;
+		FontMetricsInt fm = new FontMetricsInt();
+		getFontMetricsInt(fm);
+		return fm;
 	}
 
-	public void set(Paint paint) {
-		if (paint == this)
-			return;
-		native_recycle(this.paint);
-		this.paint = native_clone(paint.paint);
-		copyJavaState(paint);
+	public float getFontSpacing() {
+		return getFontMetrics(null);
 	}
 
-	public boolean isFilterBitmap() {
-		return native_get_filter_bitmap(paint);
+	private static void checkText(Object text) {
+		if (text == null)
+			throw new IllegalArgumentException("text cannot be null");
 	}
 
-	public Cap getStrokeCap() {
-		return Cap.values[native_get_stroke_cap(paint)];
+	/* Copyright (C) 2006 The Android Open Source Project */
+	private static void checkRange(char[] text, int index, int count) {
+		if ((index | count) < 0 || index + count > text.length) {
+			throw new ArrayIndexOutOfBoundsException();
+		}
 	}
 
-	public Join getStrokeJoin() {
-		return Join.values[native_get_stroke_join(paint)];
+	/* Copyright (C) 2006 The Android Open Source Project */
+	private static void checkRange(CharSequence text, int start, int end) {
+		if ((start | end | (end - start) | (text.length() - end)) < 0) {
+			throw new IndexOutOfBoundsException();
+		}
 	}
 
-	public Locale getTextLocale() { return Locale.getDefault(); }
-
-	public float getLetterSpacing() {
-		return letter_spacing;
+	private static char[] chars(CharSequence text, int start, int end) {
+		char[] chars = new char[end - start];
+		TextUtils.getChars(text, start, end, chars, 0);
+		return chars;
 	}
 
-	public Style getStyle() {
-		return Style.values[native_get_style(paint)];
+	/** The advance from start to offset; the context and isRtl don't count. */
+	public float getRunAdvance(char[] text, int start, int end, int contextStart, int contextEnd, boolean isRtl, int offset) {
+		checkText(text);
+		checkRunRange(text.length, start, end, contextStart, contextEnd);
+		if (offset < start || offset > end)
+			throw new IndexOutOfBoundsException();
+		float[] widths = new float[end - start];
+		getTextWidths(text, start, end - start, widths);
+		float advance = 0;
+		int cluster = 0; // the one that holds the offset
+		for (int i = 0; i < offset - start; i++) {
+			advance += widths[i];
+			if (widths[i] != 0)
+				cluster = i;
+		}
+		if (offset == end || widths[offset - start] != 0)
+			return advance;
+		int next = offset - start + 1;
+		while (next < widths.length && widths[next] == 0)
+			next++;
+		BreakIterator letters = BreakIterator.getCharacterInstance();
+		letters.setText(new String(text, start + cluster, next - cluster));
+		int all = 0, after = 0; // a ligature's width in even parts, as AOSP's
+		for (int at = letters.first(); at < next - cluster; at = letters.next()) {
+			all++;
+			if (cluster + at >= offset - start)
+				after++;
+		}
+		return advance - widths[cluster] * after / all;
 	}
 
-	public Align getTextAlign() {
-		return align;
+	public float getRunAdvance(CharSequence text, int start, int end, int contextStart, int contextEnd, boolean isRtl, int offset) {
+		checkText(text);
+		checkRunRange(text.length(), start, end, contextStart, contextEnd);
+		return getRunAdvance(chars(text, start, end), 0, end - start, 0, end - start, isRtl, offset - start);
 	}
 
-	public boolean hasGlyph(String text) { return false; }
-
-	public MaskFilter setMaskFilter(MaskFilter filter) { return filter; }
-
-	public boolean isFakeBoldText() {
-		return fake_bold_text;
+	/** The offset between two clusters whose advance is nearest. */
+	public int getOffsetForAdvance(char[] text, int start, int end, int contextStart, int contextEnd, boolean isRtl, float advance) {
+		checkText(text);
+		checkRunRange(text.length, start, end, contextStart, contextEnd);
+		float[] widths = new float[end - start];
+		getTextWidths(text, start, end - start, widths);
+		int offset = start;
+		float before = 0;
+		for (int i = 0; i < widths.length; i++) {
+			int next = i + 1;
+			while (next < widths.length && widths[next] == 0)
+				next++;
+			if (before + widths[i] / 2 > advance)
+				break;
+			before += widths[i];
+			offset = start + next;
+			i = next - 1;
+		}
+		return offset;
 	}
 
-	public void setFontFeatureSettings(String settings) {}
-
-	public boolean getFillPath(Path src, Path dst) {
-		return false;
+	public int getOffsetForAdvance(CharSequence text, int start, int end, int contextStart, int contextEnd, boolean isRtl, float advance) {
+		checkText(text);
+		checkRunRange(text.length(), start, end, contextStart, contextEnd);
+		return getOffsetForAdvance(chars(text, start, end), 0, end - start, 0, end - start, isRtl, advance) + start;
 	}
 
-	public void reset() {
-		native_recycle(paint);
-		paint = native_create();
-		setFlags(HIDDEN_DEFAULT_PAINT_FLAGS);
-		xfermode = null;
-		shader = null;
-		native_shader = 0;
-		align = Align.LEFT;
-		color_filter = null;
-		typeface = null;
-		underline_text = strike_thru_text = fake_bold_text = false;
-		text_scale_x = 1;
-		text_skew_x = 0;
-		letter_spacing = 0;
+	private static void checkRunRange(int length, int start, int end, int contextStart, int contextEnd) {
+		if ((contextStart | start - contextStart | end - start | contextEnd - end | length - contextEnd) < 0)
+			throw new IndexOutOfBoundsException();
 	}
 
-	private static native long native_create();
-	private static native long native_clone(long paint);
-	private static native void native_recycle(long paint);
-	private static native void native_set_color(long paint, int color);
-	private static native void native_set_blend(long paint, int mode);
-	private static native int native_get_color(long paint);
-	private static native void native_set_alpha(long paint, int alpha);
-	private static native int native_get_alpha(long paint);
-	private static native void native_set_style(long paint, int style);
-	private static native int native_get_style(long paint);
-	private static native void native_set_stroke_width(long paint, float width);
-	private static native float native_get_stroke_width(long paint);
-	private static native void native_set_stroke_cap(long paint, int cap);
-	private static native int native_get_stroke_cap(long paint);
-	private static native void native_set_stroke_join(long paint, int join);
-	private static native int native_get_stroke_join(long paint);
-	private static native void native_set_text_size(long paint, float size);
-	private static native float native_get_text_size(long paint);
-	private static native void native_set_color_filter(long paint, int mode, int color, float[] matrix);
-	private static native void native_set_shader(long paint, long shader);
-	private static native void native_set_typeface(long paint, int family, int style);
-	private static native float native_measure_text(long paint, String text, int start, int end);
-	private static native void native_get_text_widths(long paint, String text, int start, int end, float[] widths);
-	private static native void native_get_text_bounds(long paint, String text, int start, int end, Rect bounds);
-	private static native void native_set_text_align(long paint, int align);
-	private static native void native_set_filter_bitmap(long paint, boolean filter);
-	private static native boolean native_get_filter_bitmap(long paint);
-	private static native float native_get_font_metrics(long paint, FontMetrics metrics);
-	private static native int native_get_font_metrics_int(long paint, FontMetricsInt metrics);
+	public float measureText(char[] text, int index, int count) {
+		checkText(text);
+		checkRange(text, index, count);
+		return count == 0 ? 0 : nativeMeasureText(paint, text, index, count);
+	}
+
+	public float measureText(String text, int start, int end) {
+		return measureText((CharSequence)text, start, end);
+	}
+
+	public float measureText(String text) {
+		checkText(text);
+		return measureText(text, 0, text.length());
+	}
+
+	public float measureText(CharSequence text, int start, int end) {
+		checkText(text);
+		checkRange(text, start, end);
+		return measureText(chars(text, start, end), 0, end - start);
+	}
+
+	/** A negative count measures from the range's end backwards. */
+	public int breakText(char[] text, int index, int count, float maxWidth, float[] measuredWidth) {
+		checkText(text);
+		int length = Math.abs(count);
+		if (index < 0 || length < 0 || text.length - index < length)
+			throw new ArrayIndexOutOfBoundsException();
+		if (count == 0)
+			return 0;
+		return nativeBreakText(paint, text, index, length, count > 0, maxWidth, measuredWidth);
+	}
+
+	public int breakText(CharSequence text, int start, int end, boolean measureForwards, float maxWidth, float[] measuredWidth) {
+		checkText(text);
+		checkRange(text, start, end);
+		int count = end - start;
+		return breakText(chars(text, start, end), 0, measureForwards ? count : -count, maxWidth, measuredWidth);
+	}
+
+	public int breakText(String text, boolean measureForwards, float maxWidth, float[] measuredWidth) {
+		checkText(text);
+		return breakText(text, 0, text.length(), measureForwards, maxWidth, measuredWidth);
+	}
+
+	/** Each cluster's width at its first unit, and 0 at the others. */
+	public int getTextWidths(char[] text, int index, int count, float[] widths) {
+		checkText(text);
+		checkRange(text, index, count);
+		if (count > widths.length)
+			throw new ArrayIndexOutOfBoundsException();
+		if (count > 0)
+			nativeGetTextWidths(paint, text, index, count, widths);
+		return count;
+	}
+
+	public int getTextWidths(CharSequence text, int start, int end, float[] widths) {
+		checkText(text);
+		checkRange(text, start, end);
+		return getTextWidths(chars(text, start, end), 0, end - start, widths);
+	}
+
+	public int getTextWidths(String text, int start, int end, float[] widths) {
+		return getTextWidths((CharSequence)text, start, end, widths);
+	}
+
+	public int getTextWidths(String text, float[] widths) {
+		checkText(text);
+		return getTextWidths(text, 0, text.length(), widths);
+	}
+
+	/** The ink around the origin of the baseline, rounded outward. */
+	public void getTextBounds(char[] text, int index, int count, Rect bounds) {
+		checkText(text);
+		checkRange(text, index, count);
+		if (bounds == null)
+			throw new NullPointerException("need bounds Rect");
+		nativeGetTextBounds(paint, text, index, count, bounds);
+	}
+
+	public void getTextBounds(CharSequence text, int start, int end, Rect bounds) {
+		checkText(text);
+		checkRange(text, start, end);
+		getTextBounds(chars(text, start, end), 0, end - start, bounds);
+	}
+
+	public void getTextBounds(String text, int start, int end, Rect bounds) {
+		getTextBounds((CharSequence)text, start, end, bounds);
+	}
+
+	/**
+	 * Whether string is one cluster. The backends draw a character that their font lacks from another
+	 * font and don't tell, so every single cluster counts as drawable.
+	 */
+	public boolean hasGlyph(String string) {
+		int length = string.length();
+		if (length == 0)
+			return false;
+		float[] widths = new float[length];
+		getTextWidths(string, widths);
+		for (int i = 1; i < length; i++)
+			if (widths[i] != 0)
+				return false;
+		return true;
+	}
+
+	private static native long nativeCreate();
+	private static native long nativeClone(long paint);
+	private static native void nativeFree(long paint);
+	private static native void nativeSetShader(long paint, long shader);
+	private static native void nativeSetColorFilter(long paint, int mode, int color, float[] matrix);
+	private static native void nativeSetBlend(long paint, int mode);
+	private static native void nativeSetFilterBitmap(long paint, boolean filter);
+	private static native int nativeGetColor(long paint);
+	private static native void nativeSetColor(long paint, int color);
+	private static native void nativeSetAlpha(long paint, int alpha);
+	private static native int nativeGetStyle(long paint);
+	private static native void nativeSetStyle(long paint, int style);
+	private static native float nativeGetStrokeWidth(long paint);
+	private static native void nativeSetStrokeWidth(long paint, float width);
+	private static native int nativeGetStrokeCap(long paint);
+	private static native void nativeSetStrokeCap(long paint, int cap);
+	private static native int nativeGetStrokeJoin(long paint);
+	private static native void nativeSetStrokeJoin(long paint, int join);
+	private static native void nativeSetTypeface(long paint, int family, int style);
+	private static native void nativeSetTextAlign(long paint, int align);
+	private static native float nativeGetTextSize(long paint);
+	private static native void nativeSetTextSize(long paint, float size);
+	private static native float nativeGetFontMetrics(long paint, FontMetrics metrics);
+	private static native int nativeGetFontMetricsInt(long paint, FontMetricsInt metrics);
+	private static native float nativeMeasureText(long paint, char[] text, int start, int count);
+	private static native int nativeBreakText(long paint, char[] text, int start, int count, boolean forwards, float max_width, float[] measured_width);
+	private static native void nativeGetTextWidths(long paint, char[] text, int start, int count, float[] widths);
+	private static native void nativeGetTextBounds(long paint, char[] text, int start, int count, Rect bounds);
 }

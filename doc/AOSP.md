@@ -186,11 +186,6 @@ name another project.
 | `graphics/Bitmap.java` | `graphics/java/android/graphics/Bitmap.java` | the API: `Config`, `CompressFormat`, `getDefaultDensity`/`setDefaultDensity` (the device density), `reconfigure`; the checks `checkRecycled`, `checkHardware`, `checkXYSign`, `checkWidthHeight`, `checkPixelAccess`, `checkPixelsAccess` and the methods that make them: `getPixel`, `getPixels`, `setPixel`, `setPixels`, `eraseColor`, `copy`, `copyPixelsToBuffer`'s buffer size, `copyPixelsFromBuffer` with its position, `compress`'s recycled check, `sameAs`; `createScaledBitmap`, the `createBitmap(DisplayMetrics, ...)` overloads, `isPremultiplied`, `scaleFromDensity`, `getScaledWidth`/`Height`; `createBitmap(Bitmap)` returning an immutable source itself |
 | `graphics/Bitmap.java` | `core/jni/android/graphics/Bitmap.cpp` | `Bitmap_sameAs`' size, config and alpha type checks; `bitmapCopyTo`'s opaque RGB_565 copy |
 | `graphics/Bitmap.java` | `libs/hwui/hwui/Bitmap.cpp`, `external/skia`: `src/core/SkImageInfo.cpp` | `setHasAlpha` keeping RGB_565 opaque (`Bitmap::setAlphaType`, `SkColorTypeValidateAlphaType`) |
-| `graphics/Canvas.java` | `graphics/java/android/graphics/Canvas.java` | the three `drawPicture` |
-| `graphics/Canvas.java` | `graphics/java/android/graphics/BaseCanvas.java` | `throwIfCannotDraw`'s recycled check |
-| `atl/ATLCanvas.java` | `graphics/java/android/graphics/BaseCanvas.java` | `checkRange` (as `atlCheckRange`, without its overflow) |
-| `graphics/Canvas.java` | `external/skia`: `src/core/SkDraw.cpp` | `drawPoint`'s shapes, after `SkDraw::drawPoints` |
-| `graphics/Paint.java` | `graphics/java/android/graphics/Paint.java` | `HIDDEN_DEFAULT_PAINT_FLAGS` (the constructor's and `reset`'s), `setFlags` and `getFlags` keeping the bits nothing here acts on, the filter flag, the letter spacing's default |
 | `graphics/Bitmap.java` | `graphics/java/android/graphics/Bitmap.java` | `createBitmap(Bitmap, int, int, int, int, Matrix, boolean)`'s size from the transformed bounds, its translation and its paint |
 | `opengl/GLSurfaceView.java` | `opengl/java/android/opengl/GLSurfaceView.java` at `android-17.0.0_r2` | the whole file |
 | `opengl/` `GLUtils`, `GLException`, `GLDebugHelper`, `EGLLogWrapper`, `GLErrorWrapper`, `GLLogWrapper`, `GLWrapperBase` | the same files in `opengl/java/android/opengl/` at `android-17.0.0_r2` | the whole files, unmodified |
@@ -204,7 +199,6 @@ name another project.
 | `graphics/drawable/RotateDrawable.java` | `graphics/java/android/graphics/drawable/RotateDrawable.java` | the whole file without documentation and theme attributes |
 | `graphics/drawable/Drawable.java` | `graphics/java/android/graphics/drawable/Drawable.java`, `DrawableInflater.java` | the whole file without documentation; `DrawableInflater`'s tag table; a concrete class whose native paintable the toolkits show |
 | `graphics/drawable/ColorDrawable.java` | `graphics/java/android/graphics/drawable/ColorDrawable.java` | `inflate`'s color |
-| `graphics/Shader.java` | `graphics/java/android/graphics/Shader.java`, `LinearGradient.java` | `checkColors`: the checks and messages of `convertColors`, `detectColorSpace` and LinearGradient's constructor |
 | `../../shared/ninepatch.c` (under `src/`) | `core/jni/android/graphics/NinePatchPeeker.cpp` (2011), `libs/androidfw/ResourceTypes.cpp` (2008), `core/jni/android/graphics/NinePatch.cpp` (2006) | `NinePatchPeeker::readChunk`; `Res_png_9patch`'s `deserialize`, `fill9patchOffsets` and `fileToDevice`; `validateNinePatchChunk` |
 | `graphics/drawable/AdaptiveIconDrawable.java` | `graphics/java/android/graphics/drawable/AdaptiveIconDrawable.java` | an AOSP copy; `draw` and the layers' bounds (1.5 times the icon, in its own space) as AOSP's again |
 | `app/Dialog.java` | `core/java/android/app/Dialog.java` | `dispatchTouchEvent`, `dispatchKeyEvent`, `onKeyDown`, `onKeyUp`, `onBackPressed`; the constructor's `dialogTheme` wrapper and `Gravity.CENTER`; `onTouchEvent`; `dismiss`, `dismissDialog`, `hide`, `isShowing` and `cancel` |
@@ -426,6 +420,18 @@ name another project.
 | `../../test-runner/android/test/suitebuilder/` `TestGrouping`, `TestMethod`, `TestPredicates`, `TestSuiteBuilder` | the same files in `test-runner/src/android/test/suitebuilder/` at `android-17.0.0_r2` | the whole files |
 | `../../test-runner/android/test/suitebuilder/annotation/HasAnnotation.java` | `test-runner/src/android/test/suitebuilder/annotation/HasAnnotation.java` at `android-7.1.2_r39` | the whole file |
 | `../../test-runner/com/android/internal/util/Predicates.java` | `core/java/com/android/internal/util/Predicates.java` at `android-7.1.2_r39` | the whole file |
+| `graphics/BitmapFactory.java` | `graphics/java/android/graphics/BitmapFactory.java` | the whole file; every source is read into bytes; no density scaling or `outMimeType`, `inPreferredConfig` only sizes `inBitmap` |
+| `graphics/{BitmapShader,ComposeShader,LinearGradient,RadialGradient,Shader,SweepGradient}.java` | the same names in `graphics/java/android/graphics/` | the whole files over our natives; sRGB only; the copy of a shader's matrix at `android-8.1.0_r81` |
+| `graphics/{BlurMaskFilter,ColorMatrixColorFilter,CornerPathEffect,DashPathEffect,LightingColorFilter,MaskFilter,PathEffect,PorterDuffColorFilter}.java` | the same names | the whole files without natives; `PorterDuffColorFilter.setColor` and `setMode` at `android-8.1.0_r81` |
+| `graphics/BlendModeColorFilter.java` | the same name, at `android-17.0.0_r2` | the whole file without natives |
+| `graphics/Color.java` | the same name | the whole file; sRGB only |
+| `graphics/Matrix.java` | the same name, at `android-17.0.0_r2` | the whole file over our natives |
+| `graphics/{Path,Region}.java` | the same names | the whole files over our natives; `Path.op` works on regions |
+| `graphics/PorterDuffXfermode.java` | the same name | the whole file; a constructor without a mode |
+| `graphics/fonts/FontStyle.java` | the same name, at `android-17.0.0_r2` | the whole file |
+| `graphics/Canvas.java` | `graphics/java/android/graphics/{Canvas,BaseCanvas}.java` | argument checks and the blocks marked in the file |
+| `graphics/{Paint,Picture}.java` | the same names | the blocks marked in the files |
+| `src/shared/android_graphics_Path_curves.c` | `core/jni/android/graphics/Path.cpp` | `approximate` |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 

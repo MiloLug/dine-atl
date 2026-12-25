@@ -11,7 +11,15 @@
     "expect": "fail",
     "reason": "libandroid is built only with ui=gtk"
   },
+  "dev.dine.framework.graphics.BitmapTest#testInSampleSizeOfAJpeg": {
+    "expect": "fail",
+    "reason": "headless decodes only PNG"
+  },
   "dev.dine.framework.graphics.BlendModeTest#testStrokedText": {
+    "expect": "fail",
+    "reason": "headless draws no text into a Canvas(Bitmap) (ATL-46)"
+  },
+  "dev.dine.framework.graphics.CanvasTest#testTextOnAPathFollowsIt": {
     "expect": "fail",
     "reason": "headless draws no text into a Canvas(Bitmap) (ATL-46)"
   },
@@ -59,6 +67,38 @@
     "expect": "fail",
     "reason": "headless measures in fixed metrics, which have no ink"
   },
+  "dev.dine.framework.graphics.RenderNodeTest#testAScaledLayerInABitmapCanvas": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk"
+  },
+  "dev.dine.framework.graphics.RenderNodeTest#testAnEdgeBetweenPixelsIsCoveredOnce": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk"
+  },
+  "dev.dine.framework.graphics.RenderNodeTest#testChildChangesShowInItsParents": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk"
+  },
+  "dev.dine.framework.graphics.RenderNodeTest#testClipToOutline": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk"
+  },
+  "dev.dine.framework.graphics.RenderNodeTest#testContentIsClippedToTheBounds": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk"
+  },
+  "dev.dine.framework.graphics.RenderNodeTest#testEndTakesOnlyItsOwnCanvas": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk"
+  },
+  "dev.dine.framework.graphics.RenderNodeTest#testPositionIsOutsideTheTransform": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk"
+  },
+  "dev.dine.framework.graphics.RenderNodeTest#testValidUntilDiscarded": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk"
+  },
   "dev.dine.framework.graphics.SurfaceViewTest#testCanvas": {
     "expect": "fail",
     "reason": "SurfaceView's natives are built only with ui=gtk"
@@ -86,6 +126,14 @@
   "dev.dine.framework.graphics.SurfaceViewTest#testVisibilityAndSize": {
     "expect": "fail",
     "reason": "SurfaceView's natives are built only with ui=gtk"
+  },
+  "dev.dine.framework.graphics.TextTest#testALigatureIsOneCluster": {
+    "expect": "fail",
+    "reason": "headless measures each unit by itself"
+  },
+  "dev.dine.framework.graphics.TextTest#testAPointedLetterIsOneCluster": {
+    "expect": "fail",
+    "reason": "headless measures each unit by itself"
   },
   "dev.dine.framework.input.InputMethodServiceTest#testLife": {
     "expect": "fail",

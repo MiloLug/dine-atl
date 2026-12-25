@@ -1,4 +1,4 @@
-#include <stdio.h>
+/* SPDX-License-Identifier: MIT */
 #include <stdlib.h>
 
 #include "src/api-impl-jni/defines.h"
@@ -7,160 +7,102 @@
 
 #include "region.h"
 
-static struct region *rect_region(int left, int top, int right, int bottom)
-{
-	struct region *rect = region_new();
-	region_set_rect(rect, left, top, right, bottom);
-	return rect;
-}
+#define R(name) JNICALL Java_android_graphics_Region_##name
 
-JNIEXPORT jlong JNICALL Java_android_graphics_Region_nativeConstructor(JNIEnv *env, jclass class)
+JNIEXPORT jlong R(nativeConstructor)(JNIEnv *env, jclass class)
 {
 	return _INTPTR(region_new());
 }
 
-JNIEXPORT void JNICALL Java_android_graphics_Region_nativeDestructor(JNIEnv *env, jclass class, jlong region)
+JNIEXPORT void R(nativeDestructor)(JNIEnv *env, jclass class, jlong region)
 {
 	if (region)
 		region_free(_PTR(region));
 }
 
-JNIEXPORT void JNICALL Java_android_graphics_Region_nativeSetRegion(JNIEnv *env, jclass class, jlong dst, jlong src)
+JNIEXPORT void R(nativeSetRegion)(JNIEnv *env, jclass class, jlong dst, jlong src)
 {
-	region_set(_PTR(dst), _PTR(src));
+	if (dst != src)
+		region_set(_PTR(dst), _PTR(src));
 }
 
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeSetRect(JNIEnv *env, jclass class, jlong dst, jint left, jint top, jint right, jint bottom)
+JNIEXPORT jboolean R(nativeSetRect)(JNIEnv *env, jclass class, jlong region, jint left, jint top, jint right, jint bottom)
 {
-	region_set_rect(_PTR(dst), left, top, right, bottom);
-	return !region_is_empty(_PTR(dst));
-}
-
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeSetPath(JNIEnv *env, jclass class, jlong dst, jlong path, jlong clip, jboolean even_odd, jboolean inverse)
-{
-	region_set_path(_PTR(dst), _PTR(path), clip ? _PTR(clip) : NULL, even_odd, inverse);
-	return !region_is_empty(_PTR(dst));
-}
-
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeIsEmpty(JNIEnv *env, jclass class, jlong region)
-{
-	return region_is_empty(_PTR(region));
-}
-
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeIsRect(JNIEnv *env, jclass class, jlong region)
-{
-	return region_rect_count(_PTR(region)) == 1;
-}
-
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeIsComplex(JNIEnv *env, jclass class, jlong region)
-{
-	return region_rect_count(_PTR(region)) > 1;
-}
-
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeGetBounds(JNIEnv *env, jclass class, jlong region, jobject bounds)
-{
-	struct region_rect r = region_bounds(_PTR(region));
-	jc_set_Rect_left(env, bounds, r.left);
-	jc_set_Rect_top(env, bounds, r.top);
-	jc_set_Rect_right(env, bounds, r.right);
-	jc_set_Rect_bottom(env, bounds, r.bottom);
+	region_set_rect(_PTR(region), left, top, right, bottom);
 	return !region_is_empty(_PTR(region));
 }
 
-JNIEXPORT jintArray JNICALL Java_android_graphics_Region_nativeGetBoundaryPathRects(JNIEnv *env, jclass class, jlong region)
+JNIEXPORT jboolean R(nativeSetPath)(JNIEnv *env, jclass class, jlong region, jlong path, jlong clip, jboolean even_odd, jboolean inverse)
 {
-	size_t count = region_rect_count(_PTR(region));
-	jintArray array = (*env)->NewIntArray(env, count * 4);
-	if (!array || !count)
+	region_set_path(_PTR(region), _PTR(path), _PTR(clip), even_odd, inverse);
+	return !region_is_empty(_PTR(region));
+}
+
+JNIEXPORT jboolean R(nativeOp)(JNIEnv *env, jclass class, jlong dst, jlong a, jlong b, jint op)
+{
+	region_op(_PTR(dst), _PTR(a), _PTR(b), op);
+	return !region_is_empty(_PTR(dst));
+}
+
+JNIEXPORT void R(nativeTranslate)(JNIEnv *env, jclass class, jlong region, jint dx, jint dy)
+{
+	region_translate(_PTR(region), dx, dy);
+}
+
+JNIEXPORT void R(nativeScale)(JNIEnv *env, jclass class, jlong dst, jlong src, jfloat scale)
+{
+	region_scale(_PTR(dst), _PTR(src), scale);
+}
+
+JNIEXPORT jint R(nativeRectCount)(JNIEnv *env, jclass class, jlong region)
+{
+	return region_rect_count(_PTR(region));
+}
+
+// left, top, right and bottom of each rect
+JNIEXPORT jintArray R(nativeGetRects)(JNIEnv *env, jclass class, jlong region)
+{
+	size_t n = region_rect_count(_PTR(region)), band = 0;
+	jintArray array = (*env)->NewIntArray(env, n * 4);
+	jint *values = array && n ? malloc(n * 4 * sizeof(*values)) : NULL;
+	if (!values)
 		return array;
-	jint *values = (*env)->GetIntArrayElements(env, array, NULL);
-	for (size_t i = 0, band = 0; i < count; i++) {
+	for (size_t i = 0; i < n; i++) {
 		struct region_rect r = region_rect_at(_PTR(region), i, &band);
-		values[i * 4 + 0] = r.left;
-		values[i * 4 + 1] = r.top;
-		values[i * 4 + 2] = r.right;
-		values[i * 4 + 3] = r.bottom;
+		jint *v = &values[i * 4];
+		v[0] = r.left, v[1] = r.top, v[2] = r.right, v[3] = r.bottom;
 	}
-	(*env)->ReleaseIntArrayElements(env, array, values, 0);
+	(*env)->SetIntArrayRegion(env, array, 0, n * 4, values);
+	free(values);
 	return array;
 }
 
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeContains(JNIEnv *env, jclass class, jlong region, jint x, jint y)
+JNIEXPORT jboolean R(nativeGetBounds)(JNIEnv *env, jclass class, jlong region, jobject rect)
+{
+	struct region_rect bounds = region_bounds(_PTR(region));
+	jc_set_Rect_left(env, rect, bounds.left);
+	jc_set_Rect_top(env, rect, bounds.top);
+	jc_set_Rect_right(env, rect, bounds.right);
+	jc_set_Rect_bottom(env, rect, bounds.bottom);
+	return !region_is_empty(_PTR(region));
+}
+
+JNIEXPORT jboolean R(nativeContains)(JNIEnv *env, jclass class, jlong region, jint x, jint y)
 {
 	return region_contains(_PTR(region), x, y);
 }
 
-// Android's quick checks only promise their true answers: a complex region contains nothing quickly
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeQuickContains(JNIEnv *env, jclass class, jlong region, jint left, jint top, jint right, jint bottom)
+JNIEXPORT jboolean R(nativeContainsRect)(JNIEnv *env, jclass class, jlong region, jint left, jint top, jint right, jint bottom)
 {
-	return region_rect_count(_PTR(region)) == 1 && region_contains_rect(_PTR(region), left, top, right, bottom);
+	return region_contains_rect(_PTR(region), left, top, right, bottom);
 }
 
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeQuickRejectRect(JNIEnv *env, jclass class, jlong region, jint left, jint top, jint right, jint bottom)
+JNIEXPORT jboolean R(nativeIntersectsRect)(JNIEnv *env, jclass class, jlong region, jint left, jint top, jint right, jint bottom)
 {
-	return !region_intersects_rect(_PTR(region), left, top, right, bottom);
+	return region_intersects_rect(_PTR(region), left, top, right, bottom);
 }
 
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeQuickRejectRegion(JNIEnv *env, jclass class, jlong region, jlong other)
+JNIEXPORT jboolean R(nativeEquals)(JNIEnv *env, jclass class, jlong a, jlong b)
 {
-	struct region *both = region_new();
-	region_op(both, _PTR(region), _PTR(other), REGION_INTERSECT);
-	bool rejected = region_is_empty(both);
-	region_free(both);
-	return rejected;
-}
-
-JNIEXPORT void JNICALL Java_android_graphics_Region_nativeTranslate(JNIEnv *env, jclass class, jlong src, jint dx, jint dy, jlong dst)
-{
-	if (dst)
-		region_set(_PTR(dst), _PTR(src));
-	region_translate(_PTR(dst ? dst : src), dx, dy);
-}
-
-JNIEXPORT void JNICALL Java_android_graphics_Region_nativeScale(JNIEnv *env, jclass class, jlong src, jfloat scale, jlong dst)
-{
-	region_scale(_PTR(dst ? dst : src), _PTR(src), scale);
-}
-
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeOpRect(JNIEnv *env, jclass class, jlong dst, jint left, jint top, jint right, jint bottom, jint op)
-{
-	struct region *rect = rect_region(left, top, right, bottom);
-	region_op(_PTR(dst), _PTR(dst), rect, op);
-	region_free(rect);
-	return !region_is_empty(_PTR(dst));
-}
-
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeOpRegionRect(JNIEnv *env, jclass class, jlong dst, jlong other, jint left, jint top, jint right, jint bottom, jint op)
-{
-	struct region *rect = rect_region(left, top, right, bottom);
-	region_op(_PTR(dst), rect, _PTR(other), op);
-	region_free(rect);
-	return !region_is_empty(_PTR(dst));
-}
-
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeOpRegionRegion(JNIEnv *env, jclass class, jlong dst, jlong region1, jlong region2, jint op)
-{
-	region_op(_PTR(dst), _PTR(region1), _PTR(region2), op);
-	return !region_is_empty(_PTR(dst));
-}
-
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeEquals(JNIEnv *env, jclass class, jlong region1, jlong region2)
-{
-	return region_equal(_PTR(region1), _PTR(region2));
-}
-
-JNIEXPORT jstring JNICALL Java_android_graphics_Region_nativeToString(JNIEnv *env, jclass class, jlong region)
-{
-	size_t count = region_rect_count(_PTR(region));
-	// "Region(" and ")", each rect 4 ints of up to 11 characters, 3 commas, brackets and a space
-	char *text = malloc(9 + count * 51);
-	size_t n = sprintf(text, "Region(");
-	for (size_t i = 0, band = 0; i < count; i++) {
-		struct region_rect r = region_rect_at(_PTR(region), i, &band);
-		n += sprintf(text + n, "%s[%d,%d,%d,%d]", i ? " " : "", r.left, r.top, r.right, r.bottom);
-	}
-	sprintf(text + n, ")");
-	jstring string = _JSTRING(text);
-	free(text);
-	return string;
+	return region_equal(_PTR(a), _PTR(b));
 }

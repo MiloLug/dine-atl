@@ -27,331 +27,243 @@ extern "C" {
 #define android_graphics_Matrix_MPERSP_2 8L
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_create
+ * Method:    nCreate
  * Signature: (J)J
  */
-JNIEXPORT jlong JNICALL Java_android_graphics_Matrix_native_1create
+JNIEXPORT jlong JNICALL Java_android_graphics_Matrix_nCreate
   (JNIEnv *, jclass, jlong);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_isIdentity
- * Signature: (J)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1isIdentity
-  (JNIEnv *, jclass, jlong);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    native_rectStaysRect
- * Signature: (J)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1rectStaysRect
-  (JNIEnv *, jclass, jlong);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    native_reset
+ * Method:    nDestroy
  * Signature: (J)V
  */
-JNIEXPORT void JNICALL Java_android_graphics_Matrix_native_1reset
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nDestroy
   (JNIEnv *, jclass, jlong);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_set
+ * Method:    nReset
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nReset
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_graphics_Matrix
+ * Method:    nSet
  * Signature: (JJ)V
  */
-JNIEXPORT void JNICALL Java_android_graphics_Matrix_native_1set
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nSet
   (JNIEnv *, jclass, jlong, jlong);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_setTranslate
+ * Method:    nGetValues
+ * Signature: (J[F)V
+ */
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nGetValues
+  (JNIEnv *, jclass, jlong, jfloatArray);
+
+/*
+ * Class:     android_graphics_Matrix
+ * Method:    nSetValues
+ * Signature: (J[F)V
+ */
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nSetValues
+  (JNIEnv *, jclass, jlong, jfloatArray);
+
+/*
+ * Class:     android_graphics_Matrix
+ * Method:    nEquals
+ * Signature: (JJ)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_nEquals
+  (JNIEnv *, jclass, jlong, jlong);
+
+/*
+ * Class:     android_graphics_Matrix
+ * Method:    nIsIdentity
+ * Signature: (J)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_nIsIdentity
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_graphics_Matrix
+ * Method:    nIsAffine
+ * Signature: (J)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_nIsAffine
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_graphics_Matrix
+ * Method:    nRectStaysRect
+ * Signature: (J)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_nRectStaysRect
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_graphics_Matrix
+ * Method:    nSetTranslate
  * Signature: (JFF)V
  */
-JNIEXPORT void JNICALL Java_android_graphics_Matrix_native_1setTranslate
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nSetTranslate
   (JNIEnv *, jclass, jlong, jfloat, jfloat);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_setScale
+ * Method:    nSetScale
  * Signature: (JFFFF)V
  */
-JNIEXPORT void JNICALL Java_android_graphics_Matrix_native_1setScale__JFFFF
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nSetScale
   (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat, jfloat);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_setScale
- * Signature: (JFF)V
- */
-JNIEXPORT void JNICALL Java_android_graphics_Matrix_native_1setScale__JFF
-  (JNIEnv *, jclass, jlong, jfloat, jfloat);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    native_setRotate
+ * Method:    nSetRotate
  * Signature: (JFFF)V
  */
-JNIEXPORT void JNICALL Java_android_graphics_Matrix_native_1setRotate__JFFF
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nSetRotate
   (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_setRotate
- * Signature: (JF)V
- */
-JNIEXPORT void JNICALL Java_android_graphics_Matrix_native_1setRotate__JF
-  (JNIEnv *, jclass, jlong, jfloat);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    native_setSinCos
+ * Method:    nSetSinCos
  * Signature: (JFFFF)V
  */
-JNIEXPORT void JNICALL Java_android_graphics_Matrix_native_1setSinCos__JFFFF
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nSetSinCos
   (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat, jfloat);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_setSinCos
- * Signature: (JFF)V
- */
-JNIEXPORT void JNICALL Java_android_graphics_Matrix_native_1setSinCos__JFF
-  (JNIEnv *, jclass, jlong, jfloat, jfloat);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    native_setSkew
+ * Method:    nSetSkew
  * Signature: (JFFFF)V
  */
-JNIEXPORT void JNICALL Java_android_graphics_Matrix_native_1setSkew__JFFFF
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nSetSkew
   (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat, jfloat);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_setSkew
- * Signature: (JFF)V
+ * Method:    nSetConcat
+ * Signature: (JJJ)V
  */
-JNIEXPORT void JNICALL Java_android_graphics_Matrix_native_1setSkew__JFF
-  (JNIEnv *, jclass, jlong, jfloat, jfloat);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    native_setConcat
- * Signature: (JJJ)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1setConcat
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nSetConcat
   (JNIEnv *, jclass, jlong, jlong, jlong);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_preTranslate
- * Signature: (JFF)Z
+ * Method:    nPreTranslate
+ * Signature: (JFF)V
  */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1preTranslate
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nPreTranslate
   (JNIEnv *, jclass, jlong, jfloat, jfloat);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_preScale
- * Signature: (JFFFF)Z
+ * Method:    nPreScale
+ * Signature: (JFFFF)V
  */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1preScale__JFFFF
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nPreScale
   (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat, jfloat);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_preScale
- * Signature: (JFF)Z
+ * Method:    nPreRotate
+ * Signature: (JFFF)V
  */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1preScale__JFF
-  (JNIEnv *, jclass, jlong, jfloat, jfloat);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    native_preRotate
- * Signature: (JFFF)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1preRotate__JFFF
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nPreRotate
   (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_preRotate
- * Signature: (JF)Z
+ * Method:    nPreSkew
+ * Signature: (JFFFF)V
  */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1preRotate__JF
-  (JNIEnv *, jclass, jlong, jfloat);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    native_preSkew
- * Signature: (JFFFF)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1preSkew__JFFFF
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nPreSkew
   (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat, jfloat);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_preSkew
- * Signature: (JFF)Z
+ * Method:    nPostTranslate
+ * Signature: (JFF)V
  */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1preSkew__JFF
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nPostTranslate
   (JNIEnv *, jclass, jlong, jfloat, jfloat);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_preConcat
- * Signature: (JJ)Z
+ * Method:    nPostScale
+ * Signature: (JFFFF)V
  */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1preConcat
-  (JNIEnv *, jclass, jlong, jlong);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    native_postTranslate
- * Signature: (JFF)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1postTranslate
-  (JNIEnv *, jclass, jlong, jfloat, jfloat);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    native_postScale
- * Signature: (JFFFF)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1postScale__JFFFF
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nPostScale
   (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat, jfloat);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_postScale
- * Signature: (JFF)Z
+ * Method:    nPostRotate
+ * Signature: (JFFF)V
  */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1postScale__JFF
-  (JNIEnv *, jclass, jlong, jfloat, jfloat);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    native_postRotate
- * Signature: (JFFF)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1postRotate__JFFF
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nPostRotate
   (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_postRotate
- * Signature: (JF)Z
+ * Method:    nPostSkew
+ * Signature: (JFFFF)V
  */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1postRotate__JF
-  (JNIEnv *, jclass, jlong, jfloat);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    native_postSkew
- * Signature: (JFFFF)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1postSkew__JFFFF
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nPostSkew
   (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat, jfloat);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_postSkew
- * Signature: (JFF)Z
+ * Method:    nSetRectToRect
+ * Signature: (JFFFFFFFFI)Z
  */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1postSkew__JFF
-  (JNIEnv *, jclass, jlong, jfloat, jfloat);
+JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_nSetRectToRect
+  (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jint);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_postConcat
- * Signature: (JJ)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1postConcat
-  (JNIEnv *, jclass, jlong, jlong);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    native_setRectToRect
- * Signature: (JLandroid/graphics/RectF;Landroid/graphics/RectF;I)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1setRectToRect
-  (JNIEnv *, jclass, jlong, jobject, jobject, jint);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    native_setPolyToPoly
+ * Method:    nSetPolyToPoly
  * Signature: (J[FI[FII)Z
  */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1setPolyToPoly
+JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_nSetPolyToPoly
   (JNIEnv *, jclass, jlong, jfloatArray, jint, jfloatArray, jint, jint);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_invert
+ * Method:    nInvert
  * Signature: (JJ)Z
  */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1invert
+JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_nInvert
   (JNIEnv *, jclass, jlong, jlong);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_mapPoints
+ * Method:    nMapPoints
  * Signature: (J[FI[FIIZ)V
  */
-JNIEXPORT void JNICALL Java_android_graphics_Matrix_native_1mapPoints
+JNIEXPORT void JNICALL Java_android_graphics_Matrix_nMapPoints
   (JNIEnv *, jclass, jlong, jfloatArray, jint, jfloatArray, jint, jint, jboolean);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_mapRect
- * Signature: (JLandroid/graphics/RectF;Landroid/graphics/RectF;)Z
+ * Method:    nMapRect
+ * Signature: (JFFFFLandroid/graphics/RectF;)Z
  */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1mapRect
-  (JNIEnv *, jclass, jlong, jobject, jobject);
+JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_nMapRect
+  (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat, jfloat, jobject);
 
 /*
  * Class:     android_graphics_Matrix
- * Method:    native_mapRadius
+ * Method:    nMapRadius
  * Signature: (JF)F
  */
-JNIEXPORT jfloat JNICALL Java_android_graphics_Matrix_native_1mapRadius
+JNIEXPORT jfloat JNICALL Java_android_graphics_Matrix_nMapRadius
   (JNIEnv *, jclass, jlong, jfloat);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    native_getValues
- * Signature: (J[F)V
- */
-JNIEXPORT void JNICALL Java_android_graphics_Matrix_native_1getValues
-  (JNIEnv *, jclass, jlong, jfloatArray);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    native_setValues
- * Signature: (J[F)V
- */
-JNIEXPORT void JNICALL Java_android_graphics_Matrix_native_1setValues
-  (JNIEnv *, jclass, jlong, jfloatArray);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    native_equals
- * Signature: (JJ)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1equals
-  (JNIEnv *, jclass, jlong, jlong);
-
-/*
- * Class:     android_graphics_Matrix
- * Method:    finalizer
- * Signature: (J)V
- */
-JNIEXPORT void JNICALL Java_android_graphics_Matrix_finalizer
-  (JNIEnv *, jclass, jlong);
 
 #ifdef __cplusplus
 }

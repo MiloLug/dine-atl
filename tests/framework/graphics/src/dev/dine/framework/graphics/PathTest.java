@@ -220,4 +220,81 @@ public class PathTest extends TestCase {
 		region.setPath(path, new Region(0, 0, 20, 20));
 		assertTrue(region.contains(2, 12));
 	}
+
+	// AOSP's: fraction of the length, x, y per point
+	public void testApproximateLines() {
+		Path path = new Path();
+		path.lineTo(30, 0);
+		path.lineTo(30, 10);
+		float[] points = path.approximate(0.5f);
+		float[] expected = {0, 0, 0, 0.75f, 30, 0, 1, 30, 10};
+		assertEquals(expected.length, points.length);
+		for (int i = 0; i < expected.length; i++)
+			assertEquals("value " + i, expected[i], points[i], EPSILON);
+	}
+
+	// the gap between contours takes none of the length
+	public void testApproximateContours() {
+		Path path = new Path();
+		path.moveTo(0, 0);
+		path.lineTo(10, 0);
+		path.moveTo(50, 50);
+		path.lineTo(50, 80);
+		float[] points = path.approximate(0.5f);
+		float[] expected = {0, 0, 0, 0.25f, 10, 0, 0.25f, 50, 50, 1, 50, 80};
+		assertEquals(expected.length, points.length);
+		for (int i = 0; i < expected.length; i++)
+			assertEquals("value " + i, expected[i], points[i], EPSILON);
+	}
+
+	public void testApproximateCurvesWithinTheError() {
+		Path path = new Path();
+		path.addCircle(0, 0, 100, Path.Direction.CW);
+		float[] coarse = path.approximate(10);
+		float[] fine = path.approximate(0.1f);
+		assertTrue(fine.length > coarse.length);
+		assertEquals(0f, fine[0]);
+		assertEquals(1f, fine[fine.length - 3], EPSILON);
+		for (int i = 0; i < fine.length; i += 3) {
+			assertEquals(100, Math.hypot(fine[i + 1], fine[i + 2]), 0.1);
+			if (i > 0) {
+				assertTrue(fine[i] >= fine[i - 3]);
+				double x = (fine[i + 1] + fine[i - 2]) / 2, y = (fine[i + 2] + fine[i - 1]) / 2;
+				assertEquals("between points", 100, Math.hypot(x, y), 0.2);
+			}
+		}
+	}
+
+	public void testApproximateRefusesANegativeError() {
+		try {
+			new Path().approximate(-1);
+			fail();
+		} catch (IllegalArgumentException e) {
+		}
+	}
+
+	public void testIsConvex() {
+		Path path = new Path();
+		path.addOval(0, 0, 30, 20, Path.Direction.CW);
+		assertTrue(path.isConvex());
+		path.reset();
+		path.lineTo(30, 0);
+		path.lineTo(10, 10);
+		path.lineTo(0, 30);
+		path.close();
+		assertFalse(path.isConvex());
+		assertFalse(nestedRects(Path.Direction.CW).isConvex());
+	}
+
+	public void testOpTakesInverseFillTypes() {
+		Path rect = new Path();
+		rect.addRect(0, 0, 30, 30, Path.Direction.CW);
+		Path outside = new Path();
+		outside.addRect(10, 10, 20, 20, Path.Direction.CW);
+		outside.setFillType(Path.FillType.INVERSE_WINDING);
+		assertTrue(rect.op(outside, Path.Op.INTERSECT));
+		assertTrue(contains(rect, 5, 5));
+		assertFalse(contains(rect, 15, 15));
+		assertFalse(contains(rect, 35, 5));
+	}
 }

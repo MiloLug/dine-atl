@@ -29,6 +29,11 @@ GskPath *gsk_path_from_gfx(const struct gfx_path *path);
 void gsk_append_bitmap_texture(GtkSnapshot *snapshot, bool filter_bitmap, GdkTexture *texture, const graphene_rect_t *bounds);
 /* draw's part (content or source) through filter's color filter (a paint's or a drawable's) */
 void gsk_filtered(GtkSnapshot *snapshot, const struct AndroidPaint *filter, const struct gsk_draw *draw, enum gsk_part part);
+/* What stands for no bounds at the recording's matrix: 1e5 pixels each way, as cairo's 24.8 fixed
+ * point must still hold it at an outer scale */
+graphene_rect_t gsk_everywhere(GtkSnapshot *snapshot);
+/* The recording, freed, as a node: an empty one when nothing was drawn */
+GskRenderNode *gsk_canvas_free_to_node(struct gfx_canvas *canvas);
 /* A bitmap drawable's color filter and bitmap; NULL for any other paintable */
 struct gfx_paint *gsk_bitmap_drawable_filter(GdkPaintable *paintable);
 struct gfx_bitmap *gsk_bitmap_drawable_bitmap(GdkPaintable *paintable);

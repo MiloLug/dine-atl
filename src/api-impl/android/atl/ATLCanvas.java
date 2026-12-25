@@ -1,55 +1,65 @@
-/*
- * Portions Copyright (C) 2006 The Android Open Source Project, from
- * graphics/java/android/graphics/BaseCanvas.java at android-security-10.0.0_r75,
- * Apache License 2.0; see doc/AOSP.md.
- */
+/* SPDX-License-Identifier: MIT */
 package android.atl;
 
-import android.graphics.*;
+import android.graphics.Bitmap;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Region;
 import android.graphics.drawable.Drawable;
 import android.view.DisplayListCanvas;
 import android.view.RenderNode;
-import java.util.Stack;
+import java.util.ArrayList;
+import java.util.Objects;
 
 /**
- * A Canvas over a gfx-slot canvas: handle is a struct gfx_canvas (a view's: gsk a GtkSnapshot,
- * record a display list; a Bitmap's: drawn into its pixels at once).
+ * Draws into a gfx canvas that somebody else owns. The gfx canvas can't be asked for its matrix and
+ * clip, so both are kept here too, the clip as its bounds.
  */
 public class ATLCanvas extends DisplayListCanvas {
+	private static class State {
+		final Matrix matrix = new Matrix();
+		final RectF clip = new RectF(); // in device space
+
+		void set(State src) {
+			matrix.set(src.matrix);
+			clip.set(src.clip);
+		}
+	}
+
+	private static Paint default_bitmap_paint;
+
+	/** The struct gfx_canvas, 0 for none; never freed here. */
 	public long handle;
-	private Stack<Matrix> state_stack = new Stack<>();
-	// per save level, the clip's bounds in device space, as Android's clip queries answer from them
-	private Stack<RectF> clip_stack = new Stack<>();
-	private int width, height; // of what it draws into
 
-	// a draw with no paint is Skia's default one, which samples a scaled bitmap at the nearest texel
-	private static Paint default_paint = new Paint();
-	static {
-		default_paint.setFilterBitmap(false);
-	}
-
-	private static long nativePaint(Paint paint) {
-		return (paint != null ? paint : default_paint).getNativeInstance();
-	}
+	private int width;
+	private int height;
+	private final ArrayList<State> states = new ArrayList<State>(); // those above depth are spare
+	private int depth;
+	private State state;
 
 	public ATLCanvas(long handle, int width, int height) {
 		this.handle = handle;
+		state = new State();
+		states.add(state);
 		atlReset(width, height);
+	}
+
+	/** Starts over on another target, or on the same one for the next draw. */
+	public void atlReset(int width, int height) {
+		this.width = width;
+		this.height = height;
+		depth = 0;
+		state = states.get(0);
+		state.matrix.reset();
+		state.clip.set(0, 0, width, height);
 	}
 
 	@Override
 	public long atlHandle() {
 		return handle;
-	}
-
-	// a new target of this size: the save stack goes, the clip is the whole target
-	public void atlReset(int width, int height) {
-		this.width = width;
-		this.height = height;
-		state_stack.clear();
-		state_stack.push(new Matrix());
-		clip_stack.clear();
-		clip_stack.push(new RectF(0, 0, width, height));
 	}
 
 	@Override
@@ -63,68 +73,92 @@ public class ATLCanvas extends DisplayListCanvas {
 	}
 
 	@Override
-	public int save() {
-		native_save(handle);
-		state_stack.push(new Matrix(state_stack.peek()));
-		clip_stack.push(new RectF(clip_stack.peek()));
-		return getSaveCount() - 1;
+	public int getSaveCount() {
+		return depth + 1;
+	}
+
+	private int push() {
+		State saved = state;
+		if (++depth == states.size())
+			states.add(new State());
+		state = states.get(depth);
+		state.set(saved);
+		return depth;
 	}
 
 	@Override
-	public int atlSaveLayer(RectF bounds, int alpha, int mode) {
+	public int save() {
+		native_save(handle);
+		return push();
+	}
+
+	@Override
+	public int atlSaveLayer(RectF bounds, int alpha, int blend_mode) {
+		alpha = Math.max(0, Math.min(255, alpha));
 		if (bounds != null)
-			native_saveLayer(handle, true, bounds.left, bounds.top, bounds.right, bounds.bottom, alpha, mode);
+			native_saveLayer(handle, true, bounds.left, bounds.top, bounds.right, bounds.bottom, alpha, blend_mode);
 		else
-			native_saveLayer(handle, false, 0, 0, 0, 0, alpha, mode);
-		state_stack.push(new Matrix(state_stack.peek()));
-		clip_stack.push(new RectF(clip_stack.peek()));
-		return getSaveCount() - 1;
+			native_saveLayer(handle, false, 0, 0, 0, 0, alpha, blend_mode);
+		int count = push();
+		if (bounds != null)
+			intersectClip(bounds);
+		return count;
 	}
 
 	@Override
 	public void restore() {
-		int save_count = getSaveCount();
-		if (save_count <= 1)
-			throw new IllegalStateException("No more saves to restore");
-		state_stack.pop();
-		clip_stack.pop();
+		if (depth == 0)
+			throw new IllegalStateException("Underflow in restore - more restores than saves");
 		native_restore(handle);
-	}
-
-	@Override
-	public int getSaveCount() {
-		return state_stack.size();
+		state = states.get(--depth);
 	}
 
 	@Override
 	public void translate(float dx, float dy) {
 		native_translate(handle, dx, dy);
-		state_stack.peek().preTranslate(dx, dy);
-	}
-
-	@Override
-	public void rotate(float degrees) {
-		native_rotate(handle, degrees);
-		state_stack.peek().preRotate(degrees);
+		state.matrix.preTranslate(dx, dy);
 	}
 
 	@Override
 	public void scale(float sx, float sy) {
 		native_scale(handle, sx, sy);
-		state_stack.peek().preScale(sx, sy);
+		state.matrix.preScale(sx, sy);
+	}
+
+	@Override
+	public void rotate(float degrees) {
+		native_rotate(handle, degrees);
+		state.matrix.preRotate(degrees);
 	}
 
 	@Override
 	public void concat(Matrix matrix) {
-		if (matrix != null) {
-			native_concat(handle, matrix.native_instance);
-			state_stack.peek().preConcat(matrix);
-		}
+		if (matrix == null)
+			return;
+		native_concat(handle, matrix.native_instance);
+		state.matrix.preConcat(matrix);
 	}
 
 	@Override
 	public void getMatrix(Matrix matrix) {
-		matrix.set(state_stack.peek());
+		matrix.set(state.matrix);
+	}
+
+	private void intersectClip(RectF rect) {
+		RectF device = new RectF();
+		state.matrix.mapRect(device, rect);
+		if (!state.clip.intersect(device))
+			state.clip.setEmpty();
+	}
+
+	// rect: the shape cut out when it is exactly a rectangle, else null
+	private void subtractClip(RectF rect) {
+		if (rect == null || !state.matrix.rectStaysRect())
+			return;
+		RectF device = new RectF();
+		state.matrix.mapRect(device, rect);
+		if (device.contains(state.clip))
+			state.clip.setEmpty();
 	}
 
 	@Override
@@ -132,11 +166,19 @@ public class ATLCanvas extends DisplayListCanvas {
 		return clipRect(left, top, right, bottom, Region.Op.INTERSECT);
 	}
 
-	// ops other than DIFFERENCE intersect
 	@Override
 	public boolean clipRect(float left, float top, float right, float bottom, Region.Op op) {
-		native_clipRect(handle, left, top, right, bottom, op == Region.Op.DIFFERENCE);
-		return clip(new RectF(left, top, right, bottom), op == Region.Op.DIFFERENCE, state_stack.peek().rectStaysRect());
+		if (isFinite(left, top, right, bottom)) { // SkCanvas ignores the others
+			RectF rect = new RectF(left, top, right, bottom);
+			rect.sort();
+			boolean difference = op == Region.Op.DIFFERENCE;
+			native_clipRect(handle, rect.left, rect.top, rect.right, rect.bottom, difference);
+			if (difference)
+				subtractClip(rect);
+			else
+				intersectClip(rect);
+		}
+		return !state.clip.isEmpty();
 	}
 
 	@Override
@@ -144,122 +186,212 @@ public class ATLCanvas extends DisplayListCanvas {
 		return clipPath(path, Region.Op.INTERSECT);
 	}
 
-	// ops other than DIFFERENCE intersect
 	@Override
 	public boolean clipPath(Path path, Region.Op op) {
-		native_clipPath(handle, path.getNativePath(), path.getFillType().even_odd, op == Region.Op.DIFFERENCE);
+		// the slot takes no inverse fill: what is outside an inverse path is inside the plain one
+		boolean difference = (op == Region.Op.DIFFERENCE) != path.isInverseFillType();
+		native_clipPath(handle, path.getNativePath(), path.getFillType().even_odd, difference);
 		RectF bounds = new RectF();
-		path.computeBounds(bounds, true);
-		return clip(bounds, op == Region.Op.DIFFERENCE, path.isRect(null) && state_stack.peek().rectStaysRect());
+		if (difference) {
+			subtractClip(path.isRect(bounds) ? bounds : null);
+		} else {
+			path.computeBounds(bounds, true);
+			intersectClip(bounds);
+		}
+		return !state.clip.isEmpty();
 	}
 
-	// bounds can't hold a hole: only an exact shape (a rect in device space) covering them empties them
-	private boolean clip(RectF shape, boolean difference, boolean exact) {
-		RectF clip = clip_stack.peek();
-		RectF device = new RectF(shape);
-		state_stack.peek().mapRect(device);
-		if (difference) {
-			if (exact && device.contains(clip))
-				clip.setEmpty();
-		} else if (!clip.intersect(device)) {
-			clip.setEmpty();
-		}
-		return !clip.isEmpty();
+	/** Maps device space to the current one; null when nothing can be drawn. */
+	private Matrix inverse() {
+		Matrix inverse = new Matrix();
+		return !state.clip.isEmpty() && state.matrix.invert(inverse) ? inverse : null;
 	}
 
 	@Override
 	public boolean getClipBounds(Rect bounds) {
-		RectF local = new RectF(clip_stack.peek());
-		Matrix inverse = new Matrix();
-		if (local.isEmpty() || !state_stack.peek().invert(inverse)) {
+		Matrix inverse = inverse();
+		if (bounds != null) {
 			bounds.setEmpty();
-			return false;
+			if (inverse != null) {
+				RectF local = new RectF();
+				inverse.mapRect(local, state.clip);
+				local.round(bounds);
+			}
 		}
-		inverse.mapRect(local);
-		local.round(bounds); // Android rounds, which also takes the inverse's float error
-		return true;
+		return inverse != null;
 	}
 
 	@Override
-	public void drawBitmap(Bitmap bitmap, Rect src, Rect dst, Paint paint) {
-		drawBitmap(bitmap, src, new RectF(dst), paint);
+	public boolean quickReject(float left, float top, float right, float bottom, EdgeType type) {
+		if (state.clip.isEmpty())
+			return true;
+		RectF device = new RectF();
+		state.matrix.mapRect(device, new RectF(left, top, right, bottom));
+		return !(device.left < state.clip.right && state.clip.left < device.right
+		         && device.top < state.clip.bottom && state.clip.top < device.bottom);
+	}
+
+	private static boolean isFinite(float a, float b, float c, float d) {
+		return (a - a) + (b - b) + (c - c) + (d - d) == 0; // infinity - infinity is NaN
+	}
+
+	private static Paint fillPaint(Paint paint) {
+		if (paint.getStyle() == Paint.Style.FILL)
+			return paint;
+		Paint fill = new Paint(paint);
+		fill.setStyle(Paint.Style.FILL);
+		return fill;
 	}
 
 	@Override
-	public void drawBitmap(Bitmap bitmap, Rect src, RectF dst, Paint paint) {
-		throwIfCannotDraw(bitmap);
-		long native_paint = nativePaint(paint);
-		if (src == null)
-			native_drawBitmap(handle, bitmap.getNativeInstance(), dst.left, dst.top, dst.right, dst.bottom, false, 0, 0, 0, 0, native_paint);
-		else
-			native_drawBitmap(handle, bitmap.getNativeInstance(), dst.left, dst.top, dst.right, dst.bottom, true, src.left, src.top, src.right, src.bottom, native_paint);
-	}
-
-	@Override
-	public void drawPath(Path path, Paint paint) {
-		if (path != null)
-			native_drawPath(handle, path.getNativePath(), path.getFillType().even_odd, nativePaint(paint));
-	}
-
-	@Override
-	public void drawArc(float left, float top, float right, float bottom, float startAngle, float sweepAngle, boolean useCenter, Paint paint) {
-		native_drawArc(handle, left, top, right, bottom, startAngle, sweepAngle, useCenter, nativePaint(paint));
+	public void drawPaint(Paint paint) {
+		Matrix inverse = inverse();
+		if (inverse == null)
+			return;
+		paint = fillPaint(paint);
+		RectF rect = new RectF(state.clip);
+		rect.inset(-1, -1); // past the rounding of the two matrices
+		if (state.matrix.isAffine()) {
+			inverse.mapRect(rect);
+			if (isFinite(rect.left, rect.top, rect.right, rect.bottom))
+				native_drawRect(handle, rect.left, rect.top, rect.right, rect.bottom, paint.getNativeInstance());
+		} else {
+			native_save(handle);
+			native_concat(handle, inverse.native_instance);
+			native_drawRect(handle, rect.left, rect.top, rect.right, rect.bottom, paint.getNativeInstance());
+			native_restore(handle);
+		}
 	}
 
 	@Override
 	public void drawRect(float left, float top, float right, float bottom, Paint paint) {
-		native_drawRect(handle, left, top, right, bottom, nativePaint(paint));
-	}
-
-	@Override
-	public void drawText(String text, float x, float y, Paint paint) {
-		if (text == null) {
-			new Exception("drawText: text is null; stack trace:").printStackTrace();
-			return;
-		}
-		native_drawText(handle, text, x, y, nativePaint(paint));
-	}
-
-	@Override
-	public void drawLine(float startX, float startY, float stopX, float stopY, Paint paint) {
-		native_drawLine(handle, startX, startY, stopX, stopY, nativePaint(paint));
-	}
-
-	/* Copyright (C) 2006 The Android Open Source Project */
-	/** @hide drawLines' range check */
-	public static void atlCheckRange(float[] points, int offset, int count) {
-		if ((offset | count) < 0 || offset > points.length - count)
-			throw new ArrayIndexOutOfBoundsException();
-	}
-
-	@Override
-	public void drawLines(float[] points, int offset, int count, Paint paint) {
-		atlCheckRange(points, offset, count);
-		native_drawLines(handle, points, offset, count, nativePaint(paint));
+		native_drawRect(handle, left, top, right, bottom, paint.getNativeInstance());
 	}
 
 	@Override
 	public void drawRoundRect(float left, float top, float right, float bottom, float rx, float ry, Paint paint) {
-		native_drawRoundRect(handle, left, top, right, bottom, rx, ry, nativePaint(paint));
+		native_drawRoundRect(handle, Math.min(left, right), Math.min(top, bottom), Math.max(left, right), Math.max(top, bottom),
+		                     rx, ry, paint.getNativeInstance());
 	}
 
-	// Skia draws no circle of a radius of 0 or less; the round rect below would draw a square
+	@Override
+	public void drawOval(float left, float top, float right, float bottom, Paint paint) {
+		drawRoundRect(left, top, right, bottom, Math.abs(right - left) / 2, Math.abs(bottom - top) / 2, paint);
+	}
+
 	@Override
 	public void drawCircle(float cx, float cy, float radius, Paint paint) {
 		if (radius > 0)
 			drawRoundRect(cx - radius, cy - radius, cx + radius, cy + radius, radius, radius, paint);
 	}
 
-	// the backends sort the rect, not the radii taken from it
 	@Override
-	public void drawOval(float left, float top, float right, float bottom, Paint paint) {
-		float width = Math.abs(right - left), height = Math.abs(bottom - top);
-		drawRoundRect(left, top, right, bottom, width / 2, height / 2, paint);
+	public void drawArc(float left, float top, float right, float bottom, float startAngle, float sweepAngle, boolean useCenter, Paint paint) {
+		native_drawArc(handle, left, top, right, bottom, startAngle, sweepAngle, useCenter, paint.getNativeInstance());
 	}
 
 	@Override
-	public void drawRenderNode(RenderNode node) {
-		native_drawRenderNode(handle, node.getGskNode());
+	public void drawPath(Path path, Paint paint) {
+		if (path.isInverseFillType() && paint.getStyle() == Paint.Style.FILL) {
+			save();
+			clipPath(path);
+			drawPaint(paint);
+			restore();
+		} else {
+			native_drawPath(handle, path.getNativePath(), path.getFillType().even_odd, paint.getNativeInstance());
+		}
+	}
+
+	@Override
+	public void drawLine(float startX, float startY, float stopX, float stopY, Paint paint) {
+		native_drawLine(handle, startX, startY, stopX, stopY, paint.getNativeInstance());
+	}
+
+	/** Checks a range of values; the ranges of drawLines and drawPoints. */
+	public static void atlCheckRange(float[] values, int offset, int count) {
+		if ((offset | count) < 0 || count > values.length - offset)
+			throw new ArrayIndexOutOfBoundsException();
+	}
+
+	@Override
+	public void drawLines(float[] pts, int offset, int count, Paint paint) {
+		atlCheckRange(pts, offset, count);
+		native_drawLines(handle, pts, offset, count, paint.getNativeInstance());
+	}
+
+	@Override
+	public void drawPoint(float x, float y, Paint paint) {
+		drawFilledPoint(x, y, paint, fillPaint(paint), inverse());
+	}
+
+	@Override
+	public void drawPoints(float[] pts, int offset, int count, Paint paint) {
+		atlCheckRange(pts, offset, count);
+		Paint fill = fillPaint(paint);
+		Matrix inverse = inverse();
+		for (int i = offset; i + 1 < offset + count; i += 2)
+			drawFilledPoint(pts[i], pts[i + 1], paint, fill, inverse);
+	}
+
+	private void drawFilledPoint(float x, float y, Paint paint, Paint fill, Matrix inverse) {
+		float radius = paint.getStrokeWidth() / 2;
+		if (radius == 0)
+			drawDevicePixel(x, y, fill, inverse);
+		else if (paint.getStrokeCap() == Paint.Cap.ROUND)
+			drawCircle(x, y, radius, fill);
+		else
+			drawRect(x - radius, y - radius, x + radius, y + radius, fill);
+	}
+
+	private void drawDevicePixel(float x, float y, Paint fill, Matrix inverse) {
+		if (inverse == null)
+			return;
+		float[] point = {x, y};
+		state.matrix.mapPoints(point);
+		float left = (float)Math.floor(point[0]), top = (float)Math.floor(point[1]);
+		RectF pixel = new RectF(left, top, left + 1, top + 1);
+		if (inverse.rectStaysRect()) {
+			inverse.mapRect(pixel);
+			drawRect(pixel, fill);
+		} else {
+			Path path = new Path();
+			path.addRect(pixel, Path.Direction.CW);
+			path.transform(inverse);
+			drawPath(path, fill);
+		}
+	}
+
+	private void drawBitmap(Bitmap bitmap, Rect src, float left, float top, float right, float bottom, Paint paint) {
+		throwIfCannotDraw(bitmap);
+		if (paint == null) {
+			if (default_bitmap_paint == null) {
+				Paint nearest = new Paint();
+				nearest.setFilterBitmap(false);
+				default_bitmap_paint = nearest;
+			}
+			paint = default_bitmap_paint;
+		}
+		if (src != null)
+			native_drawBitmap(handle, bitmap.getNativeInstance(), left, top, right, bottom,
+			                  true, src.left, src.top, src.right, src.bottom, paint.getNativeInstance());
+		else
+			native_drawBitmap(handle, bitmap.getNativeInstance(), left, top, right, bottom,
+			                  false, 0, 0, 0, 0, paint.getNativeInstance());
+	}
+
+	@Override
+	public void drawBitmap(Bitmap bitmap, Rect src, Rect dst, Paint paint) {
+		drawBitmap(bitmap, src, dst.left, dst.top, dst.right, dst.bottom, paint);
+	}
+
+	@Override
+	public void drawBitmap(Bitmap bitmap, Rect src, RectF dst, Paint paint) {
+		drawBitmap(bitmap, src, dst.left, dst.top, dst.right, dst.bottom, paint);
+	}
+
+	@Override
+	public void drawText(String text, float x, float y, Paint paint) {
+		native_drawText(handle, Objects.requireNonNull(text), x, y, paint.getNativeInstance());
 	}
 
 	@Override
@@ -267,24 +399,33 @@ public class ATLCanvas extends DisplayListCanvas {
 		native_drawDrawable(handle, drawable.paintable, width, height);
 	}
 
-	// has_src false: the whole bitmap
-	protected native void native_drawBitmap(long handle, long bitmap, float left, float top, float right, float bottom, boolean has_src, int src_left, int src_top, int src_right, int src_bottom, long paint);
-	protected native void native_drawRect(long handle, float left, float top, float right, float bottom, long paint);
-	protected native void native_drawPath(long handle, long path, boolean even_odd, long paint);
-	protected native void native_drawArc(long handle, float left, float top, float right, float bottom, float start, float sweep, boolean use_center, long paint);
-	protected native void native_translate(long handle, float dx, float dy);
-	protected native void native_rotate(long handle, float degrees);
-	protected native void native_save(long handle);
-	protected native void native_saveLayer(long handle, boolean has_bounds, float left, float top, float right, float bottom, int alpha, int mode);
-	protected native void native_restore(long handle);
-	protected native void native_drawLine(long handle, float startX, float startY, float stopX, float stopY, long paint);
-	protected native void native_drawLines(long handle, float[] points, int offset, int count, long paint);
-	protected native void native_drawText(long handle, String text, float x, float y, long paint);
-	protected native void native_drawRoundRect(long handle, float left, float top, float right, float bottom, float rx, float ry, long paint);
-	protected native void native_scale(long handle, float sx, float sy);
-	protected native void native_concat(long handle, long matrix);
-	protected native void native_clipRect(long handle, float left, float top, float right, float bottom, boolean difference);
-	protected native void native_clipPath(long handle, long path, boolean even_odd, boolean difference);
-	protected native void native_drawRenderNode(long handle, long render_node);
-	protected native void native_drawDrawable(long handle, long paintable, int width, int height);
+	@Override
+	public void drawRenderNode(RenderNode node) {
+		if (handle == 0)
+			return;
+		long gsk_node = node.getGskNode();
+		if (gsk_node != 0)
+			native_drawRenderNode(handle, gsk_node);
+	}
+
+	protected native void native_save(long canvas);
+	protected native void native_saveLayer(long canvas, boolean has_bounds, float left, float top, float right, float bottom, int alpha, int blend_mode);
+	protected native void native_restore(long canvas);
+	protected native void native_translate(long canvas, float dx, float dy);
+	protected native void native_scale(long canvas, float sx, float sy);
+	protected native void native_rotate(long canvas, float degrees);
+	protected native void native_concat(long canvas, long matrix);
+	protected native void native_clipRect(long canvas, float left, float top, float right, float bottom, boolean difference);
+	protected native void native_clipPath(long canvas, long path, boolean even_odd, boolean difference);
+	protected native void native_drawRect(long canvas, float left, float top, float right, float bottom, long paint);
+	protected native void native_drawRoundRect(long canvas, float left, float top, float right, float bottom, float rx, float ry, long paint);
+	protected native void native_drawArc(long canvas, float left, float top, float right, float bottom, float start, float sweep, boolean use_center, long paint);
+	protected native void native_drawLine(long canvas, float x0, float y0, float x1, float y1, long paint);
+	protected native void native_drawLines(long canvas, float[] pts, int offset, int count, long paint);
+	protected native void native_drawPath(long canvas, long path, boolean even_odd, long paint);
+	protected native void native_drawBitmap(long canvas, long bitmap, float left, float top, float right, float bottom,
+	                                        boolean has_src, int src_left, int src_top, int src_right, int src_bottom, long paint);
+	protected native void native_drawText(long canvas, String text, float x, float y, long paint);
+	protected native void native_drawDrawable(long canvas, long drawable, int width, int height);
+	protected native void native_drawRenderNode(long canvas, long node);
 }

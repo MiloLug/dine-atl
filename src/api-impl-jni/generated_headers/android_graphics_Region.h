@@ -7,6 +7,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_graphics_Region_MAX_POOL_SIZE
+#define android_graphics_Region_MAX_POOL_SIZE 10L
 /*
  * Class:     android_graphics_Region
  * Method:    nativeConstructor
@@ -49,26 +51,42 @@ JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeSetPath
 
 /*
  * Class:     android_graphics_Region
- * Method:    nativeIsEmpty
- * Signature: (J)Z
+ * Method:    nativeOp
+ * Signature: (JJJI)Z
  */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeIsEmpty
+JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeOp
+  (JNIEnv *, jclass, jlong, jlong, jlong, jint);
+
+/*
+ * Class:     android_graphics_Region
+ * Method:    nativeTranslate
+ * Signature: (JII)V
+ */
+JNIEXPORT void JNICALL Java_android_graphics_Region_nativeTranslate
+  (JNIEnv *, jclass, jlong, jint, jint);
+
+/*
+ * Class:     android_graphics_Region
+ * Method:    nativeScale
+ * Signature: (JJF)V
+ */
+JNIEXPORT void JNICALL Java_android_graphics_Region_nativeScale
+  (JNIEnv *, jclass, jlong, jlong, jfloat);
+
+/*
+ * Class:     android_graphics_Region
+ * Method:    nativeRectCount
+ * Signature: (J)I
+ */
+JNIEXPORT jint JNICALL Java_android_graphics_Region_nativeRectCount
   (JNIEnv *, jclass, jlong);
 
 /*
  * Class:     android_graphics_Region
- * Method:    nativeIsRect
- * Signature: (J)Z
+ * Method:    nativeGetRects
+ * Signature: (J)[I
  */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeIsRect
-  (JNIEnv *, jclass, jlong);
-
-/*
- * Class:     android_graphics_Region
- * Method:    nativeIsComplex
- * Signature: (J)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeIsComplex
+JNIEXPORT jintArray JNICALL Java_android_graphics_Region_nativeGetRects
   (JNIEnv *, jclass, jlong);
 
 /*
@@ -81,14 +99,6 @@ JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeGetBounds
 
 /*
  * Class:     android_graphics_Region
- * Method:    nativeGetBoundaryPathRects
- * Signature: (J)[I
- */
-JNIEXPORT jintArray JNICALL Java_android_graphics_Region_nativeGetBoundaryPathRects
-  (JNIEnv *, jclass, jlong);
-
-/*
- * Class:     android_graphics_Region
  * Method:    nativeContains
  * Signature: (JII)Z
  */
@@ -97,67 +107,19 @@ JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeContains
 
 /*
  * Class:     android_graphics_Region
- * Method:    nativeQuickContains
+ * Method:    nativeContainsRect
  * Signature: (JIIII)Z
  */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeQuickContains
+JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeContainsRect
   (JNIEnv *, jclass, jlong, jint, jint, jint, jint);
 
 /*
  * Class:     android_graphics_Region
- * Method:    nativeQuickRejectRect
+ * Method:    nativeIntersectsRect
  * Signature: (JIIII)Z
  */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeQuickRejectRect
+JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeIntersectsRect
   (JNIEnv *, jclass, jlong, jint, jint, jint, jint);
-
-/*
- * Class:     android_graphics_Region
- * Method:    nativeQuickRejectRegion
- * Signature: (JJ)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeQuickRejectRegion
-  (JNIEnv *, jclass, jlong, jlong);
-
-/*
- * Class:     android_graphics_Region
- * Method:    nativeTranslate
- * Signature: (JIIJ)V
- */
-JNIEXPORT void JNICALL Java_android_graphics_Region_nativeTranslate
-  (JNIEnv *, jclass, jlong, jint, jint, jlong);
-
-/*
- * Class:     android_graphics_Region
- * Method:    nativeScale
- * Signature: (JFJ)V
- */
-JNIEXPORT void JNICALL Java_android_graphics_Region_nativeScale
-  (JNIEnv *, jclass, jlong, jfloat, jlong);
-
-/*
- * Class:     android_graphics_Region
- * Method:    nativeOpRect
- * Signature: (JIIIII)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeOpRect
-  (JNIEnv *, jclass, jlong, jint, jint, jint, jint, jint);
-
-/*
- * Class:     android_graphics_Region
- * Method:    nativeOpRegionRect
- * Signature: (JJIIIII)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeOpRegionRect
-  (JNIEnv *, jclass, jlong, jlong, jint, jint, jint, jint, jint);
-
-/*
- * Class:     android_graphics_Region
- * Method:    nativeOpRegionRegion
- * Signature: (JJJI)Z
- */
-JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeOpRegionRegion
-  (JNIEnv *, jclass, jlong, jlong, jlong, jint);
 
 /*
  * Class:     android_graphics_Region
@@ -166,14 +128,6 @@ JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeOpRegionRegion
  */
 JNIEXPORT jboolean JNICALL Java_android_graphics_Region_nativeEquals
   (JNIEnv *, jclass, jlong, jlong);
-
-/*
- * Class:     android_graphics_Region
- * Method:    nativeToString
- * Signature: (J)Ljava/lang/String;
- */
-JNIEXPORT jstring JNICALL Java_android_graphics_Region_nativeToString
-  (JNIEnv *, jclass, jlong);
 
 #ifdef __cplusplus
 }

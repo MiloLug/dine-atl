@@ -163,7 +163,7 @@ public final class Bitmap implements Parcelable {
 		width = other.width;
 		height = other.height;
 		stride = other.stride;
-		allocation_byte_count = other.allocation_byte_count;
+		allocation_byte_count = Math.max(allocation_byte_count, other.allocation_byte_count); // a reused one keeps its buffer on Android
 		has_alpha = other.has_alpha;
 		premultiplied = other.premultiplied;
 		mutable = other.mutable;

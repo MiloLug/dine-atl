@@ -41,14 +41,6 @@ JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1reset
 
 /*
  * Class:     android_graphics_Path
- * Method:    native_close
- * Signature: (J)J
- */
-JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1close
-  (JNIEnv *, jclass, jlong);
-
-/*
- * Class:     android_graphics_Path
  * Method:    native_move_to
  * Signature: (JFFZ)J
  */
@@ -89,19 +81,19 @@ JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1arc_1to
 
 /*
  * Class:     android_graphics_Path
- * Method:    native_add_arc
- * Signature: (JFFFFFF)J
+ * Method:    native_close
+ * Signature: (J)J
  */
-JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1add_1arc
-  (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat);
+JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1close
+  (JNIEnv *, jclass, jlong);
 
 /*
  * Class:     android_graphics_Path
- * Method:    native_add_path
- * Signature: (JJJ)J
+ * Method:    native_set_last_point
+ * Signature: (JFF)J
  */
-JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1add_1path
-  (JNIEnv *, jclass, jlong, jlong, jlong);
+JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1set_1last_1point
+  (JNIEnv *, jclass, jlong, jfloat, jfloat);
 
 /*
  * Class:     android_graphics_Path
@@ -121,6 +113,14 @@ JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1add_1oval
 
 /*
  * Class:     android_graphics_Path
+ * Method:    native_add_arc
+ * Signature: (JFFFFFF)J
+ */
+JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1add_1arc
+  (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat);
+
+/*
+ * Class:     android_graphics_Path
  * Method:    native_add_round_rect
  * Signature: (JFFFF[FZ)J
  */
@@ -129,19 +129,19 @@ JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1add_1round_1rect
 
 /*
  * Class:     android_graphics_Path
+ * Method:    native_add_path
+ * Signature: (JJJ)J
+ */
+JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1add_1path
+  (JNIEnv *, jclass, jlong, jlong, jlong);
+
+/*
+ * Class:     android_graphics_Path
  * Method:    native_transform
  * Signature: (JJ)J
  */
 JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1transform
   (JNIEnv *, jclass, jlong, jlong);
-
-/*
- * Class:     android_graphics_Path
- * Method:    native_set_last_point
- * Signature: (JFF)J
- */
-JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1set_1last_1point
-  (JNIEnv *, jclass, jlong, jfloat, jfloat);
 
 /*
  * Class:     android_graphics_Path
@@ -174,6 +174,22 @@ JNIEXPORT jboolean JNICALL Java_android_graphics_Path_native_1is_1empty
  */
 JNIEXPORT jboolean JNICALL Java_android_graphics_Path_native_1is_1rect
   (JNIEnv *, jclass, jlong, jobject);
+
+/*
+ * Class:     android_graphics_Path
+ * Method:    native_is_convex
+ * Signature: (J)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_graphics_Path_native_1is_1convex
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_graphics_Path
+ * Method:    native_approximate
+ * Signature: (JF)[F
+ */
+JNIEXPORT jfloatArray JNICALL Java_android_graphics_Path_native_1approximate
+  (JNIEnv *, jclass, jlong, jfloat);
 
 #ifdef __cplusplus
 }

@@ -1,102 +1,177 @@
 /*
- * Portions Copyright (C) 2006 and 2007 The Android Open Source Project, from
- * graphics/java/android/graphics/Shader.java and LinearGradient.java at android-security-10.0.0_r75,
- * Apache License 2.0; see doc/AOSP.md.
+ * Copyright (C) 2006 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * From graphics/java/android/graphics/Shader.java at android-security-10.0.0_r75, modified.
  */
+
 package android.graphics;
 
-/*
- * A Shader's native is an immutable struct gfx_shader (src/shared/shader.h), made on first use
- * from the subclass's fields; a change of the local matrix makes a new one.
+import android.annotation.NonNull;
+import android.annotation.Nullable;
+
+/**
+ * Shader is the based class for objects that return horizontal spans of colors
+ * during drawing. A subclass of Shader is installed in a Paint calling
+ * paint.setShader(shader). After that any object (other than a bitmap) that is
+ * drawn with that paint will get its color(s) from the shader.
  */
 public class Shader {
 
-	public enum TileMode {
-		CLAMP(0),
-		REPEAT(1),
-		MIRROR(2);
+    /**
+     * @deprecated Use subclass constructors directly instead.
+     */
+    @Deprecated
+    public Shader() {
+    }
 
-		TileMode(int nativeInt) {
-			this.nativeInt = nativeInt;
-		}
+    private long mNativeInstance;
 
-		final int nativeInt;
-	}
+    /**
+     * Current matrix - always set to null if local matrix is identity.
+     */
+    private Matrix mLocalMatrix;
 
-	private Matrix localMatrix;
-	private long nativeInstance;
+    public enum TileMode {
+        /**
+         * replicate the edge color if the shader draws outside of its
+         * original bounds
+         */
+        CLAMP   (0),
+        /**
+         * repeat the shader's image horizontally and vertically
+         */
+        REPEAT  (1),
+        /**
+         * repeat the shader's image horizontally and vertically, alternating
+         * mirror images so that adjacent images always seam
+         */
+        MIRROR  (2);
 
-	public boolean getLocalMatrix(Matrix matrix) {
-		if (localMatrix == null)
-			return false;
-		matrix.set(localMatrix);
-		return true;
-	}
+        TileMode(int nativeInt) {
+            this.nativeInt = nativeInt;
+        }
+        final int nativeInt;
+    }
 
-	public void setLocalMatrix(Matrix matrix) {
-		if (matrix == null || matrix.isIdentity()) {
-			if (localMatrix == null)
-				return;
-			localMatrix = null;
-		} else if (localMatrix == null) {
-			localMatrix = new Matrix(matrix);
-		} else if (localMatrix.equals(matrix)) {
-			return;
-		} else {
-			localMatrix.set(matrix);
-		}
-		discardNativeInstance();
-	}
+    /**
+     * Return true if the shader has a non-identity local matrix.
+     * @param localM Set to the local matrix of the shader, if the shader's matrix is non-null.
+     * @return true if the shader has a non-identity local matrix
+     */
+    public boolean getLocalMatrix(@NonNull Matrix localM) {
+        if (mLocalMatrix != null) {
+            localM.set(mLocalMatrix);
+            return true; // presence of mLocalMatrix means it's not identity
+        }
+        return false;
+    }
 
-	// 0: none, the paint's color draws
-	long createNativeInstance(long nativeMatrix) {
-		return 0;
-	}
+    /**
+     * Set the shader's local matrix. Passing null will reset the shader's
+     * matrix to identity. If the matrix has scale value as 0, the drawing
+     * result is undefined.
+     *
+     * @param localM The shader's new local matrix, or null to specify identity
+     */
+    public void setLocalMatrix(@Nullable Matrix localM) {
+        if (localM == null || localM.isIdentity()) {
+            if (mLocalMatrix != null) {
+                mLocalMatrix = null;
+                discardNativeInstance();
+            }
+        } else {
+            if (mLocalMatrix == null) {
+                mLocalMatrix = new Matrix(localM);
+                discardNativeInstance();
+            } else if (!mLocalMatrix.equals(localM)) {
+                mLocalMatrix.set(localM);
+                discardNativeInstance();
+            }
+        }
+    }
 
-	protected final void discardNativeInstance() {
-		if (nativeInstance != 0) {
-			nativeUnref(nativeInstance);
-			nativeInstance = 0;
-		}
-	}
+    long createNativeInstance(long nativeMatrix) {
+        return 0;
+    }
 
-	/** @hide */
-	public final long getNativeInstance() {
-		if (nativeInstance == 0)
-			nativeInstance = createNativeInstance(localMatrix != null ? localMatrix.native_instance : 0);
-		return nativeInstance;
-	}
+    /** @hide */
+    protected final void discardNativeInstance() {
+        if (mNativeInstance != 0) {
+            nativeUnref(mNativeInstance);
+            mNativeInstance = 0;
+        }
+    }
 
-	protected void copyLocalMatrix(Shader dest) {
-		dest.setLocalMatrix(localMatrix);
-	}
+    /**
+     * Callback for subclasses to call {@link #discardNativeInstance()} if the most recently
+     * constructed native instance is no longer valid.
+     * @hide
+     */
+    protected void verifyNativeInstance() {
+    }
 
-	@SuppressWarnings("deprecation")
-	@Override
-	protected void finalize() throws Throwable {
-		try {
-			discardNativeInstance();
-		} finally {
-			super.finalize();
-		}
-	}
+    /**
+     * @hide
+     */
+    public final long getNativeInstance() {
+        // verify mNativeInstance is valid
+        verifyNativeInstance();
 
-	/* Copyright (C) 2006 and 2007 The Android Open Source Project: the checks and messages of Shader's
-	 * convertColors and detectColorSpace and LinearGradient's constructor */
-	static void checkColors(int[] colors, float[] positions) {
-		if (colors.length < 2)
-			throw new IllegalArgumentException("needs >= 2 number of colors");
-		if (positions != null && colors.length != positions.length)
-			throw new IllegalArgumentException("color and position arrays must be of equal length");
-	}
+        if (mNativeInstance == 0) {
+            mNativeInstance = createNativeInstance(mLocalMatrix == null
+                    ? 0 : mLocalMatrix.native_instance);
+        }
+        return mNativeInstance;
+    }
 
-	// a ColorLong in sRGB keeps its ARGB in the top 32 bits
-	static int[] argb(long[] colors) {
-		int[] argb = new int[colors.length];
-		for (int i = 0; i < colors.length; i++)
-			argb[i] = (int)(colors[i] >>> 32);
-		return argb;
-	}
+    /* From graphics/java/android/graphics/Shader.java at android-8.1.0_r81 */
+    /**
+     * @hide
+     */
+    protected void copyLocalMatrix(Shader dest) {
+        dest.setLocalMatrix(mLocalMatrix);
+    }
 
-	private static native void nativeUnref(long shader);
+    /** The colors' own copy, checked. */
+    static int[] checkColors(int[] colors) {
+        if (colors.length < 2) {
+            throw new IllegalArgumentException("needs >= 2 number of colors");
+        }
+        return colors.clone();
+    }
+
+    /** The colors as ints, checked. */
+    static int[] convertColors(long[] colors) {
+        if (colors.length < 2) {
+            throw new IllegalArgumentException("needs >= 2 number of colors");
+        }
+        int[] ints = new int[colors.length];
+        for (int i = 0; i < colors.length; i++) {
+            ints[i] = Color.toArgb(colors[i]);
+        }
+        return ints;
+    }
+
+    @Override
+    protected void finalize() throws Throwable {
+        try {
+            discardNativeInstance();
+        } finally {
+            super.finalize();
+        }
+    }
+
+    private static native void nativeUnref(long shader);
 }

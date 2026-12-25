@@ -197,6 +197,7 @@ shared_sources = files(
   'src/shared/android_graphics_NinePatch.c',
   'src/shared/android_graphics_Paint.c',
   'src/shared/android_graphics_Path.c',
+  'src/shared/android_graphics_Path_curves.c',
   'src/shared/android_graphics_Region.c',
   'src/shared/android_graphics_Shader.c',
   'src/shared/android_graphics_drawable_BitmapDrawable.c',

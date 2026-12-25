@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 package android.view;
 
 import android.atl.ATLCanvas;
@@ -6,203 +7,200 @@ import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
 
+/**
+ * A recording with a transform of its own. The nodes it draws are looked up each time it is drawn, so
+ * a change of theirs needs no new recording. gtk build only.
+ */
 public class RenderNode {
+	private static class Recording extends ATLCanvas {
+		final ArrayList<RenderNode> children = new ArrayList<RenderNode>();
 
-	private long render_node = 0;
-	private long transformed_node = 0;
-	private List<RenderNode> children = new ArrayList<RenderNode>();
-	private List<Long> children_nodes = new ArrayList<Long>();
+		Recording(int width, int height) {
+			super(native_newRecording(), width, height);
+		}
 
-	private float width = 0.0f;
-	private float height = 0.0f;
-	private float scaleX = 1.0f;
-	private float scaleY = 1.0f;
-	private float translationX = 0.0f;
-	private float translationY = 0.0f;
-	private float elevation = 0.0f;
-	private float rotation = 0.0f;
-	private float rotationX = 0.0f;
-	private float rotationY = 0.0f;
-	private float cameraDistance = 0.0f;
-	private float pivotX = 0.0f;
-	private float pivotY = 0.0f;
-	private boolean clipToBounds = true;
-	private boolean clipToOutline = false;
-	private float alpha = 1.0f;
-	private Outline outline = null;
+		@Override
+		public void drawRenderNode(RenderNode node) {
+			if (handle == 0)
+				return;
+			native_appendChild(handle, children.size());
+			children.add(node);
+		}
 
-	private native long nativeCreateSnapshot();
-	private native long nativeCreateNode(long snapshot);
-	private native long nativePatchNode(long node, long old_child, long new_child);
-	private native long nativeTransform(long node, float scaleX, float scaleY, float translationX, float translationY, float rotation, float pivotX, float pivotY);
-	private native long nativeClip(long node, float left, float top, float right, float bottom);
-	private native void nativeUnref(long node);
-	private native long nativeAddStubNode(long snapshot);
-	private native long nativeCreateEmpyNode();
+		void free() {
+			native_freeRecording(handle);
+			handle = 0;
+		}
+	}
 
-	public static RenderNode create(String name, View view) {
+	private Recording recording; // started and not ended
+
+	private long content; // a GskRenderNode with a placeholder per child, 0 for none
+	private ArrayList<RenderNode> children = new ArrayList<RenderNode>();
+
+	private long lent; // the GskRenderNode under the properties
+	private boolean lent_is_old = true;
+	private long version; // of lent
+	private long[] child_versions; // that lent was made from
+
+	private int left, top, right, bottom;
+	private float alpha = 1;
+	private float elevation;
+	private float translation_x, translation_y;
+	private float rotation, rotation_x, rotation_y;
+	private float scale_x = 1, scale_y = 1;
+	private float pivot_x, pivot_y;
+	private boolean pivot_is_set;
+	private float camera_distance = -8; // SkCamera's
+	private boolean overlapping_rendering = true;
+	private boolean clip_to_bounds = true;
+	private boolean clip_to_outline;
+	private final Rect outline = new Rect(); // empty: clips nothing
+	private float outline_radius;
+	private int layer_type;
+	private Paint layer_paint;
+
+	public static RenderNode create(String name, View owner) {
 		return new RenderNode();
 	}
 
-	public float getScaleX() {
-		return scaleX;
+	public DisplayListCanvas start(int width, int height) {
+		if (recording != null)
+			recording.free();
+		recording = new Recording(width, height);
+		return recording;
 	}
 
-	public boolean setScaleX(float scaleX) {
-		boolean changed = this.scaleX != scaleX;
-		if (changed && transformed_node != 0) {
-			nativeUnref(transformed_node);
-			transformed_node = 0;
+	public void end(DisplayListCanvas canvas) {
+		if (canvas == null || canvas != recording)
+			throw new IllegalArgumentException("not the canvas of this node's start()");
+		long node = native_endRecording(recording.handle);
+		recording.handle = 0;
+		discardDisplayList();
+		content = node;
+		children = recording.children;
+		recording = null;
+	}
+
+	public void discardDisplayList() {
+		native_freeNode(content);
+		content = 0;
+		children = new ArrayList<RenderNode>();
+		lent_is_old = true;
+	}
+
+	public void destroyDisplayListData() {
+		discardDisplayList();
+	}
+
+	public boolean isValid() {
+		return content != 0;
+	}
+
+	/** A GskRenderNode of the content as it shows now, valid until the next change. */
+	public long getGskNode() {
+		int n = children.size();
+		boolean changed = lent_is_old;
+		long[] nodes = new long[n];
+		long[] versions = new long[n];
+		for (int i = 0; i < n; i++) {
+			RenderNode child = children.get(i);
+			nodes[i] = child.getGskNode();
+			versions[i] = child.version;
+			changed = changed || versions[i] != child_versions[i];
 		}
-		this.scaleX = scaleX;
-		return changed;
-	}
-
-	public float getScaleY() {
-		return scaleY;
-	}
-
-	public boolean setScaleY(float scaleY) {
-		boolean changed = this.scaleY != scaleY;
-		if (changed && transformed_node != 0) {
-			nativeUnref(transformed_node);
-			transformed_node = 0;
+		if (changed) {
+			Matrix matrix = new Matrix();
+			getMatrix(matrix);
+			matrix.postTranslate(left, top);
+			boolean clips_outline = clip_to_outline && !outline.isEmpty();
+			long node = native_build(content, nodes, matrix.native_instance, alpha,
+			                         clip_to_bounds, right - left, bottom - top,
+			                         clips_outline, outline.left, outline.top, outline.right, outline.bottom, outline_radius);
+			native_freeNode(lent);
+			lent = node;
+			version++;
+			child_versions = versions;
+			lent_is_old = false;
 		}
-		this.scaleY = scaleY;
-		return changed;
+		return lent;
 	}
 
-	public float getTranslationX() {
-		return translationX;
-	}
-
-	public boolean setTranslationX(float translationX) {
-		boolean changed = this.translationX != translationX;
-		if (changed && transformed_node != 0) {
-			nativeUnref(transformed_node);
-			transformed_node = 0;
+	@Override
+	protected void finalize() throws Throwable {
+		try {
+			if (recording != null)
+				recording.free();
+			native_freeNode(content);
+			native_freeNode(lent);
+		} finally {
+			super.finalize();
 		}
-		this.translationX = translationX;
+	}
+
+	private boolean set(boolean changed) {
+		lent_is_old |= changed;
 		return changed;
 	}
 
-	public float getTranslationY() {
-		return translationY;
+	/** The transform, without the position. */
+	public void getMatrix(Matrix matrix) {
+		matrix.setScale(scale_x, scale_y, pivot_x, pivot_y);
+		matrix.postRotate(rotation, pivot_x, pivot_y);
+		matrix.postTranslate(translation_x, translation_y);
 	}
 
-	public boolean setTranslationY(float translationY) {
-		boolean changed = this.translationY != translationY;
-		if (changed && transformed_node != 0) {
-			nativeUnref(transformed_node);
-			transformed_node = 0;
+	public void getInverseMatrix(Matrix matrix) {
+		getMatrix(matrix);
+		matrix.invert(matrix);
+	}
+
+	public boolean hasIdentityMatrix() {
+		Matrix matrix = new Matrix();
+		getMatrix(matrix);
+		return matrix.isIdentity();
+	}
+
+	private void centerPivot() {
+		if (!pivot_is_set) {
+			pivot_x = (right - left) / 2f;
+			pivot_y = (bottom - top) / 2f;
 		}
-		this.translationY = translationY;
-		return changed;
 	}
 
-	public float getElevation() {
-		return elevation;
+	public boolean setLeftTopRightBottom(int left, int top, int right, int bottom) {
+		boolean changed = left != this.left || top != this.top || right != this.right || bottom != this.bottom;
+		this.left = left;
+		this.top = top;
+		this.right = right;
+		this.bottom = bottom;
+		centerPivot();
+		return set(changed);
 	}
 
-	public boolean setElevation(float elevation) {
-		boolean changed = this.elevation != elevation;
-		this.elevation = elevation;
-		return changed;
+	public boolean setLeft(int left) {
+		return setLeftTopRightBottom(left, top, right, bottom);
 	}
 
-	public float getRotation() {
-		return rotation;
+	public boolean setTop(int top) {
+		return setLeftTopRightBottom(left, top, right, bottom);
 	}
 
-	public boolean setRotation(float rotation) {
-		boolean changed = this.rotation != rotation;
-		if (changed && transformed_node != 0) {
-			nativeUnref(transformed_node);
-			transformed_node = 0;
-		}
-		this.rotation = rotation;
-		return changed;
+	public boolean setRight(int right) {
+		return setLeftTopRightBottom(left, top, right, bottom);
 	}
 
-	public float getRotationX() {
-		return rotationX;
+	public boolean setBottom(int bottom) {
+		return setLeftTopRightBottom(left, top, right, bottom);
 	}
 
-	public boolean setRotationX(float rotationX) {
-		boolean changed = this.rotationX != rotationX;
-		this.rotationX = rotationX;
-		return changed;
+	public boolean offsetLeftAndRight(int offset) {
+		return setLeftTopRightBottom(left + offset, top, right + offset, bottom);
 	}
 
-	public float getRotationY() {
-		return rotationY;
-	}
-
-	public boolean setRotationY(float rotationY) {
-		boolean changed = this.rotationY != rotationY;
-		this.rotationY = rotationY;
-		return changed;
-	}
-
-	public float getCameraDistance() {
-		return cameraDistance;
-	}
-
-	public boolean setCameraDistance(float cameraDistance) {
-		boolean changed = this.cameraDistance != cameraDistance;
-		this.cameraDistance = cameraDistance;
-		return changed;
-	}
-
-	public float getPivotX() {
-		return pivotX;
-	}
-
-	public boolean setPivotX(float pivotX) {
-		boolean changed = this.pivotX != pivotX;
-		if (changed && transformed_node != 0) {
-			nativeUnref(transformed_node);
-			transformed_node = 0;
-		}
-		this.pivotX = pivotX;
-		return changed;
-	}
-
-	public float getPivotY() {
-		return pivotY;
-	}
-
-	public boolean setPivotY(float pivotY) {
-		boolean changed = this.pivotY != pivotY;
-		if (changed && transformed_node != 0) {
-			nativeUnref(transformed_node);
-			transformed_node = 0;
-		}
-		this.pivotY = pivotY;
-		return changed;
-	}
-
-	public boolean getClipToOutline() {
-		return clipToOutline;
-	}
-
-	public boolean setClipToOutline(boolean clipToOutline) {
-		boolean changed = this.clipToOutline != clipToOutline;
-		if (changed && transformed_node != 0) {
-			nativeUnref(transformed_node);
-			transformed_node = 0;
-		}
-		this.clipToOutline = clipToOutline;
-		return changed;
-	}
-
-	public boolean setClipToBounds(boolean clipToBounds) {
-		boolean changed = this.clipToBounds != clipToBounds;
-		this.clipToBounds = clipToBounds;
-		return changed;
+	public boolean offsetTopAndBottom(int offset) {
+		return setLeftTopRightBottom(left, top + offset, right, bottom + offset);
 	}
 
 	public float getAlpha() {
@@ -210,124 +208,187 @@ public class RenderNode {
 	}
 
 	public boolean setAlpha(float alpha) {
-		boolean changed = this.alpha != alpha;
+		alpha = Math.max(0, Math.min(1, alpha));
+		boolean changed = alpha != this.alpha;
 		this.alpha = alpha;
+		return set(changed);
+	}
+
+	public float getTranslationX() {
+		return translation_x;
+	}
+
+	public boolean setTranslationX(float translationX) {
+		boolean changed = translationX != translation_x;
+		translation_x = translationX;
+		return set(changed);
+	}
+
+	public float getTranslationY() {
+		return translation_y;
+	}
+
+	public boolean setTranslationY(float translationY) {
+		boolean changed = translationY != translation_y;
+		translation_y = translationY;
+		return set(changed);
+	}
+
+	public float getRotation() {
+		return rotation;
+	}
+
+	public boolean setRotation(float rotation) {
+		boolean changed = rotation != this.rotation;
+		this.rotation = rotation;
+		return set(changed);
+	}
+
+	public float getScaleX() {
+		return scale_x;
+	}
+
+	public boolean setScaleX(float scaleX) {
+		boolean changed = scaleX != scale_x;
+		scale_x = scaleX;
+		return set(changed);
+	}
+
+	public float getScaleY() {
+		return scale_y;
+	}
+
+	public boolean setScaleY(float scaleY) {
+		boolean changed = scaleY != scale_y;
+		scale_y = scaleY;
+		return set(changed);
+	}
+
+	public float getPivotX() {
+		return pivot_x;
+	}
+
+	public boolean isPivotExplicitlySet() {
+		return pivot_is_set;
+	}
+
+	// either setter fixes both, as hwui's
+	public boolean setPivotX(float pivotX) {
+		boolean changed = pivotX != pivot_x || !pivot_is_set;
+		pivot_x = pivotX;
+		pivot_is_set = true;
+		return set(changed);
+	}
+
+	public float getPivotY() {
+		return pivot_y;
+	}
+
+	public boolean setPivotY(float pivotY) {
+		boolean changed = pivotY != pivot_y || !pivot_is_set;
+		pivot_y = pivotY;
+		pivot_is_set = true;
+		return set(changed);
+	}
+
+	public boolean setClipToBounds(boolean clipToBounds) {
+		boolean changed = clipToBounds != clip_to_bounds;
+		clip_to_bounds = clipToBounds;
+		return set(changed);
+	}
+
+	public boolean getClipToOutline() {
+		return clip_to_outline;
+	}
+
+	public boolean setClipToOutline(boolean clipToOutline) {
+		boolean changed = clipToOutline != clip_to_outline;
+		clip_to_outline = clipToOutline;
+		return set(changed);
+	}
+
+	/** Only a rectangle counts, with its radius; a path clips nothing. */
+	public boolean setOutline(Outline outline) {
+		Rect rect = new Rect();
+		float radius = 0;
+		if (outline != null && outline.mMode == Outline.MODE_ROUND_RECT) {
+			rect.set(outline.mRect);
+			radius = Math.max(0, outline.mRadius);
+		}
+		boolean changed = !rect.equals(this.outline) || radius != outline_radius;
+		this.outline.set(rect);
+		outline_radius = radius;
+		return set(changed);
+	}
+
+	public float getElevation() {
+		return elevation;
+	}
+
+	public boolean setElevation(float elevation) {
+		boolean changed = elevation != this.elevation;
+		this.elevation = elevation;
 		return changed;
 	}
 
-	public boolean isValid() {
-		return render_node != 0;
+	public float getRotationX() {
+		return rotation_x;
 	}
 
-	public boolean setLeftTopRightBottom(int left, int top, int right, int bottom) {
-		float old_width = width;
-		float old_height = height;
-		width = right - left;
-		height = bottom - top;
-		return old_width != width || old_height != height || setTranslationX(left) || setTranslationY(top);
+	public boolean setRotationX(float rotationX) {
+		boolean changed = rotationX != rotation_x;
+		rotation_x = rotationX;
+		return changed;
 	}
 
-	public boolean offsetLeftAndRight(int offset) {
-		return setTranslationX(translationX + offset);
+	public float getRotationY() {
+		return rotation_y;
 	}
 
-	public boolean offsetTopAndBottom(int offset) {
-		return setTranslationY(translationY + offset);
+	public boolean setRotationY(float rotationY) {
+		boolean changed = rotationY != rotation_y;
+		rotation_y = rotationY;
+		return changed;
 	}
 
-	public void discardDisplayList() {
-		nativeUnref(render_node);
-		nativeUnref(transformed_node);
-		render_node = 0;
-		transformed_node = 0;
-		children.clear();
-		children_nodes.clear();
+	public float getCameraDistance() {
+		return camera_distance;
 	}
 
-	public void destroyDisplayListData() {
-		discardDisplayList();
-	}
-
-	public boolean setLayerType(int layerType) {
-		return false;
+	public boolean setCameraDistance(float distance) {
+		boolean changed = distance != camera_distance;
+		camera_distance = distance;
+		return changed;
 	}
 
 	public boolean hasOverlappingRendering() {
-		return false;
+		return overlapping_rendering;
 	}
 
 	public boolean setHasOverlappingRendering(boolean hasOverlappingRendering) {
-		return false;
-	}
-
-	public boolean setLayerPaint(Paint paint) {
-		return false;
-	}
-
-	public boolean setOutline(Outline outline) {
-		boolean changed = Objects.equals(this.outline, outline);
-		if (changed && transformed_node != 0) {
-			nativeUnref(transformed_node);
-			transformed_node = 0;
-		}
-		this.outline = outline;
+		boolean changed = hasOverlappingRendering != overlapping_rendering;
+		overlapping_rendering = hasOverlappingRendering;
 		return changed;
 	}
 
-	public long getGskNode() {
-		if (render_node == 0)
-			render_node = nativeCreateEmpyNode();
-		long old_render_node = render_node;
-		for (int i = 0; i < children.size(); i++) {
-			long new_child_node = children.get(i).getGskNode();
-			if (new_child_node != children_nodes.get(i)) {
-				render_node = nativePatchNode(render_node, children_nodes.get(i), new_child_node);
-				children_nodes.set(i, new_child_node);
-			}
-		}
-		if (transformed_node == 0 || old_render_node != render_node) {
-			nativeUnref(transformed_node);
-			transformed_node = nativeTransform(render_node, scaleX, scaleY, translationX, translationY, rotation, pivotX, pivotY);
-			if (clipToOutline) {
-				Rect bounds = new Rect();
-				outline.getRect(bounds);
-				transformed_node = nativeClip(transformed_node, bounds.left, bounds.top, bounds.right, bounds.bottom);
-			}
-		}
-		return transformed_node;
+	public boolean setLayerType(int layerType) {
+		boolean changed = layerType != layer_type;
+		layer_type = layerType;
+		return changed;
 	}
 
-	public DisplayListCanvas start(int width, int height) {
-		this.width = width;
-		this.height = height;
-		children.clear();
-		children_nodes.clear();
-		return new ATLCanvas(nativeCreateSnapshot(), width, height) {
-			@Override
-			public void drawRenderNode(RenderNode node) {
-				/* gtk_snapshot_append_node() may unpack container nodes since GTK 4.22 https://gitlab.gnome.org/GNOME/gtk/-/merge_requests/9488
-				 * We prevent this using stub nodes, because we need the container nodes as handles in nativePatchNode() */
-				long stub_node = nativeAddStubNode(handle);
-				children.add(node);
-				children_nodes.add(stub_node);
-			}
-		};
+	public boolean setLayerPaint(Paint paint) {
+		boolean changed = paint != layer_paint;
+		layer_paint = paint;
+		return changed;
 	}
 
-	public void end(DisplayListCanvas canvas) {
-		nativeUnref(render_node);
-		render_node = nativeCreateNode(((ATLCanvas)canvas).handle);
-		((ATLCanvas)canvas).handle = 0;
-		if (transformed_node != 0) {
-			nativeUnref(transformed_node);
-			transformed_node = 0;
-		}
-	}
-
-	public void getMatrix(Matrix matrix) {
-		matrix.reset();
-		matrix.setTranslate(translationX, translationY);
-		matrix.preRotate(rotation, pivotX, pivotY);
-		matrix.preScale(scaleX, scaleY, pivotX, pivotY);
-	}
+	private static native long native_newRecording();
+	private static native void native_freeRecording(long canvas);
+	private static native void native_appendChild(long canvas, int index);
+	private static native long native_endRecording(long canvas);
+	private static native long native_build(long content, long[] children, long matrix, float alpha,
+	                                        boolean clip_bounds, int width, int height,
+	                                        boolean clip_outline, int left, int top, int right, int bottom, float radius);
+	private static native void native_freeNode(long node);
 }

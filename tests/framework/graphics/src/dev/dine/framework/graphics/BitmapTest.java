@@ -12,6 +12,9 @@ import android.util.Base64;
 import android.util.DisplayMetrics;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
@@ -381,5 +384,137 @@ public class BitmapTest extends android.test.InstrumentationTestCase {
 		assertEquals(320, bitmap.getDensity());
 		assertEquals(32, bitmap.getScaledWidth(160));
 		assertEquals(16, bitmap.getScaledHeight(160));
+	}
+
+	private static byte[] png(int width, int height, int color) {
+		Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+		bitmap.eraseColor(color);
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out));
+		return out.toByteArray();
+	}
+
+	public void testDecodedIsMutableOnlyOnRequest() {
+		byte[] png = png(3, 2, 0xffff0000);
+		assertFalse(BitmapFactory.decodeByteArray(png, 0, png.length).isMutable());
+		BitmapFactory.Options options = new BitmapFactory.Options();
+		options.inMutable = true;
+		assertTrue(BitmapFactory.decodeByteArray(png, 0, png.length, options).isMutable());
+	}
+
+	public void testBoundsAlone() {
+		byte[] png = png(3, 2, 0xffff0000);
+		BitmapFactory.Options options = new BitmapFactory.Options();
+		options.inJustDecodeBounds = true;
+		assertNull(BitmapFactory.decodeByteArray(png, 0, png.length, options));
+		assertEquals(3, options.outWidth);
+		assertEquals(2, options.outHeight);
+		assertNull(BitmapFactory.decodeByteArray(new byte[] {1, 2, 3}, 0, 3, options));
+		assertEquals(-1, options.outWidth);
+	}
+
+	public void testInBitmapIsDecodedInto() {
+		byte[] png = png(3, 2, 0xffff0000);
+		BitmapFactory.Options options = new BitmapFactory.Options();
+		options.inBitmap = Bitmap.createBitmap(3, 2, Bitmap.Config.ARGB_8888);
+		options.inMutable = true;
+		assertSame(options.inBitmap, BitmapFactory.decodeByteArray(png, 0, png.length, options));
+		assertEquals(0xffff0000, options.inBitmap.getPixel(2, 1));
+		options.inBitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+		try {
+			BitmapFactory.decodeByteArray(png, 0, png.length, options);
+			fail();
+		} catch (IllegalArgumentException e) {
+		}
+	}
+
+	public void testFileDescriptorKeepsItsPosition() throws Exception {
+		byte[] png = png(3, 2, 0xffff0000);
+		File file = File.createTempFile("bitmap", ".png", getInstrumentation().getTargetContext().getCacheDir());
+		try {
+			FileOutputStream out = new FileOutputStream(file);
+			out.write(new byte[5]);
+			out.write(png);
+			out.close();
+			FileInputStream in = new FileInputStream(file);
+			assertEquals(5, in.skip(5));
+			Bitmap bitmap = BitmapFactory.decodeFileDescriptor(in.getFD());
+			assertEquals(3, bitmap.getWidth());
+			assertEquals(5, in.getChannel().position());
+			in.close();
+		} finally {
+			file.delete();
+		}
+	}
+
+	private static Bitmap decode(byte[] data, int sample, Bitmap.Config config, Bitmap in) {
+		BitmapFactory.Options options = new BitmapFactory.Options();
+		options.inSampleSize = sample;
+		options.inPreferredConfig = config;
+		options.inBitmap = in;
+		options.inMutable = true;
+		return BitmapFactory.decodeByteArray(data, 0, data.length, options);
+	}
+
+	private static void assertDecodeFails(byte[] data, int sample, Bitmap.Config config, Bitmap in) {
+		try {
+			decode(data, sample, config, in);
+			fail();
+		} catch (IllegalArgumentException e) {
+		}
+	}
+
+	// ATL-423
+	public void testInSampleSizeShrinks() {
+		byte[] png = png(9, 4, 0xffff0000);
+		BitmapFactory.Options options = new BitmapFactory.Options();
+		options.inSampleSize = 2;
+		options.inJustDecodeBounds = true;
+		assertNull(BitmapFactory.decodeByteArray(png, 0, png.length, options));
+		assertEquals(4, options.outWidth);
+		assertEquals(2, options.outHeight);
+		Bitmap half = decode(png, 2, Bitmap.Config.ARGB_8888, null);
+		assertEquals(4, half.getWidth());
+		assertEquals(2, half.getHeight());
+		assertEquals(0xffff0000, half.getPixel(3, 1));
+		assertEquals(1, decode(png, 100, Bitmap.Config.ARGB_8888, null).getHeight());
+	}
+
+	// libjpeg scales by 2, 4 and 8 itself and rounds up
+	public void testInSampleSizeOfAJpeg() {
+		int[] widths = {9, 5, 3, 3, 1, 1}, heights = {5, 3, 1, 2, 1, 1};
+		for (int sample = 1; sample <= 6; sample++) {
+			BitmapFactory.Options options = new BitmapFactory.Options();
+			options.inSampleSize = sample;
+			BitmapFactory.decodeStream(resources().openRawResource(R.drawable.nine_by_five), null, options);
+			assertEquals("width / " + sample, widths[sample - 1], options.outWidth);
+			assertEquals("height / " + sample, heights[sample - 1], options.outHeight);
+		}
+	}
+
+	public void testInBitmapNeedsOnlyTheSampledSize() {
+		byte[] png = png(8, 8, 0xff00ff00);
+		Bitmap in = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
+		assertSame(in, decode(png, 2, Bitmap.Config.ARGB_8888, in));
+		assertEquals(4, in.getWidth());
+		assertEquals(0xff00ff00, in.getPixel(3, 3));
+		assertDecodeFails(png, 1, Bitmap.Config.ARGB_8888, in);
+		assertDecodeFails(png, 2, Bitmap.Config.ARGB_8888, Bitmap.createBitmap(4, 3, Bitmap.Config.ARGB_8888));
+	}
+
+	public void testInBitmapNeedsOnlyThePreferredConfig() {
+		byte[] png = png(8, 8, 0xff00ff00);
+		assertDecodeFails(png, 1, Bitmap.Config.ARGB_8888, Bitmap.createBitmap(8, 8, Bitmap.Config.RGB_565));
+		Bitmap in = Bitmap.createBitmap(8, 8, Bitmap.Config.RGB_565);
+		assertSame(in, decode(png, 1, Bitmap.Config.RGB_565, in));
+		assertEquals(0xff00ff00, in.getPixel(7, 7));
+	}
+
+	public void testInBitmapKeepsItsAllocation() {
+		Bitmap in = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888);
+		decode(png(3, 2, 0xffff0000), 1, Bitmap.Config.ARGB_8888, in);
+		assertEquals(3 * 2 * 4, in.getByteCount());
+		assertEquals(8 * 8 * 4, in.getAllocationByteCount());
+		assertSame(in, decode(png(8, 8, 0xffff0000), 1, Bitmap.Config.ARGB_8888, in));
 	}
 }

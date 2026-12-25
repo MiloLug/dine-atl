@@ -7,56 +7,18 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_atl_ATLCanvas_MATRIX_SAVE_FLAG
+#define android_atl_ATLCanvas_MATRIX_SAVE_FLAG 1L
+#undef android_atl_ATLCanvas_CLIP_SAVE_FLAG
+#define android_atl_ATLCanvas_CLIP_SAVE_FLAG 2L
 #undef android_atl_ATLCanvas_HAS_ALPHA_LAYER_SAVE_FLAG
 #define android_atl_ATLCanvas_HAS_ALPHA_LAYER_SAVE_FLAG 4L
-/*
- * Class:     android_atl_ATLCanvas
- * Method:    native_drawBitmap
- * Signature: (JJFFFFZIIIIJ)V
- */
-JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawBitmap
-  (JNIEnv *, jobject, jlong, jlong, jfloat, jfloat, jfloat, jfloat, jboolean, jint, jint, jint, jint, jlong);
-
-/*
- * Class:     android_atl_ATLCanvas
- * Method:    native_drawRect
- * Signature: (JFFFFJ)V
- */
-JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawRect
-  (JNIEnv *, jobject, jlong, jfloat, jfloat, jfloat, jfloat, jlong);
-
-/*
- * Class:     android_atl_ATLCanvas
- * Method:    native_drawPath
- * Signature: (JJZJ)V
- */
-JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawPath
-  (JNIEnv *, jobject, jlong, jlong, jboolean, jlong);
-
-/*
- * Class:     android_atl_ATLCanvas
- * Method:    native_drawArc
- * Signature: (JFFFFFFZJ)V
- */
-JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawArc
-  (JNIEnv *, jobject, jlong, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jboolean, jlong);
-
-/*
- * Class:     android_atl_ATLCanvas
- * Method:    native_translate
- * Signature: (JFF)V
- */
-JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1translate
-  (JNIEnv *, jobject, jlong, jfloat, jfloat);
-
-/*
- * Class:     android_atl_ATLCanvas
- * Method:    native_rotate
- * Signature: (JF)V
- */
-JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1rotate
-  (JNIEnv *, jobject, jlong, jfloat);
-
+#undef android_atl_ATLCanvas_FULL_COLOR_LAYER_SAVE_FLAG
+#define android_atl_ATLCanvas_FULL_COLOR_LAYER_SAVE_FLAG 8L
+#undef android_atl_ATLCanvas_CLIP_TO_LAYER_SAVE_FLAG
+#define android_atl_ATLCanvas_CLIP_TO_LAYER_SAVE_FLAG 16L
+#undef android_atl_ATLCanvas_ALL_SAVE_FLAG
+#define android_atl_ATLCanvas_ALL_SAVE_FLAG 31L
 /*
  * Class:     android_atl_ATLCanvas
  * Method:    native_save
@@ -83,35 +45,11 @@ JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1restore
 
 /*
  * Class:     android_atl_ATLCanvas
- * Method:    native_drawLine
- * Signature: (JFFFFJ)V
+ * Method:    native_translate
+ * Signature: (JFF)V
  */
-JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawLine
-  (JNIEnv *, jobject, jlong, jfloat, jfloat, jfloat, jfloat, jlong);
-
-/*
- * Class:     android_atl_ATLCanvas
- * Method:    native_drawLines
- * Signature: (J[FIIJ)V
- */
-JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawLines
-  (JNIEnv *, jobject, jlong, jfloatArray, jint, jint, jlong);
-
-/*
- * Class:     android_atl_ATLCanvas
- * Method:    native_drawText
- * Signature: (JLjava/lang/String;FFJ)V
- */
-JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawText
-  (JNIEnv *, jobject, jlong, jstring, jfloat, jfloat, jlong);
-
-/*
- * Class:     android_atl_ATLCanvas
- * Method:    native_drawRoundRect
- * Signature: (JFFFFFFJ)V
- */
-JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawRoundRect
-  (JNIEnv *, jobject, jlong, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jlong);
+JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1translate
+  (JNIEnv *, jobject, jlong, jfloat, jfloat);
 
 /*
  * Class:     android_atl_ATLCanvas
@@ -120,6 +58,14 @@ JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawRoundRect
  */
 JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1scale
   (JNIEnv *, jobject, jlong, jfloat, jfloat);
+
+/*
+ * Class:     android_atl_ATLCanvas
+ * Method:    native_rotate
+ * Signature: (JF)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1rotate
+  (JNIEnv *, jobject, jlong, jfloat);
 
 /*
  * Class:     android_atl_ATLCanvas
@@ -147,11 +93,67 @@ JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1clipPath
 
 /*
  * Class:     android_atl_ATLCanvas
- * Method:    native_drawRenderNode
- * Signature: (JJ)V
+ * Method:    native_drawRect
+ * Signature: (JFFFFJ)V
  */
-JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawRenderNode
-  (JNIEnv *, jobject, jlong, jlong);
+JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawRect
+  (JNIEnv *, jobject, jlong, jfloat, jfloat, jfloat, jfloat, jlong);
+
+/*
+ * Class:     android_atl_ATLCanvas
+ * Method:    native_drawRoundRect
+ * Signature: (JFFFFFFJ)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawRoundRect
+  (JNIEnv *, jobject, jlong, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jlong);
+
+/*
+ * Class:     android_atl_ATLCanvas
+ * Method:    native_drawArc
+ * Signature: (JFFFFFFZJ)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawArc
+  (JNIEnv *, jobject, jlong, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jboolean, jlong);
+
+/*
+ * Class:     android_atl_ATLCanvas
+ * Method:    native_drawLine
+ * Signature: (JFFFFJ)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawLine
+  (JNIEnv *, jobject, jlong, jfloat, jfloat, jfloat, jfloat, jlong);
+
+/*
+ * Class:     android_atl_ATLCanvas
+ * Method:    native_drawLines
+ * Signature: (J[FIIJ)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawLines
+  (JNIEnv *, jobject, jlong, jfloatArray, jint, jint, jlong);
+
+/*
+ * Class:     android_atl_ATLCanvas
+ * Method:    native_drawPath
+ * Signature: (JJZJ)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawPath
+  (JNIEnv *, jobject, jlong, jlong, jboolean, jlong);
+
+/*
+ * Class:     android_atl_ATLCanvas
+ * Method:    native_drawBitmap
+ * Signature: (JJFFFFZIIIIJ)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawBitmap
+  (JNIEnv *, jobject, jlong, jlong, jfloat, jfloat, jfloat, jfloat, jboolean, jint, jint, jint, jint, jlong);
+
+/*
+ * Class:     android_atl_ATLCanvas
+ * Method:    native_drawText
+ * Signature: (JLjava/lang/String;FFJ)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawText
+  (JNIEnv *, jobject, jlong, jstring, jfloat, jfloat, jlong);
 
 /*
  * Class:     android_atl_ATLCanvas
@@ -160,6 +162,14 @@ JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawRenderNode
  */
 JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawDrawable
   (JNIEnv *, jobject, jlong, jlong, jint, jint);
+
+/*
+ * Class:     android_atl_ATLCanvas
+ * Method:    native_drawRenderNode
+ * Signature: (JJ)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLCanvas_native_1drawRenderNode
+  (JNIEnv *, jobject, jlong, jlong);
 
 #ifdef __cplusplus
 }

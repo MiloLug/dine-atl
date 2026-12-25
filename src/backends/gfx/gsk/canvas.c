@@ -1,7 +1,8 @@
-#include <math.h>
-#include <string.h>
-
+/* SPDX-License-Identifier: MIT */
 #include <gtk/gtk.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "src/api-impl-jni/graphics/AndroidPaint.h"
 #include "src/api-impl-jni/graphics/java_paintable.h"
@@ -9,28 +10,54 @@
 #include "src/shared/matrix.h"
 #include "src/shared/path.h"
 #include "src/shared/shader.h"
-#include "src/slots/gfx.h"
 
 #include "bitmap.h"
 #include "canvas.h"
 #include "text.h"
 
-/* A canvas is a GtkSnapshot: the widget's snapshot during a draw, a Bitmap's or a RenderNode's. */
+static const GdkRGBA white = {1, 1, 1, 1}, transparent = {0, 0, 0, 0};
 
-/* An open composite of what is drawn next onto what's below (composite_begin): the pops that close
- * it, after the tail an arithmetic mode appends there first. */
-struct composite {
-	guint pops;
-	GskRenderNode *tail; // a template (composite_end), not held
-	graphene_rect_t bounds;
-};
+static const struct AndroidPaint *paint_body(const struct gfx_paint *paint)
+{
+	return (const struct AndroidPaint *)paint;
+}
 
-// a save level: the base one first
+static graphene_rect_t rect_from_edges(float left, float top, float right, float bottom)
+{
+	return GRAPHENE_RECT_INIT(fminf(left, right), fminf(top, bottom), fabsf(right - left), fabsf(bottom - top));
+}
+
+static graphene_rect_t rect_from_gfx(const struct gfx_rect *rect)
+{
+	return rect_from_edges(rect->left, rect->top, rect->right, rect->bottom);
+}
+
+static bool all_finite(const float *values, size_t n)
+{
+	for (size_t i = 0; i < n; i++)
+		if (!isfinite(values[i]))
+			return false;
+	return true;
+}
+
+static uint32_t argb_of(const GdkRGBA *c)
+{
+	return (uint32_t)lroundf(c->alpha * 255) << 24 | (uint32_t)lroundf(c->red * 255) << 16 | (uint32_t)lroundf(c->green * 255) << 8 | (uint32_t)lroundf(c->blue * 255);
+}
+
+static GdkRGBA rgba_of(uint32_t argb)
+{
+	return (GdkRGBA){((argb >> 16) & 0xff) / 255.f, ((argb >> 8) & 0xff) / 255.f, (argb & 0xff) / 255.f, (argb >> 24) / 255.f};
+}
+
+/* GtkSnapshot can't undo a push by a restore, nor tell its transform, so both are kept here per
+ * save. They hang on the snapshot, which may be GTK's own. */
+
 struct level {
-	guint pushes; // the pushes its restore pops first: clips, and a layer's isolation and opacity
-	float m[4];   // the linear part of the canvas's transform: x' = m[0] x + m[1] y, y' = m[2] x + m[3] y
-	struct composite layer; // a layer's blend, closed next
-	guint outer;            // then a layer's bounds clip
+	int pushes;
+	int below; // a layer blended at its restore: the pushes that stay open for it, 0: any other level
+	enum gfx_blend mode;
+	graphene_matrix_t matrix; // since the first call on the snapshot
 };
 
 static GArray *levels_of(GtkSnapshot *snapshot)
@@ -38,530 +65,797 @@ static GArray *levels_of(GtkSnapshot *snapshot)
 	GArray *levels = g_object_get_data(G_OBJECT(snapshot), "atl-levels");
 	if (!levels) {
 		levels = g_array_new(FALSE, TRUE, sizeof(struct level));
-		g_array_append_val(levels, ((struct level){.m = {1, 0, 0, 1}}));
+		g_array_set_size(levels, 1); // before any save
+		graphene_matrix_init_identity(&g_array_index(levels, struct level, 0).matrix);
 		g_object_set_data_full(G_OBJECT(snapshot), "atl-levels", levels, (GDestroyNotify)g_array_unref);
 	}
 	return levels;
 }
 
-static struct level *top_level(GtkSnapshot *snapshot)
+static struct level *current_level(GtkSnapshot *snapshot)
 {
 	GArray *levels = levels_of(snapshot);
 	return &g_array_index(levels, struct level, levels->len - 1);
 }
 
-// a push the restore of the current save level pops
-static void gsk_canvas_pushed(GtkSnapshot *snapshot)
+static struct level *push_level(GtkSnapshot *snapshot)
 {
-	top_level(snapshot)->pushes++;
+	GArray *levels = levels_of(snapshot);
+	struct level level = {.matrix = current_level(snapshot)->matrix};
+	g_array_append_val(levels, level);
+	return current_level(snapshot);
 }
 
-static void transformed(GtkSnapshot *snapshot, float a, float b, float c, float d)
+graphene_rect_t gsk_everywhere(GtkSnapshot *snapshot)
 {
-	float *m = top_level(snapshot)->m;
-	float n[4] = {m[0] * a + m[1] * c, m[0] * b + m[1] * d, m[2] * a + m[3] * c, m[2] * b + m[3] * d};
-	memcpy(m, n, sizeof(n));
+	const graphene_matrix_t *m = &current_level(snapshot)->matrix;
+	const graphene_rect_t device = GRAPHENE_RECT_INIT(-1e5, -1e5, 2e5, 2e5);
+	graphene_matrix_t inverse;
+	if (graphene_matrix_get_value(m, 0, 3) != 0 || graphene_matrix_get_value(m, 1, 3) != 0 || !graphene_matrix_inverse(m, &inverse))
+		return device;
+	graphene_rect_t local;
+	graphene_matrix_transform_bounds(&inverse, &device, &local);
+	return isfinite(local.size.width) && isfinite(local.size.height) ? local : device;
 }
 
-/* Two device pixels in user units at the canvas's smallest scale, the view's own transform
- * outside it taken as 1 or more. */
-static float pixels_margin(GtkSnapshot *snapshot)
+// how far past an antialiased edge a color must reach to be whole there: 2 device pixels
+static float edge_reach(GtkSnapshot *snapshot)
 {
-	const float *m = top_level(snapshot)->m;
-	float t = m[0] * m[0] + m[1] * m[1] + m[2] * m[2] + m[3] * m[3], det = m[0] * m[3] - m[1] * m[2];
-	float least = sqrtf(fmaxf(0, (t - sqrtf(fmaxf(0, t * t - 4 * det * det))) / 2)); // the smaller singular value
-	return 2 / fmaxf(fminf(least, 1), 0.01f);
+	const graphene_matrix_t *m = &current_level(snapshot)->matrix;
+	float a = graphene_matrix_get_value(m, 0, 0), b = graphene_matrix_get_value(m, 0, 1);
+	float c = graphene_matrix_get_value(m, 1, 0), d = graphene_matrix_get_value(m, 1, 1);
+	float x2 = a * a + b * b, y2 = c * c + d * d;
+	float least = sqrtf(fmaxf(0, (x2 + y2 - hypotf(x2 - y2, 2 * (a * c + b * d))) / 2)); // the smaller singular value
+	return least > 2e-4f ? fmaxf(1, 2 / least) : 1e4f;
 }
 
-static const GdkRGBA WHITE = {1, 1, 1, 1};
+static bool is_whole(float v)
+{
+	return fabsf(v - roundf(v)) < 1e-3f;
+}
 
-/* GSK nodes need finite bounds: what a layer with no bounds or a fill of the clip covers, larger than
- * any canvas. */
-static const graphene_rect_t EVERYWHERE = {{-100000, -100000}, {200000, 200000}};
-
-/* Blend modes composite onto what the snapshot has below in its innermost layer: a Bitmap's pixels,
- * or a Java-drawn view's own drawing and its children's (WrapperWidget isolates it, a layer by
- * default). */
+// rect covers whole pixels: it has no antialiased edge
+static bool on_pixels(GtkSnapshot *snapshot, const graphene_rect_t *rect)
+{
+	const graphene_matrix_t *m = &current_level(snapshot)->matrix;
+	if (graphene_matrix_get_value(m, 0, 1) != 0 || graphene_matrix_get_value(m, 1, 0) != 0)
+		return false;
+	graphene_rect_t device;
+	graphene_matrix_transform_bounds(m, rect, &device);
+	return is_whole(device.origin.x) && is_whole(device.origin.y) && is_whole(device.size.width) && is_whole(device.size.height);
+}
 
 static bool porter_duff(enum gfx_blend mode, GskPorterDuff *op)
 {
+	static const GskPorterDuff ops[] = {
+		[GFX_BLEND_CLEAR] = GSK_PORTER_DUFF_CLEAR, [GFX_BLEND_SRC] = GSK_PORTER_DUFF_SOURCE, [GFX_BLEND_DST] = GSK_PORTER_DUFF_DEST,
+		[GFX_BLEND_SRC_OVER] = GSK_PORTER_DUFF_SOURCE_OVER_DEST, [GFX_BLEND_DST_OVER] = GSK_PORTER_DUFF_DEST_OVER_SOURCE,
+		[GFX_BLEND_SRC_IN] = GSK_PORTER_DUFF_SOURCE_IN_DEST, [GFX_BLEND_DST_IN] = GSK_PORTER_DUFF_DEST_IN_SOURCE,
+		[GFX_BLEND_SRC_OUT] = GSK_PORTER_DUFF_SOURCE_OUT_DEST, [GFX_BLEND_DST_OUT] = GSK_PORTER_DUFF_DEST_OUT_SOURCE,
+		[GFX_BLEND_SRC_ATOP] = GSK_PORTER_DUFF_SOURCE_ATOP_DEST, [GFX_BLEND_DST_ATOP] = GSK_PORTER_DUFF_DEST_ATOP_SOURCE,
+		[GFX_BLEND_XOR] = GSK_PORTER_DUFF_XOR,
+	};
+	if (mode > GFX_BLEND_XOR)
+		return false;
+	*op = ops[mode];
+	return true;
+}
+
+// false: PLUS and MODULATE, which are arithmetic nodes
+static bool gsk_blend(enum gfx_blend mode, GskBlendMode *blend)
+{
 	switch (mode) {
-	case GFX_BLEND_CLEAR: *op = GSK_PORTER_DUFF_CLEAR; return true;
-	case GFX_BLEND_SRC: *op = GSK_PORTER_DUFF_SOURCE; return true;
-	case GFX_BLEND_DST_OVER: *op = GSK_PORTER_DUFF_DEST_OVER_SOURCE; return true;
-	case GFX_BLEND_SRC_IN: *op = GSK_PORTER_DUFF_SOURCE_IN_DEST; return true;
-	case GFX_BLEND_DST_IN: *op = GSK_PORTER_DUFF_DEST_IN_SOURCE; return true;
-	case GFX_BLEND_SRC_OUT: *op = GSK_PORTER_DUFF_SOURCE_OUT_DEST; return true;
-	case GFX_BLEND_DST_OUT: *op = GSK_PORTER_DUFF_DEST_OUT_SOURCE; return true;
-	case GFX_BLEND_SRC_ATOP: *op = GSK_PORTER_DUFF_SOURCE_ATOP_DEST; return true;
-	case GFX_BLEND_DST_ATOP: *op = GSK_PORTER_DUFF_DEST_ATOP_SOURCE; return true;
-	case GFX_BLEND_XOR: *op = GSK_PORTER_DUFF_XOR; return true;
+	case GFX_BLEND_SCREEN: *blend = GSK_BLEND_MODE_SCREEN; return true;
+	case GFX_BLEND_OVERLAY: *blend = GSK_BLEND_MODE_OVERLAY; return true;
+	case GFX_BLEND_DARKEN: *blend = GSK_BLEND_MODE_DARKEN; return true;
+	case GFX_BLEND_LIGHTEN: *blend = GSK_BLEND_MODE_LIGHTEN; return true;
+	case GFX_BLEND_COLOR_DODGE: *blend = GSK_BLEND_MODE_COLOR_DODGE; return true;
+	case GFX_BLEND_COLOR_BURN: *blend = GSK_BLEND_MODE_COLOR_BURN; return true;
+	case GFX_BLEND_HARD_LIGHT: *blend = GSK_BLEND_MODE_HARD_LIGHT; return true;
+	case GFX_BLEND_SOFT_LIGHT: *blend = GSK_BLEND_MODE_SOFT_LIGHT; return true;
+	case GFX_BLEND_DIFFERENCE: *blend = GSK_BLEND_MODE_DIFFERENCE; return true;
+	case GFX_BLEND_EXCLUSION: *blend = GSK_BLEND_MODE_EXCLUSION; return true;
+	case GFX_BLEND_MULTIPLY: *blend = GSK_BLEND_MODE_MULTIPLY; return true;
+	case GFX_BLEND_HUE: *blend = GSK_BLEND_MODE_HUE; return true;
+	case GFX_BLEND_SATURATION: *blend = GSK_BLEND_MODE_SATURATION; return true;
+	case GFX_BLEND_COLOR: *blend = GSK_BLEND_MODE_COLOR; return true;
+	case GFX_BLEND_LUMINOSITY: *blend = GSK_BLEND_MODE_LUMINOSITY; return true;
 	default: return false;
 	}
 }
 
-static GskBlendMode gsk_blend(enum gfx_blend mode)
+static GskRenderNode *end_node(GtkSnapshot *scratch)
 {
-	switch (mode) {
-	case GFX_BLEND_SCREEN: return GSK_BLEND_MODE_SCREEN;
-	case GFX_BLEND_OVERLAY: return GSK_BLEND_MODE_OVERLAY;
-	case GFX_BLEND_DARKEN: return GSK_BLEND_MODE_DARKEN;
-	case GFX_BLEND_LIGHTEN: return GSK_BLEND_MODE_LIGHTEN;
-	case GFX_BLEND_COLOR_DODGE: return GSK_BLEND_MODE_COLOR_DODGE;
-	case GFX_BLEND_COLOR_BURN: return GSK_BLEND_MODE_COLOR_BURN;
-	case GFX_BLEND_HARD_LIGHT: return GSK_BLEND_MODE_HARD_LIGHT;
-	case GFX_BLEND_SOFT_LIGHT: return GSK_BLEND_MODE_SOFT_LIGHT;
-	case GFX_BLEND_DIFFERENCE: return GSK_BLEND_MODE_DIFFERENCE;
-	case GFX_BLEND_EXCLUSION: return GSK_BLEND_MODE_EXCLUSION;
-	case GFX_BLEND_HUE: return GSK_BLEND_MODE_HUE;
-	case GFX_BLEND_SATURATION: return GSK_BLEND_MODE_SATURATION;
-	case GFX_BLEND_COLOR: return GSK_BLEND_MODE_COLOR;
-	case GFX_BLEND_LUMINOSITY: return GSK_BLEND_MODE_LUMINOSITY;
-	default: return GSK_BLEND_MODE_MULTIPLY;
-	}
+	GskRenderNode *node = gtk_snapshot_free_to_node(scratch);
+	return node ? node : gsk_container_node_new(NULL, 0);
 }
 
-static void draw_part(GtkSnapshot *snapshot, const struct gsk_draw *draw, enum gsk_part part)
+struct operands {
+	GskRenderNode *first, *second;
+};
+
+static GskRenderNode *swap_operands(GskRenderReplay *replay, GskRenderNode *node, gpointer data)
 {
-	draw->fn(snapshot, draw, part);
+	const struct operands *operands = data;
+	if (gsk_render_node_get_node_type(node) != GSK_COLOR_NODE)
+		return gsk_render_replay_default(replay, node);
+	return gsk_render_node_ref(gsk_color_node_get_color(node)->red > 0 ? operands->first : operands->second);
 }
 
-/* PLUS and MODULATE as GSK's arithmetic node, k1 i1 i2 + k2 i1 + k3 i2 + k4 over premultiplied
- * colors, clamped: i1 the backdrop's copy, i2 the source's. GTK has no constructor for it, only its
- * node parser. */
-static GskRenderNode *parse_arithmetic(const char *k)
+/* k1 * first * second + k2 * first + k3 * second, premultiplied and clamped. GTK makes the node only
+ * by its parser: parse one over two marker colors, then put the operands in their place. */
+static GskRenderNode *arithmetic_node(const graphene_rect_t *bounds, enum gfx_blend mode, GskRenderNode *first, GskRenderNode *second)
 {
-	char *text = g_strdup_printf("arithmetic { bounds: -100000 -100000 200000 200000; k: %s;"
-	                             " first: paste { bounds: -100000 -100000 200000 200000; depth: 1; }"
-	                             " second: paste { bounds: -100000 -100000 200000 200000; depth: 0; } }", k);
+	char box[4][G_ASCII_DTOSTR_BUF_SIZE];
+	g_ascii_dtostr(box[0], sizeof(box[0]), bounds->origin.x);
+	g_ascii_dtostr(box[1], sizeof(box[1]), bounds->origin.y);
+	g_ascii_dtostr(box[2], sizeof(box[2]), bounds->size.width);
+	g_ascii_dtostr(box[3], sizeof(box[3]), bounds->size.height);
+	char *text = g_strdup_printf("arithmetic { bounds: %1$s %2$s %3$s %4$s; k: %5$s;"
+	                             " first: color { bounds: %1$s %2$s %3$s %4$s; color: rgb(255,0,0); }"
+	                             " second: color { bounds: %1$s %2$s %3$s %4$s; color: rgb(0,0,0); } }",
+	                             box[0], box[1], box[2], box[3], mode == GFX_BLEND_PLUS ? "0 1 1 0" : "1 0 0 0");
 	GBytes *bytes = g_bytes_new_take(text, strlen(text));
-	GskRenderNode *node = gsk_render_node_deserialize(bytes, NULL, NULL);
+	GskRenderNode *template = gsk_render_node_deserialize(bytes, NULL, NULL);
 	g_bytes_unref(bytes);
-	if (!node || gsk_render_node_get_node_type(node) != GSK_ARITHMETIC_NODE)
-		g_error("GSK can't parse an arithmetic node");
+	if (!template) {
+		g_warning_once("GTK doesn't parse the arithmetic node: PLUS and MODULATE draw nothing");
+		return NULL;
+	}
+	GskRenderReplay *replay = gsk_render_replay_new();
+	gsk_render_replay_set_node_filter(replay, swap_operands, &(struct operands){first, second}, NULL);
+	GskRenderNode *node = gsk_render_replay_filter_node(replay, template);
+	gsk_render_replay_free(replay);
+	gsk_render_node_unref(template);
 	return node;
 }
 
-static GskRenderNode *arithmetic(enum gfx_blend mode)
-{
-	static GskRenderNode *plus, *modulate;
-	if (g_once_init_enter_pointer(&plus)) {
-		modulate = parse_arithmetic("1 0 0 0");
-		g_once_init_leave_pointer(&plus, parse_arithmetic("0 1 1 0"));
-	}
-	return mode == GFX_BLEND_PLUS ? plus : mode == GFX_BLEND_MODULATE ? modulate : NULL;
-}
-
-/* Opens mode's composite, onto what's below, of what is drawn next; coverage draws its coverage
- * (NULL: all of bounds). *source: draw the source, not the content. composite_end closes it. */
-static struct composite composite_begin(GtkSnapshot *snapshot, enum gfx_blend mode, const graphene_rect_t *bounds, const struct gsk_draw *coverage, bool *source)
+// src blended onto dst within bounds, apart from what is below; takes both nodes
+static void append_blend(GtkSnapshot *snapshot, enum gfx_blend mode, GskRenderNode *dst, GskRenderNode *src, const graphene_rect_t *bounds)
 {
 	GskPorterDuff op;
-	*source = false;
-	if (mode == GFX_BLEND_SRC_OVER)
-		return (struct composite){0};
+	GskBlendMode blend;
 	if (mode == GFX_BLEND_DST) {
-		gtk_snapshot_push_opacity(snapshot, 0);
-		return (struct composite){1};
-	}
-	GskRenderNode *tail = arithmetic(mode);
-	if (porter_duff(mode, &op) || tail) { // Skia's lerp(below, op(source, below), coverage)
-		if (tail)
-			gtk_snapshot_push_copy(snapshot);
-		gtk_snapshot_push_composite(snapshot, tail ? GSK_PORTER_DUFF_SOURCE : op);
-		if (coverage)
-			draw_part(snapshot, coverage, GSK_COVERAGE);
-		else
-			gtk_snapshot_append_color(snapshot, &WHITE, bounds);
-		gtk_snapshot_pop(snapshot);
-		*source = coverage != NULL;
-		if (!tail)
-			return (struct composite){1};
-		// the source alone, then the arithmetic of the copies of the backdrop and of it in its place
-		graphene_rect_t wide;
-		float margin = pixels_margin(snapshot);
-		graphene_rect_inset_r(bounds, -margin, -margin, &wide);
-		gtk_snapshot_push_clip(snapshot, &wide);
+		gtk_snapshot_append_node(snapshot, dst);
+	} else if (mode == GFX_BLEND_SRC) {
+		gtk_snapshot_append_node(snapshot, src);
+	} else if (porter_duff(mode, &op)) {
 		gtk_snapshot_push_isolation(snapshot, GSK_ISOLATION_BACKGROUND);
-		return (struct composite){4, tail, wide};
+		gtk_snapshot_append_node(snapshot, dst);
+		gtk_snapshot_push_composite(snapshot, op);
+		gtk_snapshot_append_color(snapshot, &white, bounds);
+		gtk_snapshot_pop(snapshot);
+		gtk_snapshot_append_node(snapshot, src);
+		gtk_snapshot_pop(snapshot);
+		gtk_snapshot_pop(snapshot);
+	} else if (gsk_blend(mode, &blend)) {
+		gtk_snapshot_push_blend(snapshot, blend);
+		gtk_snapshot_append_node(snapshot, dst);
+		gtk_snapshot_pop(snapshot);
+		gtk_snapshot_append_node(snapshot, src);
+		gtk_snapshot_pop(snapshot);
+	} else {
+		GskRenderNode *node = arithmetic_node(bounds, mode, dst, src);
+		if (node) {
+			gtk_snapshot_append_node(snapshot, node);
+			gsk_render_node_unref(node);
+		}
 	}
-	// a blend is linear in the source's coverage, and a blend of nothing is what's below
-	gtk_snapshot_push_copy(snapshot);
-	gtk_snapshot_push_composite(snapshot, GSK_PORTER_DUFF_SOURCE);
-	gtk_snapshot_append_color(snapshot, &WHITE, bounds);
-	gtk_snapshot_pop(snapshot);
-	gtk_snapshot_push_blend(snapshot, gsk_blend(mode));
-	gtk_snapshot_append_paste(snapshot, bounds, 0);
-	gtk_snapshot_pop(snapshot);
-	return (struct composite){3};
+	gsk_render_node_unref(dst);
+	gsk_render_node_unref(src);
 }
 
-static void composite_end(GtkSnapshot *snapshot, const struct composite *composite)
+static GskRenderNode *draw_node(const struct gsk_draw *draw, enum gsk_part part)
 {
-	if (composite->tail) {
-		gtk_snapshot_push_copy(snapshot);
-		gtk_snapshot_push_composite(snapshot, GSK_PORTER_DUFF_SOURCE);
-		gtk_snapshot_append_color(snapshot, &WHITE, &composite->bounds);
-		gtk_snapshot_pop(snapshot);
-		gtk_snapshot_append_node(snapshot, composite->tail);
-		gtk_snapshot_pop(snapshot);
-		gtk_snapshot_pop(snapshot);
-	}
-	for (guint n = composite->pops; n; n--)
-		gtk_snapshot_pop(snapshot);
+	GtkSnapshot *scratch = gtk_snapshot_new();
+	draw->fn(scratch, draw, part);
+	return end_node(scratch);
 }
 
-/* draw in mode onto what's below; solid: the one color it draws, or NULL */
-static void gsk_composite(GtkSnapshot *snapshot, enum gfx_blend mode, const struct gsk_draw *draw, const GdkRGBA *solid)
+static void composite(GtkSnapshot *snapshot, const struct gsk_draw *draw)
 {
+	enum gfx_blend mode = draw->paint->blend;
 	struct gsk_painter *painter = gsk_painter_of(snapshot);
+	GskPorterDuff op;
 	if (painter) {
 		gsk_painter_composite(painter, mode, draw);
+	} else if (mode == GFX_BLEND_SRC_OVER) {
+		draw->fn(snapshot, draw, GSK_CONTENT);
+	} else if (mode == GFX_BLEND_DST) {
 		return;
-	}
-	if (mode == GFX_BLEND_MODULATE && solid) { // what's below scaled by the color, where it draws
-		graphene_matrix_t scale;
-		graphene_matrix_init_from_float(&scale, (float[16]){solid->red, 0, 0, 0, 0, solid->green, 0, 0, 0, 0, solid->blue, 0, 0, 0, 0, solid->alpha});
+	} else if (porter_duff(mode, &op)) {
+		gtk_snapshot_push_composite(snapshot, op);
+		draw->fn(snapshot, draw, GSK_COVERAGE);
+		gtk_snapshot_pop(snapshot);
+		draw->fn(snapshot, draw, GSK_SOURCE);
+		gtk_snapshot_pop(snapshot);
+	} else {
 		gtk_snapshot_push_copy(snapshot);
 		gtk_snapshot_push_composite(snapshot, GSK_PORTER_DUFF_SOURCE);
-		draw_part(snapshot, draw, GSK_COVERAGE);
+		draw->fn(snapshot, draw, GSK_COVERAGE);
 		gtk_snapshot_pop(snapshot);
-		gtk_snapshot_push_color_matrix(snapshot, &scale, graphene_vec4_zero());
-		gtk_snapshot_append_paste(snapshot, draw->bounds, 0);
+		append_blend(snapshot, mode, gsk_paste_node_new(draw->bounds, 0), draw_node(draw, GSK_SOURCE), draw->bounds);
 		gtk_snapshot_pop(snapshot);
-		gtk_snapshot_pop(snapshot);
-		gtk_snapshot_pop(snapshot);
-		return;
-	}
-	bool source;
-	struct composite composite = composite_begin(snapshot, mode, draw->bounds, draw, &source);
-	if (source) { // the colors reach past every pixel the shape touches: the mask alone gives the coverage
-		graphene_rect_t wide;
-		float margin = pixels_margin(snapshot);
-		graphene_rect_inset_r(draw->bounds, -margin, -margin, &wide);
-		draw_part(snapshot, &(struct gsk_draw){draw->fn, draw->data, draw->paint, &wide}, GSK_SOURCE);
-	} else {
-		draw_part(snapshot, draw, GSK_CONTENT);
-	}
-	composite_end(snapshot, &composite);
-}
-
-struct filter_fill {
-	const struct gsk_draw *filtered;
-	enum gsk_part part; // of filtered: its content, or its source, which covers all of its bounds
-};
-
-// a filter's color where the draw it filters draws
-static void draw_filter_fill(GtkSnapshot *snapshot, const struct gsk_draw *draw, enum gsk_part part)
-{
-	const struct filter_fill *fill = draw->data;
-	bool shaped = fill->part == GSK_CONTENT;
-	if (part == GSK_COVERAGE) {
-		if (shaped)
-			draw_part(snapshot, fill->filtered, GSK_COVERAGE);
-		else
-			gtk_snapshot_append_color(snapshot, &WHITE, draw->bounds);
-		return;
-	}
-	uint32_t c = draw->paint->filter.color;
-	GdkRGBA color = {((c >> 16) & 0xff) / 255.f, ((c >> 8) & 0xff) / 255.f, (c & 0xff) / 255.f, (c >> 24) / 255.f};
-	if (part == GSK_CONTENT && shaped) {
-		gtk_snapshot_push_mask(snapshot, GSK_MASK_MODE_ALPHA);
-		draw_part(snapshot, fill->filtered, GSK_COVERAGE);
 		gtk_snapshot_pop(snapshot);
 	}
-	gtk_snapshot_append_color(snapshot, &color, draw->bounds);
-	if (part == GSK_CONTENT && shaped)
-		gtk_snapshot_pop(snapshot);
 }
 
 void gsk_filtered(GtkSnapshot *snapshot, const struct AndroidPaint *filter, const struct gsk_draw *draw, enum gsk_part part)
 {
-	if (filter->use_color_filter) {
+	if (!gfx_color_filter_is_set(&filter->filter) || filter->filter.mode == GFX_BLEND_DST) {
+		draw->fn(snapshot, draw, part);
+	} else if (filter->use_color_filter) {
 		gtk_snapshot_push_color_matrix(snapshot, &filter->color_matrix, &filter->color_offset);
-		draw_part(snapshot, draw, part);
+		if (graphene_vec4_get_w(&filter->color_offset) != 0) // it colors transparent pixels too: a node must hold them
+			gtk_snapshot_append_color(snapshot, &transparent, draw->bounds);
+		draw->fn(snapshot, draw, part);
 		gtk_snapshot_pop(snapshot);
-	} else if (!gfx_color_filter_is_set(&filter->filter) || filter->filter.mode == GFX_BLEND_DST) {
-		draw_part(snapshot, draw, part);
-	} else { // the filter's color composited onto the draw alone
-		gtk_snapshot_push_isolation(snapshot, GSK_ISOLATION_BACKGROUND);
-		draw_part(snapshot, draw, part);
-		gsk_composite(snapshot, filter->filter.mode, &(struct gsk_draw){draw_filter_fill, &(struct filter_fill){draw, part}, filter, draw->bounds}, NULL);
-		gtk_snapshot_pop(snapshot);
+	} else {
+		GdkRGBA color = rgba_of(filter->filter.color);
+		append_blend(snapshot, filter->filter.mode, draw_node(draw, part), gsk_color_node_new(&color, draw->bounds), draw->bounds);
 	}
-}
-
-static void append_shader(GtkSnapshot *snapshot, const graphene_rect_t *shape, const struct gfx_shader *shader, float alpha, bool filter_bitmap);
-
-static void draw_shader_colors(GtkSnapshot *snapshot, const struct gsk_draw *draw, enum gsk_part part)
-{
-	if (part == GSK_COVERAGE)
-		gtk_snapshot_append_color(snapshot, &WHITE, draw->bounds);
-	else
-		append_shader(snapshot, draw->bounds, draw->paint->shader, draw->paint->color.alpha, draw->paint->filter_bitmap);
-}
-
-/* The paint's colors over bounds: its one color (filtered on the CPU beforehand), or its shader's at
- * its alpha through its color filter (Skia's order). */
-static void append_source(GtkSnapshot *snapshot, const struct AndroidPaint *paint, const graphene_rect_t *bounds)
-{
-	if (paint->shader)
-		gsk_filtered(snapshot, paint, &(struct gsk_draw){draw_shader_colors, NULL, paint, bounds}, GSK_CONTENT);
-	else
-		gtk_snapshot_append_color(snapshot, &paint->color, bounds);
-}
-
-struct faded {
-	const struct gsk_draw *draw;
-	float alpha;
-};
-
-// a draw's content faded as one group
-static void draw_faded(GtkSnapshot *snapshot, const struct gsk_draw *draw, enum gsk_part part)
-{
-	const struct faded *faded = draw->data;
-	if (part == GSK_CONTENT)
-		gtk_snapshot_push_opacity(snapshot, faded->alpha);
-	draw_part(snapshot, faded->draw, part);
-	if (part == GSK_CONTENT)
-		gtk_snapshot_pop(snapshot);
-}
-
-// a paint's draw of a shape or text; bounds hold it
-static void paint_draw(GtkSnapshot *snapshot, const struct AndroidPaint *paint, const graphene_rect_t *bounds, gsk_draw_fn fn, const void *data)
-{
-	struct AndroidPaint solid;
-	if (!paint->shader && gfx_color_filter_is_set(&paint->filter)) {
-		uint32_t argb = (uint32_t)lroundf(paint->color.alpha * 255) << 24 | (uint32_t)lroundf(paint->color.red * 255) << 16 |
-		                (uint32_t)lroundf(paint->color.green * 255) << 8 | (uint32_t)lroundf(paint->color.blue * 255);
-		struct blend_color c = blend_filter_word(&paint->filter, argb);
-		solid = *paint;
-		solid.color = c.a > 0 ? (GdkRGBA){c.r / c.a, c.g / c.a, c.b / c.a, c.a} : (GdkRGBA){0};
-		paint = &solid;
-	}
-	// SkPaint's fill-and-stroke covers the union once: both passes opaque, faded as one
-	if (paint->is_fill && paint->is_stroke && !paint->shader && paint->color.alpha < 1 && paint->blend == GFX_BLEND_SRC_OVER) {
-		struct AndroidPaint opaque = *paint;
-		opaque.color.alpha = 1;
-		struct gsk_draw both = {fn, data, &opaque, bounds};
-		gsk_composite(snapshot, opaque.blend, &(struct gsk_draw){draw_faded, &(struct faded){&both, paint->color.alpha}, &opaque, bounds}, &opaque.color);
-		return;
-	}
-	gsk_composite(snapshot, paint->blend, &(struct gsk_draw){fn, data, paint, bounds}, paint->shader ? NULL : &paint->color);
-}
-
-/* A 2D matrix as 2D transforms: GSK's cairo renderer, which draws off the main thread, draws a
- * transform made from a whole matrix (gtk_snapshot_transform_matrix) as hot pink. The scale is left
- * to the caller, which gets it (1 for any other matrix). */
-static void transform_affine_unscaled(GtkSnapshot *snapshot, const graphene_matrix_t *m, float *scale_x, float *scale_y)
-{
-	*scale_x = *scale_y = 1;
-	if (!graphene_matrix_is_2d(m)) {
-		gtk_snapshot_transform_matrix(snapshot, m);
-		return;
-	}
-	float a = graphene_matrix_get_value(m, 0, 0), b = graphene_matrix_get_value(m, 0, 1);
-	float c = graphene_matrix_get_value(m, 1, 0), d = graphene_matrix_get_value(m, 1, 1);
-	float tx = graphene_matrix_get_value(m, 3, 0), ty = graphene_matrix_get_value(m, 3, 1);
-	// translate, rotate, skew x, scale
-	float sx = hypotf(a, b), angle = atan2f(b, a);
-	float sy = -c * sinf(angle) + d * cosf(angle);
-	if (sx == 0 || sy == 0) {
-		*scale_x = *scale_y = 0;
-		return;
-	}
-	float skew = (c * cosf(angle) + d * sinf(angle)) / sy;
-	gtk_snapshot_translate(snapshot, &GRAPHENE_POINT_INIT(tx, ty));
-	gtk_snapshot_rotate(snapshot, angle * 180 / G_PI);
-	if (skew)
-		gtk_snapshot_transform(snapshot, gsk_transform_skew(NULL, atanf(skew) * 180 / G_PI, 0));
-	*scale_x = sx;
-	*scale_y = sy;
-}
-
-static void transform_affine(GtkSnapshot *snapshot, const graphene_matrix_t *m)
-{
-	float sx, sy;
-	transform_affine_unscaled(snapshot, m, &sx, &sy);
-	gtk_snapshot_scale(snapshot, sx, sy);
 }
 
 void gsk_append_bitmap_texture(GtkSnapshot *snapshot, bool filter_bitmap, GdkTexture *texture, const graphene_rect_t *bounds)
 {
-	gtk_snapshot_append_scaled_texture(snapshot, texture, filter_bitmap ? GSK_SCALING_FILTER_LINEAR : GSK_SCALING_FILTER_NEAREST, bounds);
+	if (filter_bitmap)
+		gtk_snapshot_append_texture(snapshot, texture, bounds);
+	else
+		gtk_snapshot_append_scaled_texture(snapshot, texture, GSK_SCALING_FILTER_NEAREST, bounds);
 }
 
-/* CLAMP draws the bitmap once, its edges not extended; MIRROR repeats (:=bug-tracker::ATL-48=:). The scale of the
- * shader's matrix is in the sizes (positive): a texture node samples at its own size, whatever
- * scales it after. */
-static void append_bitmap_shader(GtkSnapshot *snapshot, const graphene_rect_t *bounds, const struct gfx_shader *shader, bool filter_bitmap, float scale_x, float scale_y)
-{
-	GdkTexture *texture = gsk_bitmap_texture(shader->bitmap);
-	graphene_rect_t tile = GRAPHENE_RECT_INIT(0, 0, gdk_texture_get_width(texture) * scale_x, gdk_texture_get_height(texture) * scale_y);
-	if (shader->tile == SHADER_CLAMP && shader->tile_y == SHADER_CLAMP) {
-		gsk_append_bitmap_texture(snapshot, filter_bitmap, texture, &tile);
-	} else {
-		graphene_rect_t scaled = GRAPHENE_RECT_INIT(bounds->origin.x * scale_x, bounds->origin.y * scale_y, bounds->size.width * scale_x, bounds->size.height * scale_y);
-		gtk_snapshot_push_repeat(snapshot, &scaled, &tile);
-		gsk_append_bitmap_texture(snapshot, filter_bitmap, texture, &tile);
-		gtk_snapshot_pop(snapshot);
-	}
-	g_object_unref(texture);
-}
+static void append_shader(GtkSnapshot *snapshot, const struct gfx_shader *shader, const graphene_rect_t *bounds, bool filter_bitmap, float alpha);
 
-// dst's colors, then src's composited onto them alone in the shader's mode
-static void append_compose(GtkSnapshot *snapshot, const graphene_rect_t *bounds, const struct gfx_shader *shader, bool filter_bitmap)
+static void append_gradient(GtkSnapshot *snapshot, const struct gfx_shader *shader, const graphene_rect_t *bounds, float alpha)
 {
-	gtk_snapshot_push_isolation(snapshot, GSK_ISOLATION_BACKGROUND);
-	if (shader->dst)
-		append_shader(snapshot, bounds, shader->dst, 1, filter_bitmap);
-	if (shader->src) {
-		bool source;
-		struct composite composite = composite_begin(snapshot, shader->mode, bounds, NULL, &source);
-		append_shader(snapshot, bounds, shader->src, 1, filter_bitmap);
-		composite_end(snapshot, &composite);
-	}
-	gtk_snapshot_pop(snapshot);
-}
-
-// fills the snapshot's fill or stroke push: the local matrix applies in it, the paint's alpha over it
-static void append_shader(GtkSnapshot *snapshot, const graphene_rect_t *shape, const struct gfx_shader *shader, float alpha, bool filter_bitmap)
-{
-	graphene_matrix_t inverse;
-	graphene_rect_t bounds;
-	if (!graphene_matrix_inverse(&shader->matrix, &inverse))
-		return;
-	graphene_matrix_transform_bounds(&inverse, shape, &bounds);
-	if (shader->kind == SHADER_BITMAP || shader->kind == SHADER_COMPOSE) {
-		gtk_snapshot_save(snapshot);
-		float scale_x = 1, scale_y = 1;
-		if (shader->kind == SHADER_BITMAP) {
-			transform_affine_unscaled(snapshot, &shader->matrix, &scale_x, &scale_y);
-			if (scale_y < 0) { // a mirror: the sizes stay positive
-				gtk_snapshot_scale(snapshot, 1, -1);
-				scale_y = -scale_y;
-			}
-		} else {
-			transform_affine(snapshot, &shader->matrix);
-		}
-		gtk_snapshot_push_opacity(snapshot, alpha);
-		if (shader->kind == SHADER_BITMAP)
-			append_bitmap_shader(snapshot, &bounds, shader, filter_bitmap, scale_x, scale_y);
-		else
-			append_compose(snapshot, &bounds, shader, filter_bitmap);
-		gtk_snapshot_pop(snapshot);
-		gtk_snapshot_restore(snapshot);
-		return;
-	}
 	float t_min, t_max;
-	shader_t_range(shader, &(struct gfx_rect){bounds.origin.x, bounds.origin.y, bounds.origin.x + bounds.size.width, bounds.origin.y + bounds.size.height}, &t_min, &t_max);
+	shader_t_range(shader, &(struct gfx_rect){bounds->origin.x, bounds->origin.y, bounds->origin.x + bounds->size.width, bounds->origin.y + bounds->size.height}, &t_min, &t_max);
 	int k0, k1;
 	uint32_t *colors;
 	float *positions;
 	size_t n = shader_stops(shader, t_min, t_max, &k0, &k1, &colors, &positions);
 	GskColorStop *stops = g_new(GskColorStop, n);
-	for (size_t i = 0; i < n; i++)
-		stops[i] = (GskColorStop){positions[i], {((colors[i] >> 16) & 0xff) / 255.f, ((colors[i] >> 8) & 0xff) / 255.f, (colors[i] & 0xff) / 255.f, (colors[i] >> 24) / 255.f * alpha}};
-	gtk_snapshot_save(snapshot);
-	transform_affine(snapshot, &shader->matrix);
-	graphene_point_t center = GRAPHENE_POINT_INIT(shader->x0, shader->y0);
+	float last = 0;
+	for (size_t i = 0; i < n; i++) {
+		last = fminf(1, fmaxf(last, positions[i])); // GSK insists on their order
+		stops[i] = (GskColorStop){last, rgba_of(colors[i])};
+		stops[i].color.alpha *= alpha;
+	}
 	float dx = shader->x1 - shader->x0, dy = shader->y1 - shader->y0;
-	if (shader->kind == SHADER_LINEAR && (dx || dy))
-		gtk_snapshot_append_linear_gradient(snapshot, &bounds, &GRAPHENE_POINT_INIT(shader->x0 + dx * k0, shader->y0 + dy * k0),
-		                                    &GRAPHENE_POINT_INIT(shader->x0 + dx * k1, shader->y0 + dy * k1), stops, n);
-	else if (shader->kind == SHADER_RADIAL && shader->radius > 0)
-		gtk_snapshot_append_radial_gradient(snapshot, &bounds, &center, shader->radius * k1, shader->radius * k1, (float)k0 / k1, 1, stops, n);
-	else if (shader->kind == SHADER_SWEEP)
-		gtk_snapshot_append_conic_gradient(snapshot, &bounds, &center, 90, stops, n); // GSK's 0 is at the top
-	else // no length: the last color
-		gtk_snapshot_append_color(snapshot, &stops[n - 1].color, &bounds);
-	gtk_snapshot_restore(snapshot);
+	graphene_point_t center = {shader->x0, shader->y0};
+	if (shader->kind == SHADER_SWEEP) {
+		gtk_snapshot_append_conic_gradient(snapshot, bounds, &center, 90, stops, n); // GSK starts at the top
+	} else if (shader->kind == SHADER_RADIAL) {
+		gtk_snapshot_append_radial_gradient(snapshot, bounds, &center, shader->radius, shader->radius, k0, k1, stops, n);
+	} else if (dx == 0 && dy == 0) {
+		gtk_snapshot_append_color(snapshot, &stops[n - 1].color, bounds);
+	} else {
+		gtk_snapshot_append_linear_gradient(snapshot, bounds, &GRAPHENE_POINT_INIT(center.x + dx * k0, center.y + dy * k0),
+		                                    &GRAPHENE_POINT_INIT(center.x + dx * k1, center.y + dy * k1), stops, n);
+	}
 	g_free(stops);
 	free(positions);
 	free(colors);
 }
 
-struct path_draw {
-	GskPath *path;
-	GskFillRule rule;
+/* One axis of a tiled bitmap, as a run of its texels to draw once or over and over */
+struct tiling {
+	int start, step, n; // n texels, each step wide, from start
+	enum shader_tile mode;
+	bool repeats;
 };
 
-static void draw_path(GtkSnapshot *snapshot, const struct gsk_draw *draw, enum gsk_part part)
+#define MAX_TILE 4096 // texels an axis
+
+// the texels needed past the bitmap's edge, one more for the filter
+static int texels_past(float needed)
 {
-	const struct path_draw *path = draw->data;
-	const struct AndroidPaint *paint = draw->paint;
-	if (part == GSK_SOURCE) {
-		append_source(snapshot, paint, draw->bounds);
-	} else if (part == GSK_CONTENT && paint->shader) {
-		if (paint->is_fill) {
-			gtk_snapshot_push_fill(snapshot, path->path, path->rule);
-			append_source(snapshot, paint, draw->bounds);
-			gtk_snapshot_pop(snapshot);
-		}
-		if (paint->is_stroke) {
-			gtk_snapshot_push_stroke(snapshot, path->path, paint->gsk_stroke);
-			append_source(snapshot, paint, draw->bounds);
-			gtk_snapshot_pop(snapshot);
-		}
-	} else {
-		const GdkRGBA *color = part == GSK_COVERAGE ? &WHITE : &paint->color;
-		if (paint->is_fill)
-			gtk_snapshot_append_fill(snapshot, path->path, path->rule, color);
-		if (paint->is_stroke)
-			gtk_snapshot_append_stroke(snapshot, path->path, paint->gsk_stroke, color);
+	return (int)fminf(1e6, ceilf(fmaxf(0, needed))) + 1;
+}
+
+// in steps, or an animated scale would need a new texture for each frame
+static int round_up(int texels)
+{
+	int step = 4;
+	while (step * 8 <= texels)
+		step *= 2;
+	return (texels + step - 1) / step * step;
+}
+
+// the texels that min to max need, or a period of them
+static struct tiling tile_axis(enum shader_tile tile, int size, float min, float max)
+{
+	struct tiling tiling = {0, 1, size, SHADER_CLAMP, false};
+	if (min >= -0.01f && max <= size + 0.01f) // the rounding of a rectangle that is the bitmap's
+		return tiling;
+	const int most = MAX(MAX_TILE, size * 2);
+	int before = texels_past(-min), after = texels_past(max - size);
+	bool only_exact_fits = before + size + after <= most && round_up(before) + size + round_up(after) > most;
+	if (!only_exact_fits) {
+		before = round_up(before);
+		after = round_up(after);
 	}
+	int n = before + size + after;
+	tiling.mode = tile;
+	if (tile == SHADER_CLAMP || (tile == SHADER_MIRROR && n < size * 2)) {
+		tiling.start = -before;
+		tiling.n = n;
+	} else {
+		tiling.repeats = true;
+		tiling.n = tile == SHADER_MIRROR ? size * 2 : size;
+	}
+	if (tiling.n > most) { // the bitmap is drawn far smaller than it is
+		tiling.step = (tiling.n + MAX_TILE - 1) / MAX_TILE;
+		tiling.n = (tiling.n + tiling.step - 1) / tiling.step;
+	}
+	return tiling;
 }
 
-static void paint_path(GtkSnapshot *snapshot, GskPath *path, GskFillRule rule, const struct AndroidPaint *paint)
+static bool is_whole_bitmap(const struct tiling *tiling, int size)
 {
-	graphene_rect_t bounds = GRAPHENE_RECT_INIT(0, 0, 0, 0), stroke;
-	if (paint->is_fill && !gsk_path_get_bounds(path, &bounds))
-		bounds = GRAPHENE_RECT_INIT(0, 0, 0, 0);
-	if (paint->is_stroke && gsk_path_get_stroke_bounds(path, paint->gsk_stroke, &stroke))
-		graphene_rect_union(&bounds, &stroke, &bounds);
-	paint_draw(snapshot, paint, &bounds, draw_path, &(struct path_draw){path, rule});
+	return tiling->start == 0 && tiling->step == 1 && tiling->n == size;
 }
 
-// a filled rounded rectangle as a clipped source, which GSK draws faster than a path
-static void draw_round_rect(GtkSnapshot *snapshot, const struct gsk_draw *draw, enum gsk_part part)
+static int texel(const struct tiling *tiling, int i, int size)
 {
-	const GskRoundedRect *rect = draw->data;
-	const struct AndroidPaint *paint = draw->paint;
-	if (part == GSK_SOURCE) {
-		append_source(snapshot, paint, draw->bounds);
+	int at = tiling->start + i * tiling->step;
+	if (tiling->mode == SHADER_CLAMP)
+		return CLAMP(at, 0, size - 1);
+	int period = tiling->mode == SHADER_MIRROR ? size * 2 : size;
+	at = (at % period + period) % period;
+	return at < size ? at : period - 1 - at;
+}
+
+struct tiled {
+	struct tiling x, y;
+	GdkTexture *texture; // held
+};
+
+static void tiled_free(gpointer data)
+{
+	g_object_unref(((struct tiled *)data)->texture);
+	g_free(data);
+}
+
+static bool same_tiling(const struct tiling *a, const struct tiling *b)
+{
+	return a->start == b->start && a->step == b->step && a->n == b->n && a->mode == b->mode;
+}
+
+static GdkTexture *make_tiled_texture(const struct gfx_bitmap *bitmap, const struct tiling *x, const struct tiling *y)
+{
+	size_t stride = (size_t)x->n * 4;
+	uint32_t *words = g_malloc_n(y->n, stride);
+	int *columns = g_new(int, x->n);
+	for (int i = 0; i < x->n; i++)
+		columns[i] = texel(x, i, bitmap->width);
+	for (int j = 0; j < y->n; j++) {
+		const uint32_t *row = bitmap->words + (size_t)texel(y, j, bitmap->height) * bitmap->width;
+		for (int i = 0; i < x->n; i++)
+			words[(size_t)j * x->n + i] = row[columns[i]];
+	}
+	g_free(columns);
+	GBytes *bytes = g_bytes_new_take(words, y->n * stride);
+	GdkTexture *texture = gdk_memory_texture_new(x->n, y->n, GDK_MEMORY_DEFAULT, bytes, stride);
+	g_bytes_unref(bytes);
+	return texture;
+}
+
+/* The texture last made hangs on the bitmap's own, which goes when the pixels change: a view draws
+ * the same one each frame. */
+static GdkTexture *tiled_texture(struct gfx_bitmap *bitmap, const struct tiling *x, const struct tiling *y)
+{
+	GdkTexture *own = gsk_bitmap_texture(bitmap), *texture = NULL;
+	pthread_mutex_lock(&bitmap->image_lock);
+	struct tiled *last = g_object_get_data(G_OBJECT(own), "atl-tiled");
+	if (last && same_tiling(&last->x, x) && same_tiling(&last->y, y))
+		texture = g_object_ref(last->texture);
+	pthread_mutex_unlock(&bitmap->image_lock);
+	if (!texture) {
+		texture = make_tiled_texture(bitmap, x, y);
+		struct tiled *tiled = g_new(struct tiled, 1);
+		*tiled = (struct tiled){*x, *y, g_object_ref(texture)};
+		pthread_mutex_lock(&bitmap->image_lock);
+		g_object_set_data_full(G_OBJECT(own), "atl-tiled", tiled, tiled_free);
+		pthread_mutex_unlock(&bitmap->image_lock);
+	}
+	g_object_unref(own);
+	return texture;
+}
+
+// scale and offset: from the bitmap's pixels to the space of bounds
+static void append_bitmap_shader(GtkSnapshot *snapshot, const struct gfx_shader *shader, const graphene_rect_t *bounds,
+                                 float sx, float sy, float dx, float dy, bool filter_bitmap)
+{
+	struct gfx_bitmap *bitmap = shader->bitmap;
+	float left = (bounds->origin.x - dx) / sx, top = (bounds->origin.y - dy) / sy;
+	struct tiling x = tile_axis(shader->tile, bitmap->width, left, left + bounds->size.width / sx);
+	struct tiling y = tile_axis(shader->tile_y, bitmap->height, top, top + bounds->size.height / sy);
+	bool whole = is_whole_bitmap(&x, bitmap->width) && is_whole_bitmap(&y, bitmap->height);
+	GdkTexture *texture = whole ? gsk_bitmap_texture(bitmap) : tiled_texture(bitmap, &x, &y);
+	graphene_rect_t tile = GRAPHENE_RECT_INIT(dx + x.start * sx, dy + y.start * sy, (float)x.n * x.step * sx, (float)y.n * y.step * sy);
+	if (x.repeats || y.repeats)
+		gtk_snapshot_push_repeat(snapshot, bounds, &tile);
+	else
+		gtk_snapshot_push_clip(snapshot, bounds);
+	gsk_append_bitmap_texture(snapshot, filter_bitmap, texture, &tile);
+	gtk_snapshot_pop(snapshot);
+	g_object_unref(texture);
+}
+
+static GskRenderNode *shader_node(const struct gfx_shader *shader, const graphene_rect_t *bounds, bool filter_bitmap)
+{
+	GtkSnapshot *scratch = gtk_snapshot_new();
+	if (shader)
+		append_shader(scratch, shader, bounds, filter_bitmap, 1);
+	return end_node(scratch);
+}
+
+static void append_local_shader(GtkSnapshot *snapshot, const struct gfx_shader *shader, const graphene_rect_t *bounds, bool filter_bitmap, float alpha)
+{
+	if (shader->kind == SHADER_BITMAP)
+		append_bitmap_shader(snapshot, shader, bounds, 1, 1, 0, 0, filter_bitmap);
+	else if (shader->kind == SHADER_COMPOSE)
+		append_blend(snapshot, shader->mode, shader_node(shader->dst, bounds, filter_bitmap), shader_node(shader->src, bounds, filter_bitmap), bounds);
+	else
+		append_gradient(snapshot, shader, bounds, alpha);
+}
+
+/* The shader's colors all over bounds; a local matrix counts without its perspective. A gradient
+ * takes alpha, any other shader is drawn opaque. */
+static void append_shader(GtkSnapshot *snapshot, const struct gfx_shader *shader, const graphene_rect_t *bounds, bool filter_bitmap, float alpha)
+{
+	const graphene_matrix_t *m = &shader->matrix;
+	float xx = graphene_matrix_get_value(m, 0, 0), yx = graphene_matrix_get_value(m, 0, 1);
+	float xy = graphene_matrix_get_value(m, 1, 0), yy = graphene_matrix_get_value(m, 1, 1);
+	float dx = graphene_matrix_get_value(m, 3, 0), dy = graphene_matrix_get_value(m, 3, 1);
+	if (xx == 1 && yx == 0 && xy == 0 && yy == 1 && dx == 0 && dy == 0) {
+		append_local_shader(snapshot, shader, bounds, filter_bitmap, alpha);
 		return;
 	}
-	if (paint->is_fill) {
-		gtk_snapshot_push_rounded_clip(snapshot, rect);
-		if (part == GSK_COVERAGE)
-			gtk_snapshot_append_color(snapshot, &WHITE, &rect->bounds);
-		else
-			append_source(snapshot, paint, &rect->bounds);
-		gtk_snapshot_pop(snapshot);
+	float determinant = xx * yy - xy * yx;
+	if (!isfinite(determinant) || determinant == 0 || !isfinite(dx) || !isfinite(dy))
+		return; // as Skia: no shader without an inverse
+	// in place of a transform: cairo would sample a scaled texture twice
+	if (shader->kind == SHADER_BITMAP && yx == 0 && xy == 0 && xx > 0 && yy > 0) {
+		append_bitmap_shader(snapshot, shader, bounds, xx, yy, dx, dy, filter_bitmap);
+		return;
 	}
-	if (paint->is_stroke) {
-		GskPathBuilder *builder = gsk_path_builder_new();
-		gsk_path_builder_add_rounded_rect(builder, rect);
-		GskPath *path = gsk_path_builder_free_to_path(builder);
-		if (part == GSK_CONTENT && paint->shader) {
-			gtk_snapshot_push_stroke(snapshot, path, paint->gsk_stroke);
-			append_source(snapshot, paint, draw->bounds);
-			gtk_snapshot_pop(snapshot);
-		} else {
-			gtk_snapshot_append_stroke(snapshot, path, paint->gsk_stroke, part == GSK_COVERAGE ? &WHITE : &paint->color);
+	GskTransform *transform = gsk_transform_matrix_2d(NULL, xx, yx, xy, yy, dx, dy);
+	GskTransform *inverse = gsk_transform_invert(gsk_transform_ref(transform));
+	if (inverse) {
+		graphene_rect_t local;
+		gsk_transform_transform_bounds(inverse, bounds, &local);
+		gtk_snapshot_push_clip(snapshot, bounds);
+		gtk_snapshot_transform(snapshot, transform);
+		append_local_shader(snapshot, shader, &local, filter_bitmap, alpha);
+		gtk_snapshot_pop(snapshot);
+		gsk_transform_unref(inverse);
+	}
+	gsk_transform_unref(transform);
+}
+
+static void draw_shader_at_alpha(GtkSnapshot *snapshot, const struct gsk_draw *draw, enum gsk_part part)
+{
+	const struct gfx_shader *shader = draw->paint->shader;
+	float alpha = draw->paint->color.alpha;
+	bool in_a_node = alpha < 1 && (shader->kind == SHADER_BITMAP || shader->kind == SHADER_COMPOSE);
+	if (in_a_node)
+		gtk_snapshot_push_opacity(snapshot, alpha);
+	append_shader(snapshot, shader, draw->bounds, draw->paint->filter_bitmap, alpha);
+	if (in_a_node)
+		gtk_snapshot_pop(snapshot);
+}
+
+static GdkRGBA filtered_color(const struct AndroidPaint *paint)
+{
+	struct blend_color c = blend_filter_word(&paint->filter, argb_of(&paint->color));
+	if (c.a <= 0)
+		return transparent;
+	return (GdkRGBA){fminf(1, c.r / c.a), fminf(1, c.g / c.a), fminf(1, c.b / c.a), c.a};
+}
+
+// the paint's color or shader through its filter, all over bounds
+static void append_source(GtkSnapshot *snapshot, const struct AndroidPaint *paint, const graphene_rect_t *bounds)
+{
+	if (!paint->shader) {
+		GdkRGBA color = filtered_color(paint);
+		gtk_snapshot_append_color(snapshot, &color, bounds);
+		return;
+	}
+	struct gsk_draw draw = {draw_shader_at_alpha, NULL, paint, bounds};
+	gsk_filtered(snapshot, paint, &draw, GSK_SOURCE);
+}
+
+struct shape {
+	const graphene_rect_t *rect; // else rounded, else path
+	const GskRoundedRect *rounded;
+	GskPath *path; // what is stroked; NULL when only filled
+	PangoLayout *layout; // what is filled in path's place, or NULL
+	graphene_point_t origin; // path's and layout's
+	GskFillRule rule;
+	bool fill, stroke;
+};
+
+static void append_shape(GtkSnapshot *snapshot, const struct shape *shape, const GskStroke *stroke, const GdkRGBA *color)
+{
+	bool moved = shape->origin.x != 0 || shape->origin.y != 0;
+	if (moved) {
+		gtk_snapshot_save(snapshot);
+		gtk_snapshot_translate(snapshot, &shape->origin);
+	}
+	if (!shape->fill) {
+	} else if (shape->rect) {
+		gtk_snapshot_append_color(snapshot, color, shape->rect);
+	} else if (shape->rounded) {
+		gtk_snapshot_push_rounded_clip(snapshot, shape->rounded);
+		gtk_snapshot_append_color(snapshot, color, &shape->rounded->bounds);
+		gtk_snapshot_pop(snapshot);
+	} else if (shape->layout) {
+		gtk_snapshot_append_layout(snapshot, shape->layout, color);
+	} else {
+		gtk_snapshot_append_fill(snapshot, shape->path, shape->rule, color);
+	}
+	if (shape->stroke)
+		gtk_snapshot_append_stroke(snapshot, shape->path, stroke, color);
+	if (moved)
+		gtk_snapshot_restore(snapshot);
+}
+
+static void draw_shape_part(GtkSnapshot *snapshot, const struct gsk_draw *draw, enum gsk_part part)
+{
+	const struct shape *shape = draw->data;
+	const struct AndroidPaint *paint = draw->paint;
+	if (part == GSK_COVERAGE) {
+		append_shape(snapshot, shape, paint->gsk_stroke, &white);
+	} else if (part == GSK_SOURCE) {
+		append_source(snapshot, paint, draw->bounds);
+	} else if (!paint->shader) {
+		GdkRGBA color = filtered_color(paint);
+		bool covers_twice = shape->fill && shape->stroke && color.alpha < 1;
+		if (covers_twice) {
+			gtk_snapshot_push_opacity(snapshot, color.alpha);
+			color.alpha = 1;
 		}
-		gsk_path_unref(path);
+		append_shape(snapshot, shape, paint->gsk_stroke, &color);
+		if (covers_twice)
+			gtk_snapshot_pop(snapshot);
+	} else if (!shape->stroke && (shape->rect || shape->rounded)) {
+		if (shape->rect)
+			gtk_snapshot_push_clip(snapshot, shape->rect);
+		else
+			gtk_snapshot_push_rounded_clip(snapshot, shape->rounded);
+		append_source(snapshot, paint, draw->bounds);
+		gtk_snapshot_pop(snapshot);
+	} else if (shape->path && shape->fill != shape->stroke && shape->origin.x == 0 && shape->origin.y == 0) {
+		if (shape->fill)
+			gtk_snapshot_push_fill(snapshot, shape->path, shape->rule);
+		else
+			gtk_snapshot_push_stroke(snapshot, shape->path, paint->gsk_stroke);
+		append_source(snapshot, paint, draw->bounds);
+		gtk_snapshot_pop(snapshot);
+	} else {
+		gtk_snapshot_push_mask(snapshot, GSK_MASK_MODE_ALPHA);
+		append_shape(snapshot, shape, paint->gsk_stroke, &white);
+		gtk_snapshot_pop(snapshot);
+		append_source(snapshot, paint, draw->bounds);
+		gtk_snapshot_pop(snapshot);
 	}
 }
 
-static void paint_round_rect(GtkSnapshot *snapshot, const GskRoundedRect *rect, const struct AndroidPaint *paint)
+static graphene_rect_t outset(const graphene_rect_t *rect, float by)
 {
-	graphene_rect_t bounds = rect->bounds;
-	if (paint->is_stroke) { // a miter's corner reaches out less than a line width
-		float width = gsk_stroke_get_line_width(paint->gsk_stroke);
-		graphene_rect_inset(&bounds, -width, -width);
+	return GRAPHENE_RECT_INIT(rect->origin.x - by, rect->origin.y - by, rect->size.width + 2 * by, rect->size.height + 2 * by);
+}
+
+static void draw_shape(GtkSnapshot *snapshot, const struct shape *shape, const graphene_rect_t *fill_bounds, const struct AndroidPaint *paint)
+{
+	graphene_rect_t bounds = *fill_bounds, stroke_bounds;
+	if (shape->stroke && gsk_path_get_stroke_bounds(shape->path, paint->gsk_stroke, &stroke_bounds)) {
+		graphene_rect_offset(&stroke_bounds, shape->origin.x, shape->origin.y);
+		if (shape->fill)
+			graphene_rect_union(&bounds, &stroke_bounds, &bounds);
+		else
+			bounds = stroke_bounds;
 	}
-	paint_draw(snapshot, paint, &bounds, draw_round_rect, rect);
+	// a shape that is its bitmap shader's bitmap takes the bitmap's own texture; a soft edge may fade when its view is off the pixels
+	bool is_bitmap = paint->shader && paint->shader->kind == SHADER_BITMAP && !shape->layout && on_pixels(snapshot, &bounds);
+	if (!is_bitmap)
+		bounds = outset(&bounds, edge_reach(snapshot));
+	composite(snapshot, &(struct gsk_draw){draw_shape_part, shape, paint, &bounds});
+}
+
+void gfx_canvas_draw_path(struct gfx_canvas *canvas, struct gfx_path *path, bool even_odd, const struct gfx_paint *gfx_paint)
+{
+	const struct AndroidPaint *paint = paint_body(gfx_paint);
+	if (!all_finite(path->points, path->n_points)) // SkCanvas draws none of it
+		return;
+	struct gfx_rect edges;
+	path_bounds(path, &edges);
+	graphene_rect_t bounds = rect_from_gfx(&edges);
+	struct shape shape = {.rule = even_odd ? GSK_FILL_RULE_EVEN_ODD : GSK_FILL_RULE_WINDING, .fill = paint->is_fill, .stroke = paint->is_stroke};
+	struct gfx_rect as_rect;
+	graphene_rect_t rect;
+	if (!paint->is_stroke && path_is_rect(path, &as_rect)) {
+		rect = rect_from_gfx(&as_rect);
+		shape.rect = &rect;
+		draw_shape(GTK_SNAPSHOT(canvas), &shape, &bounds, paint);
+		return;
+	}
+	shape.path = gsk_path_from_gfx(path);
+	draw_shape(GTK_SNAPSHOT(canvas), &shape, &bounds, paint);
+	gsk_path_unref(shape.path);
+}
+
+// takes the path
+static void draw_own_path(struct gfx_canvas *canvas, struct gfx_path *path, const struct gfx_paint *paint)
+{
+	gfx_canvas_draw_path(canvas, path, false, paint);
+	path_unref(path);
+}
+
+void gfx_canvas_draw_rect(struct gfx_canvas *canvas, float left, float top, float right, float bottom, const struct gfx_paint *paint)
+{
+	if (!all_finite((float[]){left, top, right, bottom}, 4))
+		return;
+	if (paint_body(paint)->is_stroke) {
+		struct gfx_path *path = path_new();
+		path_add_rect(path, fminf(left, right), fminf(top, bottom), fmaxf(left, right), fmaxf(top, bottom), false);
+		draw_own_path(canvas, path, paint);
+		return;
+	}
+	graphene_rect_t rect = rect_from_edges(left, top, right, bottom);
+	if (rect.size.width > 0 && rect.size.height > 0)
+		draw_shape(GTK_SNAPSHOT(canvas), &(struct shape){.rect = &rect, .fill = true}, &rect, paint_body(paint));
+}
+
+void gfx_canvas_draw_round_rect(struct gfx_canvas *canvas, float left, float top, float right, float bottom, float rx, float ry, const struct gfx_paint *paint)
+{
+	if (!all_finite((float[]){left, top, right, bottom, rx, ry}, 6))
+		return;
+	float radii[8] = {rx, ry, rx, ry, rx, ry, rx, ry};
+	if (paint_body(paint)->is_stroke) {
+		struct gfx_path *path = path_new();
+		path_add_round_rect(path, left, top, right, bottom, radii, false);
+		draw_own_path(canvas, path, paint);
+		return;
+	}
+	graphene_rect_t rect = rect_from_edges(left, top, right, bottom);
+	if (rect.size.width <= 0 || rect.size.height <= 0)
+		return;
+	path_fit_round_rect_radii(rect.size.width, rect.size.height, radii);
+	graphene_size_t corners[4];
+	for (int i = 0; i < 4; i++)
+		corners[i] = GRAPHENE_SIZE_INIT(radii[i * 2], radii[i * 2 + 1]);
+	GskRoundedRect rounded;
+	gsk_rounded_rect_init(&rounded, &rect, &corners[0], &corners[1], &corners[2], &corners[3]);
+	draw_shape(GTK_SNAPSHOT(canvas), &(struct shape){.rounded = &rounded, .fill = true}, &rect, paint_body(paint));
+}
+
+void gfx_canvas_draw_arc(struct gfx_canvas *canvas, float left, float top, float right, float bottom, float start, float sweep, bool use_center, const struct gfx_paint *paint)
+{
+	if (!all_finite((float[]){left, top, right, bottom, start, sweep}, 6))
+		return;
+	struct gfx_path *path = path_new();
+	path_add_draw_arc(path, left, top, right, bottom, start, sweep, use_center);
+	draw_own_path(canvas, path, paint);
+}
+
+void gfx_canvas_draw_line(struct gfx_canvas *canvas, float x0, float y0, float x1, float y1, const struct gfx_paint *paint)
+{
+	struct AndroidPaint stroked = *paint_body(paint);
+	stroked.is_fill = false;
+	stroked.is_stroke = true;
+	struct gfx_path *path = path_new();
+	path_move_to(path, x0, y0);
+	path_line_to(path, x1, y1);
+	draw_own_path(canvas, path, (const struct gfx_paint *)&stroked);
+}
+
+void gfx_canvas_draw_text(struct gfx_canvas *canvas, const uint16_t *text, size_t len, float x, float y, const struct gfx_paint *gfx_paint)
+{
+	const struct AndroidPaint *paint = paint_body(gfx_paint);
+	if (!len || gfx_paint_get_text_size(gfx_paint) <= 0 || !isfinite(x) || !isfinite(y))
+		return;
+	PangoLayout *layout = gsk_text_layout(gfx_paint, text, len, NULL);
+	int width;
+	pango_layout_get_size(layout, &width, NULL);
+	if (paint->alignment != PANGO_ALIGN_LEFT)
+		x -= (float)width / PANGO_SCALE / (paint->alignment == PANGO_ALIGN_CENTER ? 2 : 1);
+	PangoRectangle ink;
+	pango_layout_get_pixel_extents(layout, &ink, NULL);
+	struct shape shape = {
+		.layout = layout,
+		.origin = {x, y - (float)pango_layout_get_baseline(layout) / PANGO_SCALE},
+		.fill = paint->is_fill,
+		.stroke = paint->is_stroke,
+	};
+	if (shape.stroke) {
+		GskPathBuilder *builder = gsk_path_builder_new();
+		gsk_path_builder_add_layout(builder, layout);
+		shape.path = gsk_path_builder_free_to_path(builder);
+	}
+	graphene_rect_t bounds = GRAPHENE_RECT_INIT(shape.origin.x + ink.x, shape.origin.y + ink.y, ink.width, ink.height);
+	draw_shape(GTK_SNAPSHOT(canvas), &shape, &bounds, paint);
+	if (shape.path)
+		gsk_path_unref(shape.path);
+	g_object_unref(layout);
+}
+
+struct bitmap_draw {
+	struct gfx_bitmap *bitmap;
+	graphene_rect_t dst;    // where it shows; the draw's bounds reach past its antialiased edge
+	graphene_rect_t placed; // the whole bitmap's rectangle
+	bool is_mask;
+};
+
+static void draw_texture_at_alpha(GtkSnapshot *snapshot, const struct gsk_draw *draw, enum gsk_part part)
+{
+	const struct bitmap_draw *bitmap = draw->data;
+	const graphene_rect_t *placed = &bitmap->placed;
+	float alpha = bitmap->is_mask ? 1 : draw->paint->color.alpha;
+	if (alpha < 1)
+		gtk_snapshot_push_opacity(snapshot, alpha);
+	if (graphene_rect_equal(placed, draw->bounds)) {
+		GdkTexture *texture = gsk_bitmap_texture(bitmap->bitmap);
+		gsk_append_bitmap_texture(snapshot, draw->paint->filter_bitmap, texture, placed);
+		g_object_unref(texture);
+	} else { // a part of it, or more: its edges go on
+		const struct gfx_shader shader = {.kind = SHADER_BITMAP, .tile = SHADER_CLAMP, .tile_y = SHADER_CLAMP, .bitmap = bitmap->bitmap};
+		append_bitmap_shader(snapshot, &shader, draw->bounds, placed->size.width / bitmap->bitmap->width, placed->size.height / bitmap->bitmap->height,
+		                     placed->origin.x, placed->origin.y, draw->paint->filter_bitmap);
+	}
+	if (alpha < 1)
+		gtk_snapshot_pop(snapshot);
+}
+
+static void draw_bitmap_part(GtkSnapshot *snapshot, const struct gsk_draw *draw, enum gsk_part part)
+{
+	const struct bitmap_draw *bitmap = draw->data;
+	struct gsk_draw texture = {draw_texture_at_alpha, bitmap, draw->paint, part == GSK_SOURCE ? draw->bounds : &bitmap->dst};
+	if (part == GSK_COVERAGE) {
+		gtk_snapshot_append_color(snapshot, &white, &bitmap->dst);
+	} else if (bitmap->is_mask) {
+		gtk_snapshot_push_mask(snapshot, GSK_MASK_MODE_ALPHA);
+		texture.fn(snapshot, &texture, part);
+		gtk_snapshot_pop(snapshot);
+		append_source(snapshot, draw->paint, draw->bounds);
+		gtk_snapshot_pop(snapshot);
+	} else {
+		gsk_filtered(snapshot, draw->paint, &texture, part);
+	}
+}
+
+void gfx_canvas_draw_bitmap(struct gfx_canvas *canvas, struct gfx_bitmap *bitmap, const struct gfx_rect *src, const struct gfx_rect *dst, const struct gfx_paint *gfx_paint)
+{
+	GtkSnapshot *snapshot = GTK_SNAPSHOT(canvas);
+	const struct AndroidPaint *paint = paint_body(gfx_paint);
+	struct gsk_painter *painter = gsk_painter_of(snapshot);
+	bool is_mask = bitmap->config == GFX_BITMAP_ALPHA_8;
+	if (painter && !(is_mask && paint->shader)) {
+		gsk_painter_draw_bitmap(painter, bitmap, src, dst, paint);
+		return;
+	}
+	struct bitmap_draw draw = {bitmap, rect_from_gfx(dst), rect_from_gfx(dst), is_mask};
+	if (src) {
+		float sx = draw.dst.size.width / (src->right - src->left), sy = draw.dst.size.height / (src->bottom - src->top);
+		draw.placed = GRAPHENE_RECT_INIT(draw.dst.origin.x - src->left * sx, draw.dst.origin.y - src->top * sy, bitmap->width * sx, bitmap->height * sy);
+		if (!graphene_rect_intersection(&draw.dst, &draw.placed, &draw.dst))
+			return;
+	}
+	graphene_rect_t bounds = on_pixels(snapshot, &draw.dst) ? draw.dst : outset(&draw.dst, edge_reach(snapshot));
+	composite(snapshot, &(struct gsk_draw){draw_bitmap_part, &draw, paint, &bounds});
+}
+
+void gfx_canvas_draw_drawable(struct gfx_canvas *canvas, struct gfx_drawable *drawable, int width, int height)
+{
+	if (JAVA_IS_PAINTABLE(drawable))
+		return;
+	struct gsk_painter *painter = gsk_painter_of(GTK_SNAPSHOT(canvas));
+	if (painter)
+		gsk_painter_draw_paintable(painter, GDK_PAINTABLE(drawable), width, height);
+	else
+		gdk_paintable_snapshot(GDK_PAINTABLE(drawable), GDK_SNAPSHOT(canvas), width, height);
 }
 
 struct gfx_canvas *gfx_canvas_new(void)
@@ -569,66 +863,190 @@ struct gfx_canvas *gfx_canvas_new(void)
 	return (struct gfx_canvas *)gtk_snapshot_new();
 }
 
+static void end_levels(GtkSnapshot *snapshot)
+{
+	GArray *levels = levels_of(snapshot);
+	while (levels->len > 1)
+		gfx_canvas_restore((struct gfx_canvas *)snapshot);
+	struct level *base = current_level(snapshot);
+	for (; base->pushes; base->pushes--)
+		gtk_snapshot_pop(snapshot);
+}
+
+GskRenderNode *gsk_canvas_free_to_node(struct gfx_canvas *canvas)
+{
+	end_levels(GTK_SNAPSHOT(canvas));
+	return end_node(GTK_SNAPSHOT(canvas));
+}
+
 void gfx_canvas_free(struct gfx_canvas *canvas)
 {
+	if (!gsk_painter_of(GTK_SNAPSHOT(canvas)))
+		end_levels(GTK_SNAPSHOT(canvas));
 	g_object_unref(canvas);
 }
 
 void gfx_canvas_save(struct gfx_canvas *canvas)
 {
 	struct gsk_painter *painter = gsk_painter_of(GTK_SNAPSHOT(canvas));
-	if (painter) {
+	if (painter)
 		gsk_painter_save(painter);
-		return;
-	}
-	gtk_snapshot_save(GTK_SNAPSHOT(canvas));
-	struct level level = {0};
-	memcpy(level.m, top_level(GTK_SNAPSHOT(canvas))->m, sizeof(level.m));
-	g_array_append_val(levels_of(GTK_SNAPSHOT(canvas)), level);
+	else
+		gtk_snapshot_save(GTK_SNAPSHOT(canvas));
+	push_level(GTK_SNAPSHOT(canvas));
 }
 
-void gfx_canvas_save_layer(struct gfx_canvas *canvas, const struct gfx_rect *bounds, uint8_t alpha, enum gfx_blend blend)
+static void push_composite_everywhere(GtkSnapshot *snapshot, GskPorterDuff op)
+{
+	gtk_snapshot_push_composite(snapshot, op);
+	graphene_rect_t everywhere = gsk_everywhere(snapshot);
+	gtk_snapshot_append_color(snapshot, &white, &everywhere);
+	gtk_snapshot_pop(snapshot);
+}
+
+void gfx_canvas_save_layer(struct gfx_canvas *canvas, const struct gfx_rect *bounds, uint8_t alpha, enum gfx_blend mode)
 {
 	GtkSnapshot *snapshot = GTK_SNAPSHOT(canvas);
 	struct gsk_painter *painter = gsk_painter_of(snapshot);
+	struct level *level = push_level(snapshot);
 	if (painter) {
-		gsk_painter_save_layer(painter, bounds, alpha, blend);
+		gsk_painter_save_layer(painter, bounds, alpha, mode);
 		return;
 	}
-	graphene_rect_t rect = bounds ? GRAPHENE_RECT_INIT(bounds->left, bounds->top, bounds->right - bounds->left, bounds->bottom - bounds->top) : EVERYWHERE;
-	gfx_canvas_save(canvas);
-	struct level *level = top_level(snapshot);
+	gtk_snapshot_save(snapshot);
+	level->mode = mode;
 	if (bounds) {
+		graphene_rect_t rect = rect_from_gfx(bounds);
 		gtk_snapshot_push_clip(snapshot, &rect);
-		level->outer = 1;
+		level->pushes++;
 	}
-	bool source;
-	level->layer = composite_begin(snapshot, blend, &rect, NULL, &source);
-	gtk_snapshot_push_isolation(snapshot, GSK_ISOLATION_BACKGROUND); // a layer starts transparent
-	gsk_canvas_pushed(snapshot);
-	gtk_snapshot_push_opacity(snapshot, alpha / 255.);
-	gsk_canvas_pushed(snapshot);
+	GskPorterDuff op;
+	GskBlendMode blend;
+	if (mode == GFX_BLEND_DST) {
+		alpha = 0;
+	} else if (mode == GFX_BLEND_SRC_OVER) {
+	} else if (porter_duff(mode, &op)) {
+		push_composite_everywhere(snapshot, op);
+		level->pushes++;
+	} else {
+		gtk_snapshot_push_copy(snapshot);
+		push_composite_everywhere(snapshot, GSK_PORTER_DUFF_SOURCE);
+		level->pushes += 2;
+		if (gsk_blend(mode, &blend)) {
+			gtk_snapshot_push_blend(snapshot, blend);
+			graphene_rect_t everywhere = gsk_everywhere(snapshot);
+			gtk_snapshot_append_paste(snapshot, &everywhere, 0);
+			gtk_snapshot_pop(snapshot);
+			level->pushes++;
+		} else {
+			level->below = level->pushes - 1;
+		}
+	}
+	if (alpha < 255) {
+		gtk_snapshot_push_opacity(snapshot, alpha / 255.);
+		level->pushes++;
+	}
+	gtk_snapshot_push_isolation(snapshot, GSK_ISOLATION_BACKGROUND);
+	level->pushes++;
+}
+
+// the layer lies in the place of what was below it, whose copy is still at hand: blend the two there
+static void blend_layer(GtkSnapshot *snapshot, const struct level *level)
+{
+	graphene_rect_t everywhere = gsk_everywhere(snapshot);
+	gtk_snapshot_push_copy(snapshot);
+	push_composite_everywhere(snapshot, GSK_PORTER_DUFF_SOURCE);
+	append_blend(snapshot, level->mode, gsk_paste_node_new(&everywhere, 1), gsk_paste_node_new(&everywhere, 0), &everywhere);
+	gtk_snapshot_pop(snapshot);
+	gtk_snapshot_pop(snapshot);
 }
 
 void gfx_canvas_restore(struct gfx_canvas *canvas)
 {
 	GtkSnapshot *snapshot = GTK_SNAPSHOT(canvas);
+	GArray *levels = levels_of(snapshot);
+	if (levels->len == 1)
+		return;
+	struct level level = *current_level(snapshot);
+	g_array_set_size(levels, levels->len - 1);
 	struct gsk_painter *painter = gsk_painter_of(snapshot);
 	if (painter) {
 		gsk_painter_restore(painter);
 		return;
 	}
-	GArray *levels = levels_of(snapshot);
-	if (levels->len > 1) {
-		struct level *level = &g_array_index(levels, struct level, levels->len - 1);
-		for (guint n = level->pushes; n; n--)
-			gtk_snapshot_pop(snapshot);
-		composite_end(snapshot, &level->layer);
-		for (guint n = level->outer; n; n--)
-			gtk_snapshot_pop(snapshot);
-		g_array_set_size(levels, levels->len - 1);
-	}
+	for (; level.pushes > level.below; level.pushes--)
+		gtk_snapshot_pop(snapshot);
+	if (level.below)
+		blend_layer(snapshot, &level);
+	for (; level.pushes; level.pushes--)
+		gtk_snapshot_pop(snapshot);
 	gtk_snapshot_restore(snapshot);
+}
+
+// matrix applies first
+static void note_transform(GtkSnapshot *snapshot, const graphene_matrix_t *matrix)
+{
+	graphene_matrix_t *current = &current_level(snapshot)->matrix;
+	graphene_matrix_multiply(matrix, current, current);
+}
+
+void gfx_canvas_concat(struct gfx_canvas *canvas, const graphene_matrix_t *matrix)
+{
+	GtkSnapshot *snapshot = GTK_SNAPSHOT(canvas);
+	note_transform(snapshot, matrix);
+	struct gsk_painter *painter = gsk_painter_of(snapshot);
+	if (painter) {
+		gsk_painter_concat(painter, matrix);
+		return;
+	}
+	float persp_x = graphene_matrix_get_value(matrix, 0, 3), persp_y = graphene_matrix_get_value(matrix, 1, 3), w = graphene_matrix_get_value(matrix, 3, 3);
+	if (persp_x != 0 || persp_y != 0 || w == 0) {
+		gtk_snapshot_transform_matrix(snapshot, matrix);
+		return;
+	}
+	GskTransform *transform = gsk_transform_matrix_2d(NULL, graphene_matrix_get_value(matrix, 0, 0) / w, graphene_matrix_get_value(matrix, 0, 1) / w,
+	                                                  graphene_matrix_get_value(matrix, 1, 0) / w, graphene_matrix_get_value(matrix, 1, 1) / w,
+	                                                  graphene_matrix_get_value(matrix, 3, 0) / w, graphene_matrix_get_value(matrix, 3, 1) / w);
+	gtk_snapshot_transform(snapshot, transform);
+	gsk_transform_unref(transform);
+}
+
+void gfx_canvas_translate(struct gfx_canvas *canvas, float dx, float dy)
+{
+	graphene_matrix_t matrix;
+	graphene_matrix_init_translate(&matrix, &GRAPHENE_POINT3D_INIT(dx, dy, 0));
+	struct gsk_painter *painter = gsk_painter_of(GTK_SNAPSHOT(canvas));
+	note_transform(GTK_SNAPSHOT(canvas), &matrix);
+	if (painter)
+		gsk_painter_concat(painter, &matrix);
+	else
+		gtk_snapshot_translate(GTK_SNAPSHOT(canvas), &GRAPHENE_POINT_INIT(dx, dy));
+}
+
+void gfx_canvas_rotate(struct gfx_canvas *canvas, float degrees)
+{
+	graphene_matrix_t matrix;
+	gfx_canvas_concat(canvas, matrix_init_rotate(&matrix, degrees, 0, 0));
+}
+
+void gfx_canvas_scale(struct gfx_canvas *canvas, float sx, float sy)
+{
+	graphene_matrix_t matrix;
+	graphene_matrix_init_scale(&matrix, sx, sy, 1);
+	struct gsk_painter *painter = gsk_painter_of(GTK_SNAPSHOT(canvas));
+	note_transform(GTK_SNAPSHOT(canvas), &matrix);
+	if (painter)
+		gsk_painter_concat(painter, &matrix);
+	else
+		gtk_snapshot_scale(GTK_SNAPSHOT(canvas), sx, sy);
+}
+
+// what is drawn from now on shows outside the shape
+static void push_outside(GtkSnapshot *snapshot, const struct shape *shape)
+{
+	gtk_snapshot_push_mask(snapshot, GSK_MASK_MODE_INVERTED_ALPHA);
+	append_shape(snapshot, shape, NULL, &white);
+	gtk_snapshot_pop(snapshot);
 }
 
 void gfx_canvas_clip_rect(struct gfx_canvas *canvas, float left, float top, float right, float bottom, enum gfx_clip_op op)
@@ -639,99 +1057,12 @@ void gfx_canvas_clip_rect(struct gfx_canvas *canvas, float left, float top, floa
 		gsk_painter_clip_rect(painter, &(struct gfx_rect){left, top, right, bottom}, op);
 		return;
 	}
-	graphene_rect_t rect = GRAPHENE_RECT_INIT(left, top, right - left, bottom - top);
-	if (op == GFX_CLIP_DIFFERENCE) { // the rect as an inverted mask: the source until the restore's pop
-		gtk_snapshot_push_mask(snapshot, GSK_MASK_MODE_INVERTED_ALPHA);
-		gtk_snapshot_append_color(snapshot, &(GdkRGBA){0, 0, 0, 1}, &rect);
-		gtk_snapshot_pop(snapshot);
-	} else {
+	graphene_rect_t rect = rect_from_edges(left, top, right, bottom);
+	if (op == GFX_CLIP_DIFFERENCE)
+		push_outside(snapshot, &(struct shape){.rect = &rect, .fill = true});
+	else
 		gtk_snapshot_push_clip(snapshot, &rect);
-	}
-	gsk_canvas_pushed(snapshot);
-}
-
-// a Canvas(Bitmap)'s painter takes the matrix
-static bool painter_concat(struct gfx_canvas *canvas, const graphene_matrix_t *matrix)
-{
-	struct gsk_painter *painter = gsk_painter_of(GTK_SNAPSHOT(canvas));
-	if (painter)
-		gsk_painter_concat(painter, matrix);
-	return painter != NULL;
-}
-
-void gfx_canvas_translate(struct gfx_canvas *canvas, float dx, float dy)
-{
-	graphene_matrix_t m;
-	if (!painter_concat(canvas, graphene_matrix_init_translate(&m, &GRAPHENE_POINT3D_INIT(dx, dy, 0))))
-		gtk_snapshot_translate(GTK_SNAPSHOT(canvas), &GRAPHENE_POINT_INIT(dx, dy));
-}
-
-void gfx_canvas_rotate(struct gfx_canvas *canvas, float degrees)
-{
-	graphene_matrix_t m;
-	if (painter_concat(canvas, matrix_init_rotate(&m, degrees, 0, 0)))
-		return;
-	gtk_snapshot_rotate(GTK_SNAPSHOT(canvas), degrees);
-	float c = cosf(degrees * (float)M_PI / 180), s = sinf(degrees * (float)M_PI / 180);
-	transformed(GTK_SNAPSHOT(canvas), c, -s, s, c);
-}
-
-void gfx_canvas_scale(struct gfx_canvas *canvas, float sx, float sy)
-{
-	graphene_matrix_t m;
-	if (painter_concat(canvas, graphene_matrix_init_scale(&m, sx, sy, 1)))
-		return;
-	gtk_snapshot_scale(GTK_SNAPSHOT(canvas), sx, sy);
-	transformed(GTK_SNAPSHOT(canvas), sx, 0, 0, sy);
-}
-
-void gfx_canvas_concat(struct gfx_canvas *canvas, const graphene_matrix_t *matrix)
-{
-	if (painter_concat(canvas, matrix))
-		return;
-	transform_affine(GTK_SNAPSHOT(canvas), matrix);
-	transformed(GTK_SNAPSHOT(canvas), graphene_matrix_get_value(matrix, 0, 0), graphene_matrix_get_value(matrix, 1, 0),
-	            graphene_matrix_get_value(matrix, 0, 1), graphene_matrix_get_value(matrix, 1, 1));
-}
-
-void gfx_canvas_draw_rect(struct gfx_canvas *canvas, float left, float top, float right, float bottom, const struct gfx_paint *gfx_paint)
-{
-	GskRoundedRect rect;
-	gsk_rounded_rect_init_from_rect(&rect, &GRAPHENE_RECT_INIT(left, top, right - left, bottom - top), 0);
-	paint_round_rect(GTK_SNAPSHOT(canvas), &rect, (const struct AndroidPaint *)gfx_paint);
-}
-
-void gfx_canvas_draw_round_rect(struct gfx_canvas *canvas, float left, float top, float right, float bottom, float rx, float ry, const struct gfx_paint *gfx_paint)
-{
-	float r[8] = {rx, ry, rx, ry, rx, ry, rx, ry};
-	float width = fabsf(right - left), height = fabsf(bottom - top); // SkRRect sorts its rect
-	path_fit_round_rect_radii(width, height, r); // GSK draws the radii it is given
-	GskRoundedRect rect = {
-		.bounds = GRAPHENE_RECT_INIT(fminf(left, right), fminf(top, bottom), width, height),
-		.corner = {{r[0], r[1]}, {r[2], r[3]}, {r[4], r[5]}, {r[6], r[7]}},
-	};
-	paint_round_rect(GTK_SNAPSHOT(canvas), &rect, (const struct AndroidPaint *)gfx_paint);
-}
-
-void gfx_canvas_draw_line(struct gfx_canvas *canvas, float x0, float y0, float x1, float y1, const struct gfx_paint *gfx_paint)
-{
-	const struct AndroidPaint *paint = (const struct AndroidPaint *)gfx_paint;
-	struct AndroidPaint stroke = *paint; // a line is stroked whatever the paint's style
-	stroke.is_fill = false;
-	stroke.is_stroke = true;
-	GskPathBuilder *builder = gsk_path_builder_new();
-	gsk_path_builder_move_to(builder, x0, y0);
-	gsk_path_builder_line_to(builder, x1, y1);
-	GskPath *path = gsk_path_builder_free_to_path(builder);
-	paint_path(GTK_SNAPSHOT(canvas), path, GSK_FILL_RULE_WINDING, &stroke);
-	gsk_path_unref(path);
-}
-
-void gfx_canvas_draw_path(struct gfx_canvas *canvas, struct gfx_path *path, bool even_odd, const struct gfx_paint *gfx_paint)
-{
-	GskPath *gsk_path = gsk_path_from_gfx(path);
-	paint_path(GTK_SNAPSHOT(canvas), gsk_path, even_odd ? GSK_FILL_RULE_EVEN_ODD : GSK_FILL_RULE_WINDING, (const struct AndroidPaint *)gfx_paint);
-	gsk_path_unref(gsk_path);
+	current_level(snapshot)->pushes++;
 }
 
 void gfx_canvas_clip_path(struct gfx_canvas *canvas, struct gfx_path *path, bool even_odd, enum gfx_clip_op op)
@@ -742,223 +1073,18 @@ void gfx_canvas_clip_path(struct gfx_canvas *canvas, struct gfx_path *path, bool
 		gsk_painter_clip_path(painter, path, even_odd, op);
 		return;
 	}
-	GskPath *gsk_path = gsk_path_from_gfx(path);
-	gtk_snapshot_push_mask(snapshot, op == GFX_CLIP_DIFFERENCE ? GSK_MASK_MODE_INVERTED_ALPHA : GSK_MASK_MODE_ALPHA);
-	gtk_snapshot_append_fill(snapshot, gsk_path, even_odd ? GSK_FILL_RULE_EVEN_ODD : GSK_FILL_RULE_WINDING, &WHITE);
-	gtk_snapshot_pop(snapshot);
-	gsk_canvas_pushed(snapshot);
-	gsk_path_unref(gsk_path);
-}
-
-void gfx_canvas_draw_arc(struct gfx_canvas *canvas, float left, float top, float right, float bottom, float start, float sweep, bool use_center, const struct gfx_paint *gfx_paint)
-{
-	struct gfx_path *arc = path_new();
-	path_add_draw_arc(arc, left, top, right, bottom, start, sweep, use_center);
-	GskPath *gsk_path = gsk_path_from_gfx(arc);
-	paint_path(GTK_SNAPSHOT(canvas), gsk_path, GSK_FILL_RULE_WINDING, (const struct AndroidPaint *)gfx_paint);
-	gsk_path_unref(gsk_path);
-	path_unref(arc);
-}
-
-void gfx_canvas_draw_drawable(struct gfx_canvas *canvas, struct gfx_drawable *drawable, int width, int height)
-{
-	GdkPaintable *paintable = GDK_PAINTABLE(drawable);
-	struct gsk_painter *painter = gsk_painter_of(GTK_SNAPSHOT(canvas));
-	if (JAVA_IS_PAINTABLE(paintable))
-		return;
-	if (painter)
-		gsk_painter_draw_paintable(painter, paintable, width, height);
-	else
-		gdk_paintable_snapshot(paintable, GDK_SNAPSHOT(canvas), width, height);
-}
-
-struct bitmap_draw {
-	const struct gfx_bitmap *bitmap;
-	GdkTexture *texture; // the bitmap's
-	const struct gfx_rect *src;
-	graphene_rect_t dst;
-};
-
-/* src's whole texels with each edge texel repeated pad times outward, as Skia's clamped sampling
- * gives them past the edge; premultiplied */
-static GdkTexture *padded_texture(const struct gfx_bitmap *bitmap, int x0, int y0, int x1, int y1, int pad)
-{
-	int width = bitmap->width, w = x1 - x0, h = y1 - y0, padded_w = w + 2 * pad, padded_h = h + 2 * pad;
-	const uint32_t *texels = bitmap->words;
-	uint32_t *padded = g_malloc((size_t)padded_w * padded_h * 4);
-	for (int y = 0; y < padded_h; y++)
-		for (int x = 0; x < padded_w; x++)
-			padded[(size_t)y * padded_w + x] = texels[(size_t)(y0 + CLAMP(y - pad, 0, h - 1)) * width + x0 + CLAMP(x - pad, 0, w - 1)];
-	GBytes *bytes = g_bytes_new_take(padded, (size_t)padded_w * padded_h * 4);
-	GdkTexture *result = gdk_memory_texture_new(padded_w, padded_h, GDK_MEMORY_B8G8R8A8_PREMULTIPLIED, bytes, padded_w * 4);
-	g_bytes_unref(bytes);
-	return result;
-}
-
-// an ALPHA_8 bitmap's colors: the paint's shader or color at its alpha
-static void draw_mask_colors(GtkSnapshot *snapshot, const struct gsk_draw *draw, enum gsk_part part)
-{
-	if (part == GSK_COVERAGE)
-		gtk_snapshot_append_color(snapshot, &WHITE, draw->bounds);
-	else if (draw->paint->shader)
-		append_shader(snapshot, draw->bounds, draw->paint->shader, draw->paint->color.alpha, draw->paint->filter_bitmap);
-	else
-		gtk_snapshot_append_color(snapshot, &draw->paint->color, draw->bounds);
-}
-
-/* src: the texture scaled so that src fills dst, at the paint's alpha; as a source its edge texels
- * reach past dst, as Skia's clamped sampling does. An ALPHA_8 one masks the paint's colors through
- * its filter (Skia's order) and is its own coverage. */
-static void draw_texture(GtkSnapshot *snapshot, const struct gsk_draw *draw, enum gsk_part part)
-{
-	const struct bitmap_draw *bitmap = draw->data;
-	const graphene_rect_t *dst = &bitmap->dst;
-	bool mask = bitmap->bitmap->config == GFX_BITMAP_ALPHA_8;
-	if (part == GSK_COVERAGE && !mask) {
-		gtk_snapshot_append_color(snapshot, &WHITE, dst);
+	struct gfx_rect rect;
+	if (path_is_rect(path, &rect)) {
+		gfx_canvas_clip_rect(canvas, rect.left, rect.top, rect.right, rect.bottom, op);
 		return;
 	}
-	int width = gdk_texture_get_width(bitmap->texture), height = gdk_texture_get_height(bitmap->texture);
-	struct gfx_rect src = bitmap->src ? *bitmap->src : (struct gfx_rect){0, 0, width, height};
-	float xscale = dst->size.width / (src.right - src.left), yscale = dst->size.height / (src.bottom - src.top);
-	graphene_rect_t drawn = *dst;
-	bool faded = !mask && draw->paint->color.alpha < 1;
-	if (faded)
-		gtk_snapshot_push_opacity(snapshot, draw->paint->color.alpha);
-	if (mask)
-		gtk_snapshot_push_mask(snapshot, GSK_MASK_MODE_ALPHA);
-	if (part == GSK_SOURCE) {
-		int x0 = CLAMP(floorf(src.left), 0, width - 1), y0 = CLAMP(floorf(src.top), 0, height - 1);
-		int x1 = CLAMP(ceilf(src.right), x0 + 1, width), y1 = CLAMP(ceilf(src.bottom), y0 + 1, height);
-		int pad = CLAMP(ceilf(pixels_margin(snapshot) / fminf(fabsf(xscale), fabsf(yscale))), 1, 64);
-		GdkTexture *padded = padded_texture(bitmap->bitmap, x0, y0, x1, y1, pad);
-		drawn = GRAPHENE_RECT_INIT(dst->origin.x - (src.left - x0 + pad) * xscale, dst->origin.y - (src.top - y0 + pad) * yscale,
-		                           (x1 - x0 + 2 * pad) * xscale, (y1 - y0 + 2 * pad) * yscale);
-		gsk_append_bitmap_texture(snapshot, draw->paint->filter_bitmap, padded, &drawn);
-		g_object_unref(padded);
-	} else if (!bitmap->src) {
-		gsk_append_bitmap_texture(snapshot, draw->paint->filter_bitmap, bitmap->texture, dst);
-	} else {
-		gtk_snapshot_push_clip(snapshot, dst);
-		gsk_append_bitmap_texture(snapshot, draw->paint->filter_bitmap, bitmap->texture, &GRAPHENE_RECT_INIT(dst->origin.x - src.left * xscale, dst->origin.y - src.top * yscale, width * xscale, height * yscale));
-		gtk_snapshot_pop(snapshot);
-	}
-	if (mask) {
-		gtk_snapshot_pop(snapshot);
-		if (part == GSK_COVERAGE)
-			gtk_snapshot_append_color(snapshot, &WHITE, &drawn);
-		else
-			gsk_filtered(snapshot, draw->paint, &(struct gsk_draw){draw_mask_colors, NULL, draw->paint, &drawn}, part);
-		gtk_snapshot_pop(snapshot);
-	}
-	if (faded)
-		gtk_snapshot_pop(snapshot);
-}
-
-// the texture at the paint's alpha through its color filter (Skia's order); its rectangle is its coverage
-static void draw_bitmap(GtkSnapshot *snapshot, const struct gsk_draw *draw, enum gsk_part part)
-{
-	const struct bitmap_draw *bitmap = draw->data;
-	if (bitmap->bitmap->config == GFX_BITMAP_ALPHA_8)
-		draw_texture(snapshot, draw, part);
-	else if (part == GSK_COVERAGE)
-		gtk_snapshot_append_color(snapshot, &WHITE, &bitmap->dst);
+	struct shape shape = {.path = gsk_path_from_gfx(path), .rule = even_odd ? GSK_FILL_RULE_EVEN_ODD : GSK_FILL_RULE_WINDING, .fill = true};
+	if (op == GFX_CLIP_DIFFERENCE)
+		push_outside(snapshot, &shape);
 	else
-		gsk_filtered(snapshot, draw->paint, &(struct gsk_draw){draw_texture, bitmap, draw->paint, draw->bounds}, part);
-}
-
-void gfx_canvas_draw_bitmap(struct gfx_canvas *canvas, struct gfx_bitmap *bitmap, const struct gfx_rect *src, const struct gfx_rect *dst, const struct gfx_paint *gfx_paint)
-{
-	const struct AndroidPaint *paint = (const struct AndroidPaint *)gfx_paint;
-	struct gsk_painter *painter = gsk_painter_of(GTK_SNAPSHOT(canvas));
-	if (painter && !(bitmap->config == GFX_BITMAP_ALPHA_8 && paint->shader)) { // a shader is GSK nodes
-		gsk_painter_draw_bitmap(painter, bitmap, src, dst, paint);
-		return;
-	}
-	struct bitmap_draw draw = {bitmap, gsk_bitmap_texture(bitmap), src, GRAPHENE_RECT_INIT(dst->left, dst->top, dst->right - dst->left, dst->bottom - dst->top)};
-	gsk_composite(GTK_SNAPSHOT(canvas), paint->blend, &(struct gsk_draw){draw_bitmap, &draw, paint, &draw.dst}, NULL);
-	g_object_unref(draw.texture);
-}
-
-struct text_draw {
-	PangoLayout *layout;
-	GskPath *outline; // the glyphs' outline at the origin, for a stroke
-	graphene_point_t origin;
-};
-
-static void append_layout(GtkSnapshot *snapshot, const struct text_draw *text, const GdkRGBA *color)
-{
-	gtk_snapshot_save(snapshot);
-	gtk_snapshot_translate(snapshot, &text->origin);
-	gtk_snapshot_append_layout(snapshot, text->layout, color);
-	gtk_snapshot_restore(snapshot);
-}
-
-// glyphs fill as GSK draws text (hinted); a stroke follows their outline, as a path's does
-static void draw_text(GtkSnapshot *snapshot, const struct gsk_draw *draw, enum gsk_part part)
-{
-	const struct text_draw *text = draw->data;
-	const struct AndroidPaint *paint = draw->paint;
-	if (part == GSK_SOURCE) {
-		append_source(snapshot, paint, draw->bounds);
-	} else if (part == GSK_CONTENT && paint->shader) {
-		if (paint->is_fill) { // the glyphs as the mask of the shader's colors
-			gtk_snapshot_push_mask(snapshot, GSK_MASK_MODE_ALPHA);
-			append_layout(snapshot, text, &WHITE);
-			gtk_snapshot_pop(snapshot);
-			append_source(snapshot, paint, draw->bounds);
-			gtk_snapshot_pop(snapshot);
-		}
-		if (paint->is_stroke) { // the source in canvas coordinates, inside the stroke at the origin
-			gtk_snapshot_save(snapshot);
-			gtk_snapshot_translate(snapshot, &text->origin);
-			gtk_snapshot_push_stroke(snapshot, text->outline, paint->gsk_stroke);
-			gtk_snapshot_translate(snapshot, &GRAPHENE_POINT_INIT(-text->origin.x, -text->origin.y));
-			append_source(snapshot, paint, draw->bounds);
-			gtk_snapshot_pop(snapshot);
-			gtk_snapshot_restore(snapshot);
-		}
-	} else {
-		const GdkRGBA *color = part == GSK_COVERAGE ? &WHITE : &paint->color;
-		if (paint->is_fill)
-			append_layout(snapshot, text, color);
-		if (paint->is_stroke) {
-			gtk_snapshot_save(snapshot);
-			gtk_snapshot_translate(snapshot, &text->origin);
-			gtk_snapshot_append_stroke(snapshot, text->outline, paint->gsk_stroke, color);
-			gtk_snapshot_restore(snapshot);
-		}
-	}
-}
-
-void gfx_canvas_draw_text(struct gfx_canvas *canvas, const uint16_t *text, size_t len, float x, float y, const struct gfx_paint *gfx_paint)
-{
-	const struct AndroidPaint *paint = (const struct AndroidPaint *)gfx_paint;
-	PangoLayout *layout = gsk_text_layout(gfx_paint, text, len, NULL);
-	PangoRectangle ink, logical;
-	pango_layout_get_extents(layout, &ink, &logical);
-	y -= (float)pango_layout_get_baseline(layout) / PANGO_SCALE;
-	if (paint->alignment == PANGO_ALIGN_CENTER)
-		x -= (float)logical.width / PANGO_SCALE / 2;
-	else if (paint->alignment == PANGO_ALIGN_RIGHT)
-		x -= (float)logical.width / PANGO_SCALE;
-	pango_extents_to_pixels(&ink, NULL);
-	pango_extents_to_pixels(&logical, NULL);
-	graphene_rect_t bounds, logical_bounds = GRAPHENE_RECT_INIT(x + logical.x, y + logical.y, logical.width, logical.height);
-	graphene_rect_union(&GRAPHENE_RECT_INIT(x + ink.x, y + ink.y, ink.width, ink.height), &logical_bounds, &bounds);
-	GskPath *outline = NULL;
-	if (paint->is_stroke) {
-		GskPathBuilder *builder = gsk_path_builder_new();
-		gsk_path_builder_add_layout(builder, layout);
-		outline = gsk_path_builder_free_to_path(builder);
-		graphene_rect_t stroke;
-		if (gsk_path_get_stroke_bounds(outline, paint->gsk_stroke, &stroke))
-			graphene_rect_union(&bounds, graphene_rect_offset(&stroke, x, y), &bounds);
-	}
-	paint_draw(GTK_SNAPSHOT(canvas), paint, &bounds, draw_text, &(struct text_draw){layout, outline, GRAPHENE_POINT_INIT(x, y)});
-	if (outline)
-		gsk_path_unref(outline);
-	g_object_unref(layout);
+		gtk_snapshot_push_fill(snapshot, shape.path, shape.rule);
+	current_level(snapshot)->pushes++;
+	gsk_path_unref(shape.path);
 }
 
 #ifdef ATL_TEST_HOOKS

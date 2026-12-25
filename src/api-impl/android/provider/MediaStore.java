@@ -1184,7 +1184,6 @@ public final class MediaStore {
 
             final int sample = Math.min(bitmap.getWidth() / size.x, bitmap.getHeight() / size.y);
             if (sample > 1) {
-                // BitmapFactory has no inSampleSize
                 final Bitmap full = bitmap;
                 bitmap = Bitmap.createScaledBitmap(full, full.getWidth() / sample,
                         full.getHeight() / sample, true);

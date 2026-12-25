@@ -12,6 +12,8 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From graphics/java/android/graphics/PorterDuffXfermode.java at android-security-10.0.0_r75, modified.
  */
 
 package android.graphics;
@@ -24,14 +26,12 @@ package android.graphics;
  *
  */
 public class PorterDuffXfermode extends Xfermode {
+	PorterDuffXfermode() {}
 	/**
 	 * Create an xfermode that uses the specified porter-duff mode.
 	 *
 	 * @param mode           The porter-duff mode that is applied
 	 */
-	static final int DEFAULT = PorterDuff.Mode.SRC_OVER.nativeInt;
-	int porterDuffMode = DEFAULT;
-	PorterDuffXfermode() {}
 	public PorterDuffXfermode(PorterDuff.Mode mode) {
 		porterDuffMode = mode.nativeInt;
 	}

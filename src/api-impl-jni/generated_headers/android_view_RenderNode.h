@@ -9,67 +9,51 @@ extern "C" {
 #endif
 /*
  * Class:     android_view_RenderNode
- * Method:    nativeCreateSnapshot
+ * Method:    native_newRecording
  * Signature: ()J
  */
-JNIEXPORT jlong JNICALL Java_android_view_RenderNode_nativeCreateSnapshot
-  (JNIEnv *, jobject);
+JNIEXPORT jlong JNICALL Java_android_view_RenderNode_native_1newRecording
+  (JNIEnv *, jclass);
 
 /*
  * Class:     android_view_RenderNode
- * Method:    nativeCreateNode
- * Signature: (J)J
- */
-JNIEXPORT jlong JNICALL Java_android_view_RenderNode_nativeCreateNode
-  (JNIEnv *, jobject, jlong);
-
-/*
- * Class:     android_view_RenderNode
- * Method:    nativePatchNode
- * Signature: (JJJ)J
- */
-JNIEXPORT jlong JNICALL Java_android_view_RenderNode_nativePatchNode
-  (JNIEnv *, jobject, jlong, jlong, jlong);
-
-/*
- * Class:     android_view_RenderNode
- * Method:    nativeTransform
- * Signature: (JFFFFFFF)J
- */
-JNIEXPORT jlong JNICALL Java_android_view_RenderNode_nativeTransform
-  (JNIEnv *, jobject, jlong, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat);
-
-/*
- * Class:     android_view_RenderNode
- * Method:    nativeClip
- * Signature: (JFFFF)J
- */
-JNIEXPORT jlong JNICALL Java_android_view_RenderNode_nativeClip
-  (JNIEnv *, jobject, jlong, jfloat, jfloat, jfloat, jfloat);
-
-/*
- * Class:     android_view_RenderNode
- * Method:    nativeUnref
+ * Method:    native_freeRecording
  * Signature: (J)V
  */
-JNIEXPORT void JNICALL Java_android_view_RenderNode_nativeUnref
-  (JNIEnv *, jobject, jlong);
+JNIEXPORT void JNICALL Java_android_view_RenderNode_native_1freeRecording
+  (JNIEnv *, jclass, jlong);
 
 /*
  * Class:     android_view_RenderNode
- * Method:    nativeAddStubNode
+ * Method:    native_appendChild
+ * Signature: (JI)V
+ */
+JNIEXPORT void JNICALL Java_android_view_RenderNode_native_1appendChild
+  (JNIEnv *, jclass, jlong, jint);
+
+/*
+ * Class:     android_view_RenderNode
+ * Method:    native_endRecording
  * Signature: (J)J
  */
-JNIEXPORT jlong JNICALL Java_android_view_RenderNode_nativeAddStubNode
-  (JNIEnv *, jobject, jlong);
+JNIEXPORT jlong JNICALL Java_android_view_RenderNode_native_1endRecording
+  (JNIEnv *, jclass, jlong);
 
 /*
  * Class:     android_view_RenderNode
- * Method:    nativeCreateEmpyNode
- * Signature: ()J
+ * Method:    native_build
+ * Signature: (J[JJFZIIZIIIIF)J
  */
-JNIEXPORT jlong JNICALL Java_android_view_RenderNode_nativeCreateEmpyNode
-  (JNIEnv *, jobject);
+JNIEXPORT jlong JNICALL Java_android_view_RenderNode_native_1build
+  (JNIEnv *, jclass, jlong, jlongArray, jlong, jfloat, jboolean, jint, jint, jboolean, jint, jint, jint, jint, jfloat);
+
+/*
+ * Class:     android_view_RenderNode
+ * Method:    native_freeNode
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_view_RenderNode_native_1freeNode
+  (JNIEnv *, jclass, jlong);
 
 #ifdef __cplusplus
 }
