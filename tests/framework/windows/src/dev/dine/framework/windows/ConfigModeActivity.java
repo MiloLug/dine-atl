@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package dev.dine.framework.windows;
 
 import android.content.res.Configuration;

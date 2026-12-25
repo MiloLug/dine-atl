@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef BACKENDS_NONE_LOG_H
 #define BACKENDS_NONE_LOG_H
 

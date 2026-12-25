@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The shared access service on a fake backend: one host request per kind while waits share it, each
  * wait done once in the order made, an upcall inside the request, an app's end releasing its waits,
  * a wait made after the end released at once. */

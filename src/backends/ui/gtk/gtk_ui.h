@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef GTK_UI_H
 #define GTK_UI_H
 

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef MEDIA_IOS_SETUP_H
 #define MEDIA_IOS_SETUP_H
 

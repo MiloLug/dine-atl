@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package dev.dine.windows;
 
 // adjustPan in its manifest entry; its field needs no pan

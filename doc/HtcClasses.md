@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 # HTC's classes
 
 Two classes in `src/api-impl/com/htc/` are HTC's, not Android's. Nothing in this repo uses them: they are there for

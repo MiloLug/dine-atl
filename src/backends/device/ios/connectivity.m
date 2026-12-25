@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #import <Network/Network.h>
 #include <pthread.h>
 #include <stdio.h>

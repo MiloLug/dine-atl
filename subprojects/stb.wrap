@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 [wrap-git]
 url = https://github.com/nothings/stb.git
 revision = 21866938dc8288aec83f31bb02e655a0d3847cd7

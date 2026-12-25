@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_SHELL_HOOKS_H
 #define SHARED_SHELL_HOOKS_H
 

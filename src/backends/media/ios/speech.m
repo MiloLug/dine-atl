@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #import <AVFAudio/AVFAudio.h>
 
 #include "src/backends/media/ios/setup.h"

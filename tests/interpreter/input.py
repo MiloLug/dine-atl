@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Pointer and key events fed through the gtk agent's touch and key, which reach the functions GTK's own
 events do, into APK activities that log what Java gets (gtk only): a dialog dismissed from its own UP
 leaves the next gesture working and two pointers get ids 0 and 1; a touch outside a PopupWindow that

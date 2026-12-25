@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_BITMAP_H
 #define SHARED_BITMAP_H
 

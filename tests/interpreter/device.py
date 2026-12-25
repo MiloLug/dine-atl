@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The device APK (apks/device/): its sections log `device: <feature> <step> <result>`, then
 `device done`, and MainActivity finishes, so ATL exits 0 by itself. headless answers as the
 `none` backend; gtk's answers depend on the PC; the phone's sensors are read lying still and face

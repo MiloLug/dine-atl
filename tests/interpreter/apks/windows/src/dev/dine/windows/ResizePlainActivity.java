@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package dev.dine.windows;
 
 // adjustResize in its manifest entry, against what its lack of a scroll container alone would give

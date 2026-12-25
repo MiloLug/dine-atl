@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The crash APK (apks/crash/), with CheckJNI on. A throw where an exception ends an Android app
 (onCreate, onResume, a posted Runnable, the onCreate of an activity another one started, onLayout,
 onPause and onDestroy inside a finish) ends ATL through the thread's uncaught handler with exit 10 and

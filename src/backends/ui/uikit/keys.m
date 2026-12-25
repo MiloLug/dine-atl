@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #import "input.h"
 
 #include "src/shared/keys.h"

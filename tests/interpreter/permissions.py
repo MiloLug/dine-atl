@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The legacy APK (apks/legacy/, targetSdk 22): Android 10's review of an app built before runtime
 permissions. It reads DENIED until the review's question, shown after its first resume, is
 answered; its own requestPermissions gets empty arrays and no question."""

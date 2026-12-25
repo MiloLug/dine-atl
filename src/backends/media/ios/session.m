@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #import <AVFAudio/AVFAudio.h>
 #import <UIKit/UIKit.h>
 

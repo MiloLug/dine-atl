@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 # dine-atl
 
 Runs Android apps without Android: a layer between an APK and the system it runs on. It has the `android.*`

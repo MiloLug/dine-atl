@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The desktop-linux backend's IIO accelerometer on a fake sysfs tree (IIO_DEVICES): found past an
  * incomplete device, with its name, scale and range; its values negated and turned by the mount
  * matrix; its timer at the period, gone after the stop. A device without a matrix, with offsets,

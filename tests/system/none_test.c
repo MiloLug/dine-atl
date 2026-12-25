@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The none system backend: the clipboard kept in the process, each write moving the count, an
  * all-NULL write emptying it; the keystore's blobs per package and alias; no wallpaper, no push;
  * each call's line printed once per process. */

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* gtk's extractor on clip_mp4.mp4 (ten pictures, sync ones at 0, 0.4 and 0.8 s, beside a 440 Hz tone) and the
  * media APK's other sounds, in their own files and in further containers made here with FFmpeg's muxers. The
  * metadata of its tags_* files, which hold the same tags and cover, and of clip_turned.mp4. */

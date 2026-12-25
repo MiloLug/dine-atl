@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef ATL_NAV_H
 #define ATL_NAV_H
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The dialog APK (apks/dialog/).
 
 Scripted answers (ATL_DIALOG_ANSWERS), on both targets: each run's last dialog finishes the app, so

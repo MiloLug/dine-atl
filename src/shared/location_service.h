@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_LOCATION_SERVICE_H
 #define SHARED_LOCATION_SERVICE_H
 

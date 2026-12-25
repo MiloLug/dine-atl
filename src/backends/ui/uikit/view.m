@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The package suite's driver app in Dine: a session install confirmed from its Application context."""
 
 from scenario import Scenario, Start, activate, ends, package_fixture, shows, wait

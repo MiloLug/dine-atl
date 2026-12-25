@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 # Native tests
 
 An ATL build's own meson tests, each a C program built with the build: `tools/dine test native` on

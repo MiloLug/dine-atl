@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Writes the audio packets of a media file as MediaExtractor would give them:
 
     make_packets.py <media file> <packets_*.bin>

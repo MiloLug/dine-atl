@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_CONNECTIVITY_SERVICE_H
 #define SHARED_CONNECTIVITY_SERVICE_H
 

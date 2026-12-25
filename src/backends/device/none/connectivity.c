@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include "src/slots/device.h"
 
 #include "src/backends/none_log.h"

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_PERMISSIONS_RESET_H
 #define SHARED_PERMISSIONS_RESET_H
 

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <errno.h>
 #include <gtk/gtk.h>
 #include <stdio.h>

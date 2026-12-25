@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package dev.dine.framework.platform;
 
 import android.net.http.X509TrustManagerExtensions;

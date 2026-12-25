@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <gst/app/gstappsink.h>
 #include <gst/audio/audio-format.h>
 #include <gst/gst.h>

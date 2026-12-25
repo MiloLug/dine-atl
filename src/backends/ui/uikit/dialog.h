@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef UIKIT_DIALOG_H
 #define UIKIT_DIALOG_H
 

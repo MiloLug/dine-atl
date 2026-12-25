@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package dev.dine.pkg.tests;
 
 import android.accounts.Account;

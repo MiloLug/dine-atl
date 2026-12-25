@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Backend per slot; the defaults are the Linux desktop build.
 option('host', type: 'combo', choices: ['gtk', 'cli', 'embedded'], value: 'gtk',
        description: 'Process entry and app launch')

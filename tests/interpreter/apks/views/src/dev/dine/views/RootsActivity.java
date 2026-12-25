@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package dev.dine.views;
 
 import android.app.Activity;

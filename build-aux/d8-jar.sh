@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # Usage: d8-jar.sh <out.jar> <in.jar>
 # Dex a class jar with d8 (--min-api 27, as dine-art's libcore). meson's install step (depfixer
 # fix_jar) needs META-INF/MANIFEST.MF, which d8 doesn't write. The dex is stored and aligned, so ART

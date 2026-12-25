@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
 	<SeekBarPreference android:key="level" android:title="Level" android:max="10" android:defaultValue="4"/>
 </PreferenceScreen>

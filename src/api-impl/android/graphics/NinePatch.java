@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package android.graphics;
 
 import java.nio.ByteBuffer;

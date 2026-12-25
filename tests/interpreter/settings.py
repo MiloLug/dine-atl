@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The widgets APK's settings and notifications (apks/widgets/). SettingsActivity is a PreferenceActivity
 from XML: a tap on a row's title toggles its CheckBox and saves it, and enables the switch row that depends
 on it. SliderActivity's SeekBarPreference (gtk, where SeekBar has natives) shows and saves. NotifyActivity

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Two apps in Dine's one VM: each gets its own answers, a night change reaches both, one's end leaves the other."""
 
 from scenario import (Scenario, Start, absent, activate, appearance, back, check, declined, gone, minimize, restore,

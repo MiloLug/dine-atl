@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The shared speech service on a fake backend that logs what it says and ends it when told: the
  * queue in order, a flush or stop of one client's utterances and not another's, one that comes
  * while the backend takes the text, blank texts and silences, failures, a backend that died, the

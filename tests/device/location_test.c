@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The location service on a fake backend of two providers: each runs at the smallest interval of
  * the requests on it, a replacement keeping it running; passive and fused requests; AOSP's first fix,
  * minimum time with its jitter and minimum distance; a joiner's first fix; a single request's

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_TEXT_H
 #define SHARED_TEXT_H
 

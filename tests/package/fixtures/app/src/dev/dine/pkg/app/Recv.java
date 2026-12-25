@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package dev.dine.pkg.app;
 
 import android.content.BroadcastReceiver;

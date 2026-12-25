@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_PIXELS_H
 #define SHARED_PIXELS_H
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The system APK (apks/system/): its sections log `system: <feature> <step> <result>`, then
 `system done`, and MainActivity finishes, so ATL exits 0 by itself. The clipboard section writes
 before it reads, so on the phone no read shows iOS's paste prompt; its host part runs on the test

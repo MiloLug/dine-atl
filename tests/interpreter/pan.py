@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The widgets APK's PanActivity (apks/widgets/): a gesture that starts on a scroll node and
 passes the touch slop (8 px) along its axis is taken as the toolkit's pan is, as Android's ScrollView
 and HorizontalScrollView take it: not when a child asked its parent not to intercept on its DOWN, not

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef UIKIT_QUEUE_H
 #define UIKIT_QUEUE_H
 

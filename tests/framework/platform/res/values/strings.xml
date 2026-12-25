@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
 <resources>
 	<string name="greeting">hello</string>
 	<string name="styled">a <b>bold</b> word</string>

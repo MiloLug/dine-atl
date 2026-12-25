@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The loop slot's rules for a main loop, checked on the backend alone: this file stands in for the
  * shared code it calls. Built with the poll or the glib backend's loop.c (LOOP_GLIB). Each case
  * starts inside a dispatch, where nativePollOnce makes its calls. */

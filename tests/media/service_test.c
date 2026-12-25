@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The shared media service on a fake backend whose streams play only stepped frames and log the
  * first sample of each frame written: AudioTrack.cpp's blocking write (waits only while started,
  * a pause, a stop, a release or the app's end returns it), writers taking turns, a static track's

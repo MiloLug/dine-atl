@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
 <!-- top left: by state, top right: a hole by the even-odd rule, below: a gradient -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
 	android:width="20px" android:height="20px" android:viewportWidth="20" android:viewportHeight="20">

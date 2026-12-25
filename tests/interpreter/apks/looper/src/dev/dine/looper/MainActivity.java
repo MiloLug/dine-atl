@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package dev.dine.looper;
 
 import android.app.Activity;

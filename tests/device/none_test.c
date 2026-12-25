@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The none device backend: every answer, and each call's line printed once per process. */
 
 #include <stdio.h>

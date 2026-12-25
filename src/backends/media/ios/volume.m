@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #import <AVFAudio/AVFAudio.h>
 #include <stdatomic.h>
 

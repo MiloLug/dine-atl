@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package dev.dine.framework.devicenoperm;
 
 import android.location.Criteria;

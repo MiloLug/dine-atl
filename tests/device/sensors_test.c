@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The sensor service on a fake backend of two sensors: one stream per sensor at the shortest
  * period of every app's queues, clamped to the sensor's delays; restarts and stops; one signal
  * until a take; events in order, across sensors and flushes; a burst kept whole, a full queue

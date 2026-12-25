@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The desktop-linux location backend against a fake location portal on a private bus (run under
  * dbus-run-session with portal-bus.conf): one session at EXACT while gps runs, else NEIGHBORHOOD, at
  * the smallest interval in seconds, clamped, restarted when that changes, not while a start is in

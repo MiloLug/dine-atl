@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef HEADLESS_INPUT_H
 #define HEADLESS_INPUT_H
 

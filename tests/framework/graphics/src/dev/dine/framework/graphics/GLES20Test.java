@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package dev.dine.framework.graphics;
 
 import junit.framework.TestCase;

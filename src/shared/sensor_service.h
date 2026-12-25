@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_SENSOR_SERVICE_H
 #define SHARED_SENSOR_SERVICE_H
 

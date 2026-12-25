@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef UIKIT_PANEL_H
 #define UIKIT_PANEL_H
 

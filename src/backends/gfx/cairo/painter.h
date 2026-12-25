@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef GFX_CAIRO_PAINTER_H
 #define GFX_CAIRO_PAINTER_H
 

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_PAINT_H
 #define SHARED_PAINT_H
 

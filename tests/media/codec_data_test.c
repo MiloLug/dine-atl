@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The join of a video's csd-0 and csd-1, each source in a block of its exact size, so that
  * AddressSanitizer sees a read or write past one. */
 

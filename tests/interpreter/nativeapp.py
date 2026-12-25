@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """An app without Java (apks/nativeapp/): android.app.NativeActivity loads its library, which logs its
 callbacks, reads assets and asks for another window format, which gives it a new window. gtk only: no
 other build loads an APK's libraries. The agent's touches don't reach a native input queue

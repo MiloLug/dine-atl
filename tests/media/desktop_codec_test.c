@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* gtk's audio decoders on the packets of a 1 s, 440 Hz tone (tests/interpreter/apks/media/make_packets.py):
  * every frame of each type, times, frames in parts, a full decoder, broken packets, flush and drain. */
 

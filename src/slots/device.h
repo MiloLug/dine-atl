@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SLOTS_DEVICE_H
 #define SLOTS_DEVICE_H
 

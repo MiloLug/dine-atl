@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The views APK (apks/views/), under MALLOC_PERTURB_ (a free that corrupts the heap likely
 crashes): MainActivity removes, re-adds and collects views, a dialog and drawables, then finishes.
 On headless the first layout's tree and the view, dialog and drawable frees are checked, and the -c

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #import <AVFoundation/AVFoundation.h>
 #include <assert.h>
 #include <math.h>

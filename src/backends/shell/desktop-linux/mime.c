@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <gio/gio.h>
 #include <stdlib.h>
 #include <string.h>

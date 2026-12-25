@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The none shell backend: it opens no scheme and no file, shares nothing, has no type registry and
  * cancels each pick at once, and prints each call's line once per process. */
 

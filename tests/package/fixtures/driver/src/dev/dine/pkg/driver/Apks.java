@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package dev.dine.pkg.driver;
 
 import android.content.ContentProvider;

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The widgets APK's MainActivity (apks/widgets/), its rows found by their text in the first
 layout's dump. A tap clicks and the selector follows the pressed state; a press on "share a" changes
 only its own background, though "share b" loads the same selector resource; a hold long-clicks

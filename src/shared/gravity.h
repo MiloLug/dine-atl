@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_GRAVITY_H
 #define SHARED_GRAVITY_H
 

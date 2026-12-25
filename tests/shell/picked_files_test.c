@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The picked files' grants: each answers only its own app, with its path and modes, until the app
  * ends, which gives back its tokens. Picks: an answer reaches the app that asked once, posted to its
  * loop; an answer nobody waits for any more, or one whose app ended, gives back its tokens. */

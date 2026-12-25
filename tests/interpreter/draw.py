@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The widgets APK's DrawActivity (apks/widgets/): a view drawn through Canvas, invalidated once,
 then laid out again at the same size; the bitmap readbacks hold and GTK reports no critical. On
 headless each draw's display list and the draw lines match draw.displaylist; on gtk the view's own

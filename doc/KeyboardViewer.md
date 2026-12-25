@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 # The keyboard viewer
 
 `android.atl.ATLKeyboardViewer` is a tool of this layer, no Android class: no app expects it. It is an activity,

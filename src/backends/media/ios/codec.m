@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #import <AudioToolbox/AudioToolbox.h>
 #import <Foundation/Foundation.h>
 #include <stdio.h>

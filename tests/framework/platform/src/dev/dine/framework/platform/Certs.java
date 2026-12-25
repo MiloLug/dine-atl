@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // make-certs.sh of dine-art's test dine-0015-trust writes this file
 package dev.dine.framework.platform;
 final class Certs {

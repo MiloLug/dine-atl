@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef HOST_GTK_H
 #define HOST_GTK_H
 

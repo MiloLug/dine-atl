@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_ACCESS_SERVICE_H
 #define SHARED_ACCESS_SERVICE_H
 

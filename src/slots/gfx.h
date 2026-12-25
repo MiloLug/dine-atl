@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SLOTS_GFX_H
 #define SLOTS_GFX_H
 

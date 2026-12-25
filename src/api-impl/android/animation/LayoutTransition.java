@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package android.animation;
 
 import android.view.View;

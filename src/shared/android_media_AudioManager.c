@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_media_AudioManager.h"
 

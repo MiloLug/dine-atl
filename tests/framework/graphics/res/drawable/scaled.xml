@@ -1,3 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
 <scale xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@color/idle"
 	android:scaleWidth="50%" android:scaleGravity="left"/>

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package dev.dine.framework.basics;
 
 import java.util.concurrent.CountDownLatch;

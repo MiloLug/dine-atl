@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The media slot's test hooks in front of a fake backend: the machine's output until a take, then
  * the test sink's stepped streams, which play only stepped frames (a stop's play-out, pause,
  * flush, a starved stream's lost steps, a wait woken by a step), never reach the machine and answer

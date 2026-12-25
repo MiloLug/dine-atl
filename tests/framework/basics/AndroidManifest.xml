@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.framework.basics">
 	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
 	<!-- PermissionTest's granted one: a normal permission is granted when requested -->

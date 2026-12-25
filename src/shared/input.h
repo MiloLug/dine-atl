@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_INPUT_H
 #define SHARED_INPUT_H
 

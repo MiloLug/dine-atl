@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* gtk's sounds on a fake output stream: GStreamer's decode of a wav and an ogg to the last frame, the
  * 1 MB cap, refused files; every voice in one stream, which stays open between sounds, closes once idle
  * and opens again; voices that end on time with no device. */

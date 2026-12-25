@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_MEDIA_CODECS_H
 #define SHARED_MEDIA_CODECS_H
 

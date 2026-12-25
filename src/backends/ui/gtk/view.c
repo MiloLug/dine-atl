@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <gtk/gtk.h>
 
 #include "src/api-impl-jni/gtk_util.h"

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef UIKIT_INPUT_H
 #define UIKIT_INPUT_H
 

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_WINDOWS_H
 #define SHARED_WINDOWS_H
 

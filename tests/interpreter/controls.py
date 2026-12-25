@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The widgets APK's ControlsActivity (apks/widgets/) through touches and keys at controls found
 by their text in the first layout's dump, the ImageButton by its class. All caps upper-case the shown
 text ("push" as "PUSH") and Html's bold stays a text run over "BOLD"; a size span and a superscript

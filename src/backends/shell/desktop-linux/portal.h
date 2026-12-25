@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHELL_DESKTOP_LINUX_PORTAL_H
 #define SHELL_DESKTOP_LINUX_PORTAL_H
 

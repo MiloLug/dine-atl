@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_SHADER_H
 #define SHARED_SHADER_H
 

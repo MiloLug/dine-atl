@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 [wrap-git]
 url = https://github.com/ebassi/graphene.git
 revision = 1.10.8

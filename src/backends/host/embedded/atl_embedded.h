@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef ATL_EMBEDDED_H
 #define ATL_EMBEDDED_H
 

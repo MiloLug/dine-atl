@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The widgets APK's TextActivity (apks/widgets/) through touches and the cli host's text lines.
 The fields are the first layout's EditTexts in order, the buttons are found by their text. The field
 applies a text line at once ("edit:" lines) and reports it; Java's filters and watchers answer, a

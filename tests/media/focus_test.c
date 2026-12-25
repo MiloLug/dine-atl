@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The host's interruptions on their way to ATLAudioFocus (media_focus.c): events queue in order
  * and come as deliveries to every joined app's loop; a doubled began and a stray end drop; with no
  * app joined only the change from the state taken last waits; an ended app joins no more. Main

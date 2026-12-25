@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_PUSH_SERVICE_H
 #define SHARED_PUSH_SERVICE_H
 

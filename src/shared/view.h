@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_VIEW_H
 #define SHARED_VIEW_H
 

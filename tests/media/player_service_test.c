@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The shared player service on a fake backend whose events the test sends: every call in every state
  * against mediaplayer.cpp's rules; a prepare in both forms, ended by the source, a failure, a reset,
  * a release or the app's end; queued seeks; an end that crosses a seek, a setLooping or a stop; the

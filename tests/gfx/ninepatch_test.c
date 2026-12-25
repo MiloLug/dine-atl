@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* A nine-patch's slice textures: GSK uploads each object once, so a redraw at any size must give it
  * the same ones until the bitmap's pixels change. */
 

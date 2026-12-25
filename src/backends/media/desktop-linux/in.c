@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <alsa/asoundlib.h>
 #include <errno.h>
 #include <pthread.h>

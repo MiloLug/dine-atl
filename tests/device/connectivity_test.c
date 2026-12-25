@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The connectivity service: each watch signalled at every network change; an app's end releasing
  * its watches once, and only its own, with no signal after; a second end releasing nothing; a
  * watch made after its app's end released at once. */

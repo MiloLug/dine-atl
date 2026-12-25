@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 // for asprintf
 #define _GNU_SOURCE
 

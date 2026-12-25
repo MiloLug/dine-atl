@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef UI_RECORDS_H
 #define UI_RECORDS_H
 

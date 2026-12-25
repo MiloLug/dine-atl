@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 # Package tests
 
 Install, query and removal through the package registry on the headless build:

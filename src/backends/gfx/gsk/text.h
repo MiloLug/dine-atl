@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef GFX_GSK_TEXT_H
 #define GFX_GSK_TEXT_H
 

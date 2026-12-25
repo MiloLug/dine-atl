@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include "src/slots/media.h"
 
 void media_session_set(enum media_session_policy policy, bool recording)

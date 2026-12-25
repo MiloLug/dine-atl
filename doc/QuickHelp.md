@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 # Changing dine-atl
 
 How to do the common changes, with the rules the code follows. `Architecture.md` explains the parts. Commands

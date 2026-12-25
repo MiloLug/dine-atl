@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The shell APK (apks/shell/): its sections log `shell: <feature> <step> <result>`, then
 `shell done`, and MainActivity finishes, so ATL exits 0 by itself. Past its first step each open
 and share section runs on the test shell, which opens https, mailto and files, shares, and logs the

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <gtk/gtk.h>
 #include <pthread.h>
 #include <string.h>

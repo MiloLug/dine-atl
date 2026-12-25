@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 # Building dine-atl
 
 The normal way is the superproject's `tools/dine`, which sets the environment and the options. The second half

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SLOTS_LOOP_H
 #define SLOTS_LOOP_H
 

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #import <AVFoundation/AVFoundation.h>
 #import <MediaToolbox/MediaToolbox.h>
 #include <math.h>

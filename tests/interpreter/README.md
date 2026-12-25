@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 # Interpreter suite
 
 dine-atl's test APKs as scenarios: each one starts an APK, sends the system verbs and input, and

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_PATH_H
 #define SHARED_PATH_H
 

@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 # Environment variables
 
 What dine-atl's code reads. "Set" means that the variable exists, with any value, also an empty one: to turn

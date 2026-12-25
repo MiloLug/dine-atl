@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_ALERT_H
 #define SHARED_ALERT_H
 

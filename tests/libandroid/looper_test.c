@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The NDK looper (src/libandroid/looper.c) on the glib main loop, as app native code meets it:
  * fds added to the main thread's ALooper fire while GLib's loop runs. */
 

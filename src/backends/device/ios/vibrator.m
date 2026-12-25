@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #import <CoreHaptics/CoreHaptics.h>
 #import <UIKit/UIKit.h>
 #include <pthread.h>

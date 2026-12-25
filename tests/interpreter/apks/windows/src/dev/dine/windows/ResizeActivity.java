@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package dev.dine.windows;
 
 // adjustResize in its manifest entry

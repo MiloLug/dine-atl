@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 # Intents over D-Bus
 
 On a Linux desktop each app runs in a process of its own. The gtk build lets other programs hand an app an

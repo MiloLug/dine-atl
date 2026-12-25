@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The media APK (apks/media/): its sections log `media: <feature> <step> <result>`, then `media
 done`, and MainActivity finishes, so ATL exits 0 by itself. Its Microphone section asks for
 RECORD_AUDIO: headless and gtk answer Allow from the dialog script, the phone row Deny, so iOS's own

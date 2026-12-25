@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef LIBANDROID_LOOPER_H
 #define LIBANDROID_LOOPER_H
 

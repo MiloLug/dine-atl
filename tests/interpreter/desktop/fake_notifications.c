@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* fake_notifications COMMAND...: runs COMMAND with a notification server on the session bus that shows
  * nothing and prints what it is told, and when a media player comes and goes. For a private bus
  * (private-bus.conf): it refuses a bus that already has a server. */

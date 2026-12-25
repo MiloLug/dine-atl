@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <glib-unix.h>
 #include <glib.h>
 #include <stdlib.h>

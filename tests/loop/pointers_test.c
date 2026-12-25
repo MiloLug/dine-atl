@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The pointer tracker (src/shared/pointers.c) the gtk and uikit input backends share: Android's
  * pointer ids and action codes, a pointer table that stays right when the app ends the gesture
  * during a delivery. */

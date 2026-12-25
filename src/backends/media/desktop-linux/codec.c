@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <libavcodec/avcodec.h>
 #include <libavutil/channel_layout.h>
 #include <libswresample/swresample.h>

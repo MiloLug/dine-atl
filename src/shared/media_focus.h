@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_MEDIA_FOCUS_H
 #define SHARED_MEDIA_FOCUS_H
 

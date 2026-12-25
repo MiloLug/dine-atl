@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SLOTS_SHELL_H
 #define SLOTS_SHELL_H
 

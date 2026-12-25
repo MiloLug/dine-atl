@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_REGION_H
 #define SHARED_REGION_H
 

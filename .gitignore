@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Python's cache, from the build scripts and the test harness
 __pycache__/
 # what meson downloads or writes beside the wraps

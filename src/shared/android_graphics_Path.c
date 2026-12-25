@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <graphene.h>
 
 #include "src/api-impl-jni/defines.h"

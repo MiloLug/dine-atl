@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package android.atl;
 
 import android.graphics.Bitmap;

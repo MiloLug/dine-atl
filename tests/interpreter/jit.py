@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The jit APK (apks/jit/), started without `-Xint`, as a desktop entry starts an app: ART's JIT is on,
 and compiled code gets its NullPointerExceptions, StackOverflowErrors and garbage collections right.
 `-verbose:jit` has to show the code of the three methods before the app uses them."""

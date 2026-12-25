@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package dev.dine.framework.platform;
 
 import android.content.Context;
@@ -163,12 +164,12 @@ public class XmlBlockTest extends android.test.InstrumentationTestCase {
 
 	public void testLineNumbers() throws Exception {
 		XmlResourceParser parser = sampleAt("root", 0);
-		assertEquals(2, parser.getLineNumber());
+		assertEquals(3, parser.getLineNumber());
 		at(parser, "item", 1);
-		assertEquals(4, parser.getLineNumber());
+		assertEquals(5, parser.getLineNumber());
 		at(parser, "other", 0);
-		assertEquals(6, parser.getLineNumber());
-		assertEquals("Binary XML file line #6", parser.getPositionDescription());
+		assertEquals(7, parser.getLineNumber());
+		assertEquals("Binary XML file line #7", parser.getPositionDescription());
 		parser.close();
 	}
 

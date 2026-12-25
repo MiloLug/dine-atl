@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef GFX_COREGRAPHICS_H
 #define GFX_COREGRAPHICS_H
 

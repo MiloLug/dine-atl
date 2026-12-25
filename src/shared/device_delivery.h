@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_DEVICE_DELIVERY_H
 #define SHARED_DEVICE_DELIVERY_H
 

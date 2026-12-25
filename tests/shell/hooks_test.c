@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The shell slot's test hooks in front of a fake backend: the machine's answers and calls until a
  * take; then the test shell's, which opens and shares only what it is told, ignoring case, logs its
  * calls without reaching the machine and answers picks when told; the machine's again after. */

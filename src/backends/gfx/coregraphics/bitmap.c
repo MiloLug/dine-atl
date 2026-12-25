@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <ImageIO/ImageIO.h>
 #include <stdlib.h>
 #include <string.h>

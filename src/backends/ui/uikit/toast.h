@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef UIKIT_TOAST_H
 #define UIKIT_TOAST_H
 

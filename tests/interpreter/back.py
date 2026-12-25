@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The gtk agent's back replies what Android's Back closed, for each kind it names and for a Back that
 closes nothing (gtk only)."""
 

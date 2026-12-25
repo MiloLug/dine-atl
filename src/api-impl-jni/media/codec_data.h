@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef CODEC_DATA_H
 #define CODEC_DATA_H
 

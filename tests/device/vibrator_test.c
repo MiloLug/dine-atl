@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The vibrator service on a fake device vibrator, as AOSP's VibratorService: one-shots and
  * waveforms timed as VibrateThread plays them, an on longer than the slot takes as pieces, the
  * last vibration winning but for VibratorService.vibrate's two rules, prebaked effects and their

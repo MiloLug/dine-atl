@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 # Architecture
 
 How an APK's code runs on dine-atl, from the start of the process down to the host's toolkit. The design rules

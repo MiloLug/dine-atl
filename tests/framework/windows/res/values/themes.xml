@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
 <resources>
 	<!-- as AppCompat's DayNight: another parent at night -->
 	<style name="DayNight" parent="android:Theme.Material.Light"/>

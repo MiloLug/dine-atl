@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The system slot's test hooks in front of a fake backend: the machine's clipboard until a take,
  * then the test host's, empty, whose writes and another app's copies move the count and call the
  * upcall; each switch moving the count past any the other side gave; the machine's again after.

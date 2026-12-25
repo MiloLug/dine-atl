@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_CLIPBOARD_SERVICE_H
 #define SHARED_CLIPBOARD_SERVICE_H
 

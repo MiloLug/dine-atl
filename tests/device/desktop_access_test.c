@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* desktop-linux's access: location and the microphone as the environment says, each by its own
  * variable; motion granted; a request's one upcall, of its kind. */
 

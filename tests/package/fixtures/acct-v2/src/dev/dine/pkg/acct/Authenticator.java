@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package dev.dine.pkg.acct;
 
 /** Declares the account type; never bound. */

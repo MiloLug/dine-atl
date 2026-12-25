@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 # Classes of Google Play's app libraries
 
 Google publishes two libraries as source that an app compiles into itself. ATL has five of their

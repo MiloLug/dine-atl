@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_DISPLAY_H
 #define SHARED_DISPLAY_H
 

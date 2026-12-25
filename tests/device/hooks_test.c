@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The device slot's test hooks in front of a fake backend with one sensor, a vibrator and one location
  * provider: test sensors and providers after the machine's, their strings copied, full lists; a test
  * sensor's or provider's start reaching no backend; the test network, the test vibrator, the test

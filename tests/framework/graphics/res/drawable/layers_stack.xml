@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
 <!-- stack: every layer fills the bounds; the padding is the per-edge largest -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android" android:paddingMode="stack">
 	<item android:drawable="@drawable/inset"/>

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The none media backend: every answer (a silent output that plays at its rate on the monotonic
  * clock, heard as played, holds while paused and after a stop's play-out, drops on a flush; no
  * microphone; no player: an ERROR inside the open; sounds loaded with their upcall inside the load, voices ended at once; no speech;

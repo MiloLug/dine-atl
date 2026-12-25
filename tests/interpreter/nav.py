@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The nav APK (apks/nav/). The headless rows check the cli host's exact values; the `-ios` rows
 Dine's on the phone (px at 3x, its container and apps list lines)."""
 

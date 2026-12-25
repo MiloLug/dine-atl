@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_PICKED_FILES_H
 #define SHARED_PICKED_FILES_H
 

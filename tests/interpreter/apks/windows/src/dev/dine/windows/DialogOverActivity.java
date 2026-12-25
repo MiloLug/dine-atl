@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package dev.dine.windows;
 
 // the dialog theme's adjustPan, a WRAP_CONTENT dialog taller than the room above the keyboard

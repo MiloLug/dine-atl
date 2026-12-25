@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_VIBRATOR_SERVICE_H
 #define SHARED_VIBRATOR_SERVICE_H
 

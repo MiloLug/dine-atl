@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The desktop's speech against a fake speech-dispatcher in this process, over SSIP on a loopback
  * port; never the machine's daemon, no sound: the open with its voices (a variant's left out), a
  * daemon that doesn't answer or has only its dummy module, an utterance's parameters and events, an

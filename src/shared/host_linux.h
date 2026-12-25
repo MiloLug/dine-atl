@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_HOST_LINUX_H
 #define SHARED_HOST_LINUX_H
 

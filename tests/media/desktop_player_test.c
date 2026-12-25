@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* gtk's player on a fake output stream, silent: each kind of file to its last frame, seeks, loops with
  * no gap, speed, pause, files that fail, a clip without sound, a machine with no output device; http and
  * HLS from a server on 127.0.0.1 that can hang, refuse ranges and break off. */

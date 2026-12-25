@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Keyboard avoidance: the windows APK's keyboard activities (apks/windows/) get a 200 dp IME
 inset over a 30 dp navigation bar, then lose it; each logs what its content sees ("keyboard: <name>
 ime nav size field"):

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package dev.dine.framework.platform;
 
 import android.atl.ATLTestHooks;

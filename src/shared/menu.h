@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_MENU_H
 #define SHARED_MENU_H
 

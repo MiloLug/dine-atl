@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package android.graphics;
 
 import android.content.res.AssetManager;

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_SPEECH_SERVICE_H
 #define SHARED_SPEECH_SERVICE_H
 

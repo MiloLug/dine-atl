@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The mixer gtk's and the phone's voices share, on sounds of known samples: what a mix writes for
  * each voice's gains, rate, loops, pause and stop, up to a sound's last frame; several voices summed;
  * mono and surround sounds mixed to stereo; the slots running out; a sound unloaded under a voice. */

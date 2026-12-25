@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """demo_app (third-party, docs/first-run.md): the first layout's view tree vs the golden, also at 480
 dpi, where sp, dp and px differ. Its frame is Theme.DeviceDefault's: its minSdk, 19, is below ATL's level."""
 

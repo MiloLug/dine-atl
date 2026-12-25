@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_DEVICE_HOOKS_H
 #define SHARED_DEVICE_HOOKS_H
 

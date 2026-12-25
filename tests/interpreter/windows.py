@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The windows APK (apks/windows/).
 
 Headless, under -c: a window's brightness, keep-screen-on, exclusion rect and FLAG_FULLSCREEN reach

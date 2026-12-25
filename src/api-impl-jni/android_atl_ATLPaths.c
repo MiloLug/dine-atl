@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include "defines.h"
 #include "util.h"
 

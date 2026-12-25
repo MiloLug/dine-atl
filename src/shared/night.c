@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <pthread.h>
 
 #include "src/api-impl-jni/defines.h"

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* atl_fd_path: a regular file's path; NULL for a pipe, a directory, a deleted file and one whose
  * name now belongs to another file. */
 

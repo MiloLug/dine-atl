@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #import <UIKit/UIKit.h>
 
 #include <stdio.h>

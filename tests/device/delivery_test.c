@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The device slot's delivery thread on a fake VM: one attach, as a daemon in
  * ThreadGroup.mainThreadGroup; every run on that thread, in a local frame, in signal order, and
  * followed by an exception check; one run for the signals before it starts, another for a signal
