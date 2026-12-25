@@ -1,3 +1,5 @@
+/* Portions Copyright (C) 2006 The Android Open Source Project, from core/res/AndroidManifest.xml at
+ * android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md. */
 package android.content.pm;
 
 import java.util.HashMap;
@@ -8,6 +10,7 @@ import java.util.HashMap;
 final class PlatformPermissions {
 	private PlatformPermissions() {}
 
+	/* Copyright (C) 2006 The Android Open Source Project: AndroidManifest.xml's protection levels */
 	// name, PermissionInfo.PROTECTION_*
 	private static final Object[] TABLE = {
 		"android.intent.category.MASTER_CLEAR.permission.C2D_MESSAGE", 2,

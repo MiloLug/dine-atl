@@ -1,3 +1,6 @@
+/* Portions Copyright 2006 The Android Open Source Project, Copyright 2012 Google Inc., from
+ * Skia's src/core/SkPath.cpp and SkRRect.cpp at android-security-10.0.0_r75, BSD
+ * 3-Clause License (LICENSE-SKIA.txt); see doc/AOSP.md. */
 #include <graphene.h>
 #include <math.h>
 #include <stdlib.h>
@@ -91,6 +94,7 @@ void path_move_to(struct gfx_path *path, float x, float y)
 	path->move_y = y;
 }
 
+/* Copyright 2006 The Android Open Source Project, Skia: SkPath::injectMoveToIfNeeded */
 // Skia's: a segment starts a contour at (0, 0) in an empty path, at the closed one's start after a close
 static void start_segment(struct gfx_path *path)
 {
@@ -138,6 +142,7 @@ static void arc_segments(struct gfx_path *path, float cx, float cy, float rx, fl
 	}
 }
 
+/* Copyright 2006 The Android Open Source Project, Skia: SkPath::arcTo */
 // an arc of up to a whole turn; false when the oval is inverted and nothing was added
 static bool arc(struct gfx_path *path, float left, float top, float right, float bottom, float start, float sweep, bool force_move_to)
 {
@@ -193,6 +198,7 @@ void path_add_oval(struct gfx_path *path, float left, float top, float right, fl
 		path_close(path);
 }
 
+/* Copyright 2012 Google Inc., Skia: SkRRect::scaleRadii */
 void path_fit_round_rect_radii(float width, float height, float r[8])
 {
 	// a corner with a radius of 0 or less is square, and takes no room from its neighbours
@@ -239,6 +245,7 @@ void path_add_round_rect(struct gfx_path *path, float left, float top, float rig
 	path_close(path);
 }
 
+/* Copyright 2006 The Android Open Source Project, Skia: SkPathPriv::CreateDrawArcPath */
 void path_add_draw_arc(struct gfx_path *path, float left, float top, float right, float bottom, float start, float sweep, bool use_center)
 {
 	if (!sweep || right <= left || bottom <= top) // SkCanvas::drawArc draws nothing

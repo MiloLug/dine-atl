@@ -1,5 +1,7 @@
 /* Portions Copyright (C) 2006 The Android Open Source Project, from graphics/java/android/graphics/Bitmap.java
- * at android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md. */
+ * at android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md.
+ * Portions Copyright 2010 Google Inc., from Skia's src/core/SkImageInfo.cpp at the same tag, BSD 3-Clause License
+ * (LICENSE-SKIA.txt). */
 package android.graphics;
 
 import android.os.Parcelable;

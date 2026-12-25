@@ -1,3 +1,6 @@
+/* Portions Copyright (C) 2008 The Android Open Source Project, from
+ * core/jni/android_hardware_SensorManager.cpp at android-security-10.0.0_r75, Apache License 2.0; see
+ * doc/AOSP.md. */
 #include <stdlib.h>
 
 #include "src/api-impl-jni/defines.h"
@@ -13,6 +16,7 @@
 #define TAKE android_hardware_SystemSensorManager_BaseEventQueue_TAKE
 _Static_assert(android_hardware_SystemSensorManager_BaseEventQueue_VALUES == SENSOR_SERVICE_VALUES, "BaseEventQueue.VALUES is the service's");
 
+/* Copyright (C) 2008 The Android Open Source Project: SensorManager.cpp's translateNativeSensorToJavaSensor */
 JNIEXPORT jboolean JNICALL Java_android_hardware_SystemSensorManager_nativeGetSensorAtIndex(JNIEnv *env, jclass class, jobject java_sensor, jint index)
 {
 	const struct device_sensor *sensors;

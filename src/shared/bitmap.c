@@ -1,3 +1,5 @@
+/* Portions Copyright 2018 Google Inc., from Skia's src/opts/SkRasterPipeline_opts.h at
+ * android-security-10.0.0_r75, BSD 3-Clause License (LICENSE-SKIA.txt); see doc/AOSP.md. */
 #include <math.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -7,6 +9,7 @@
 
 #include "bitmap.h"
 
+/* Copyright 2018 Google Inc., Skia: SkRasterPipeline's 565 and 4444 stages, to quantize4 */
 /* Android 10's Skia stores RGB_565 and ARGB_4444 through its lowp raster pipeline: a write rounds
  * 8 bits down to the stored ones, a read repeats their bits (SkRasterPipeline_opts.h store_565,
  * from_565). The words keep the expanded value, so reads need nothing. */

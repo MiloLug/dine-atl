@@ -1,3 +1,6 @@
+/* Portions Copyright (C) 2007 The Android Open Source Project, from frameworks/av
+ * media/libmedia/include/media/mediaplayer.h and system/core libutils/binder/include/utils/Errors.h
+ * at android-16.0.0_r4, Apache License 2.0; see doc/AOSP.md. */
 #ifndef SHARED_MEDIA_PLAYER_SERVICE_H
 #define SHARED_MEDIA_PLAYER_SERVICE_H
 
@@ -13,6 +16,7 @@
 
 struct atl_app;
 
+/* Copyright (C) 2007 The Android Open Source Project: Errors.h */
 // AOSP's status_t values, which reach apps as MediaPlayer's errors: the same on every host
 enum media_player_status {
 	MEDIA_PLAYER_OK = 0,
@@ -23,6 +27,7 @@ enum media_player_status {
 	MEDIA_PLAYER_FAILED = INT32_MIN, // UNKNOWN_ERROR
 };
 
+/* Copyright (C) 2007 The Android Open Source Project: mediaplayer.h */
 // media_player_states
 enum media_player_state {
 	MEDIA_PLAYER_STATE_ERROR = 0,
@@ -36,6 +41,7 @@ enum media_player_state {
 	MEDIA_PLAYER_STATE_COMPLETE = 1 << 7,
 };
 
+/* Copyright (C) 2007 The Android Open Source Project: mediaplayer.h */
 // media_event_type, as MediaPlayer's EventHandler takes them
 enum media_player_message_what {
 	MEDIA_PLAYER_MSG_PREPARED = 1,

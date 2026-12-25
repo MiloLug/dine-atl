@@ -1,3 +1,6 @@
+/* Portions Copyright (C) 2006 The Android Open Source Project, from
+ * graphics/java/android/graphics/RegionIterator.java at android-security-10.0.0_r75, Apache License
+ * 2.0; see doc/AOSP.md. */
 package android.graphics;
 
 /* The region's rects as they were when the iterator was made, as SkRegion::Iterator's copy. */
@@ -9,6 +12,7 @@ public class RegionIterator {
 		rects = region.atlRects();
 	}
 
+	/* Copyright (C) 2006 The Android Open Source Project: RegionIterator.next */
 	public final boolean next(Rect r) {
 		if (r == null)
 			throw new NullPointerException("The Rect must be provided");

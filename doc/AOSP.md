@@ -4,7 +4,7 @@ Code ported from AOSP, mostly its `platform/frameworks/base`, stays under AOSP's
 (`LICENSE-APACHE-2.0.txt`), next to ATL's GPLv3 (`LICENSE.txt`). This file lists what this fork
 ports and where it came from, for the notices a distribution must carry; `NOTICE-AOSP.txt` is the
 attribution notice of frameworks/base's NOTICE file that the license's section 4(d) asks a
-distribution to carry.
+distribution to carry. Parts from Skia (`external/skia`) are under its BSD license, `LICENSE-SKIA.txt`.
 
 - A whole-file copy keeps AOSP's header, which also names the AOSP file and tag and says whether
   it is modified.
@@ -704,6 +704,15 @@ name another project.
 | `net/nsd/NsdServiceInfo.java` | `core/java/android/net/nsd/NsdServiceInfo.java` | the whole file, unchanged |
 | `net/wifi/SupplicantState.java` | `wifi/java/android/net/wifi/SupplicantState.java` | the whole file, unchanged |
 | `telephony/JapanesePhoneNumberFormatter.java` | `telephony/java/android/telephony/JapanesePhoneNumberFormatter.java` | the whole file, unchanged |
+| `src/shared/insets.c` | `services/core/java/com/android/server/wm/DisplayContent.java` | `edge_spans`: the exclusion limit used up from the bottom (`addToGlobalAndConsumeLimit`) |
+| `src/shared/upcall.c` | `core/java/android/os/MessageQueue.java` | `atl_upcall_looper_message_due`: `next`'s walk past a sync barrier |
+| `src/shared/path.c` | `external/skia`: `src/core/SkPath.cpp`, `SkRRect.cpp` | `arc`, `start_segment`, `path_fit_round_rect_radii`, `path_add_draw_arc` |
+| `src/shared/matrix.h` | `external/skia`: `src/core/SkMatrix.cpp`, `SkMath.cpp` | `matrix_init_rotate`: the rotation about a point, the snap of a small sine or cosine to 0 |
+| `src/shared/bitmap.c` | `external/skia`: `src/opts/SkRasterPipeline_opts.h` | the rounding of RGB_565 and ARGB_4444, and back |
+| `src/shared/region.c` | `core/jni/android/graphics/Region.cpp` | `region_scale` |
+| `src/shared/android_hardware_SystemSensorManager.c` | `core/jni/android_hardware_SensorManager.cpp` | `nativeGetSensorAtIndex`: the fields it fills |
+| `src/shared/media_player_service.h` | `frameworks/av` at `android-16.0.0_r4`: `media/libmedia/include/media/mediaplayer.h`; `system/core` at the same tag: `libutils/binder/include/utils/Errors.h` | the values of the status, state, event and error enums |
+| `graphics/RegionIterator.java` | `graphics/java/android/graphics/RegionIterator.java` | the public API and `next` |
 
 `res/framework-res/ids.txt` lists the names of AOSP's resources with their ids, in the format of
 `aapt2 link --emit-ids`; that format has no comments, so this is its notice. The build compares the linked
@@ -716,5 +725,5 @@ curl -s "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/a
   | python3 -I -c 'import sys, xml.etree.ElementTree as E; a = "{http://schemas.android.com/apk/res/android}"; levels = {"normal": 0, "dangerous": 1, "signature": 2}; perms = sorted((p.get(a + "name"), levels[p.get(a + "protectionLevel", "normal").split("|")[0]]) for p in E.parse(sys.stdin).getroot().iter("permission")); print("\n".join("\t\t\"%s\", %d," % p for p in perms))'
 ```
 
-Open: Dine's app bundle carries `api-impl.jar` without these notices, `NOTICE-AOSP.txt` or the
-Apache text.
+Open: Dine's app bundle carries `api-impl.jar` and the native library without these notices,
+`NOTICE-AOSP.txt`, `LICENSE-SKIA.txt` or the Apache text.

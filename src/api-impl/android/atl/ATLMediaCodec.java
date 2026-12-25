@@ -1,3 +1,6 @@
+/* Portions Copyright (C) 2018 The Android Open Source Project, from frameworks/av
+ * media/codec2/components/opus/C2SoftOpusDec.cpp at android-17.0.0_r2, Apache License 2.0; see
+ * doc/AOSP.md. */
 package android.atl;
 
 import java.nio.ByteBuffer;
@@ -60,6 +63,7 @@ public final class ATLMediaCodec {
 		return codec;
 	}
 
+	/* Copyright (C) 2018 The Android Open Source Project: C2SoftOpusDec.cpp's ns_to_samples */
 	private static int opusFrames(ByteBuffer ns) {
 		long frames = ns.duplicate().order(ByteOrder.nativeOrder()).getLong() * OPUS_RATE / 1000000000;
 		return frames >= 0 && frames <= Integer.MAX_VALUE ? (int)frames : 0;
@@ -94,6 +98,7 @@ public final class ATLMediaCodec {
 		return codec != 0;
 	}
 
+	/* Copyright (C) 2018 The Android Open Source Project: C2SoftOpusDec.cpp's pre-skip after a flush */
 	/** Sends the bytes between packet's position and limit: OK, WAIT or FAILED. */
 	public int send(ByteBuffer packet, long pts_us) {
 		int result = nativeSend(codec, packet, packet.position(), packet.remaining(), pts_us);
@@ -104,6 +109,7 @@ public final class ATLMediaCodec {
 		return result;
 	}
 
+	/* Copyright (C) 2018 The Android Open Source Project: C2SoftOpusDec.cpp's dropped samples */
 	/** Puts frames at the start of pcm: OK, WAIT, END or FAILED. */
 	public int receive(ByteBuffer pcm) {
 		for (;;) {

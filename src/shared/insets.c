@@ -1,3 +1,6 @@
+/* Portions Copyright (C) 2012 The Android Open Source Project, from
+ * services/core/java/com/android/server/wm/DisplayContent.java at android-security-10.0.0_r75, Apache
+ * License 2.0; see doc/AOSP.md. */
 #include <math.h>
 #include <pthread.h>
 #include <stdlib.h>
@@ -46,6 +49,7 @@ static int span_compare(const void *a, const void *b)
 	return d < 0 ? -1 : d > 0;
 }
 
+/* Copyright (C) 2012 The Android Open Source Project: DisplayContent.addToGlobalAndConsumeLimit */
 /* The rects' vertical extents within the strip [left, right) between top and bottom, merged, in dp,
  * cut to the limit from the bottom up. */
 static int edge_spans(const int *rects, int n_rects, int left, int right, int top, int bottom, struct atl_span *out)

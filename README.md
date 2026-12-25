@@ -92,6 +92,7 @@ Code by others keeps the license its header or folder states:
 - upstream ATL code: the GNU GPL version 3 (`LICENSE.txt`);
 - AOSP code: the Apache License 2.0 (`LICENSE-APACHE-2.0.txt`, `NOTICE-AOSP.txt`); the fork's own
   ports are listed in `doc/AOSP.md`;
+- parts of Skia, in the files that `doc/AOSP.md` names: the BSD 3-Clause License (`LICENSE-SKIA.txt`);
 - TagSoup (`src/api-impl/org/ccil/cowan/tagsoup/`): the Apache License 2.0;
 - the Wayland protocol XML in `protocol/`: the notice in each file;
 - the UnifiedPush D-Bus XML in `src/backends/system/desktop-linux/`: the GNU LGPL, as its header

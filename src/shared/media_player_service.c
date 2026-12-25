@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: MIT */
+/* Portions Copyright (C) 2006, 2008 and 2010 The Android Open Source Project, from frameworks/av
+ * media/libmedia/mediaplayer.cpp, media/libmediaplayerservice/MediaPlayerService.cpp and
+ * nuplayer/NuPlayerDriver.cpp at android-16.0.0_r4, Apache License 2.0; see doc/AOSP.md. */
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -433,6 +436,7 @@ static bool in(const struct media_service_player *player, int states)
 
 #define STARTABLE (MEDIA_PLAYER_STATE_PREPARED | MEDIA_PLAYER_STATE_PAUSED | MEDIA_PLAYER_STATE_COMPLETE)
 
+/* Copyright (C) 2008 The Android Open Source Project: MediaPlayerService::Client::notify */
 static void start_as_next(struct media_service_player *player)
 {
 	if (!take_turn(player))
@@ -474,6 +478,7 @@ bool media_player_service_next(struct media_service_player *player, struct media
 	return any;
 }
 
+/* Copyright (C) 2006 The Android Open Source Project: MediaPlayer::setDataSource */
 int media_player_service_set_source(struct media_service_player *player)
 {
 	if (!enter(player))
@@ -485,6 +490,7 @@ int media_player_service_set_source(struct media_service_player *player)
 	return leave(player, MEDIA_PLAYER_OK);
 }
 
+/* Copyright (C) 2006 The Android Open Source Project: MediaPlayer::prepare, prepareAsync_l */
 int media_player_service_prepare(struct media_service_player *player, bool sync, uint64_t *prepare, bool *wants_source)
 {
 	*prepare = 0;
@@ -555,6 +561,7 @@ int media_player_service_wait(struct media_service_player *player, uint64_t prep
 	return status;
 }
 
+/* Copyright (C) 2006 The Android Open Source Project: MediaPlayer::start */
 int media_player_service_start(struct media_service_player *player)
 {
 	if (!enter(player))
@@ -568,6 +575,7 @@ int media_player_service_start(struct media_service_player *player)
 	return leave(player, MEDIA_PLAYER_OK);
 }
 
+/* Copyright (C) 2006 The Android Open Source Project: MediaPlayer::stop */
 int media_player_service_stop(struct media_service_player *player)
 {
 	if (!enter(player))
@@ -582,6 +590,7 @@ int media_player_service_stop(struct media_service_player *player)
 	return leave(player, MEDIA_PLAYER_OK);
 }
 
+/* Copyright (C) 2006 The Android Open Source Project: MediaPlayer::pause */
 int media_player_service_pause(struct media_service_player *player)
 {
 	if (!enter(player))
@@ -595,6 +604,7 @@ int media_player_service_pause(struct media_service_player *player)
 	return leave(player, MEDIA_PLAYER_OK);
 }
 
+/* Copyright (C) 2006 The Android Open Source Project: MediaPlayer::seekTo_l */
 int media_player_service_seek(struct media_service_player *player, int ms, enum media_player_seek_mode mode)
 {
 	if (!enter(player))
@@ -623,6 +633,7 @@ int media_player_service_reset(struct media_service_player *player)
 	return leave(player, MEDIA_PLAYER_OK);
 }
 
+/* Copyright (C) 2006 and 2010 The Android Open Source Project: MediaPlayer and NuPlayerDriver::setPlaybackSettings */
 int media_player_service_set_speed(struct media_service_player *player, float speed, float pitch)
 {
 	if (!(speed == 0 || (speed >= MEDIA_PLAYER_MIN_SPEED && speed <= MEDIA_PLAYER_MAX_SPEED)) || pitch != 1)
@@ -690,6 +701,7 @@ int media_player_service_duration(struct media_service_player *player, int *ms)
 	return known ? MEDIA_PLAYER_OK : MEDIA_PLAYER_INVALID_OPERATION;
 }
 
+/* Copyright (C) 2006 The Android Open Source Project: MediaPlayer::setNextMediaPlayer */
 int media_player_service_set_next(struct media_service_player *player, struct media_service_player *next)
 {
 	pthread_mutex_lock(&lock);
