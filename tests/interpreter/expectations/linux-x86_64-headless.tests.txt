@@ -45,6 +45,7 @@ dialog:view-tap
 dialog:watch
 draw:main
 frames:main
+jit:main
 keyboard:dialogbottom
 keyboard:dialogmodes
 keyboard:dialogover

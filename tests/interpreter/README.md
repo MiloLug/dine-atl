@@ -70,8 +70,9 @@ SCENARIOS = [
 ```
 
 - A row is `<module>:<scenario>` (`nav:main`), one ATL process with its own `DINE_PREFIX`.
-- `Start(apk, activity, dpi=None, back=False, env={}, vm_args=(), wrap=())`: `back` is `-b`
-  (minimize before the start), `vm_args` go to ART as `-X` options, `wrap` comes before ATL's argv
+- `Start(apk, activity, dpi=None, back=False, env={}, vm_args=(), jit=False, wrap=())`: `back` is `-b`
+  (minimize before the start), `vm_args` go to ART as `-X` options, `jit` leaves out the
+  `-X -Xint` every other row starts with, `wrap` comes before ATL's argv
   (`dbus-run-session --config-file=… --`).
 - `lines` are the line classes `expect` and `seek` see: a prefix, a compiled regex searched in the
   line, or `tag(name)`, the app's log lines with that log tag; `viewtree: end` is always one of them. A line's log prefix (`I/nav     (1234): `) is
