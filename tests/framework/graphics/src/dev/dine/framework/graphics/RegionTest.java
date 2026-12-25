@@ -295,6 +295,152 @@ public class RegionTest extends TestCase {
 		assertEquals(new Region(0, 0, 10, 10), region);
 	}
 
+	public void testSetPathOfPointsThatAreNoNumbers() {
+		float inf = Float.POSITIVE_INFINITY;
+		Path path = new Path();
+		path.addRect(5, -inf, inf, inf, Path.Direction.CW);
+		path.moveTo(1, 1);
+		path.lineTo(Float.NaN, Float.NaN);
+		path.lineTo(3, 1);
+		path.lineTo(3, 3);
+		path.lineTo(1, 3);
+		Region region = new Region();
+		assertTrue(region.setPath(path, new Region(0, 0, 10, 4)));
+		Region expected = new Region(5, 0, 10, 4);
+		expected.op(1, 1, 3, 3, Region.Op.UNION);
+		assertEquals(expected, region);
+	}
+
+	public void testSetPathOfFarSlantedEdges() {
+		float[] far = {1e18f, Float.POSITIVE_INFINITY};
+		for (float f : far) {
+			Path down = new Path(), up = new Path();
+			down.lineTo(f, f);
+			down.lineTo(0, f);
+			up.moveTo(0, f);
+			up.lineTo(f, f);
+			up.lineTo(0, 0);
+			for (Path path : new Path[] {down, up}) {
+				Region region = new Region();
+				assertTrue(region.setPath(path, new Region(0, 0, 4, 4)));
+				assertPixels(region,
+				             "#...",
+				             "##..",
+				             "###.",
+				             "####");
+			}
+		}
+	}
+
+	// edges that go through a side of the clip, down to each side
+	public void testSetPathThroughTheSidesOfTheClip() {
+		Path path = new Path();
+		path.moveTo(3, -7);
+		path.lineTo(13, 3);
+		path.lineTo(3, 13);
+		path.lineTo(-7, 3);
+		Region whole = new Region(), region = new Region();
+		assertTrue(whole.setPath(path, new Region(-20, -20, 20, 20)));
+		for (int left = -8; left < 14; left += 3) {
+			Region clip = new Region(left, -4, left + 3, 11);
+			region.setPath(path, clip);
+			clip.op(whole, Region.Op.INTERSECT);
+			assertEquals("from " + left, clip, region);
+		}
+	}
+
+	public void testSetPathIntoItsOwnClip() {
+		Region region = new Region(0, 0, 4, 4);
+		region.op(6, 0, 10, 4, Region.Op.UNION);
+		Path path = new Path();
+		path.addRect(-5, 1, 8, 3, Path.Direction.CW);
+		assertTrue(region.setPath(path, region));
+		assertPixels(region,
+		             "..........",
+		             "####..##..",
+		             "####..##..",
+		             "..........");
+	}
+
+	public void testSetPathWindingFromOutsideTheClip() {
+		Path path = new Path();
+		path.addRect(-9, 0, 20, 4, Path.Direction.CW);
+		path.addRect(-5, 1, 20, 3, Path.Direction.CCW);
+		path.addRect(-5, 2, 1, 3, Path.Direction.CW);
+		Region region = new Region();
+		assertTrue(region.setPath(path, new Region(0, 0, 3, 5)));
+		assertPixels(region,
+		             "###",
+		             "...",
+		             "#..",
+		             "###",
+		             "...");
+	}
+
+	// a triangle, its slanted edge from the origin
+	private static Path triangle(float f) {
+		Path path = new Path();
+		path.lineTo(f, f);
+		path.lineTo(0, f);
+		path.close();
+		return path;
+	}
+
+	// a slanted edge makes a band per row: without a limit these run out of memory
+	public void testPathOpOfFarSlantedEdges() {
+		for (float f : new float[] {2e9f, Float.POSITIVE_INFINITY}) {
+			Path square = new Path(), result = new Path();
+			square.addRect(0, 0, 4, 4, Path.Direction.CW);
+			assertTrue(result.op(triangle(f), square, Path.Op.INTERSECT));
+			Region region = new Region();
+			assertTrue(region.setPath(result, new Region(0, 0, 10, 10)));
+			assertPixels(region,
+			             "#....",
+			             "##...",
+			             "###..",
+			             "####.",
+			             ".....");
+		}
+	}
+
+	public void testSetPathWithoutClipLimitsOnlySlantedEdges() {
+		Region region = new Region();
+		assertTrue(region.setPath(triangle(2e9f), null));
+		assertEquals(new Rect(0, 0, 1 << 20, 1 << 20), region.getBounds());
+
+		Path path = new Path();
+		path.addRect(0, -1e7f, 10, 1e7f, Path.Direction.CW);
+		assertTrue(region.setPath(path, null));
+		assertEquals(new Region(0, -10000000, 10, 10000000), region);
+		path.addPath(triangle(100), 20, 0);
+		assertTrue(region.setPath(path, null));
+		assertEquals(new Rect(0, -10000000, 120, 10000000), region.getBounds());
+	}
+
+	// so many that a scan of every edge in every row outlasts the suite's timeout
+	public void testSetPathOfATallPathWithManyEdges() {
+		Path path = new Path();
+		for (int i = 0; i <= 1000000; i++)
+			path.lineTo(10 + i % 2, i);
+		path.lineTo(0, 1000000);
+		Region region = new Region();
+		assertTrue(region.setPath(path, new Region(0, 0, 20, 1000000)));
+		assertTrue(region.contains(9, 500000));
+		assertFalse(region.contains(11, 500000));
+	}
+
+	public void testSetPathOfManyEdgesMostlyBesideTheClip() {
+		Path path = new Path();
+		path.moveTo(10, 0);
+		for (int i = 0; i < 20001; i++)
+			path.lineTo(i % 2 == 0 ? 1e6f : 10, i % 2 == 0 ? 1e6f + i : 0);
+		path.lineTo(10, 1e6f);
+		Region region = new Region();
+		assertTrue(region.setPath(path, new Region(0, 0, 20, 1000000)));
+		assertTrue(region.contains(15, 500000));
+		assertFalse(region.contains(5, 500000));
+	}
+
 	public void testOpsOfTwoOperandsKeepTheirOrder() {
 		Region left = new Region(0, 0, 10, 10), right = new Region(5, 0, 20, 10), out = new Region();
 		assertTrue(out.op(left, right, Region.Op.DIFFERENCE));

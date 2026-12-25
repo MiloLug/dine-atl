@@ -10,8 +10,8 @@
 #include "input.h"
 #include "upcall.h"
 
-#define SOURCE_TOUCHSCREEN  0x1002
 #define SOURCE_KEYBOARD     0x101
+#define SOURCE_TOUCHSCREEN  0x1002
 #define VIRTUAL_KEYBOARD    (-1)
 #define KEY_FLAG_CANCELED   0x20
 
@@ -21,18 +21,19 @@
 static jobject motion_event_new(JNIEnv *env, const struct atl_touch *touch)
 {
 	jint ids[ATL_POINTERS_MAX];
-	jfloat coords[ATL_POINTERS_MAX * 4]; // x y raw_x raw_y; the window's origin is the screen's
+	jfloat positions[ATL_POINTERS_MAX * 4]; // x, y, raw x, raw y; the window's origin is the screen's
 	for (int i = 0; i < touch->count; i++) {
-		ids[i] = touch->pointers[i].id;
-		coords[i * 4] = coords[i * 4 + 2] = touch->pointers[i].x;
-		coords[i * 4 + 1] = coords[i * 4 + 3] = touch->pointers[i].y;
+		const struct atl_pointer *pointer = &touch->pointers[i];
+		ids[i] = pointer->id;
+		positions[i * 4] = positions[i * 4 + 2] = pointer->x;
+		positions[i * 4 + 1] = positions[i * 4 + 3] = pointer->y;
 	}
-	jintArray ids_array = (*env)->NewIntArray(env, touch->count);
-	jfloatArray coords_array = (*env)->NewFloatArray(env, touch->count * 4);
-	(*env)->SetIntArrayRegion(env, ids_array, 0, touch->count, ids);
-	(*env)->SetFloatArrayRegion(env, coords_array, 0, touch->count * 4, coords);
-	return jc_MotionEvent_new_pointers(env, SOURCE_TOUCHSCREEN, touch->action, (jlong)touch->down_time,
-	                                   (jlong)touch->time, ids_array, coords_array);
+	jintArray id_array = (*env)->NewIntArray(env, touch->count);
+	(*env)->SetIntArrayRegion(env, id_array, 0, touch->count, ids);
+	jfloatArray position_array = (*env)->NewFloatArray(env, touch->count * 4);
+	(*env)->SetFloatArrayRegion(env, position_array, 0, touch->count * 4, positions);
+	return jc_MotionEvent_new_pointers(env, SOURCE_TOUCHSCREEN, touch->action, (jlong)touch->down_time, (jlong)touch->time,
+	                                   id_array, position_array);
 }
 
 // one of ATLInput's static methods

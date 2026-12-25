@@ -1,11 +1,14 @@
 /* The desktop-linux backend's IIO accelerometer on a fake sysfs tree (IIO_DEVICES): found past an
  * incomplete device, with its name, scale and range; its values negated and turned by the mount
- * matrix; its timer at the period, gone after the stop. */
+ * matrix; its timer at the period, gone after the stop. A device without a matrix, with offsets,
+ * under a locale with a decimal comma. The backend looks once per process, so each has its own. */
 
 #include <glib.h>
 #include <glib/gstdio.h>
+#include <locale.h>
 #include <math.h>
 #include <stdio.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "src/shared/upcall.h"
@@ -79,10 +82,8 @@ static bool near(float a, float b)
 	return fabsf(a - b) < 1e-4f;
 }
 
-int main(void)
+static void with_matrix(void)
 {
-	alarm(30);
-	remove_tree(IIO_DEVICES);
 	put("iio:device0", "in_accel_x_raw", "5\n"); // no scale or mount matrix
 	put("iio:device1", "name", "test-accel\n");
 	put("iio:device1", "in_accel_x_raw", "100\n");
@@ -91,6 +92,12 @@ int main(void)
 	put("iio:device1", "in_accel_scale", "0.010000\n");
 	put("iio:device1", "in_mount_matrix", "0, 1, 0; -1, 0, 0; 0, 0, 1\n");
 	put("iio:device1", "scan_elements/in_accel_x_type", "le:s12/16>>4\n");
+
+	put("iio:device2", "name", "second-accel\n");
+	put("iio:device2", "in_accel_x_raw", "1\n");
+	put("iio:device2", "in_accel_y_raw", "1\n");
+	put("iio:device2", "in_accel_z_raw", "1\n");
+	put("iio:device2", "in_accel_scale", "1\n");
 
 	const struct device_sensor *list;
 	check(device_sensors_list(&list) == 1, "one accelerometer");
@@ -114,8 +121,57 @@ int main(void)
 	events = 0;
 	run_for(100);
 	check(events == 0, "no events after the stop");
+}
 
+static void without_matrix(void)
+{
+	if (!setlocale(LC_ALL, "uk_UA.utf8"))
+		printf("no uk_UA.utf8: the decimal comma isn't tested\n");
+	put("iio:device0", "in_accel_x_raw", "100\n");
+	put("iio:device0", "in_accel_y_raw", "-200\n");
+	put("iio:device0", "in_accel_z_raw", "300\n");
+	put("iio:device0", "in_accel_scale", "0.010000\n");
+	put("iio:device0", "in_accel_offset", "10\n");
+	put("iio:device0", "in_accel_x_offset", "-50\n");
+
+	const struct device_sensor *list;
+	check(device_sensors_list(&list) == 1, "an accelerometer without a mount matrix");
+	check(list[0].name && *list[0].name && near(list[0].resolution, 0.01f) && list[0].max_range == 0, "a fixed name, no range");
+	device_sensors_start(0, 10000);
+	run_for(100);
+	check(events && near(last[0], -0.5f) && near(last[1], 1.9f) && near(last[2], -3.1f), "offsets added, the axes as they are");
+
+	put("iio:device0", "in_accel_y_raw", "");
+	run_for(50);
+	events = 0;
+	run_for(50);
+	check(events == 0, "no event for a sample that can't be read");
+	put("iio:device0", "in_accel_y_raw", "0\n");
+	run_for(50);
+	check(events && near(last[1], -0.1f), "the stream goes on");
+}
+
+static void run(void (*test)(void))
+{
 	remove_tree(IIO_DEVICES);
+	fflush(stdout);
+	pid_t child = fork();
+	if (!child) {
+		alarm(15);
+		test();
+		fflush(stdout);
+		_exit(failures != 0);
+	}
+	int status;
+	if (child < 0 || waitpid(child, &status, 0) != child || status)
+		failures++;
+	remove_tree(IIO_DEVICES);
+}
+
+int main(void)
+{
+	run(with_matrix);
+	run(without_matrix);
 	printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
 	return failures ? 1 : 0;
 }

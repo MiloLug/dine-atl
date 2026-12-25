@@ -29,6 +29,10 @@ void bitmap_changed(struct gfx_bitmap *bitmap);
 /* A copy of src's words, src's own pixels for a draw of src into itself. */
 struct gfx_bitmap *bitmap_snapshot(const struct gfx_bitmap *src);
 
+/* What a draw of src into dst paints: the part of dst that src's part inside the bitmap maps to.
+ * False: nothing. */
+bool bitmap_painted_rect(const struct gfx_bitmap *bitmap, const struct gfx_rect *src, const struct gfx_rect *dst, struct gfx_rect *painted);
+
 /* AndroidBitmap_lockPixels' buffer: the pixels in the config's NDK format (ARGB_8888: R, G, B, A
  * bytes, premultiplied; RGBA_F16 halves), rows row_bytes apart; unpack writes them back. */
 void bitmap_pack(const struct gfx_bitmap *bitmap, uint8_t *dst, int row_bytes);

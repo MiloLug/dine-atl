@@ -388,6 +388,13 @@ void record_op_cache_free(void *cache)
 	CGImageRelease(cache);
 }
 
+// rect grown to the whole device pixels it touches
+static CGRect on_device_pixels(CGContextRef context, CGRect rect)
+{
+	CGAffineTransform ctm = CGContextGetCTM(context);
+	return CGRectApplyAffineTransform(CGRectIntegral(CGRectApplyAffineTransform(rect, ctm)), CGAffineTransformInvert(ctm));
+}
+
 static void draw_op(CGContextRef context, const struct op *op, CGFloat scale, bool live)
 {
 	const float *a = op->args;
@@ -444,27 +451,33 @@ static void draw_op(CGContextRef context, const struct op *op, CGFloat scale, bo
 	case OP_BITMAP: {
 		float alpha = (op->paint.color >> 24) / 255.f;
 		CGImageRef image = bitmap_op_image(op, live, &alpha);
-		if (!image || a[2] == a[0] || a[3] == a[1]) {
+		struct gfx_rect painted;
+		if (!image || !bitmap_painted_rect(op->bitmap, &(struct gfx_rect){a[0], a[1], a[2], a[3]}, &(struct gfx_rect){a[4], a[5], a[6], a[7]}, &painted)) {
 			if (image)
 				CGImageRelease(image);
 			break;
 		}
-		CGRect dst = CGRectStandardize(CGRectMake(a[4], a[5], a[6] - a[4], a[7] - a[5]));
-		CGFloat xscale = dst.size.width / (a[2] - a[0]), yscale = dst.size.height / (a[3] - a[1]);
-		CGRect whole = CGRectMake(dst.origin.x - a[0] * xscale, dst.origin.y - a[1] * yscale,
-		                          CGImageGetWidth(image) * xscale, CGImageGetHeight(image) * yscale);
-		CGContextClipToRect(context, dst);
+		CGRect dst = CGRectMake(painted.left, painted.top, painted.right - painted.left, painted.bottom - painted.top);
+		CGRect pixels = on_device_pixels(context, dst); // a mask's layer and fill: only the image's clip gives the edge its coverage
 		CGContextSetInterpolationQuality(context, op->paint.filter_bitmap ? kCGInterpolationLow : kCGInterpolationNone);
 		bool mask = op->bitmap->config == GFX_BITMAP_ALPHA_8; // its alpha in the paint's shader or color
-		if (mask)
-			CGContextBeginTransparencyLayerWithRect(context, dst, NULL);
-		else
+		if (mask) {
+			CGContextSaveGState(context);
+			if (op->paint.blend != GFX_BLEND_SRC_OVER) // the layer's empty pixels would erase around a rotated dst
+				CGContextClipToRect(context, dst);
+			CGContextBeginTransparencyLayerWithRect(context, pixels, NULL);
+		} else {
 			CGContextSetAlpha(context, alpha);
+		}
 		CGContextSaveGState(context);
-		// CGContextDrawImage draws y up; the layer's context is y down
-		CGContextTranslateCTM(context, 0, CGRectGetMaxY(whole) + whole.origin.y);
+		CGContextClipToRect(context, dst);
+		CGContextTranslateCTM(context, a[4], a[5]);
+		CGContextScaleCTM(context, ((CGFloat)a[6] - a[4]) / (a[2] - a[0]), ((CGFloat)a[7] - a[5]) / (a[3] - a[1]));
+		CGContextTranslateCTM(context, -a[0], -a[1]); // now in the bitmap's pixels
+		CGFloat height = CGImageGetHeight(image);
+		CGContextTranslateCTM(context, 0, height); // CGContextDrawImage's y is up
 		CGContextScaleCTM(context, 1, -1);
-		CGContextDrawImage(context, whole, image);
+		CGContextDrawImage(context, CGRectMake(0, 0, CGImageGetWidth(image), height), image);
 		CGContextRestoreGState(context);
 		if (mask) { // the shader's colors at the paint's alpha through its filter, else set_color's, where the alpha is
 			CGContextSaveGState(context);
@@ -475,10 +488,11 @@ static void draw_op(CGContextRef context, const struct op *op, CGFloat scale, bo
 				CGContextSetAlpha(context, (op->paint.color >> 24) / 255.);
 				draw_shader(context, op->paint.shader, live, op->paint.filter_bitmap);
 			} else {
-				CGContextFillRect(context, dst);
+				CGContextFillRect(context, pixels);
 			}
 			CGContextRestoreGState(context);
 			CGContextEndTransparencyLayer(context);
+			CGContextRestoreGState(context);
 		}
 		CGImageRelease(image);
 		break;

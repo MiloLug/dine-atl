@@ -34,6 +34,7 @@ media-player-service
 media-service
 media-speech
 media-voices
+ninepatch
 pointers
 shell-fd-path
 shell-hooks

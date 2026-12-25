@@ -158,9 +158,7 @@ static void draw_bitmap_op(cairo_t *cr, const void *data)
 static void cover_bitmap_op(cairo_t *cr, const void *data)
 {
 	const struct bitmap_op *op = data;
-	cairo_rectangle(cr, op->dst.left, op->dst.top, op->dst.right - op->dst.left, op->dst.bottom - op->dst.top);
-	cairo_set_source_rgb(cr, 1, 1, 1);
-	cairo_fill(cr);
+	cpainter_cover_bitmap(cr, op->bitmap, &op->src, &op->dst);
 }
 
 static uint32_t argb_of(const GdkRGBA *c)

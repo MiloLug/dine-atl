@@ -823,6 +823,13 @@ if not apple
       'test': 'tests/loop/pointers_test.c',
       'with': ['src/shared/pointers.c'],
     },
+    'ninepatch': {
+      'test': 'tests/shared/ninepatch_test.c',
+      'with': ['src/shared/ninepatch.c'],
+      'args': ['-fsanitize=address,undefined'],
+      'link_args': ['-fsanitize=address,undefined'],
+      'deps': [libm],
+    },
     'shell-fd-path': {
       'test': 'tests/shell/fd_path_test.c',
       'with': ['src/shared/fd_path.c'],
@@ -900,7 +907,7 @@ if not apple
         'with': ['src/backends/device/desktop-linux/sensors.c'],
         # the test builds a fake sysfs tree there
         'args': ['-DIIO_DEVICES="' + meson.current_build_dir() / 'iio-test' + '"'],
-        'deps': [glib, graphene, threads],
+        'deps': [glib, threads],
       },
       'device-portal': {
         'test': 'tests/device/portal_test.c',

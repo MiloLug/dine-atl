@@ -80,8 +80,13 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   one place, stops before the next and at an off);
   source `tests/device/desktop_vibrator_test.c`.
 - `device-iio`, gtk only: the `desktop-linux` backend's IIO accelerometer on a fake sysfs tree in
-  the build dir (its name, scale and range; values negated and turned by the mount matrix; the
-  timer's period and stop); source `tests/device/iio_test.c`.
+  the build dir (the first complete device by name; its name, scale and range; values negated and
+  turned by the mount matrix; the timer's period and stop; a device without a matrix or name, with
+  offsets, under a locale with a decimal comma; a sample that can't be read left out); source
+  `tests/device/iio_test.c`.
+- `ninepatch`: `ninepatch_slices` (the share of stretched sections, shared edges, empty and
+  transparent sections, an axis without a stretched one, too little room, divs out of order or
+  outside the bitmap); source `tests/shared/ninepatch_test.c`.
 - `device-portal`, gtk only: the `desktop-linux` location backend on a fake location portal on a
   private bus (one session, at EXACT while gps runs, its interval in seconds, a change while a start
   is in flight; fixes to the running providers, their time and unknown values; NotAllowed at

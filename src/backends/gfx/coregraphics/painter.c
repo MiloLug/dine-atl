@@ -297,9 +297,13 @@ static void draw_pixels(struct painter *painter, const struct op *op)
 	cover.paint.color = 0xffffffff;
 	cover.paint.shader = NULL;
 	cover.paint.filter = GFX_NO_COLOR_FILTER;
-	if (op->kind == OP_BITMAP) { // its destination rectangle
+	if (op->kind == OP_BITMAP) {
+		const float *a = op->args;
+		struct gfx_rect painted;
+		if (!bitmap_painted_rect(op->bitmap, &(struct gfx_rect){a[0], a[1], a[2], a[3]}, &(struct gfx_rect){a[4], a[5], a[6], a[7]}, &painted))
+			return;
 		cover.kind = OP_RECT;
-		memcpy(cover.args, op->args + 4, 4 * sizeof(*cover.args));
+		memcpy(cover.args, (float[]){painted.left, painted.top, painted.right, painted.bottom}, 4 * sizeof(*cover.args));
 		cover.paint.style = GFX_PAINT_FILL;
 		cover.bitmap = NULL;
 	}
@@ -327,7 +331,9 @@ void painter_draw(struct painter *painter, const struct op *op)
 	struct gfx_bitmap *own = NULL;
 	if (op->kind == OP_BITMAP && op->bitmap == painter->bitmap) // into itself: from a copy
 		drawn.bitmap = own = bitmap_snapshot(op->bitmap);
-	if (cg_blend_exact(op->paint.blend))
+	// a mask's transparency layer goes on as a whole: a mode like SRC would erase at the edge, where it is partly empty
+	bool mask_in_mode = op->kind == OP_BITMAP && op->bitmap->config == GFX_BITMAP_ALPHA_8 && op->paint.blend != GFX_BLEND_SRC_OVER;
+	if (cg_blend_exact(op->paint.blend) && !mask_in_mode)
 		cg_draw(top(painter)->context, &drawn, 1, true);
 	else
 		draw_pixels(painter, &drawn);

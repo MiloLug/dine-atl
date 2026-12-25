@@ -101,59 +101,64 @@ void ninepatch_free(struct gfx_ninepatch *ninepatch)
 	free(ninepatch);
 }
 
-struct axis {
-	float scale_fixed, scale_stretch;
-};
-
-// odd sections stretch; when they can't take up the difference, every section scales alike
-static struct axis axis(const int32_t *divs, int n, int size, float dst)
+/* The edges in dst of the n_divs + 1 sections, and in src those in the bitmap, both n_divs + 2 long:
+ * even sections are fixed, odd ones stretch. */
+static void place_sections(const int32_t *divs, int n_divs, int size, float dst_size, int *src, float *dst)
 {
-	float stretch = 0;
-	for (int i = 1; i <= n; i += 2)
-		stretch += (i == n ? size : divs[i]) - divs[i - 1];
-	float fixed = size - stretch;
-	if (stretch > 0 && dst >= fixed)
-		return (struct axis){1, (dst - fixed) / stretch};
-	if (dst < fixed)
-		return (struct axis){dst / fixed, 0};
-	float scale = size > 0 ? dst / size : 0; // nothing stretches
-	return (struct axis){scale, scale};
-}
-
-static int section_start(const int32_t *divs, int i, int size)
-{
-	int at = i ? divs[i - 1] : 0;
-	return at < 0 ? 0 : at > size ? size : at;
+	int stretched = 0;
+	src[0] = 0;
+	for (int i = 0; i <= n_divs; i++) {
+		int end = i < n_divs ? divs[i] : size;
+		src[i + 1] = end < src[i] ? src[i] : end > size ? size : end;
+		if (i & 1)
+			stretched += src[i + 1] - src[i];
+	}
+	int fixed = size - stretched;
+	double fixed_scale = 1, stretched_scale = 0;
+	if (!stretched || dst_size < fixed)
+		fixed_scale = (double)dst_size / fixed;
+	else
+		stretched_scale = ((double)dst_size - fixed) / stretched;
+	int fixed_before = 0;
+	dst[0] = 0;
+	for (int i = 0; i <= n_divs; i++) {
+		if (!(i & 1))
+			fixed_before += src[i + 1] - src[i];
+		dst[i + 1] = fixed_before * fixed_scale + (src[i + 1] - fixed_before) * stretched_scale;
+	}
 }
 
 size_t ninepatch_slices(const struct gfx_ninepatch *ninepatch, int width, int height, float dst_width, float dst_height, struct ninepatch_slice **slices)
 {
-	struct axis x = axis(ninepatch->x_divs, ninepatch->n_x_divs, width, dst_width);
-	struct axis y = axis(ninepatch->y_divs, ninepatch->n_y_divs, height, dst_height);
+	*slices = NULL;
+	if (width <= 0 || height <= 0 || !(dst_width > 0) || !(dst_height > 0))
+		return 0;
+	int columns = ninepatch->n_x_divs + 1, rows = ninepatch->n_y_divs + 1;
+	int *src_x = malloc((columns + 1) * sizeof(*src_x)), *src_y = malloc((rows + 1) * sizeof(*src_y));
+	float *dst_x = malloc((columns + 1) * sizeof(*dst_x)), *dst_y = malloc((rows + 1) * sizeof(*dst_y));
+	place_sections(ninepatch->x_divs, ninepatch->n_x_divs, width, dst_width, src_x, dst_x);
+	place_sections(ninepatch->y_divs, ninepatch->n_y_divs, height, dst_height, src_y, dst_y);
+	*slices = malloc((size_t)columns * rows * sizeof(**slices));
 	size_t n = 0;
-	*slices = malloc((ninepatch->n_x_divs + 1) * (ninepatch->n_y_divs + 1) * sizeof(**slices));
-	int color = 0;
-	float dst_top = 0;
-	for (int j = 0; j <= ninepatch->n_y_divs; j++) {
-		int top = section_start(ninepatch->y_divs, j, height), bottom = section_start(ninepatch->y_divs, j + 1, height);
-		if (j == ninepatch->n_y_divs)
-			bottom = height;
-		float dst_bottom = dst_top + (bottom - top) * (j % 2 ? y.scale_stretch : y.scale_fixed);
-		float dst_left = 0;
-		for (int i = 0; bottom > top && i <= ninepatch->n_x_divs; i++) {
-			int left = section_start(ninepatch->x_divs, i, width), right = section_start(ninepatch->x_divs, i + 1, width);
-			if (i == ninepatch->n_x_divs)
-				right = width;
-			float dst_right = dst_left + (right - left) * (i % 2 ? x.scale_stretch : x.scale_fixed);
-			if (right <= left)
+	int section = 0;
+	for (int y = 0; y < rows; y++) {
+		for (int x = 0; x < columns; x++) {
+			if (src_x[x + 1] == src_x[x] || src_y[y + 1] == src_y[y])
 				continue;
-			uint32_t c = color < ninepatch->n_colors ? ninepatch->colors[color] : NINEPATCH_NO_COLOR;
-			color++;
-			if (c != NINEPATCH_TRANSPARENT && dst_right > dst_left && dst_bottom > dst_top)
-				(*slices)[n++] = (struct ninepatch_slice){{left, top, right, bottom}, {dst_left, dst_top, dst_right, dst_bottom}, c};
-			dst_left = dst_right;
+			uint32_t color = section < ninepatch->n_colors ? ninepatch->colors[section] : NINEPATCH_NO_COLOR;
+			section++;
+			if (color == NINEPATCH_TRANSPARENT || dst_x[x + 1] <= dst_x[x] || dst_y[y + 1] <= dst_y[y])
+				continue;
+			(*slices)[n++] = (struct ninepatch_slice){
+				.src = {src_x[x], src_y[y], src_x[x + 1], src_y[y + 1]},
+				.dst = {dst_x[x], dst_y[y], dst_x[x + 1], dst_y[y + 1]},
+				.color = color,
+			};
 		}
-		dst_top = dst_bottom;
 	}
+	free(src_x);
+	free(src_y);
+	free(dst_x);
+	free(dst_y);
 	return n;
 }

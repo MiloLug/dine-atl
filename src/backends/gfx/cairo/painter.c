@@ -108,17 +108,51 @@ cairo_surface_t *cpainter_bitmap_surface(const struct gfx_bitmap *bitmap)
 	return cairo_image_surface_create_for_data((unsigned char *)bitmap->words, CAIRO_FORMAT_ARGB32, bitmap->width, bitmap->height, bitmap->width * 4);
 }
 
+// to the whole pixels the rectangle touches
+static void clip_to_pixels(cairo_t *cr, const struct gfx_rect *rect)
+{
+	double left = INFINITY, top = INFINITY, right = -INFINITY, bottom = -INFINITY;
+	for (int i = 0; i < 4; i++) {
+		double px = i & 1 ? rect->right : rect->left, py = i & 2 ? rect->bottom : rect->top;
+		cairo_user_to_device(cr, &px, &py);
+		left = fmin(left, floor(px)), top = fmin(top, floor(py));
+		right = fmax(right, ceil(px)), bottom = fmax(bottom, ceil(py));
+	}
+	cairo_matrix_t matrix;
+	cairo_get_matrix(cr, &matrix);
+	cairo_identity_matrix(cr);
+	cairo_rectangle(cr, left, top, right - left, bottom - top);
+	cairo_set_matrix(cr, &matrix);
+	cairo_clip(cr);
+}
+
+static void add_gfx_rect(cairo_t *cr, const struct gfx_rect *rect)
+{
+	cairo_rectangle(cr, rect->left, rect->top, (double)rect->right - rect->left, (double)rect->bottom - rect->top);
+}
+
+void cpainter_cover_bitmap(cairo_t *cr, const struct gfx_bitmap *bitmap, const struct gfx_rect *src, const struct gfx_rect *dst)
+{
+	struct gfx_rect painted;
+	if (!bitmap_painted_rect(bitmap, src, dst, &painted))
+		return;
+	add_gfx_rect(cr, &painted);
+	cairo_set_source_rgb(cr, 1, 1, 1);
+	cairo_fill(cr);
+}
+
 void cpainter_draw_bitmap(cairo_t *cr, const struct gfx_bitmap *bitmap, const struct gfx_rect *src, const struct gfx_rect *dst, bool filter_bitmap,
                           float alpha, const struct gfx_color_filter *filter, uint32_t color, cairo_pattern_t *shader)
 {
 	struct gfx_rect all = {0, 0, bitmap->width, bitmap->height};
 	if (!src)
 		src = &all;
-	if (src->right == src->left || src->bottom == src->top || !bitmap->width || !bitmap->height)
+	struct gfx_rect painted; // beyond it the pattern repeats the bitmap's edge
+	if (!bitmap_painted_rect(bitmap, src, dst, &painted))
 		return;
 	cairo_surface_t *surface = cpainter_bitmap_surface(bitmap);
-	cairo_rectangle(cr, dst->left, dst->top, dst->right - dst->left, dst->bottom - dst->top);
-	cairo_clip(cr);
+	cairo_save(cr);
+	clip_to_pixels(cr, &painted); // the exact clip comes once, at the last paint: in a group it would thin the edges twice
 	bool mask = bitmap->config == GFX_BITMAP_ALPHA_8;
 	bool filtered = !mask && gfx_color_filter_is_set(filter);
 	cairo_pattern_t *colors = NULL; // a mask's: the shader at alpha through the filter, before the shape
@@ -135,9 +169,14 @@ void cpainter_draw_bitmap(cairo_t *cr, const struct gfx_bitmap *bitmap, const st
 	if (filtered)
 		cairo_push_group(cr);
 	cairo_save(cr);
-	double xscale = (dst->right - dst->left) / (src->right - src->left), yscale = (dst->bottom - dst->top) / (src->bottom - src->top);
-	cairo_translate(cr, dst->left - src->left * xscale, dst->top - src->top * yscale);
-	cairo_scale(cr, xscale, yscale);
+	if (!filtered) {
+		add_gfx_rect(cr, &painted);
+		cairo_clip(cr);
+	}
+	cairo_translate(cr, dst->left, dst->top);
+	// in double: a tiny dst's scale is 0 in float, which breaks cr for good
+	cairo_scale(cr, ((double)dst->right - dst->left) / ((double)src->right - src->left), ((double)dst->bottom - dst->top) / ((double)src->bottom - src->top));
+	cairo_translate(cr, -src->left, -src->top);
 	cairo_pattern_t *pattern = cairo_pattern_create_for_surface(surface);
 	cairo_pattern_set_filter(pattern, filter_bitmap ? CAIRO_FILTER_GOOD : CAIRO_FILTER_NEAREST);
 	cairo_pattern_set_extend(pattern, CAIRO_EXTEND_PAD);
@@ -158,12 +197,15 @@ void cpainter_draw_bitmap(cairo_t *cr, const struct gfx_bitmap *bitmap, const st
 		cairo_surface_t *drawn;
 		if (cairo_pattern_get_surface(group, &drawn) == CAIRO_STATUS_SUCCESS && cairo_surface_get_type(drawn) == CAIRO_SURFACE_TYPE_IMAGE)
 			cpainter_filter_surface(drawn, filter);
+		add_gfx_rect(cr, &painted);
+		cairo_clip(cr);
 		cairo_set_source(cr, group);
 		cairo_paint(cr);
 		cairo_pattern_destroy(group);
 	}
 	if (colors)
 		cairo_pattern_destroy(colors);
+	cairo_restore(cr);
 	cairo_surface_destroy(surface);
 }
 

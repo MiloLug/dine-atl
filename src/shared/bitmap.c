@@ -108,6 +108,27 @@ struct gfx_bitmap *bitmap_snapshot(const struct gfx_bitmap *src)
 	return gfx_bitmap_copy(src, src->config);
 }
 
+// where edge, one of src0 and src1, lands between dst0 and dst1 once it is moved into [0, size]
+static float painted_edge(float edge, float src0, float src1, float dst0, float dst1, int size)
+{
+	float inside = fmaxf(0, fminf(edge, size));
+	if (inside == edge)
+		return edge == src0 ? dst0 : dst1;
+	return dst0 + (inside - src0) * ((double)dst1 - dst0) / ((double)src1 - src0);
+}
+
+bool bitmap_painted_rect(const struct gfx_bitmap *bitmap, const struct gfx_rect *src, const struct gfx_rect *dst, struct gfx_rect *painted)
+{
+	// an outer src's edges land on one spot only up to rounding
+	if (!(src->left < src->right && src->top < src->bottom && src->left < bitmap->width && src->top < bitmap->height && src->right > 0 && src->bottom > 0))
+		return false;
+	painted->left = painted_edge(src->left, src->left, src->right, dst->left, dst->right, bitmap->width);
+	painted->right = painted_edge(src->right, src->left, src->right, dst->left, dst->right, bitmap->width);
+	painted->top = painted_edge(src->top, src->top, src->bottom, dst->top, dst->bottom, bitmap->height);
+	painted->bottom = painted_edge(src->bottom, src->top, src->bottom, dst->top, dst->bottom, bitmap->height);
+	return painted->left < painted->right && painted->top < painted->bottom;
+}
+
 int gfx_bitmap_get_width(const struct gfx_bitmap *bitmap)
 {
 	return bitmap->width;

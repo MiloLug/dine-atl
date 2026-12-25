@@ -269,15 +269,13 @@ static void draw_op_plain(cairo_t *cr, const void *data)
 	}
 }
 
-// where the op draws: a bitmap's destination, else its shape in opaque white
+// where the op draws: the part of a bitmap's destination it paints, else its shape in opaque white
 static void cover_op(cairo_t *cr, const void *data)
 {
 	const struct op *op = data;
 	if (op->kind == OP_BITMAP) {
 		const float *a = op->args;
-		cairo_rectangle(cr, a[4], a[5], a[6] - a[4], a[7] - a[5]);
-		cairo_set_source_rgb(cr, 1, 1, 1);
-		cairo_fill(cr);
+		cpainter_cover_bitmap(cr, op->bitmap, &(struct gfx_rect){a[0], a[1], a[2], a[3]}, &(struct gfx_rect){a[4], a[5], a[6], a[7]});
 		return;
 	}
 	struct op white = *op;

@@ -56,6 +56,8 @@ void cpainter_draw_in_mode(cairo_t *cr, enum gfx_blend mode, cpainter_draw_fn dr
  * drawn into the painter's own takes a snapshot first (bitmap_snapshot). */
 void cpainter_draw_bitmap(cairo_t *cr, const struct gfx_bitmap *bitmap, const struct gfx_rect *src, const struct gfx_rect *dst, bool filter_bitmap,
                           float alpha, const struct gfx_color_filter *filter, uint32_t color, cairo_pattern_t *shader);
+// what it paints, in opaque white; src isn't NULL
+void cpainter_cover_bitmap(cairo_t *cr, const struct gfx_bitmap *bitmap, const struct gfx_rect *src, const struct gfx_rect *dst);
 cairo_surface_t *cpainter_bitmap_surface(const struct gfx_bitmap *bitmap); // over its words
 
 #endif

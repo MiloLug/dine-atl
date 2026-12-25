@@ -13,7 +13,6 @@
 
 struct pick {
 	uint64_t request;
-	enum shell_pick_kind kind;
 };
 
 static void log_line(const char *line)
@@ -90,33 +89,65 @@ static void opened_one(GObject *source, GAsyncResult *result, gpointer data)
 	g_clear_object(&file);
 }
 
+// NULL: any file
+static GtkFileFilter *filter_of(const char *const *mimes, int n_mimes)
+{
+	GtkFileFilter *filter = gtk_file_filter_new();
+	GString *name = g_string_new(NULL);
+	for (int i = 0; i < n_mimes; i++) {
+		if (!mimes[i])
+			continue;
+		char *mime = g_ascii_strdown(mimes[i], -1);
+		bool any = !strcmp(mime, "*/*") || !strcmp(mime, "*");
+		if (!any) {
+			gtk_file_filter_add_mime_type(filter, mime);
+			g_string_append_printf(name, "%s%s", name->len ? ", " : "", mime);
+		}
+		g_free(mime);
+		if (any) {
+			g_string_truncate(name, 0);
+			break;
+		}
+	}
+	if (name->len)
+		gtk_file_filter_set_name(filter, name->str);
+	else
+		g_clear_object(&filter);
+	g_string_free(name, TRUE);
+	return filter;
+}
+
 void shell_pick(struct atl_app *app, uint64_t request, enum shell_pick_kind kind, const char *const *mimes, int n_mimes,
                 const char *name, bool multiple)
 {
-	GtkFileDialog *dialog = gtk_file_dialog_new();
-	gtk_file_dialog_set_title(dialog, kind == SHELL_PICK_CREATE ? "Save File" : multiple ? "Open Files" : "Open File");
-	gtk_file_dialog_set_modal(dialog, TRUE);
-	bool any = !n_mimes;
-	for (int i = 0; i < n_mimes; i++)
-		any = any || !strcmp(mimes[i], "*/*");
-	if (!any && kind == SHELL_PICK_OPEN) {
-		GtkFileFilter *filter = gtk_file_filter_new();
-		for (int i = 0; i < n_mimes; i++)
-			gtk_file_filter_add_mime_type(filter, mimes[i]);
-		gtk_file_dialog_set_default_filter(dialog, filter);
-		g_object_unref(filter);
+	GtkWindow *window = ui_window_host_view(atl_app_window(app));
+	if (!window) {
+		log_line("not shown: the app has no window");
+		atl_upcall_shell_picked(request, NULL, 0);
+		return;
 	}
-	if (name)
-		gtk_file_dialog_set_initial_name(dialog, name);
-	struct pick *pick = g_new(struct pick, 1);
-	*pick = (struct pick){request, kind};
-	GtkWindow *parent = ui_window_host_view(atl_app_window(app));
-	if (kind == SHELL_PICK_CREATE)
-		gtk_file_dialog_save(dialog, parent, NULL, saved, pick);
-	else if (multiple)
-		gtk_file_dialog_open_multiple(dialog, parent, NULL, opened, pick);
-	else
-		gtk_file_dialog_open(dialog, parent, NULL, opened_one, pick);
+	struct pick *pick = g_new0(struct pick, 1);
+	pick->request = request;
+	GtkFileDialog *dialog = gtk_file_dialog_new();
+	gtk_file_dialog_set_modal(dialog, TRUE);
+	if (name) {
+		char *file_name = g_strdelimit(g_strdup(name), "/", '_');
+		gtk_file_dialog_set_initial_name(dialog, file_name);
+		g_free(file_name);
+	}
+	if (kind == SHELL_PICK_CREATE) {
+		gtk_file_dialog_set_title(dialog, "Save File");
+		gtk_file_dialog_save(dialog, window, NULL, saved, pick);
+	} else {
+		GtkFileFilter *filter = filter_of(mimes, n_mimes);
+		gtk_file_dialog_set_default_filter(dialog, filter);
+		g_clear_object(&filter);
+		gtk_file_dialog_set_title(dialog, multiple ? "Open Files" : "Open File");
+		if (multiple)
+			gtk_file_dialog_open_multiple(dialog, window, NULL, opened, pick);
+		else
+			gtk_file_dialog_open(dialog, window, NULL, opened_one, pick);
+	}
 	g_object_unref(dialog);
 	log_line("shown");
 }

@@ -10,6 +10,8 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Picture;
 import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Region;
@@ -412,6 +414,85 @@ public class CanvasTest extends android.test.InstrumentationTestCase {
 		assertEquals(0xff00ff00, bitmap.getPixel(2, 0));
 		assertEquals(0xff0000ff, bitmap.getPixel(1, 1));
 		assertEquals(0, bitmap.getPixel(2, 1));
+	}
+
+	public void testDrawBitmapFromPartlyOutsideIt() {
+		final Bitmap red = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+		red.eraseColor(0xffff0000);
+		Drawing drawing = new Drawing() {
+			public void draw(Canvas canvas) {
+				canvas.drawBitmap(red, new Rect(-1, 0, 3, 2), new Rect(1, 1, 9, 5), null);
+				canvas.drawBitmap(red, new Rect(2, 0, 4, 2), new Rect(0, 6, 9, 8), null);
+			}
+		};
+		for (Bitmap bitmap : new Bitmap[] {drawn(10, 8, drawing), drawnInAView(10, 8, drawing)}) {
+			if (bitmap == null)
+				continue;
+			for (int y = 0; y < 8; y++)
+				for (int x = 0; x < 10; x++)
+					assertEquals(x + "," + y, x >= 3 && x < 7 && y >= 1 && y < 5 ? 0xffff0000 : 0, bitmap.getPixel(x, y));
+		}
+	}
+
+	public void testDrawBitmapIntoATinyRectLeavesTheCanvasUsable() {
+		final Bitmap red = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888);
+		red.eraseColor(0xffff0000);
+		Drawing drawing = new Drawing() {
+			public void draw(Canvas canvas) {
+				canvas.drawBitmap(red, null, new RectF(0, 0, Float.MIN_VALUE, 8), null);
+				canvas.drawBitmap(red, null, new RectF(0, 0, 8, Float.MIN_VALUE), null);
+				canvas.drawBitmap(red, null, new RectF(2, 2, 6, 6), null);
+			}
+		};
+		for (Bitmap bitmap : new Bitmap[] {drawn(8, 8, drawing), drawnInAView(8, 8, drawing)}) {
+			if (bitmap == null)
+				continue;
+			assertEquals(0xffff0000, bitmap.getPixel(4, 4));
+			assertEquals(0, bitmap.getPixel(7, 7));
+		}
+	}
+
+	// a mode that erases does so only where the bitmap paints
+	public void testDrawBitmapInModeSrcFromPartlyOutsideIt() {
+		for (final Bitmap.Config config : new Bitmap.Config[] {Bitmap.Config.ARGB_8888, Bitmap.Config.ALPHA_8}) {
+			final Bitmap source = Bitmap.createBitmap(2, 2, config);
+			source.eraseColor(0xffff0000);
+			Drawing drawing = new Drawing() {
+				public void draw(Canvas canvas) {
+					canvas.drawColor(0xff0000ff);
+					Paint paint = new Paint();
+					paint.setColor(0xffff0000);
+					paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC));
+					canvas.drawBitmap(source, new Rect(-1, 0, 3, 2), new Rect(1, 1, 9, 5), paint);
+					canvas.drawBitmap(source, new Rect(2, 0, 4, 2), new Rect(0, 6, 9, 8), paint);
+				}
+			};
+			for (Bitmap bitmap : new Bitmap[] {drawn(10, 8, drawing), drawnInAView(10, 8, drawing)}) {
+				if (bitmap == null)
+					continue;
+				for (int y = 0; y < 8; y++)
+					for (int x = 0; x < 10; x++)
+						assertEquals(config + " " + x + "," + y, x >= 3 && x < 7 && y >= 1 && y < 5 ? 0xffff0000 : 0xff0000ff, bitmap.getPixel(x, y));
+			}
+		}
+	}
+
+	// a filter draws through a group, which must not thin the edges again
+	public void testDrawBitmapBetweenPixels() {
+		final Bitmap red = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+		red.eraseColor(0xffff0000);
+		final Paint filtered = new Paint();
+		filtered.setColorFilter(new PorterDuffColorFilter(0xff0000ff, PorterDuff.Mode.SRC_IN));
+		for (final Paint paint : new Paint[] {null, filtered}) {
+			Bitmap bitmap = drawn(4, 4, new Drawing() {
+				public void draw(Canvas canvas) {
+					canvas.drawBitmap(red, null, new RectF(0.5f, 0, 3, 4), paint);
+				}
+			});
+			assertEquals(0x80, bitmap.getPixel(0, 1) >>> 24, 2);
+			assertEquals(0xff, bitmap.getPixel(1, 1) >>> 24);
+			assertEquals(0, bitmap.getPixel(3, 1));
+		}
 	}
 
 	// ATL-123: SkPaint covers the union of the two once

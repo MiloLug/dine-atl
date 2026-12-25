@@ -1,4 +1,6 @@
+#include <limits.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -179,119 +181,227 @@ void region_op(struct region *dst, const struct region *a, const struct region *
 	free(out.xs);
 }
 
-struct edges {
-	float *xy; // x0, y0, x1, y1 each, y0 != y1
-	size_t n, size;
+// an edge of the outline over the rows whose centres it crosses
+struct edge {
+	int top, bottom;
+	double cross, dx, dy; // x at y is (cross + y * dx) / dy: no end point, which may be far away, loses the digits near the clip
+	int winding;
 };
 
+// from row y on, everything in the area has this much more winding
+struct step {
+	int y, winding;
+};
+
+struct outline {
+	struct region_rect area;
+	struct edge *edges;
+	size_t n_edges, edges_size;
+	struct step *steps;
+	size_t n_steps, steps_size;
+};
+
+/* Skia's non-antialiased rounding: a pixel row or column is in when its centre is past the start
+ * edge and not past the end one. Clamped before the cast: v may lie beyond an int's range. */
+static int round_edge(double v, int min, int max)
+{
+	return (int)fmax(min, fmin(max, floor(v + 0.5)));
+}
+
+static double edge_x(const struct edge *edge, int row)
+{
+	return (edge->cross + (row + 0.5) * edge->dx) / edge->dy;
+}
+
+// down the rows
+static bool goes_right(const struct edge *edge)
+{
+	return edge->dx * edge->dy >= 0;
+}
+
+// the edge's first row at or past x, in the direction it goes; its bottom when none is
+static int row_past(const struct edge *edge, double x)
+{
+	bool rightwards = goes_right(edge);
+	int low = edge->top, high = edge->bottom;
+	while (low < high) {
+		int row = low + (int)(((int64_t)high - low) / 2);
+		double at = edge_x(edge, row);
+		if (rightwards ? at >= x : at <= x)
+			high = row;
+		else
+			low = row + 1;
+	}
+	return low;
+}
+
+// Only the rows where the edge is between the area's sides stay an edge: left of them it is a step, right of them nothing.
 static void add_edge(void *data, float x0, float y0, float x1, float y1)
 {
-	struct edges *edges = data;
-	if (y0 == y1)
+	struct outline *outline = data;
+	const struct region_rect *area = &outline->area;
+	int top = round_edge(fminf(y0, y1), area->top, area->bottom), bottom = round_edge(fmaxf(y0, y1), area->top, area->bottom);
+	if (top >= bottom)
 		return;
-	edges->xy = grow(edges->xy, &edges->size, edges->n + 1, 4 * sizeof(*edges->xy));
-	memcpy(&edges->xy[edges->n++ * 4], (float[]){x0, y0, x1, y1}, 4 * sizeof(float));
+	struct edge edge = {top, bottom, x0, 0, 1, y1 > y0 ? 1 : -1};
+	if (x0 != x1) {
+		edge.cross = (double)x0 * y1 - (double)x1 * y0;
+		edge.dx = (double)x1 - x0;
+		edge.dy = (double)y1 - y0;
+	}
+	int past_left = row_past(&edge, area->left), past_right = row_past(&edge, area->right);
+	bool rightwards = goes_right(&edge);
+	int step_top = rightwards ? top : past_left, step_bottom = rightwards ? past_left : bottom;
+	if (step_top < step_bottom) {
+		outline->steps = grow(outline->steps, &outline->steps_size, outline->n_steps + 2, sizeof(*outline->steps));
+		outline->steps[outline->n_steps++] = (struct step){step_top, edge.winding};
+		outline->steps[outline->n_steps++] = (struct step){step_bottom, -edge.winding};
+	}
+	edge.top = rightwards ? past_left : past_right;
+	edge.bottom = rightwards ? past_right : past_left;
+	if (edge.top < edge.bottom) {
+		outline->edges = grow(outline->edges, &outline->edges_size, outline->n_edges + 1, sizeof(*outline->edges));
+		outline->edges[outline->n_edges++] = edge;
+	}
+}
+
+static int compare_edge(const void *a, const void *b)
+{
+	return compare_int(&((const struct edge *)a)->top, &((const struct edge *)b)->top);
+}
+
+static int compare_step(const void *a, const void *b)
+{
+	return compare_int(&((const struct step *)a)->y, &((const struct step *)b)->y);
 }
 
 struct crossing {
-	float x;
+	double x;
 	int winding;
 };
 
 static int compare_crossing(const void *a, const void *b)
 {
-	float x = ((const struct crossing *)a)->x, y = ((const struct crossing *)b)->x;
+	double x = ((const struct crossing *)a)->x, y = ((const struct crossing *)b)->x;
 	return (x > y) - (x < y);
 }
 
-/* Skia's non-antialiased rounding: a pixel row or column is in when its centre is past the start
- * edge and not past the end one. */
-static int round_edge(float v)
+// the spans of a row that these crossings cut; returns their count
+static size_t row_spans(const struct crossing *crossings, size_t n, int winding, const struct region_rect *area, bool even_odd, bool inverse, int *spans)
 {
-	return (int)floorf(v + 0.5f);
+	size_t n_spans = 0;
+	double start = area->left;
+	for (size_t i = 0; i <= n; i++) {
+		double end = i < n ? crossings[i].x : area->right;
+		if ((even_odd ? winding & 1 : winding != 0) != inverse) {
+			int left = round_edge(start, area->left, area->right), right = round_edge(end, area->left, area->right);
+			if (right > left && n_spans && spans[n_spans * 2 - 1] >= left) { // touches the last one
+				spans[n_spans * 2 - 1] = right;
+			} else if (right > left) {
+				spans[n_spans * 2] = left;
+				spans[n_spans * 2 + 1] = right;
+				n_spans++;
+			}
+		}
+		if (i < n)
+			winding += crossings[i].winding;
+		start = end;
+	}
+	return n_spans;
 }
 
-static void rasterize(struct region *dst, const struct edges *edges, struct region_rect area, bool even_odd, bool inverse)
+// a scan down the area with the edges of the current row; rows between two events are one band when no edge slants
+static void rasterize(struct region *dst, struct outline *outline, bool even_odd, bool inverse)
 {
-	struct crossing *crossings = malloc((edges->n + 1) * sizeof(*crossings));
-	int *spans = malloc((edges->n + 2) * 2 * sizeof(*spans));
-	for (int y = area.top; y < area.bottom; y++) {
-		float cy = y + 0.5f;
+	const struct region_rect *area = &outline->area;
+	struct edge *edges = outline->edges;
+	size_t n_edges = outline->n_edges, next_edge = 0, next_step = 0, n_active = 0;
+	if (n_edges)
+		qsort(edges, n_edges, sizeof(*edges), compare_edge);
+	if (outline->n_steps)
+		qsort(outline->steps, outline->n_steps, sizeof(*outline->steps), compare_step);
+	size_t *active = malloc((n_edges + 1) * sizeof(*active));
+	struct crossing *crossings = malloc((n_edges + 1) * sizeof(*crossings));
+	int *spans = malloc((n_edges + 1) * 2 * sizeof(*spans));
+	int winding = 0;
+	for (int y = area->top, next; y < area->bottom; y = next) {
+		for (; next_step < outline->n_steps && outline->steps[next_step].y <= y; next_step++)
+			winding += outline->steps[next_step].winding;
+		for (; next_edge < n_edges && edges[next_edge].top <= y; next_edge++)
+			active[n_active++] = next_edge;
+		next = area->bottom;
+		if (next_step < outline->n_steps && outline->steps[next_step].y < next)
+			next = outline->steps[next_step].y;
+		if (next_edge < n_edges && edges[next_edge].top < next)
+			next = edges[next_edge].top;
 		size_t n = 0;
-		for (size_t i = 0; i < edges->n; i++) {
-			const float *e = &edges->xy[i * 4];
-			if ((e[1] < cy) == (e[3] < cy))
+		for (size_t i = 0; i < n_active; i++) {
+			const struct edge *e = &edges[active[i]];
+			if (e->bottom <= y)
 				continue;
-			float x = e[0] + (cy - e[1]) * (e[2] - e[0]) / (e[3] - e[1]);
-			crossings[n++] = (struct crossing){x, e[3] > e[1] ? 1 : -1};
+			active[n] = active[i];
+			crossings[n++] = (struct crossing){edge_x(e, y), e->winding};
+			int constant_to = e->dx ? y + 1 : e->bottom;
+			if (constant_to < next)
+				next = constant_to;
 		}
+		n_active = n;
 		qsort(crossings, n, sizeof(*crossings), compare_crossing);
-
-		size_t n_spans = 0;
-		int winding = 0;
-		float start = -INFINITY;
-		for (size_t i = 0; i <= n; i++) {
-			bool in = (even_odd ? winding & 1 : winding != 0) != inverse;
-			float end = i < n ? crossings[i].x : INFINITY;
-			if (in && end > start) {
-				// clamped as floats: an edge may lie beyond an int's range
-				int left = round_edge(fmaxf(start, area.left)), right = round_edge(fminf(end, area.right));
-				if (right > left) {
-					if (n_spans && spans[n_spans * 2 - 1] >= left) // touches the last one
-						spans[n_spans * 2 - 1] = right;
-					else {
-						spans[n_spans * 2] = left;
-						spans[n_spans * 2 + 1] = right;
-						n_spans++;
-					}
-				}
-			}
-			if (i < n) {
-				winding += crossings[i].winding;
-				start = end;
-			}
-		}
-		append_band(dst, y, y + 1, spans, n_spans);
+		append_band(dst, y, next, spans, row_spans(crossings, n, winding, area, even_odd, inverse, spans));
 	}
 	free(spans);
 	free(crossings);
+	free(active);
+}
+
+#define FAR 1e30f // beyond any clip, with room for a curve's sums
+
+/* A copy with finite points only: an infinite one is far out, a NaN stays where the last point was. */
+static struct gfx_path *finite_path(const struct gfx_path *path)
+{
+	struct gfx_path *copy = path_new();
+	path_add_path(copy, path, NULL);
+	for (size_t i = 0; i < copy->n_points; i++) {
+		float *v = &copy->points[i];
+		if (isnan(*v))
+			*v = i >= 2 ? v[-2] : 0;
+		*v = fmaxf(-FAR, fminf(FAR, *v));
+	}
+	return copy;
+}
+
+#define SLANT_ROWS (1 << 20)
+
+// *data: whether a slanted edge crosses rows outside [-SLANT_ROWS, SLANT_ROWS)
+static void find_far_slant(void *data, float x0, float y0, float x1, float y1)
+{
+	bool *far = data;
+	int top = round_edge(fminf(y0, y1), INT_MIN, INT_MAX), bottom = round_edge(fmaxf(y0, y1), INT_MIN, INT_MAX);
+	if (x0 != x1 && top < bottom && (top < -SLANT_ROWS || bottom > SLANT_ROWS))
+		*far = true;
+}
+
+static struct region_rect area_without_clip(const struct gfx_path *path)
+{
+	bool far = false;
+	path_flatten(path, find_far_slant, &far);
+	return far ? (struct region_rect){INT_MIN, -SLANT_ROWS, INT_MAX, SLANT_ROWS} : (struct region_rect){INT_MIN, INT_MIN, INT_MAX, INT_MAX};
 }
 
 void region_set_path(struct region *dst, const struct gfx_path *path, const struct region *clip, bool even_odd, bool inverse)
 {
 	struct region out = {0};
-	struct region_rect area;
-	if (clip && region_is_empty(clip))
-		goto done;
-	if (inverse) {
-		if (!clip)
-			goto done;
-		area = region_bounds(clip);
-	} else {
-		struct gfx_rect bounds;
-		path_bounds(path, &bounds);
-		if (clip) { // in floats first: the clip brings a far-reaching path into an int's range
-			struct region_rect c = region_bounds(clip);
-			bounds.left = fmaxf(bounds.left, c.left);
-			bounds.top = fmaxf(bounds.top, c.top);
-			bounds.right = fminf(bounds.right, c.right);
-			bounds.bottom = fminf(bounds.bottom, c.bottom);
-		}
-		const float limit = 0x1p30f; // beyond an int a cast is undefined
-		if (!(fabsf(bounds.left) < limit && fabsf(bounds.top) < limit && fabsf(bounds.right) < limit && fabsf(bounds.bottom) < limit))
-			goto done;
-		area = (struct region_rect){floorf(bounds.left), floorf(bounds.top), ceilf(bounds.right), ceilf(bounds.bottom)};
+	if (clip || !inverse) {
+		struct gfx_path *finite = finite_path(path);
+		struct outline outline = {.area = clip ? region_bounds(clip) : area_without_clip(finite)};
+		path_flatten(finite, add_edge, &outline);
+		path_unref(finite);
+		rasterize(&out, &outline, even_odd, inverse);
+		free(outline.edges);
+		free(outline.steps);
+		if (clip)
+			region_op(&out, &out, clip, REGION_INTERSECT);
 	}
-	if (area.right <= area.left || area.bottom <= area.top)
-		goto done;
-
-	struct edges edges = {0};
-	path_flatten(path, add_edge, &edges);
-	rasterize(&out, &edges, area, even_odd, inverse);
-	free(edges.xy);
-	if (clip)
-		region_op(&out, &out, clip, REGION_INTERSECT);
-done:
 	swap(dst, &out);
 	free(out.bands);
 	free(out.xs);

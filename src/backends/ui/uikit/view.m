@@ -425,33 +425,47 @@ FORWARD_TOUCHES
 }
 @end
 
+// a progress record's view: a bar, or a spinner while indeterminate
 @interface ATLProgress : UIView
-@property(nonatomic, readonly) UIProgressView *bar;
-@property(nonatomic, readonly) UIActivityIndicatorView *spinner;
+- (void)atlSetFraction:(float)fraction indeterminate:(bool)indeterminate;
 @end
 
-@implementation ATLProgress
+@implementation ATLProgress {
+	UIProgressView *_bar;
+	UIActivityIndicatorView *_spinner; // hides itself while it's still
+}
 FORWARD_TOUCHES
 
-- (instancetype)init
+- (instancetype)initWithFrame:(CGRect)frame
 {
-	if ((self = [super initWithFrame:CGRectZero])) {
+	if ((self = [super initWithFrame:frame])) {
 		_bar = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
 		_spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
-		_spinner.hidden = YES;
-		[self addSubview:_bar];
-		[self addSubview:_spinner];
+		for (UIView *part in @[_bar, _spinner]) {
+			part.userInteractionEnabled = NO;
+			[self addSubview:part];
+		}
 	}
 	return self;
+}
+
+- (void)atlSetFraction:(float)fraction indeterminate:(bool)indeterminate
+{
+	_bar.progress = fraction;
+	_bar.hidden = indeterminate;
+	if (indeterminate)
+		[_spinner startAnimating];
+	else
+		[_spinner stopAnimating];
 }
 
 - (void)layoutSubviews
 {
 	[super layoutSubviews];
-	CGRect bounds = self.bounds;
-	CGFloat height = [_bar sizeThatFits:bounds.size].height;
-	_bar.frame = CGRectMake(0, (bounds.size.height - height) / 2, bounds.size.width, height);
-	_spinner.center = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
+	CGSize size = self.bounds.size;
+	CGFloat height = [_bar sizeThatFits:size].height;
+	_bar.frame = CGRectMake(0, (size.height - height) / 2, size.width, height);
+	_spinner.center = CGPointMake(size.width / 2, size.height / 2);
 }
 @end
 
@@ -1332,14 +1346,7 @@ void records_progress_changed(struct ui_view *view)
 		float fraction = view->fraction;
 		bool indeterminate = view->indeterminate;
 		uikit_enqueue(view_app(view), ^{
-			ATLProgress *progress = (ATLProgress *)native(view);
-			progress.bar.progress = fraction;
-			progress.bar.hidden = indeterminate;
-			progress.spinner.hidden = !indeterminate;
-			if (indeterminate)
-				[progress.spinner startAnimating];
-			else
-				[progress.spinner stopAnimating];
+			[(ATLProgress *)native(view) atlSetFraction:fraction indeterminate:indeterminate];
 		});
 	}
 }
