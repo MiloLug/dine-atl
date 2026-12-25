@@ -1,22 +1,32 @@
+/*
+ * Copyright (C) 2006 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * From opengl/java/javax/microedition/khronos/egl/EGLContext.java at android-17.0.0_r2, unmodified.
+ */
+
 package javax.microedition.khronos.egl;
 
 import javax.microedition.khronos.opengles.GL;
 
-public class EGLContext {
-	private static final EGL EGL_INSTANCE = new com.google.android.gles_jni.EGLImpl();
-	private static final GL GL_INSTANCE = new com.google.android.gles_jni.GLImpl(); // FIXME - not all GLs are created equal
-	public long native_egl_context = 0;
+public abstract class EGLContext
+{
+    private static final EGL EGL_INSTANCE = new com.google.android.gles_jni.EGLImpl();
+    
+    public static EGL getEGL() {
+        return EGL_INSTANCE;
+    }
 
-	public static EGL getEGL() {
-		return EGL_INSTANCE;
-	}
-
-	// FIXME - not all GLs are created equal
-	public GL getGL() {
-		return GL_INSTANCE;
-	}
-
-	public EGLContext(long native_egl_context) {
-		this.native_egl_context = native_egl_context;
-	}
+    public abstract GL getGL();
 }

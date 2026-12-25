@@ -12,6 +12,8 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From opengl/java/com/google/android/gles_jni/EGLSurfaceImpl.java at android-17.0.0_r2, unmodified.
  */
 
 package com.google.android.gles_jni;
@@ -19,26 +21,33 @@ package com.google.android.gles_jni;
 import javax.microedition.khronos.egl.*;
 
 public class EGLSurfaceImpl extends EGLSurface {
-	public long mEGLSurface;
-	private long mNativePixelRef;
-	public EGLSurfaceImpl() {
-		mEGLSurface = 0;
-		mNativePixelRef = 0;
-	}
-	public EGLSurfaceImpl(long surface) {
-		mEGLSurface = surface;
-		mNativePixelRef = 0;
-	}
+    long mEGLSurface;
+    public EGLSurfaceImpl() {
+        mEGLSurface = 0;
+    }
+    public EGLSurfaceImpl(long surface) {
+        mEGLSurface = surface;
+    }
 
-	@Override
-	public boolean equals(Object o) {
-		if (this == o)
-			return true;
-		if (o == null || getClass() != o.getClass())
-			return false;
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
 
-		EGLSurfaceImpl that = (EGLSurfaceImpl)o;
+        EGLSurfaceImpl that = (EGLSurfaceImpl) o;
 
-		return mEGLSurface == that.mEGLSurface;
-	}
+        return mEGLSurface == that.mEGLSurface;
+
+    }
+
+    @Override
+    public int hashCode() {
+        /*
+         * Based on the algorithm suggested in
+         * http://developer.android.com/reference/java/lang/Object.html
+         */
+        int result = 17;
+        result = 31 * result + (int) (mEGLSurface ^ (mEGLSurface >>> 32));
+        return result;
+    }
 }

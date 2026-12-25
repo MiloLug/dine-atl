@@ -446,6 +446,13 @@ dev.dine.framework.graphics.GLES20BufferTest#testDirectViews
 dev.dine.framework.graphics.GLES20BufferTest#testIntArrays
 dev.dine.framework.graphics.GLES20BufferTest#testSlices
 dev.dine.framework.graphics.GLES20Test#testClassInitializes
+dev.dine.framework.graphics.GLTest#testClassesInitialize
+dev.dine.framework.graphics.GLTest#testEgl10AndEgl14ShareWhatIsCurrent
+dev.dine.framework.graphics.GLTest#testFailedCreationGivesNoContext
+dev.dine.framework.graphics.GLTest#testGL10Draws
+dev.dine.framework.graphics.GLTest#testGLES10Draws
+dev.dine.framework.graphics.GLTest#testGLES20Draws
+dev.dine.framework.graphics.GLTest#testShortArraysAreRefused
 dev.dine.framework.graphics.IconTest#testABitmapIconLoadsThatBitmap
 dev.dine.framework.graphics.IconTest#testAContextResourceIconLoads
 dev.dine.framework.graphics.IconTest#testANullBitmapThrows

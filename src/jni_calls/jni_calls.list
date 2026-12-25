@@ -228,6 +228,30 @@ android.media.session.MediaSession$Callback
   onSkipToNext
   onSkipToPrevious
   onSeekTo
+# android.opengl, com.google.android.gles_jni
+android.opengl.EGL14
+  field EGL_NO_CONTEXT
+  field EGL_NO_DISPLAY
+  field EGL_NO_SURFACE
+android.opengl.EGLConfig
+  new(long)
+android.opengl.EGLContext
+  new(long)
+android.opengl.EGLDisplay
+  new(long)
+android.opengl.EGLObjectHandle
+  getNativeHandle
+android.opengl.EGLSurface
+  new(long)
+com.google.android.gles_jni.EGLConfigImpl
+  new(long)
+  field mEGLConfig
+com.google.android.gles_jni.EGLContextImpl
+  field mEGLContext
+com.google.android.gles_jni.EGLDisplayImpl
+  field mEGLDisplay
+com.google.android.gles_jni.EGLSurfaceImpl
+  field mEGLSurface
 # android.os
 android.os.Bundle
   get
@@ -448,5 +472,6 @@ java.lang.NullPointerException
 java.lang.OutOfMemoryError
 java.lang.RuntimeException
 java.lang.SecurityException
+java.lang.UnsupportedOperationException
 java.security.KeyStoreException
 org.xmlpull.v1.XmlPullParserException

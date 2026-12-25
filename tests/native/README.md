@@ -43,6 +43,11 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   thread's `ALooper` firing its callback with `ALOOPER_EVENT_INPUT`, a callback returning 0 removed,
   `ALooper_removeFd`, a NULL callback refused with -1 and the process going on, a worker idling
   exactly while it polls); source `tests/libandroid/looper_test.c`.
+- `libandroid-egl` (gtk): the pixels of a `SurfaceView` that GL draws into, read back from the texture
+  the widget shows (GLES 2 and 1, a config without alpha, an sRGB surface, a context without a config,
+  an app framebuffer), the app's GL state and errors across a swap, the pacing of swaps, a surface
+  destroyed with a frame under way, an app that draws on the main thread, `eglGetError`, pbuffers,
+  `eglTerminate`; source `tests/libandroid/egl_test.c`.
 - `libandroid-configuration`: `AConfiguration_*` over libandroidfw (each field set and read alone,
   language and country as two letters without a NUL, diff, match, isBetterThan, the configuration of an
   `AssetManager`); source `tests/libandroid/configuration_test.c`.

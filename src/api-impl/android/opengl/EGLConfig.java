@@ -13,6 +13,8 @@
 ** WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 ** See the License for the specific language governing permissions and
 ** limitations under the License.
+**
+** From opengl/java/android/opengl/EGLConfig.java at android-17.0.0_r2, unmodified.
 */
 
 package android.opengl;
@@ -22,18 +24,16 @@ package android.opengl;
  *
  */
 public class EGLConfig extends EGLObjectHandle {
-	EGLConfig(long handle) {
-		super(handle);
-	}
+    private EGLConfig(long handle) {
+        super(handle);
+    }
 
-	@Override
-	public boolean equals(Object o) {
-		if (this == o)
-			return true;
-		if (!(o instanceof EGLConfig))
-			return false;
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof EGLConfig)) return false;
 
-		EGLConfig that = (EGLConfig)o;
-		return getNativeHandle() == that.getNativeHandle();
-	}
+        EGLConfig that = (EGLConfig) o;
+        return getNativeHandle() == that.getNativeHandle();
+    }
 }

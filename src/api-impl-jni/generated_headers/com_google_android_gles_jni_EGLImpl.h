@@ -9,91 +9,211 @@ extern "C" {
 #endif
 /*
  * Class:     com_google_android_gles_jni_EGLImpl
- * Method:    native_eglCreateContext
- * Signature: (JJJ[I)J
+ * Method:    eglInitialize
+ * Signature: (Ljavax/microedition/khronos/egl/EGLDisplay;[I)Z
  */
-JNIEXPORT jlong JNICALL Java_com_google_android_gles_1jni_EGLImpl_native_1eglCreateContext
-  (JNIEnv *, jobject, jlong, jlong, jlong, jintArray);
+JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_eglInitialize
+  (JNIEnv *, jobject, jobject, jintArray);
 
 /*
  * Class:     com_google_android_gles_jni_EGLImpl
- * Method:    native_eglChooseConfig
- * Signature: (J[I[JI[I)Z
+ * Method:    eglQueryContext
+ * Signature: (Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLContext;I[I)Z
  */
-JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_native_1eglChooseConfig
-  (JNIEnv *, jobject, jlong, jintArray, jlongArray, jint, jintArray);
+JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_eglQueryContext
+  (JNIEnv *, jobject, jobject, jobject, jint, jintArray);
 
 /*
  * Class:     com_google_android_gles_jni_EGLImpl
- * Method:    native_eglCreateWindowSurface
- * Signature: (JJLandroid/view/Surface;[I)J
+ * Method:    eglQuerySurface
+ * Signature: (Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLSurface;I[I)Z
  */
-JNIEXPORT jlong JNICALL Java_com_google_android_gles_1jni_EGLImpl_native_1eglCreateWindowSurface
-  (JNIEnv *, jobject, jlong, jlong, jobject, jintArray);
+JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_eglQuerySurface
+  (JNIEnv *, jobject, jobject, jobject, jint, jintArray);
 
 /*
  * Class:     com_google_android_gles_jni_EGLImpl
- * Method:    native_eglGetDisplay
- * Signature: (Ljava/lang/Object;)J
+ * Method:    eglReleaseThread
+ * Signature: ()Z
  */
-JNIEXPORT jlong JNICALL Java_com_google_android_gles_1jni_EGLImpl_native_1eglGetDisplay
+JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_eglReleaseThread
+  (JNIEnv *, jobject);
+
+/*
+ * Class:     com_google_android_gles_jni_EGLImpl
+ * Method:    eglChooseConfig
+ * Signature: (Ljavax/microedition/khronos/egl/EGLDisplay;[I[Ljavax/microedition/khronos/egl/EGLConfig;I[I)Z
+ */
+JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_eglChooseConfig
+  (JNIEnv *, jobject, jobject, jintArray, jobjectArray, jint, jintArray);
+
+/*
+ * Class:     com_google_android_gles_jni_EGLImpl
+ * Method:    eglGetConfigAttrib
+ * Signature: (Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLConfig;I[I)Z
+ */
+JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_eglGetConfigAttrib
+  (JNIEnv *, jobject, jobject, jobject, jint, jintArray);
+
+/*
+ * Class:     com_google_android_gles_jni_EGLImpl
+ * Method:    eglGetConfigs
+ * Signature: (Ljavax/microedition/khronos/egl/EGLDisplay;[Ljavax/microedition/khronos/egl/EGLConfig;I[I)Z
+ */
+JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_eglGetConfigs
+  (JNIEnv *, jobject, jobject, jobjectArray, jint, jintArray);
+
+/*
+ * Class:     com_google_android_gles_jni_EGLImpl
+ * Method:    eglGetError
+ * Signature: ()I
+ */
+JNIEXPORT jint JNICALL Java_com_google_android_gles_1jni_EGLImpl_eglGetError
+  (JNIEnv *, jobject);
+
+/*
+ * Class:     com_google_android_gles_jni_EGLImpl
+ * Method:    eglDestroyContext
+ * Signature: (Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLContext;)Z
+ */
+JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_eglDestroyContext
+  (JNIEnv *, jobject, jobject, jobject);
+
+/*
+ * Class:     com_google_android_gles_jni_EGLImpl
+ * Method:    eglDestroySurface
+ * Signature: (Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLSurface;)Z
+ */
+JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_eglDestroySurface
+  (JNIEnv *, jobject, jobject, jobject);
+
+/*
+ * Class:     com_google_android_gles_jni_EGLImpl
+ * Method:    eglMakeCurrent
+ * Signature: (Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLSurface;Ljavax/microedition/khronos/egl/EGLSurface;Ljavax/microedition/khronos/egl/EGLContext;)Z
+ */
+JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_eglMakeCurrent
+  (JNIEnv *, jobject, jobject, jobject, jobject, jobject);
+
+/*
+ * Class:     com_google_android_gles_jni_EGLImpl
+ * Method:    eglQueryString
+ * Signature: (Ljavax/microedition/khronos/egl/EGLDisplay;I)Ljava/lang/String;
+ */
+JNIEXPORT jstring JNICALL Java_com_google_android_gles_1jni_EGLImpl_eglQueryString
+  (JNIEnv *, jobject, jobject, jint);
+
+/*
+ * Class:     com_google_android_gles_jni_EGLImpl
+ * Method:    eglSwapBuffers
+ * Signature: (Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLSurface;)Z
+ */
+JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_eglSwapBuffers
+  (JNIEnv *, jobject, jobject, jobject);
+
+/*
+ * Class:     com_google_android_gles_jni_EGLImpl
+ * Method:    eglTerminate
+ * Signature: (Ljavax/microedition/khronos/egl/EGLDisplay;)Z
+ */
+JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_eglTerminate
   (JNIEnv *, jobject, jobject);
 
 /*
  * Class:     com_google_android_gles_jni_EGLImpl
- * Method:    native_eglInitialize
- * Signature: (J[I)Z
+ * Method:    eglCopyBuffers
+ * Signature: (Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLSurface;Ljava/lang/Object;)Z
  */
-JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_native_1eglInitialize
-  (JNIEnv *, jobject, jlong, jintArray);
+JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_eglCopyBuffers
+  (JNIEnv *, jobject, jobject, jobject, jobject);
 
 /*
  * Class:     com_google_android_gles_jni_EGLImpl
- * Method:    native_eglGetConfigAttrib
- * Signature: (JJI[I)Z
+ * Method:    eglWaitGL
+ * Signature: ()Z
  */
-JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_native_1eglGetConfigAttrib
-  (JNIEnv *, jobject, jlong, jlong, jint, jintArray);
+JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_eglWaitGL
+  (JNIEnv *, jobject);
 
 /*
  * Class:     com_google_android_gles_jni_EGLImpl
- * Method:    native_eglMakeCurrent
- * Signature: (JJJJ)Z
+ * Method:    eglWaitNative
+ * Signature: (ILjava/lang/Object;)Z
  */
-JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_native_1eglMakeCurrent
-  (JNIEnv *, jobject, jlong, jlong, jlong, jlong);
+JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_eglWaitNative
+  (JNIEnv *, jobject, jint, jobject);
 
 /*
  * Class:     com_google_android_gles_jni_EGLImpl
- * Method:    native_eglSwapBuffers
- * Signature: (JJ)Z
+ * Method:    _eglCreateContext
+ * Signature: (Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLConfig;Ljavax/microedition/khronos/egl/EGLContext;[I)J
  */
-JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_native_1eglSwapBuffers
-  (JNIEnv *, jobject, jlong, jlong);
+JNIEXPORT jlong JNICALL Java_com_google_android_gles_1jni_EGLImpl__1eglCreateContext
+  (JNIEnv *, jobject, jobject, jobject, jobject, jintArray);
 
 /*
  * Class:     com_google_android_gles_jni_EGLImpl
- * Method:    native_eglDestroySurface
- * Signature: (JJ)Z
+ * Method:    _eglCreatePbufferSurface
+ * Signature: (Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLConfig;[I)J
  */
-JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_native_1eglDestroySurface
-  (JNIEnv *, jobject, jlong, jlong);
+JNIEXPORT jlong JNICALL Java_com_google_android_gles_1jni_EGLImpl__1eglCreatePbufferSurface
+  (JNIEnv *, jobject, jobject, jobject, jintArray);
 
 /*
  * Class:     com_google_android_gles_jni_EGLImpl
- * Method:    native_eglDestroyContext
- * Signature: (JJ)Z
+ * Method:    _eglCreatePixmapSurface
+ * Signature: (Ljavax/microedition/khronos/egl/EGLSurface;Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLConfig;Ljava/lang/Object;[I)V
  */
-JNIEXPORT jboolean JNICALL Java_com_google_android_gles_1jni_EGLImpl_native_1eglDestroyContext
-  (JNIEnv *, jobject, jlong, jlong);
+JNIEXPORT void JNICALL Java_com_google_android_gles_1jni_EGLImpl__1eglCreatePixmapSurface
+  (JNIEnv *, jobject, jobject, jobject, jobject, jobject, jintArray);
 
 /*
  * Class:     com_google_android_gles_jni_EGLImpl
- * Method:    native_eglCreatePbufferSurface
- * Signature: (JJ[I)J
+ * Method:    _eglCreateWindowSurface
+ * Signature: (Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLConfig;Ljava/lang/Object;[I)J
  */
-JNIEXPORT jlong JNICALL Java_com_google_android_gles_1jni_EGLImpl_native_1eglCreatePbufferSurface
-  (JNIEnv *, jobject, jlong, jlong, jintArray);
+JNIEXPORT jlong JNICALL Java_com_google_android_gles_1jni_EGLImpl__1eglCreateWindowSurface
+  (JNIEnv *, jobject, jobject, jobject, jobject, jintArray);
+
+/*
+ * Class:     com_google_android_gles_jni_EGLImpl
+ * Method:    _eglCreateWindowSurfaceTexture
+ * Signature: (Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLConfig;Ljava/lang/Object;[I)J
+ */
+JNIEXPORT jlong JNICALL Java_com_google_android_gles_1jni_EGLImpl__1eglCreateWindowSurfaceTexture
+  (JNIEnv *, jobject, jobject, jobject, jobject, jintArray);
+
+/*
+ * Class:     com_google_android_gles_jni_EGLImpl
+ * Method:    _eglGetDisplay
+ * Signature: (Ljava/lang/Object;)J
+ */
+JNIEXPORT jlong JNICALL Java_com_google_android_gles_1jni_EGLImpl__1eglGetDisplay
+  (JNIEnv *, jobject, jobject);
+
+/*
+ * Class:     com_google_android_gles_jni_EGLImpl
+ * Method:    _eglGetCurrentContext
+ * Signature: ()J
+ */
+JNIEXPORT jlong JNICALL Java_com_google_android_gles_1jni_EGLImpl__1eglGetCurrentContext
+  (JNIEnv *, jobject);
+
+/*
+ * Class:     com_google_android_gles_jni_EGLImpl
+ * Method:    _eglGetCurrentDisplay
+ * Signature: ()J
+ */
+JNIEXPORT jlong JNICALL Java_com_google_android_gles_1jni_EGLImpl__1eglGetCurrentDisplay
+  (JNIEnv *, jobject);
+
+/*
+ * Class:     com_google_android_gles_jni_EGLImpl
+ * Method:    _eglGetCurrentSurface
+ * Signature: (I)J
+ */
+JNIEXPORT jlong JNICALL Java_com_google_android_gles_1jni_EGLImpl__1eglGetCurrentSurface
+  (JNIEnv *, jobject, jint);
 
 #ifdef __cplusplus
 }

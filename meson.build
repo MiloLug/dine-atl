@@ -575,13 +575,16 @@ else
       'src/api-impl-jni/AssetInputStream.c',
       'src/api-impl-jni/android_app_NativeActivity.c',
       'src/api-impl-jni/android_inputmethodservice_InputMethodService.c',
+      'src/api-impl-jni/android_opengl_GLES10.c',
       'src/api-impl-jni/android_opengl_GLES20.c',
       'src/api-impl-jni/android_opengl_GLUtils.c',
       'src/api-impl-jni/android_os_MemoryFile.c',
       'src/api-impl-jni/android_view_Window.c',
       'src/api-impl-jni/app/android_app_NotificationManager.c',
       'src/api-impl-jni/com_google_android_gles_jni_GLImpl.c',
+      'src/api-impl-jni/egl/android_opengl_EGL14.c',
       'src/api-impl-jni/egl/com_google_android_gles_jni_EGLImpl.c',
+      'src/api-impl-jni/gl_data.c',
       'src/api-impl-jni/graphics/android_atl_ATLCanvas.c',
       'src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c',
       'src/api-impl-jni/graphics/android_view_RenderNode.c',
@@ -957,6 +960,11 @@ if not apple
         'with': ['src/api-impl-jni/media/codec_data.c'],
         'args': ['-fsanitize=address'],
         'link_args': ['-fsanitize=address'],
+      },
+      'libandroid-egl': {
+        'test': 'tests/libandroid/egl_test.c',
+        'with': ['src/libandroid/egl.c'],
+        'deps': [dependency('egl'), dependency('gl'), dependency('wayland-client'), dependency('wayland-egl'), gtk, jni, threads],
       },
     }
 

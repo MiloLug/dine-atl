@@ -31,6 +31,30 @@
     "expect": "fail",
     "reason": "the GL natives are built only with ui=gtk"
   },
+  "dev.dine.framework.graphics.GLTest#testEgl10AndEgl14ShareWhatIsCurrent": {
+    "expect": "fail",
+    "reason": "the GL natives are built only with ui=gtk"
+  },
+  "dev.dine.framework.graphics.GLTest#testFailedCreationGivesNoContext": {
+    "expect": "fail",
+    "reason": "the GL natives are built only with ui=gtk"
+  },
+  "dev.dine.framework.graphics.GLTest#testGL10Draws": {
+    "expect": "fail",
+    "reason": "the GL natives are built only with ui=gtk"
+  },
+  "dev.dine.framework.graphics.GLTest#testGLES10Draws": {
+    "expect": "fail",
+    "reason": "the GL natives are built only with ui=gtk"
+  },
+  "dev.dine.framework.graphics.GLTest#testGLES20Draws": {
+    "expect": "fail",
+    "reason": "the GL natives are built only with ui=gtk"
+  },
+  "dev.dine.framework.graphics.GLTest#testShortArraysAreRefused": {
+    "expect": "fail",
+    "reason": "the GL natives are built only with ui=gtk"
+  },
   "dev.dine.framework.graphics.InkBoundsTest#testBoundsAreInk": {
     "expect": "fail",
     "reason": "headless measures in fixed metrics, which have no ink"
