@@ -1,9 +1,11 @@
+/* SPDX-License-Identifier: MIT */
 #include <pthread.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "src/shared/input.h"
+#include "src/shared/measure_spec.h"
 #include "src/shared/pointers.h"
 #include "src/shared/upcall.h"
 #include "src/shared/windows.h"
@@ -15,10 +17,6 @@
 
 /* Layout mirrors GTK's: the root at the window size, then each ui_view_new view lays out its
  * children. The backend measures text. */
-
-#define MEASURE_SPEC_EXACTLY (1 << 30)
-#define MEASURE_SPEC_AT_MOST (2 << 30)
-#define MEASURE_SPEC_MASK    (0x3 << 30)
 
 #define DEFAULT_TEXT_SIZE_SP 14.f
 

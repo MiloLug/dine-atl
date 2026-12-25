@@ -9,13 +9,16 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.ServiceConnection;
+import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
+import android.content.res.TypedArray;
 import android.media.AudioManager;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Message;
 import android.os.Messenger;
+import android.util.TypedValue;
 import java.io.File;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -61,6 +64,54 @@ public class ContextTest extends android.test.InstrumentationTestCase {
 		public void onReceive(Context context, Intent intent) {
 			heard.add(name);
 		}
+	}
+
+	public void testEachServiceNameHasItsManager() {
+		Object[][] services = {
+		    {Context.ACCESSIBILITY_SERVICE, android.view.accessibility.AccessibilityManager.class},
+		    {Context.CAPTIONING_SERVICE, android.view.accessibility.CaptioningManager.class},
+		    {Context.ACTIVITY_SERVICE, android.app.ActivityManager.class},
+		    {Context.ALARM_SERVICE, android.app.AlarmManager.class},
+		    {Context.AUDIO_SERVICE, android.media.AudioManager.class},
+		    {Context.MEDIA_ROUTER_SERVICE, android.media.MediaRouter.class},
+		    {Context.BLUETOOTH_SERVICE, android.bluetooth.BluetoothManager.class},
+		    {Context.DOWNLOAD_SERVICE, android.app.DownloadManager.class},
+		    {Context.BATTERY_SERVICE, android.os.BatteryManager.class},
+		    {Context.INPUT_SERVICE, android.hardware.input.InputManager.class},
+		    {Context.DISPLAY_SERVICE, android.hardware.display.DisplayManager.class},
+		    {Context.KEYGUARD_SERVICE, android.app.KeyguardManager.class},
+		    {Context.LAYOUT_INFLATER_SERVICE, android.view.LayoutInflater.class},
+		    {Context.NOTIFICATION_SERVICE, android.app.NotificationManager.class},
+		    {Context.POWER_SERVICE, android.os.PowerManager.class},
+		    {Context.SEARCH_SERVICE, android.app.SearchManager.class},
+		    {Context.STORAGE_SERVICE, android.os.storage.StorageManager.class},
+		    {Context.TELEPHONY_SERVICE, android.telephony.TelephonyManager.class},
+		    {Context.UI_MODE_SERVICE, android.app.UiModeManager.class},
+		    {Context.USB_SERVICE, android.hardware.usb.UsbManager.class},
+		    {Context.WALLPAPER_SERVICE, android.app.WallpaperManager.class},
+		    {Context.WIFI_SERVICE, android.net.wifi.WifiManager.class},
+		    {Context.WINDOW_SERVICE, android.view.WindowManager.class},
+		    {Context.USER_SERVICE, android.os.UserManager.class},
+		    {Context.APP_OPS_SERVICE, android.app.AppOpsManager.class},
+		    {Context.CAMERA_SERVICE, android.hardware.camera2.CameraManager.class},
+		    {Context.JOB_SCHEDULER_SERVICE, android.app.job.JobScheduler.class},
+		};
+		for (Object[] row : services) {
+			String name = (String)row[0];
+			Object service = context.getSystemService(name);
+			assertTrue(name + ": " + service, ((Class<?>)row[1]).isInstance(service));
+		}
+		assertNull(context.getSystemService("dine.no_such_service"));
+	}
+
+	/* CONFIG_MNC, not MCC: AOSP's activityInfoConfigNativeToJava swaps the two */
+	public void testATypedArrayNamesTheConfigurationItDependsOn() {
+		TypedArray array = context.getResources().obtainTypedArray(R.array.country);
+		TypedValue value = new TypedValue();
+		assertTrue(array.getValue(0, value));
+		assertEquals(ActivityInfo.CONFIG_MNC, array.getChangingConfigurations());
+		assertEquals(ActivityInfo.CONFIG_MNC, value.changingConfigurations);
+		array.recycle();
 	}
 
 	// the behaviour spec's stub row: at least as the two-argument form

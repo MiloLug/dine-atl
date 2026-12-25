@@ -83,8 +83,6 @@ extern "C" {
 #define android_app_Activity_CONTEXT_CREDENTIAL_PROTECTED_STORAGE 16L
 #undef android_app_Activity_CONTEXT_REGISTER_PACKAGE
 #define android_app_Activity_CONTEXT_REGISTER_PACKAGE 1073741824L
-#undef android_app_Activity_FLAG_GRANT_PREFIX_URI_PERMISSION
-#define android_app_Activity_FLAG_GRANT_PREFIX_URI_PERMISSION 128L
 #undef android_app_Activity_RESULT_CANCELED
 #define android_app_Activity_RESULT_CANCELED 0L
 #undef android_app_Activity_RESULT_OK

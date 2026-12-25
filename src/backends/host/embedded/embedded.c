@@ -25,8 +25,8 @@ JNIEXPORT jint JNICALL JNI_OnLoad_translation_layer_main(JavaVM *vm, void *reser
 JavaVMOption *atl_embedded_vm_options(const struct atl_embedded_config *config, int *count)
 {
 	paths = (struct atl_paths){
-		.api_impl_jar = (char *)config->api_impl_jar,
-		.framework_res_apk = (char *)config->framework_res_apk,
+		.runtime_jar = (char *)config->api_impl_jar,
+		.framework_apk = (char *)config->framework_res_apk,
 	};
 	if (atl_open_prefix() < 0)
 		return NULL;

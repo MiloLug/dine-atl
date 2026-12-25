@@ -179,6 +179,7 @@ public class DrawActivity extends Activity {
 			greyscale.setColorFilter(new ColorMatrixColorFilter(grey));
 			canvas.drawBitmap(photo, null, new Rect(600, 330, 632, 362), greyscale);
 			canvas.drawPicture(picture, new RectF(10, 400, 130, 430)); // replayed: its text stays text
+			drawClipLevels(canvas, 140, 400);
 
 			draws++;
 			Log.i(TAG, "widgets draw layout lines " + layout.getLineCount());
@@ -601,6 +602,26 @@ public class DrawActivity extends Activity {
 		Log.i(TAG, "widgets blend" + (mismatches.length() > 0 ? mismatches : " ok"));
 	}
 
+	/* Levels of clips, 48x16 at x, y: two clips in one level with a clipped level inside, then a clip in
+	 * a layer. Each restore ends its own level's clips and no more. */
+	private static void drawClipLevels(Canvas canvas, int x, int y) {
+		Paint red = paint(0xffff0000), green = paint(0xff00ff00), blue = paint(0xff0000ff);
+		canvas.save();
+		canvas.clipRect(x, y, x + 16, y + 16);
+		canvas.clipRect(x, y, x + 32, y + 8);
+		canvas.save();
+		canvas.clipRect(x, y, x + 8, y + 16);
+		canvas.drawRect(x, y, x + 48, y + 16, red);
+		canvas.restore();
+		canvas.drawRect(x + 8, y, x + 48, y + 16, green);
+		canvas.restore();
+		canvas.saveLayerAlpha(x + 24, y, x + 48, y + 16, 255);
+		canvas.clipRect(x + 24, y, x + 32, y + 16);
+		canvas.drawRect(x, y, x + 48, y + 16, blue);
+		canvas.restore();
+		canvas.drawRect(x + 40, y, x + 48, y + 16, red);
+	}
+
 	private interface Draw {
 		void draw(Canvas canvas);
 	}
@@ -654,6 +675,33 @@ public class DrawActivity extends Activity {
 		expect(wrong, "difference", clips, 4, 12, 0xff0000ff);
 		expect(wrong, "difference-after", clips, 20, 12, 0xff0000ff);
 		expect(wrong, "difference-inside", clips, 12, 12, 0);
+
+		Bitmap levels = rendered(48, 16, new Draw() {
+			public void draw(Canvas canvas) {
+				drawClipLevels(canvas, 0, 0);
+			}
+		});
+		expect(wrong, "levels-inner", levels, 4, 4, 0xffff0000);
+		expect(wrong, "levels-inner-below", levels, 4, 12, 0);
+		expect(wrong, "levels-outer", levels, 12, 4, 0xff00ff00);
+		expect(wrong, "levels-outer-below", levels, 12, 12, 0);
+		expect(wrong, "levels-outer-right", levels, 20, 4, 0);
+		expect(wrong, "levels-layer", levels, 28, 12, 0xff0000ff);
+		expect(wrong, "levels-layer-right", levels, 36, 12, 0);
+		expect(wrong, "levels-after", levels, 44, 12, 0xffff0000);
+
+		Bitmap open = rendered(24, 16, new Draw() {
+			public void draw(Canvas canvas) { // nothing here is restored
+				canvas.clipRect(0, 0, 16, 16);
+				canvas.drawRect(0, 0, 24, 16, paint(0xffff0000));
+				canvas.saveLayerAlpha(0, 0, 12, 16, 255);
+				canvas.clipRect(0, 0, 8, 16);
+				canvas.drawRect(0, 0, 24, 16, paint(0xff0000ff));
+			}
+		});
+		expect(wrong, "open-layer", open, 4, 8, 0xff0000ff);
+		expect(wrong, "open-layer-right", open, 14, 8, 0xffff0000);
+		expect(wrong, "open-clip-right", open, 20, 8, 0);
 
 		final Bitmap photo = BitmapFactory.decodeResource(getResources(), R.drawable.photo);
 		Bitmap png = rendered(64, 64, new Draw() {

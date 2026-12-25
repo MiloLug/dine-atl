@@ -62,10 +62,12 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ATLLoadedApp {
 	private static final String TAG = "ATLLoadedApp";
 
-	public final Resources default_resources;
-	public final ClassLoader class_loader;
 	public final PackageParser.Package pkg;
 	public final int effective_sdk_compat;
+	public final ClassLoader class_loader;
+	/** C updates it in place on display changes. */
+	public final Configuration config;
+	public final Resources default_resources;
 	/** The app's threads; C tags it with the app's struct atl_app (ofCurrentThread). */
 	public final ThreadGroup group;
 	/** 0 until a host runs the app; ATLInstaller sets it under the record's lock. */
@@ -75,8 +77,6 @@ public final class ATLLoadedApp {
 	public volatile Looper main_looper;
 	public volatile boolean started;
 	public boolean instrumented;
-	/** C updates it in place on display changes. */
-	public final Configuration config;
 	/** Read without a lock by ConnectivityManager. */
 	public final Map<IntentFilter, BroadcastReceiver> receivers = new ConcurrentHashMap<>();
 	/** By absolute file path; Context locks it. */
@@ -120,12 +120,12 @@ public final class ATLLoadedApp {
 	private Application attaching;
 	private final HashMap<String, RunningService> running_services = new HashMap<>();
 
-	ATLLoadedApp(Resources defaultResources, ClassLoader classLoader, PackageParser.Package pkg, Configuration config) {
-		this.default_resources = defaultResources;
-		this.class_loader = classLoader;
+	ATLLoadedApp(PackageParser.Package pkg, ClassLoader classLoader, Configuration config, Resources defaultResources) {
 		this.pkg = pkg;
-		this.config = config;
 		this.effective_sdk_compat = Math.min(pkg.applicationInfo.targetSdkVersion, Build.VERSION.SDK_INT);
+		this.class_loader = classLoader;
+		this.config = config;
+		this.default_resources = defaultResources;
 		ThreadGroup root = Thread.currentThread().getThreadGroup();
 		while (root.getParent() != null)
 			root = root.getParent();
@@ -163,7 +163,7 @@ public final class ATLLoadedApp {
 			if (pkg == null)
 				throw new IllegalStateException("can't parse framework-res.apk's manifest: " + error[0]);
 			pkg.applicationInfo.flags |= ApplicationInfo.FLAG_SYSTEM;
-			return new ATLLoadedApp(system, ATLLoadedApp.class.getClassLoader(), pkg, new Configuration(Context.sys_config));
+			return new ATLLoadedApp(pkg, ATLLoadedApp.class.getClassLoader(), new Configuration(Context.sys_config), system);
 		}
 	}
 
@@ -183,7 +183,7 @@ public final class ATLLoadedApp {
 		ClassLoader loader = new ATLClassLoader(dexPath, libraryPath, ATLLoadedApp.class.getClassLoader());
 		Configuration config = new Configuration(Context.sys_config);
 		Resources resources = new Resources(new AssetManager(assetPath(code), null), null, config);
-		return new ATLLoadedApp(resources, loader, pkg, config);
+		return new ATLLoadedApp(pkg, loader, config, resources);
 	}
 
 	public static String classPath(ApplicationInfo info) {

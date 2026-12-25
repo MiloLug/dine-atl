@@ -87,14 +87,6 @@ extern "C" {
 #define android_atl_GVariantBuilderParcel_POOL_SIZE 6L
 /*
  * Class:     android_atl_GVariantBuilderParcel
- * Method:    native_writeByte
- * Signature: (JB)V
- */
-JNIEXPORT void JNICALL Java_android_atl_GVariantBuilderParcel_native_1writeByte
-  (JNIEnv *, jclass, jlong, jbyte);
-
-/*
- * Class:     android_atl_GVariantBuilderParcel
  * Method:    native_writeInt
  * Signature: (JI)V
  */
@@ -108,6 +100,14 @@ JNIEXPORT void JNICALL Java_android_atl_GVariantBuilderParcel_native_1writeInt
  */
 JNIEXPORT void JNICALL Java_android_atl_GVariantBuilderParcel_native_1writeString
   (JNIEnv *, jclass, jlong, jstring);
+
+/*
+ * Class:     android_atl_GVariantBuilderParcel
+ * Method:    native_writeByte
+ * Signature: (JB)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_GVariantBuilderParcel_native_1writeByte
+  (JNIEnv *, jclass, jlong, jbyte);
 
 #ifdef __cplusplus
 }

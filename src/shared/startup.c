@@ -109,10 +109,10 @@ JavaVMOption *atl_vm_options(const struct atl_paths *paths, int *count)
 	if (!options)
 		return NULL;
 	*count = 0;
-	options[(*count)++].optionString = format("-Djava.class.path=%s:%s%s%s", paths->api_impl_jar, paths->framework_res_apk,
-	                                          paths->test_runner_jar ? ":" : "", paths->test_runner_jar ?: "");
-	if (paths->natives_dir)
-		options[(*count)++].optionString = format("-Djava.library.path=%s", paths->natives_dir);
+	options[(*count)++].optionString = format("-Djava.class.path=%s:%s%s%s", paths->runtime_jar, paths->framework_apk,
+	                                          paths->instrumentation_jar ? ":" : "", paths->instrumentation_jar ?: "");
+	if (paths->library_dir)
+		options[(*count)++].optionString = format("-Djava.library.path=%s", paths->library_dir);
 	return options;
 }
 
@@ -178,10 +178,10 @@ void atl_prepare(struct atl_paths *paths, bool instrument)
 		exit(1);
 	*paths = (struct atl_paths){0};
 	if (getenv("RUN_FROM_BUILDDIR")) {
-		paths->natives_dir = working_dir();
-		paths->framework_res_apk = format("%s/res/framework-res/framework-res.apk", paths->natives_dir);
-		paths->api_impl_jar = format("%s/api-impl.jar", paths->natives_dir);
-		paths->test_runner_jar = instrument ? format("%s/test_runner.jar", paths->natives_dir) : NULL;
+		paths->library_dir = working_dir();
+		paths->framework_apk = format("%s/res/framework-res/framework-res.apk", paths->library_dir);
+		paths->runtime_jar = format("%s/api-impl.jar", paths->library_dir);
+		paths->instrumentation_jar = instrument ? format("%s/test_runner.jar", paths->library_dir) : NULL;
 	} else {
 		Dl_info art;
 		if (!dladdr(JNI_CreateJavaVM, &art)) {
@@ -195,18 +195,18 @@ void atl_prepare(struct atl_paths *paths, bool instrument)
 		}
 		*strrchr(art_library, '/') = '\0';
 		char *dex_dir = format("%s/../java/dex/android_translation_layer", art_library);
-		paths->natives_dir = format("%s/natives", dex_dir);
-		paths->framework_res_apk = format("%s/framework-res.apk", dex_dir);
-		paths->api_impl_jar = format("%s/api-impl.jar", dex_dir);
-		paths->test_runner_jar = instrument ? format("%s/test_runner.jar", dex_dir) : NULL;
+		paths->library_dir = format("%s/natives", dex_dir);
+		paths->framework_apk = format("%s/framework-res.apk", dex_dir);
+		paths->runtime_jar = format("%s/api-impl.jar", dex_dir);
+		paths->instrumentation_jar = instrument ? format("%s/test_runner.jar", dex_dir) : NULL;
 		free(dex_dir);
 		free(art_library);
 	}
-	need_file(paths->natives_dir);
-	need_file(paths->framework_res_apk);
-	need_file(paths->api_impl_jar);
-	if (paths->test_runner_jar)
-		need_file(paths->test_runner_jar);
+	need_file(paths->library_dir);
+	need_file(paths->framework_apk);
+	need_file(paths->runtime_jar);
+	if (paths->instrumentation_jar)
+		need_file(paths->instrumentation_jar);
 }
 
 JNIEnv *atl_vm_start(const struct atl_paths *paths, char *const *extra_jvm_options, const struct atl_window_config *window)

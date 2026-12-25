@@ -4,4 +4,8 @@
 	<string name="level">from values</string>
 	<string name="keyboard">any</string>
 	<string name="keys">any</string>
+	<string name="by_country">any</string>
+	<array name="country">
+		<item>@string/by_country</item>
+	</array>
 </resources>

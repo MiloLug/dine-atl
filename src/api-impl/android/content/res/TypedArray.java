@@ -69,25 +69,6 @@ public class TypedArray implements AutoCloseable {
     static final int STYLE_DENSITY = AssetManager.STYLE_DENSITY;
     static final int STYLE_SOURCE_RESOURCE_ID = AssetManager.STYLE_SOURCE_RESOURCE_ID;
 
-    // the native flag of each ActivityInfo.CONFIG_* bit, from bit 0
-    private static final int[] NATIVE_CHANGES = {
-        Configuration.NATIVE_CONFIG_MCC,
-        Configuration.NATIVE_CONFIG_MNC,
-        Configuration.NATIVE_CONFIG_LOCALE,
-        Configuration.NATIVE_CONFIG_TOUCHSCREEN,
-        Configuration.NATIVE_CONFIG_KEYBOARD,
-        Configuration.NATIVE_CONFIG_KEYBOARD_HIDDEN,
-        Configuration.NATIVE_CONFIG_NAVIGATION,
-        Configuration.NATIVE_CONFIG_ORIENTATION,
-        Configuration.NATIVE_CONFIG_SCREEN_LAYOUT,
-        Configuration.NATIVE_CONFIG_UI_MODE,
-        Configuration.NATIVE_CONFIG_SCREEN_SIZE,
-        Configuration.NATIVE_CONFIG_SMALLEST_SCREEN_SIZE,
-        Configuration.NATIVE_CONFIG_DENSITY,
-        Configuration.NATIVE_CONFIG_LAYOUTDIR,
-        Configuration.NATIVE_CONFIG_COLOR_MODE,
-    };
-
     private final Resources mResources;
     private DisplayMetrics mMetrics;
     private AssetManager mAssets;
@@ -339,7 +320,7 @@ public class TypedArray implements AutoCloseable {
         index *= STYLE_NUM_ENTRIES;
         final int[] data = mData;
         final int type = data[index + STYLE_TYPE];
-        final int changingConfigs = changesToJava(
+        final int changingConfigs = ActivityInfo.activityInfoConfigNativeToJava(
                 data[index + STYLE_CHANGING_CONFIGURATIONS]);
         if ((changingConfigs & ~allowedChangingConfigs) != 0) {
             return null;
@@ -1327,7 +1308,7 @@ public class TypedArray implements AutoCloseable {
             if (type == TypedValue.TYPE_NULL) {
                 continue;
             }
-            changingConfig |= changesToJava(
+            changingConfig |= ActivityInfo.activityInfoConfigNativeToJava(
                     data[index + STYLE_CHANGING_CONFIGURATIONS]);
         }
         return changingConfig;
@@ -1343,7 +1324,7 @@ public class TypedArray implements AutoCloseable {
         outValue.data = data[index + STYLE_DATA];
         outValue.assetCookie = data[index + STYLE_ASSET_COOKIE];
         outValue.resourceId = data[index + STYLE_RESOURCE_ID];
-        outValue.changingConfigurations = changesToJava(
+        outValue.changingConfigurations = ActivityInfo.activityInfoConfigNativeToJava(
                 data[index + STYLE_CHANGING_CONFIGURATIONS]);
         outValue.density = data[index + STYLE_DENSITY];
         outValue.string = (type == TypedValue.TYPE_STRING) ? loadStringValueAt(index) : null;
@@ -1363,20 +1344,6 @@ public class TypedArray implements AutoCloseable {
             value = mAssets.getPooledString(cookie, data[index + STYLE_DATA]);
         }
         return value;
-    }
-
-    // ActivityInfo's activityInfoConfigNativeToJava, which it doesn't have
-    private static int changesToJava(int nativeChanges) {
-        if (nativeChanges == 0) {
-            return 0;
-        }
-        int changes = 0;
-        for (int i = 0; i < NATIVE_CHANGES.length; i++) {
-            if ((nativeChanges & NATIVE_CHANGES[i]) != 0) {
-                changes |= 1 << i;
-            }
-        }
-        return changes;
     }
 
     /**

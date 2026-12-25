@@ -30,10 +30,10 @@ JNIEXPORT jlong JNICALL Java_android_widget_DatePicker_native_1constructor(JNIEn
 	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), calendar);
 	wrapper_widget_set_jobject(WRAPPER_WIDGET(wrapper), env, this);
 	input_take_native(calendar);
-	// the arrows change the date without a day-selected; Java drops a report of the date it has
-	static const char *const signals[] = {"day-selected", "next-month", "prev-month", "next-year", "prev-year"};
-	for (size_t i = 0; i < G_N_ELEMENTS(signals); i++)
-		g_signal_connect(calendar, signals[i], G_CALLBACK(on_date_changed), NULL);
+
+	static const char *const changes[] = {"day-selected", "prev-month", "next-month", "prev-year", "next-year"};
+	for (size_t i = 0; i < G_N_ELEMENTS(changes); i++)
+		g_signal_connect(calendar, changes[i], G_CALLBACK(on_date_changed), NULL);
 	return _INTPTR(calendar);
 }
 

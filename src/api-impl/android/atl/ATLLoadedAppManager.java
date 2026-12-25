@@ -35,7 +35,7 @@ public final class ATLLoadedAppManager {
 			if (entry == null)
 				return null;
 			app = entry.row.generated
-			    ? new ATLLoadedApp(Resources.getSystem(), ATLGStub.classLoader(), entry.pkg, new Configuration(Context.sys_config))
+			    ? new ATLLoadedApp(entry.pkg, ATLGStub.classLoader(), new Configuration(Context.sys_config), Resources.getSystem())
 			    : ATLLoadedApp.load(entry.pkg);
 			apps.put(packageName, app);
 			return app;

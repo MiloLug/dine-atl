@@ -18,9 +18,9 @@ void atl_night_apply(JNIEnv *env, struct atl_app *app)
 	if (night < 0) // UI_DISPLAY_UNKNOWN: the host doesn't say
 		return;
 	(*env)->PushLocalFrame(env, 8); // posted callbacks run in the base JNI frame, which never pops
-	jobjectArray activities = (*env)->NewObjectArray(env, app->backlog_len, jc_class(env, JC_CLASS_Activity), NULL);
-	for (size_t i = 0; i < app->backlog_len; i++)
-		(*env)->SetObjectArrayElement(env, activities, i, app->backlog[i]);
+	jobjectArray activities = (*env)->NewObjectArray(env, app->n_activities, jc_class(env, JC_CLASS_Activity), NULL);
+	for (size_t i = 0; i < app->n_activities; i++)
+		(*env)->SetObjectArrayElement(env, activities, i, app->activities[i]);
 	bool changed = jc_ATLLoadedApp_applyNight(env, app->record, night, activities);
 	exit_on_exception(env);
 	if (changed)

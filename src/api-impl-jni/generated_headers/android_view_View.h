@@ -487,10 +487,6 @@ extern "C" {
 #define android_view_View_DRAG_FLAG_GLOBAL_PREFIX_URI_PERMISSION 128L
 #undef android_view_View_DRAG_FLAG_OPAQUE
 #define android_view_View_DRAG_FLAG_OPAQUE 512L
-#undef android_view_View_ID_NULL
-#define android_view_View_ID_NULL 0L
-#undef android_view_View_SOURCE_MOUSE
-#define android_view_View_SOURCE_MOUSE 8194L
 /*
  * Class:     android_view_View
  * Method:    native_constructor
@@ -517,6 +513,22 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setLayoutParams
 
 /*
  * Class:     android_view_View
+ * Method:    native_setPadding
+ * Signature: (JIIII)V
+ */
+JNIEXPORT void JNICALL Java_android_view_View_native_1setPadding
+  (JNIEnv *, jobject, jlong, jint, jint, jint, jint);
+
+/*
+ * Class:     android_view_View
+ * Method:    native_requestLayout
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_view_View_native_1requestLayout
+  (JNIEnv *, jobject, jlong);
+
+/*
+ * Class:     android_view_View
  * Method:    native_measure
  * Signature: (JII)V
  */
@@ -533,11 +545,19 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1layout
 
 /*
  * Class:     android_view_View
- * Method:    native_requestLayout
- * Signature: (J)V
+ * Method:    native_scrollTo
+ * Signature: (JIIZ)V
  */
-JNIEXPORT void JNICALL Java_android_view_View_native_1requestLayout
-  (JNIEnv *, jobject, jlong);
+JNIEXPORT void JNICALL Java_android_view_View_native_1scrollTo
+  (JNIEnv *, jobject, jlong, jint, jint, jboolean);
+
+/*
+ * Class:     android_view_View
+ * Method:    getWindowVisibleDisplayFrame
+ * Signature: (Landroid/graphics/Rect;)V
+ */
+JNIEXPORT void JNICALL Java_android_view_View_getWindowVisibleDisplayFrame
+  (JNIEnv *, jobject, jobject);
 
 /*
  * Class:     android_view_View
@@ -557,11 +577,11 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundColor
 
 /*
  * Class:     android_view_View
- * Method:    native_setTextAlignment
- * Signature: (JI)V
+ * Method:    nativeInvalidate
+ * Signature: (J)V
  */
-JNIEXPORT void JNICALL Java_android_view_View_native_1setTextAlignment
-  (JNIEnv *, jobject, jlong, jint);
+JNIEXPORT void JNICALL Java_android_view_View_nativeInvalidate
+  (JNIEnv *, jclass, jlong);
 
 /*
  * Class:     android_view_View
@@ -581,30 +601,6 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_native_1drawContent
 
 /*
  * Class:     android_view_View
- * Method:    native_setFocused
- * Signature: (JZ)V
- */
-JNIEXPORT void JNICALL Java_android_view_View_native_1setFocused
-  (JNIEnv *, jobject, jlong, jboolean);
-
-/*
- * Class:     android_view_View
- * Method:    native_scrollTo
- * Signature: (JIIZ)V
- */
-JNIEXPORT void JNICALL Java_android_view_View_native_1scrollTo
-  (JNIEnv *, jobject, jlong, jint, jint, jboolean);
-
-/*
- * Class:     android_view_View
- * Method:    nativeInvalidate
- * Signature: (J)V
- */
-JNIEXPORT void JNICALL Java_android_view_View_nativeInvalidate
-  (JNIEnv *, jclass, jlong);
-
-/*
- * Class:     android_view_View
  * Method:    native_setVisibility
  * Signature: (JIFZ)V
  */
@@ -613,19 +609,19 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setVisibility
 
 /*
  * Class:     android_view_View
- * Method:    native_setPadding
- * Signature: (JIIII)V
+ * Method:    native_setFocused
+ * Signature: (JZ)V
  */
-JNIEXPORT void JNICALL Java_android_view_View_native_1setPadding
-  (JNIEnv *, jobject, jlong, jint, jint, jint, jint);
+JNIEXPORT void JNICALL Java_android_view_View_native_1setFocused
+  (JNIEnv *, jobject, jlong, jboolean);
 
 /*
  * Class:     android_view_View
- * Method:    getWindowVisibleDisplayFrame
- * Signature: (Landroid/graphics/Rect;)V
+ * Method:    native_setTextAlignment
+ * Signature: (JI)V
  */
-JNIEXPORT void JNICALL Java_android_view_View_getWindowVisibleDisplayFrame
-  (JNIEnv *, jobject, jobject);
+JNIEXPORT void JNICALL Java_android_view_View_native_1setTextAlignment
+  (JNIEnv *, jobject, jlong, jint);
 
 #ifdef __cplusplus
 }

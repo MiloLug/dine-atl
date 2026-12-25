@@ -59,10 +59,12 @@ dev.dine.framework.basics.CleanupTest#testFinalizerOfAnObjectMadeOutsideTheApp
 dev.dine.framework.basics.CleanupTest#testFinalizerRunsInTheApp
 dev.dine.framework.basics.ContextTest#testABoundServiceDoesNotKeepItsConnection
 dev.dine.framework.basics.ContextTest#testANullOverrideThrows
+dev.dine.framework.basics.ContextTest#testATypedArrayNamesTheConfigurationItDependsOn
 dev.dine.framework.basics.ContextTest#testAnUnpackagedStartFindsTheServiceByAction
 dev.dine.framework.basics.ContextTest#testAtlsLibrariesComeFirst
 dev.dine.framework.basics.ContextTest#testAudioManagerByClass
 dev.dine.framework.basics.ContextTest#testClearTopTakesTheInstance
+dev.dine.framework.basics.ContextTest#testEachServiceNameHasItsManager
 dev.dine.framework.basics.ContextTest#testGcmStartsGoToTheHost
 dev.dine.framework.basics.ContextTest#testNotificationManagerByClass
 dev.dine.framework.basics.ContextTest#testOnBindOncePerIntent
@@ -126,6 +128,12 @@ dev.dine.framework.basics.LooperTest#testAChainOfDueMessagesLetsLayoutRun
 dev.dine.framework.basics.LooperTest#testANestedLoopRunsWhatIsDue
 dev.dine.framework.basics.LooperTest#testAViewThatKeepsInvalidatingLetsMessagesRun
 dev.dine.framework.basics.LooperTest#testIdleHandlersRunAfterThePendingLayout
+dev.dine.framework.basics.MapsCreatorTest#testAOneWayCall
+dev.dine.framework.basics.MapsCreatorTest#testAnotherCodeIsUnsupported
+dev.dine.framework.basics.MapsCreatorTest#testTheBinderHasNoLocalInterface
+dev.dine.framework.basics.MapsCreatorTest#testTheFactories
+dev.dine.framework.basics.MapsCreatorTest#testThePlainReplies
+dev.dine.framework.basics.MapsCreatorTest#testThereIsNoMap
 dev.dine.framework.basics.MemoryFileTest#testAClosedFileThrows
 dev.dine.framework.basics.MemoryFileTest#testRangesOutsideAreRefused
 dev.dine.framework.basics.MemoryFileTest#testReadsWhatWasWritten
@@ -169,6 +177,9 @@ dev.dine.framework.basics.PropertyValuesHolderTest#testOneValueStartsAtTheGetter
 dev.dine.framework.basics.ProviderTest#testEachAuthorityReachesTheProvider
 dev.dine.framework.basics.RectTest#testInsetsAdd
 dev.dine.framework.basics.RectTest#testIntersect
+dev.dine.framework.basics.SavedStateTest#testANullSuperStateIsRefused
+dev.dine.framework.basics.SavedStateTest#testTheChainSurvivesAParcel
+dev.dine.framework.basics.SavedStateTest#testTheEmptyStateIsOne
 dev.dine.framework.basics.StrictModeTest#testAThreadPolicyCostsNothing
 dev.dine.framework.basics.StrictModeTest#testAVmPolicyCostsNothing
 dev.dine.framework.basics.SystemResTest#testApiLevel
@@ -907,6 +918,7 @@ dev.dine.framework.media.AudioManagerTest#testAttributesStreamTypes
 dev.dine.framework.media.AudioManagerTest#testProperties
 dev.dine.framework.media.AudioManagerTest#testSessionIds
 dev.dine.framework.media.AudioManagerTest#testStreamVolumes
+dev.dine.framework.media.AudioManagerTest#testThereIsNoRouteAndNoMicrophone
 dev.dine.framework.media.AudioRecordTest#testABlockingReadReturnsAtTheStop
 dev.dine.framework.media.AudioRecordTest#testADeniedHostNoRecord
 dev.dine.framework.media.AudioRecordTest#testAReleaseBeforeTheStartsTurn
@@ -1033,10 +1045,13 @@ dev.dine.framework.media.MediaPlayerTest#testTheAppsEndStopsAReading
 dev.dine.framework.media.MediaPlayerTest#testTimeDiscontinuities
 dev.dine.framework.media.MediaPlayerTest#testTimeDiscontinuityOfAnErrorAndARelease
 dev.dine.framework.media.MediaPlayerTest#testUris
+dev.dine.framework.media.MediaSessionTest#testAPlayingSession
 dev.dine.framework.media.MediaSessionTest#testActive
+dev.dine.framework.media.MediaSessionTest#testArguments
 dev.dine.framework.media.MediaSessionTest#testCallbackHasEveryMethodWithAnEmptyDefault
 dev.dine.framework.media.MediaSessionTest#testQueueItem
 dev.dine.framework.media.MediaSessionTest#testRating
+dev.dine.framework.media.MediaSessionTest#testTheQueueIsACopy
 dev.dine.framework.media.RingtoneTest#testAFileThatIsNotThere
 dev.dine.framework.media.RingtoneTest#testAttributes
 dev.dine.framework.media.RingtoneTest#testDefaultUris

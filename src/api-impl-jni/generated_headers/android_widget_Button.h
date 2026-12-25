@@ -487,10 +487,6 @@ extern "C" {
 #define android_widget_Button_DRAG_FLAG_GLOBAL_PREFIX_URI_PERMISSION 128L
 #undef android_widget_Button_DRAG_FLAG_OPAQUE
 #define android_widget_Button_DRAG_FLAG_OPAQUE 512L
-#undef android_widget_Button_ID_NULL
-#define android_widget_Button_ID_NULL 0L
-#undef android_widget_Button_SOURCE_MOUSE
-#define android_widget_Button_SOURCE_MOUSE 8194L
 #undef android_widget_Button_RUN_INTS
 #define android_widget_Button_RUN_INTS 7L
 #undef android_widget_Button_RUN_FLOATS

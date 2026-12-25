@@ -40,9 +40,6 @@ public class RingtoneManager {
 	public static final int TITLE_COLUMN_INDEX = 1;
 	public static final int URI_COLUMN_INDEX = 2;
 
-	// Settings.System's DEFAULT_ALARM_ALERT_URI, which ATL's Settings lacks
-	private static final Uri DEFAULT_ALARM_ALERT_URI = Settings.System.getUriFor("alarm_alert");
-
 	private final Context context;
 	private int mType = TYPE_RINGTONE;
 	private boolean mStopPreviousRingtone = true;
@@ -132,7 +129,7 @@ public class RingtoneManager {
 			return TYPE_RINGTONE;
 		} else if (defaultRingtoneUri.equals(Settings.System.DEFAULT_NOTIFICATION_URI)) {
 			return TYPE_NOTIFICATION;
-		} else if (defaultRingtoneUri.equals(DEFAULT_ALARM_ALERT_URI)) {
+		} else if (defaultRingtoneUri.equals(Settings.System.DEFAULT_ALARM_ALERT_URI)) {
 			return TYPE_ALARM;
 		} else {
 			return -1;
@@ -145,7 +142,7 @@ public class RingtoneManager {
 		} else if ((type & TYPE_NOTIFICATION) != 0) {
 			return Settings.System.DEFAULT_NOTIFICATION_URI;
 		} else if ((type & TYPE_ALARM) != 0) {
-			return DEFAULT_ALARM_ALERT_URI;
+			return Settings.System.DEFAULT_ALARM_ALERT_URI;
 		} else {
 			return null;
 		}

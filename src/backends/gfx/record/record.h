@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef GFX_RECORD_H
 #define GFX_RECORD_H
 
@@ -47,19 +48,20 @@ enum op_kind {
 	OP_LINE,       // x0, y0, x1, y1
 	OP_BITMAP,     // src left, top, right, bottom, dst left, top, right, bottom
 	OP_CLIP,       // left, top, right, bottom, enum gfx_clip_op
-	OP_UNCLIP,     // how many: the clips of the level a restore ends; no paint
+	OP_UNCLIP,     // ends the clips of a level, back to its first_clip; no paint
 	OP_TEXT,       // x, y of the baseline's start
 	OP_PATH,       // even-odd
 	OP_CLIP_PATH,  // even-odd, enum gfx_clip_op
 	OP_ARC,        // left, top, right, bottom, start, sweep, use center
 	OP_LAYER,      // left, top, right, bottom, has bounds, alpha, enum gfx_blend
-	OP_UNLAYER,    // ends the level's OP_LAYER, after its OP_UNCLIP; no paint
+	OP_UNLAYER,    // ends the level's OP_LAYER, after its clips; no paint
 };
 
 struct op {
 	graphene_matrix_t matrix;
 	struct gfx_paint paint;
 	enum op_kind kind;
+	bool first_clip; // OP_CLIP's and OP_CLIP_PATH's: no clip before it in its level
 	float args[8];
 	struct gfx_bitmap *bitmap; // OP_BITMAP's, held
 	uint16_t *text;            // OP_TEXT's, owned
@@ -71,8 +73,9 @@ struct op {
 
 struct canvas_state {
 	graphene_matrix_t matrix;
-	int clips;  // OP_CLIPs and OP_CLIP_PATHs since the save
-	bool layer; // the save was a saveLayer: its OP_LAYER came first
+	// what this level's restore ends in ops
+	bool clipped;
+	bool layer;
 };
 
 struct gfx_canvas {

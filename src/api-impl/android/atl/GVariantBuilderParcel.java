@@ -12,14 +12,9 @@ public class GVariantBuilderParcel extends Parcel {
 		this.builder = builder;
 	}
 
-	protected static native void native_writeByte(long builder, byte value);
 	protected static native void native_writeInt(long builder, int value);
 	protected static native void native_writeString(long builder, String value);
-
-	@Override
-	public void writeByte(byte value) {
-		native_writeByte(builder, value);
-	}
+	protected static native void native_writeByte(long builder, byte value);
 
 	@Override
 	public void writeInt(int value) {
@@ -32,8 +27,8 @@ public class GVariantBuilderParcel extends Parcel {
 	}
 
 	@Override
-	public byte readByte() {
-		throw new UnsupportedOperationException("a GVariantBuilder can't be read");
+	public void writeByte(byte value) {
+		native_writeByte(builder, value);
 	}
 
 	@Override
@@ -43,6 +38,11 @@ public class GVariantBuilderParcel extends Parcel {
 
 	@Override
 	public String readString() {
+		throw new UnsupportedOperationException("a GVariantBuilder can't be read");
+	}
+
+	@Override
+	public byte readByte() {
 		throw new UnsupportedOperationException("a GVariantBuilder can't be read");
 	}
 }

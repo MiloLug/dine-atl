@@ -14,6 +14,7 @@ import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.os.Process;
+import android.provider.DocumentsContract.Document;
 import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
 import java.io.File;
@@ -32,8 +33,7 @@ public final class ATLPickedFiles extends ContentProvider {
 	public static final String AUTHORITY = "atl.picked";
 	private static final int READ = Intent.FLAG_GRANT_READ_URI_PERMISSION;
 	private static final int WRITE = Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-	private static final String MIME_TYPE = "mime_type"; // DocumentsContract.Document.COLUMN_MIME_TYPE
-	private static final String[] COLUMNS = {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE, MIME_TYPE};
+	private static final String[] COLUMNS = {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE, Document.COLUMN_MIME_TYPE};
 
 	private static final class Grant {
 		final long id;
@@ -144,7 +144,7 @@ public final class ATLPickedFiles extends ContentProvider {
 				row[i] = file.getName();
 			else if (OpenableColumns.SIZE.equals(columns[i]))
 				row[i] = file.length();
-			else if (MIME_TYPE.equals(columns[i]))
+			else if (Document.COLUMN_MIME_TYPE.equals(columns[i]))
 				row[i] = mimeOf(file.getPath());
 		}
 		MatrixCursor cursor = new MatrixCursor(columns, 1);

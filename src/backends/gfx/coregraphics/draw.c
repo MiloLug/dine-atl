@@ -590,38 +590,55 @@ void cg_list_publish(const struct gfx_canvas *list)
 	}
 }
 
+// what the list leaves open, the last first: ops nest, so a closed level is as many ends as begins
+static void end_open_levels(CGContextRef context, const struct gfx_canvas *list, size_t open)
+{
+	size_t closed = 0;
+	for (size_t i = list->n_ops; open && i-- > 0;) {
+		const struct op *op = &list->ops[i];
+		if (op->kind == OP_UNCLIP || op->kind == OP_UNLAYER) {
+			closed++;
+		} else if (op->kind == OP_LAYER || op->first_clip) {
+			if (closed) {
+				closed--;
+				continue;
+			}
+			cg_pop(context, op->kind == OP_LAYER);
+			open--;
+		}
+	}
+}
+
 void cg_list_draw(const struct gfx_canvas *list, CGContextRef context, CGFloat scale)
 {
 	CGContextSaveGState(context);
 	CGContextScaleCTM(context, 1 / scale, 1 / scale);
-	// what clips and layers pushed (true: a layer), ended last first by OP_UNCLIP, OP_UNLAYER or the end
-	bool *pushes = NULL;
-	size_t n_pushes = 0, pushes_size = 0;
+	size_t open = 0; // layers and levels' clips, a gstate each
 	for (size_t i = 0; i < list->n_ops; i++) {
 		const struct op *op = &list->ops[i];
-		bool layer = op->kind == OP_LAYER;
-		if (op->kind == OP_CLIP || op->kind == OP_CLIP_PATH || layer) {
-			if (n_pushes == pushes_size)
-				pushes = realloc(pushes, (pushes_size = pushes_size ? pushes_size * 2 : 8) * sizeof(*pushes));
-			pushes[n_pushes++] = layer;
-			if (layer) {
-				cg_begin_layer(context, op);
-			} else {
+		switch (op->kind) {
+		case OP_CLIP:
+		case OP_CLIP_PATH:
+			if (op->first_clip) {
 				CGContextSaveGState(context);
-				cg_clip(context, op);
+				open++;
 			}
-			continue;
+			cg_clip(context, op);
+			break;
+		case OP_LAYER:
+			cg_begin_layer(context, op);
+			open++;
+			break;
+		case OP_UNCLIP:
+		case OP_UNLAYER:
+			cg_pop(context, op->kind == OP_UNLAYER);
+			open--;
+			break;
+		default:
+			cg_draw(context, op, scale, false);
 		}
-		if (op->kind == OP_UNCLIP || op->kind == OP_UNLAYER) {
-			for (int n = op->kind == OP_UNLAYER ? 1 : op->args[0]; n > 0 && n_pushes; n--, n_pushes--)
-				cg_pop(context, pushes[n_pushes - 1]);
-			continue;
-		}
-		cg_draw(context, op, scale, false);
 	}
-	while (n_pushes--)
-		cg_pop(context, pushes[n_pushes]);
-	free(pushes);
+	end_open_levels(context, list, open);
 	CGContextRestoreGState(context);
 }
 

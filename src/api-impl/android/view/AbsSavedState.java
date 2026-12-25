@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *
- * From core/java/android/view/AbsSavedState.java at android-17.0.0_r2, modified.
+ * From core/java/android/view/AbsSavedState.java at android-17.0.0_r2, unmodified.
  */
 
 package android.view;
@@ -30,8 +30,10 @@ public abstract class AbsSavedState implements Parcelable {
 
     private final Parcelable mSuperState;
 
-    /** Also for {@code View}'s and {@code Preference}'s states, which AOSP makes with a super state. */
-    protected AbsSavedState() {
+    /**
+     * Constructor used to make the EMPTY_STATE singleton
+     */
+    private AbsSavedState() {
         mSuperState = null;
     }
 
@@ -68,8 +70,7 @@ public abstract class AbsSavedState implements Parcelable {
         mSuperState = superState != null ? superState : EMPTY_STATE;
     }
 
-    // not final: Preference.BaseSavedState keeps its own
-    public Parcelable getSuperState() {
+    final public Parcelable getSuperState() {
         return mSuperState;
     }
 
@@ -82,11 +83,16 @@ public abstract class AbsSavedState implements Parcelable {
     }
 
     public static final @android.annotation.NonNull Parcelable.Creator<AbsSavedState> CREATOR
-            = new Parcelable.Creator<AbsSavedState>() {
+            = new Parcelable.ClassLoaderCreator<AbsSavedState>() {
 
         @Override
         public AbsSavedState createFromParcel(Parcel in) {
-            Parcelable superState = in.readParcelable(null);
+            return createFromParcel(in, null);
+        }
+
+        @Override
+        public AbsSavedState createFromParcel(Parcel in, ClassLoader loader) {
+            Parcelable superState = in.readParcelable(loader);
             if (superState != null) {
                 throw new IllegalStateException("superState must be null");
             }

@@ -16,7 +16,7 @@
  * From core/java/android/animation/PropertyValuesHolder.java at android-security-10.0.0_r75,
  * modified for ATL: no natives: int, float and multi-value setters are found and called through
  * reflection; the method caches hold framework classes only; what
- * ObjectAnimator and ValueAnimator call is public, under ATL's names too.
+ * ObjectAnimator and ValueAnimator call is public.
  */
 
 package android.animation;
@@ -1097,16 +1097,6 @@ public class PropertyValuesHolder implements Cloneable {
      */
     public String getPropertyName() {
         return mPropertyName;
-    }
-
-    /** ATL's name for {@link #getPropertyName}, which ObjectAnimator and ValueAnimator call. */
-    public String getProperty_name() {
-        return getPropertyName();
-    }
-
-    /** ATL's name for {@link #setPropertyName}. */
-    public void setProperty_name(String propertyName) {
-        setPropertyName(propertyName);
     }
 
     /**

@@ -89,10 +89,7 @@ static bool shifts(const WrapperWidget *wrapper)
 static void wrapper_widget_size_allocate(GtkWidget *widget, int width, int height, int baseline)
 {
 	WrapperWidget *wrapper = WRAPPER_WIDGET(widget);
-	if (!width && !height) {
-		width = wrapper->real_width;
-		height = wrapper->real_height;
-	}
+	atl_allocated_size(&width, &height, wrapper->real_width, wrapper->real_height);
 	if (width != wrapper->allocated_width || height != wrapper->allocated_height) {
 		wrapper->allocated_width = width;
 		wrapper->allocated_height = height;
@@ -200,14 +197,16 @@ static void wrapper_widget_dispose(GObject *object)
 
 static void wrapper_widget_class_init(WrapperWidgetClass *class)
 {
+	GObjectClass *object_class = G_OBJECT_CLASS(class);
+	object_class->dispose = wrapper_widget_dispose;
+
 	GtkWidgetClass *widget_class = GTK_WIDGET_CLASS(class);
-	widget_class->get_request_mode = wrapper_widget_get_request_mode;
-	widget_class->measure = wrapper_widget_measure;
-	widget_class->size_allocate = wrapper_widget_size_allocate;
-	widget_class->snapshot = wrapper_widget_snapshot;
 	widget_class->map = wrapper_widget_map;
 	widget_class->unmap = wrapper_widget_unmap;
-	G_OBJECT_CLASS(class)->dispose = wrapper_widget_dispose;
+	widget_class->size_allocate = wrapper_widget_size_allocate;
+	widget_class->get_request_mode = wrapper_widget_get_request_mode;
+	widget_class->measure = wrapper_widget_measure;
+	widget_class->snapshot = wrapper_widget_snapshot;
 }
 
 static void wrapper_widget_init(WrapperWidget *wrapper)

@@ -56,3 +56,11 @@ void atl_safe_gtk_widget_set_visible(GtkWidget *widget, gboolean visible)
 		return;
 	atl_ensure_widget_snapshotability(parent);
 }
+
+void atl_allocated_size(int *width, int *height, int real_width, int real_height)
+{
+	if (*width > 0 || *height > 0)
+		return;
+	*width = real_width;
+	*height = real_height;
+}

@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: MIT
 package dev.dine.framework.media;
 
+import android.content.Context;
 import android.content.Intent;
 import android.media.MediaDescription;
 import android.media.Rating;
 import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.ResultReceiver;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 public class MediaSessionTest extends android.test.InstrumentationTestCase {
 	// AOSP 10's MediaSession.Callback, every method with an empty default
@@ -89,6 +94,64 @@ public class MediaSessionTest extends android.test.InstrumentationTestCase {
 			fail();
 		} catch (IllegalArgumentException e) {
 		}
+	}
+
+	private MediaSession session() {
+		return new MediaSession(getInstrumentation().getTargetContext(), "test");
+	}
+
+	public void testArguments() {
+		Context context = getInstrumentation().getTargetContext();
+		Runnable[] calls = {
+			() -> new MediaSession(null, "test"),
+			() -> new MediaSession(context, null),
+			() -> new MediaSession(context, ""),
+			() -> session().sendSessionEvent("", null),
+			() -> session().setPlaybackToLocal(null),
+		};
+		for (int i = 0; i < calls.length; i++) {
+			try {
+				calls[i].run();
+			} catch (IllegalArgumentException e) {
+				continue;
+			}
+			fail("call " + i);
+		}
+	}
+
+	// headless has no natives for it: every call passes there too, more than once
+	public void testAPlayingSession() {
+		MediaSession session = session();
+		assertNotNull(session.getSessionToken());
+		assertSame(session.getSessionToken(), session.getSessionToken());
+		MediaDescription description = new MediaDescription.Builder().setMediaId("one").setTitle("One").build();
+		PlaybackState playing = new PlaybackState.Builder()
+		                            .setState(PlaybackState.STATE_PLAYING, 1000, 1)
+		                            .setActions(PlaybackState.ACTION_PAUSE)
+		                            .setActiveQueueItemId(7)
+		                            .build();
+		getInstrumentation().runOnMainSync(() -> {
+			for (int i = 0; i < 2; i++) {
+				session.setCallback(new MediaSession.Callback() {});
+				session.setPlaybackState(playing); // before any queue
+				session.setQueue(Collections.singletonList(new MediaSession.QueueItem(description, 7)));
+				session.setPlaybackState(playing);
+				session.setQueue(null);
+				session.setPlaybackState(null);
+				session.setCallback(null);
+			}
+			session.release();
+		});
+	}
+
+	// a null item would throw where the state looks for its title (headless looks only before its first miss)
+	public void testTheQueueIsACopy() {
+		MediaSession session = session();
+		List<MediaSession.QueueItem> items = new ArrayList<>();
+		session.setQueue(items);
+		items.add(null);
+		getInstrumentation().runOnMainSync(() -> session.setPlaybackState(new PlaybackState.Builder().setActiveQueueItemId(7).build()));
+		session.release();
 	}
 
 	public void testActive() {

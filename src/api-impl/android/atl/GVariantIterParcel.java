@@ -15,13 +15,23 @@ public class GVariantIterParcel extends Parcel {
 		this.iter = iter;
 	}
 
-	protected static native byte native_readByte(long iter);
 	protected static native int native_readInt(long iter);
 	protected static native String native_readString(long iter);
+	protected static native byte native_readByte(long iter);
 
 	@Override
-	public byte readByte() {
-		return native_readByte(iter);
+	public void writeInt(int value) {
+		throw new UnsupportedOperationException("a GVariantIter can't be written");
+	}
+
+	@Override
+	public void writeString(String value) {
+		throw new UnsupportedOperationException("a GVariantIter can't be written");
+	}
+
+	@Override
+	public void writeByte(byte value) {
+		throw new UnsupportedOperationException("a GVariantIter can't be written");
 	}
 
 	@Override
@@ -35,17 +45,7 @@ public class GVariantIterParcel extends Parcel {
 	}
 
 	@Override
-	public void writeByte(byte value) {
-		throw new UnsupportedOperationException("a GVariantIter can't be written");
-	}
-
-	@Override
-	public void writeInt(int value) {
-		throw new UnsupportedOperationException("a GVariantIter can't be written");
-	}
-
-	@Override
-	public void writeString(String value) {
-		throw new UnsupportedOperationException("a GVariantIter can't be written");
+	public byte readByte() {
+		return native_readByte(iter);
 	}
 }

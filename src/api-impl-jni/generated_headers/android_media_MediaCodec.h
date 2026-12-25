@@ -55,6 +55,14 @@ JNIEXPORT jlong JNICALL Java_android_media_MediaCodec_native_1constructor
 
 /*
  * Class:     android_media_MediaCodec
+ * Method:    native_release
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1release
+  (JNIEnv *, jobject, jlong);
+
+/*
+ * Class:     android_media_MediaCodec
  * Method:    native_configure_video
  * Signature: (JLjava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Landroid/view/Surface;)V
  */
@@ -67,6 +75,14 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1video
  * Signature: (J)V
  */
 JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1start
+  (JNIEnv *, jobject, jlong);
+
+/*
+ * Class:     android_media_MediaCodec
+ * Method:    native_flush
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1flush
   (JNIEnv *, jobject, jlong);
 
 /*
@@ -92,22 +108,6 @@ JNIEXPORT jint JNICALL Java_android_media_MediaCodec_native_1dequeueOutputBuffer
  */
 JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1releaseOutputBuffer
   (JNIEnv *, jobject, jlong, jobject, jboolean, jlong);
-
-/*
- * Class:     android_media_MediaCodec
- * Method:    native_flush
- * Signature: (J)V
- */
-JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1flush
-  (JNIEnv *, jobject, jlong);
-
-/*
- * Class:     android_media_MediaCodec
- * Method:    native_release
- * Signature: (J)V
- */
-JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1release
-  (JNIEnv *, jobject, jlong);
 
 #ifdef __cplusplus
 }

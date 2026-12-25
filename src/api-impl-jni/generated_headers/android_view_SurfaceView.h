@@ -487,10 +487,6 @@ extern "C" {
 #define android_view_SurfaceView_DRAG_FLAG_GLOBAL_PREFIX_URI_PERMISSION 128L
 #undef android_view_SurfaceView_DRAG_FLAG_OPAQUE
 #define android_view_SurfaceView_DRAG_FLAG_OPAQUE 512L
-#undef android_view_SurfaceView_ID_NULL
-#define android_view_SurfaceView_ID_NULL 0L
-#undef android_view_SurfaceView_SOURCE_MOUSE
-#define android_view_SurfaceView_SOURCE_MOUSE 8194L
 /*
  * Class:     android_view_SurfaceView
  * Method:    native_constructor

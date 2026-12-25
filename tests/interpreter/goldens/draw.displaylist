@@ -9,10 +9,10 @@ displaylist:   rect 0,0 20,10 #ffff0000 fill matrix [0,-2,190;2,0,-10;0,0,1]
 displaylist:   rect 120,10 170,60 #ffff0000 fill
 displaylist:   clip 180,10 200,30
 displaylist:   rect 170,0 210,40 #ff0000ff fill
-displaylist:   unclip 1
+displaylist:   unclip
 displaylist:   clip 220,10 240,30 difference
 displaylist:   rect 210,0 250,40 #ff0000ff fill
-displaylist:   unclip 1
+displaylist:   unclip
 displaylist:   bitmap 64x64 src 0,0 64,64 dst 260,0 324,64 #ff000000 nearest
 displaylist:   rect 0,140 10,150 #ff00ff00 fill blend 0
 displaylist:   text "Dine bold" 10,190 #ff000000 fill size 30 bold
@@ -23,7 +23,7 @@ displaylist:   text "two lines from a " 0,28 #ff000000 fill size 30 bold matrix 
 displaylist:   text "Layout" 0,64 #ff000000 fill size 30 bold matrix [1,0,330;0,1,160;0,0,1]
 displaylist:   clip_path M 55,355 C 55,366.046 46.046,375 35,375 C 23.954,375 15,366.046 15,355 C 15,343.954 23.954,335 35,335 C 46.046,335 55,343.954 55,355 Z
 displaylist:   path M 10,330 L 60,330 Q 60,380 10,380 Z #ff00ff00 fill
-displaylist:   unclip 1
+displaylist:   unclip
 displaylist:   arc 70,330 120,380 0 90 center #ff0000ff fill
 displaylist:   arc 130,330 180,380 0 360 center #ff0000ff stroke width 4 cap 0 join 0
 displaylist:   arc 190,330 240,380 180 90 #ff0000ff stroke width 4 cap 0 join 0
@@ -52,6 +52,19 @@ displaylist:   bitmap 64x64 src 0,0 64,64 dst 0,0 16,16 #ff000000 filter 9 #ff00
 displaylist:   path M 16,0 L 29.44,0 C 30.854,0 32,1.466 32,2.56 L 32,29.44 C 32,30.854 30.854,32 29.44,32 L 2.56,32 C 1.466,32 0,30.854 0,29.44 L 0,2.56 C 0,1.414 1.414,0 2.56,0 L 16,0 Z M 16,0 #ff000000 fill shader bitmap 32x32 tile 0,0 matrix [1,0,500;0,1,330;0,0,1]
 displaylist:   bitmap 64x64 src 0,0 64,64 dst 600,330 632,362 #ff000000 filter matrix [0.213,0.715,0.072,0,0,0.213,0.715,0.072,0,0,0.213,0.715,0.072,0,0,0,0,0,1,0]
 displaylist:   text "picture" 0,14 #ff000000 fill size 20 matrix [2,0,10;0,2,400;0,0,1]
+displaylist:   clip 140,400 156,416
+displaylist:   clip 140,400 172,408
+displaylist:   clip 140,400 148,416
+displaylist:   rect 140,400 188,416 #ffff0000 fill
+displaylist:   unclip
+displaylist:   rect 148,400 188,416 #ff00ff00 fill
+displaylist:   unclip
+displaylist:   layer 164,400 188,416 alpha 255
+displaylist:   clip 164,400 172,416
+displaylist:   rect 140,400 188,416 #ff0000ff fill
+displaylist:   unclip
+displaylist:   unlayer
+displaylist:   rect 180,400 188,416 #ffff0000 fill
 displaylist: end
 displaylist: android.view.View 40x40
 displaylist:   rect 0,0 40,40 #ff808080 fill matrix [1,0,0;0,1,10;0,0,1]
@@ -70,10 +83,10 @@ displaylist:   rect 0,0 20,10 #ffff0000 fill matrix [0,-2,190;2,0,-10;0,0,1]
 displaylist:   rect 120,10 170,60 #ffff0000 fill
 displaylist:   clip 180,10 200,30
 displaylist:   rect 170,0 210,40 #ff0000ff fill
-displaylist:   unclip 1
+displaylist:   unclip
 displaylist:   clip 220,10 240,30 difference
 displaylist:   rect 210,0 250,40 #ff0000ff fill
-displaylist:   unclip 1
+displaylist:   unclip
 displaylist:   bitmap 64x64 src 0,0 64,64 dst 260,0 324,64 #ff000000 nearest
 displaylist:   rect 0,140 10,150 #ff00ff00 fill blend 0
 displaylist:   text "Dine bold" 10,190 #ff000000 fill size 30 bold
@@ -84,7 +97,7 @@ displaylist:   text "two lines from a " 0,28 #ff000000 fill size 30 bold matrix 
 displaylist:   text "Layout" 0,64 #ff000000 fill size 30 bold matrix [1,0,330;0,1,160;0,0,1]
 displaylist:   clip_path M 55,355 C 55,366.046 46.046,375 35,375 C 23.954,375 15,366.046 15,355 C 15,343.954 23.954,335 35,335 C 46.046,335 55,343.954 55,355 Z
 displaylist:   path M 10,330 L 60,330 Q 60,380 10,380 Z #ff00ff00 fill
-displaylist:   unclip 1
+displaylist:   unclip
 displaylist:   arc 70,330 120,380 0 90 center #ff0000ff fill
 displaylist:   arc 130,330 180,380 0 360 center #ff0000ff stroke width 4 cap 0 join 0
 displaylist:   arc 190,330 240,380 180 90 #ff0000ff stroke width 4 cap 0 join 0
@@ -113,6 +126,19 @@ displaylist:   bitmap 64x64 src 0,0 64,64 dst 0,0 16,16 #ff000000 filter 9 #ff00
 displaylist:   path M 16,0 L 29.44,0 C 30.854,0 32,1.466 32,2.56 L 32,29.44 C 32,30.854 30.854,32 29.44,32 L 2.56,32 C 1.466,32 0,30.854 0,29.44 L 0,2.56 C 0,1.414 1.414,0 2.56,0 L 16,0 Z M 16,0 #ff000000 fill shader bitmap 32x32 tile 0,0 matrix [1,0,500;0,1,330;0,0,1]
 displaylist:   bitmap 64x64 src 0,0 64,64 dst 600,330 632,362 #ff000000 filter matrix [0.213,0.715,0.072,0,0,0.213,0.715,0.072,0,0,0.213,0.715,0.072,0,0,0,0,0,1,0]
 displaylist:   text "picture" 0,14 #ff000000 fill size 20 matrix [2,0,10;0,2,400;0,0,1]
+displaylist:   clip 140,400 156,416
+displaylist:   clip 140,400 172,408
+displaylist:   clip 140,400 148,416
+displaylist:   rect 140,400 188,416 #ffff0000 fill
+displaylist:   unclip
+displaylist:   rect 148,400 188,416 #ff00ff00 fill
+displaylist:   unclip
+displaylist:   layer 164,400 188,416 alpha 255
+displaylist:   clip 164,400 172,416
+displaylist:   rect 140,400 188,416 #ff0000ff fill
+displaylist:   unclip
+displaylist:   unlayer
+displaylist:   rect 180,400 188,416 #ffff0000 fill
 displaylist: end
 widgets draw hidden
 widgets draw shown
@@ -127,10 +153,10 @@ displaylist:   rect 0,0 20,10 #ffff0000 fill matrix [0,-2,190;2,0,-10;0,0,1]
 displaylist:   rect 120,10 170,60 #ffff0000 fill
 displaylist:   clip 180,10 200,30
 displaylist:   rect 170,0 210,40 #ff0000ff fill
-displaylist:   unclip 1
+displaylist:   unclip
 displaylist:   clip 220,10 240,30 difference
 displaylist:   rect 210,0 250,40 #ff0000ff fill
-displaylist:   unclip 1
+displaylist:   unclip
 displaylist:   bitmap 64x64 src 0,0 64,64 dst 260,0 324,64 #ff000000 nearest
 displaylist:   rect 0,140 10,150 #ff00ff00 fill blend 0
 displaylist:   text "Dine bold" 10,190 #ff000000 fill size 30 bold
@@ -141,7 +167,7 @@ displaylist:   text "two lines from a " 0,28 #ff000000 fill size 30 bold matrix 
 displaylist:   text "Layout" 0,64 #ff000000 fill size 30 bold matrix [1,0,330;0,1,160;0,0,1]
 displaylist:   clip_path M 55,355 C 55,366.046 46.046,375 35,375 C 23.954,375 15,366.046 15,355 C 15,343.954 23.954,335 35,335 C 46.046,335 55,343.954 55,355 Z
 displaylist:   path M 10,330 L 60,330 Q 60,380 10,380 Z #ff00ff00 fill
-displaylist:   unclip 1
+displaylist:   unclip
 displaylist:   arc 70,330 120,380 0 90 center #ff0000ff fill
 displaylist:   arc 130,330 180,380 0 360 center #ff0000ff stroke width 4 cap 0 join 0
 displaylist:   arc 190,330 240,380 180 90 #ff0000ff stroke width 4 cap 0 join 0
@@ -170,6 +196,19 @@ displaylist:   bitmap 64x64 src 0,0 64,64 dst 0,0 16,16 #ff000000 filter 9 #ff00
 displaylist:   path M 16,0 L 29.44,0 C 30.854,0 32,1.466 32,2.56 L 32,29.44 C 32,30.854 30.854,32 29.44,32 L 2.56,32 C 1.466,32 0,30.854 0,29.44 L 0,2.56 C 0,1.414 1.414,0 2.56,0 L 16,0 Z M 16,0 #ff000000 fill shader bitmap 32x32 tile 0,0 matrix [1,0,500;0,1,330;0,0,1]
 displaylist:   bitmap 64x64 src 0,0 64,64 dst 600,330 632,362 #ff000000 filter matrix [0.213,0.715,0.072,0,0,0.213,0.715,0.072,0,0,0.213,0.715,0.072,0,0,0,0,0,1,0]
 displaylist:   text "picture" 0,14 #ff000000 fill size 20 matrix [2,0,10;0,2,400;0,0,1]
+displaylist:   clip 140,400 156,416
+displaylist:   clip 140,400 172,408
+displaylist:   clip 140,400 148,416
+displaylist:   rect 140,400 188,416 #ffff0000 fill
+displaylist:   unclip
+displaylist:   rect 148,400 188,416 #ff00ff00 fill
+displaylist:   unclip
+displaylist:   layer 164,400 188,416 alpha 255
+displaylist:   clip 164,400 172,416
+displaylist:   rect 140,400 188,416 #ff0000ff fill
+displaylist:   unclip
+displaylist:   unlayer
+displaylist:   rect 180,400 188,416 #ffff0000 fill
 displaylist: end
 displaylist: android.view.View 60x40
 displaylist:   rect 0,0 60,40 #ff808080 fill matrix [1,0,0;0,1,10;0,0,1]

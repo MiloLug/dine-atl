@@ -83,8 +83,6 @@ extern "C" {
 #define android_content_Context_CONTEXT_CREDENTIAL_PROTECTED_STORAGE 16L
 #undef android_content_Context_CONTEXT_REGISTER_PACKAGE
 #define android_content_Context_CONTEXT_REGISTER_PACKAGE 1073741824L
-#undef android_content_Context_FLAG_GRANT_PREFIX_URI_PERMISSION
-#define android_content_Context_FLAG_GRANT_PREFIX_URI_PERMISSION 128L
 /*
  * Class:     android_content_Context
  * Method:    native_updateConfig

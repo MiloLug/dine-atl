@@ -14,7 +14,7 @@ struct state {
 	int start, end; // UTF-16; start is the anchor, end the cursor
 };
 
-/* The user data of every handler of the field and its controllers, its "atl-edit" (view.c). */
+/* The user data of every handler of the field and its controllers, its "atl-edit". */
 struct edit {
 	GtkText *field;
 	struct state agreed; // what Java and the field both had last
@@ -33,7 +33,7 @@ static struct edit *edit_of(void *field)
 	return g_object_get_data(G_OBJECT(field), "atl-edit");
 }
 
-// NULL: the node was freed, and its window keeps the field as its focus
+// NULL: the node was freed, but a window that keeps the field as its focus still sends it focus-leave
 static struct atl_ref *view_ref(struct edit *edit)
 {
 	GtkWidget *wrapper = gtk_widget_get_parent(GTK_WIDGET(edit->field));

@@ -946,11 +946,11 @@ public final class MediaCodec {
 	}
 
 	private native long native_constructor(String name);
+	private native void native_release(long codec);
 	private native void native_configure_video(long codec, ByteBuffer csd0, ByteBuffer csd1, Surface surface);
 	private native void native_start(long codec);
+	private native void native_flush(long codec);
 	private native int native_queueInputBuffer(long codec, ByteBuffer buffer, long presentationTimeUs);
 	private native int native_dequeueOutputBuffer(long codec, ByteBuffer buffer, BufferInfo info);
 	private native void native_releaseOutputBuffer(long codec, ByteBuffer buffer, boolean render, long presentationTimeNs);
-	private native void native_flush(long codec);
-	private native void native_release(long codec);
 }

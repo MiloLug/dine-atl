@@ -487,10 +487,6 @@ extern "C" {
 #define android_view_ViewGroup_DRAG_FLAG_GLOBAL_PREFIX_URI_PERMISSION 128L
 #undef android_view_ViewGroup_DRAG_FLAG_OPAQUE
 #define android_view_ViewGroup_DRAG_FLAG_OPAQUE 512L
-#undef android_view_ViewGroup_ID_NULL
-#define android_view_ViewGroup_ID_NULL 0L
-#undef android_view_ViewGroup_SOURCE_MOUSE
-#define android_view_ViewGroup_SOURCE_MOUSE 8194L
 #undef android_view_ViewGroup_DBG
 #define android_view_ViewGroup_DBG 0L
 #undef android_view_ViewGroup_FLAG_CLIP_CHILDREN

@@ -18,4 +18,7 @@ void atl_safe_gtk_widget_set_visible(GtkWidget *widget, gboolean visible);
 void atl_safe_gtk_widget_queue_allocate(GtkWidget *widget);
 void atl_safe_gtk_widget_queue_resize(GtkWidget *widget);
 
+/* For an allocate: 0x0, which our own parents give, becomes the size Java laid the widget out at. */
+void atl_allocated_size(int *width, int *height, int real_width, int real_height);
+
 #endif

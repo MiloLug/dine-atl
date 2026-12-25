@@ -71,10 +71,7 @@ static void android_layout_allocate(GtkLayoutManager *manager, GtkWidget *widget
 {
 	AndroidLayout *layout = ATL_ANDROID_LAYOUT(manager);
 	AndroidLayoutPrivate *laid = android_layout_get_instance_private(layout);
-	if (!width && !height) {
-		width = layout->real_width;
-		height = layout->real_height;
-	}
+	atl_allocated_size(&width, &height, layout->real_width, layout->real_height);
 	if (layout->needs_allocation || width != laid->width || height != laid->height) {
 		if (snapshot_in_progress) {
 			atl_safe_gtk_widget_queue_allocate(widget);

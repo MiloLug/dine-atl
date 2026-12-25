@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_APP_H
 #define SHARED_APP_H
 
@@ -42,15 +43,15 @@ struct atl_app {
 	char *data_dir;
 	const struct atl_embedded_listener *listener; // the embedded host's, or NULL
 
-	// the activity stack; the last element is the top (activity.c)
-	jobject *backlog;
-	size_t backlog_len, backlog_cap;
-	jobject activity_current;
+	// activity.c's
+	jobject *activities; // the stack, the top last; global refs
+	size_t n_activities, activities_size;
+	jobject front_activity; // the one in front, NULL for none; the stack's ref
 	atomic_int starts_posted; // starts and relaunches of its activities that wait on its main thread
 	bool task_front; // in the back, no activity is focused; the stack and the window stay
 	bool window_ready; // the window had its first layout: a resumed activity has window focus from then on
 	struct atl_subwindow *subwindows; // windows.c's
-	jobject token_shown;              // windows.c's: the activity whose windows show, the backlog's ref
+	jobject token_shown;              // windows.c's: the activity whose windows show, the stack's ref
 
 	// the shown activity's window (android_view_Window.c); its status bar and top are its own
 	struct atl_window_state activity_state;

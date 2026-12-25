@@ -14,8 +14,7 @@
  * limitations under the License.
  *
  * From core/java/android/preference/Preference.java at android-security-10.0.0_r75, modified for
- * ATL: BaseSavedState holds AOSP's AbsSavedState parts, which ATL's AbsSavedState lacks;
- * annotations ATL lacks dropped.
+ * ATL: annotations ATL lacks dropped.
  */
 
 package android.preference;
@@ -2094,50 +2093,13 @@ public class Preference implements Comparable<Preference> {
      *      <a href="{@docRoot}guide/topics/ui/settings.html">Settings</a>.
      */
     @Deprecated
-    public static class BaseSavedState extends AbsSavedState implements Parcelable {
-        private static final BaseSavedState EMPTY_STATE = new EmptyState();
-
-        private static final class EmptyState extends BaseSavedState {
-            EmptyState() {
-                super((Parcelable) null);
-            }
-
-            @Override
-            public void writeToParcel(Parcel dest, int flags) {}
-
-            public static final Parcelable.Creator<EmptyState> CREATOR = new Parcelable.Creator<EmptyState>() {
-                public EmptyState createFromParcel(Parcel in) {
-                    return (EmptyState) EMPTY_STATE;
-                }
-
-                public EmptyState[] newArray(int size) {
-                    return new EmptyState[size];
-                }
-            };
-        }
-
-        private final Parcelable mSuperState;
-
+    public static class BaseSavedState extends AbsSavedState {
         public BaseSavedState(Parcel source) {
-            mSuperState = source.readParcelable(getClass().getClassLoader());
+            super(source);
         }
 
         public BaseSavedState(Parcelable superState) {
-            mSuperState = superState != EMPTY_STATE ? superState : null;
-        }
-
-        public final Parcelable getSuperState() {
-            return mSuperState;
-        }
-
-        @Override
-        public int describeContents() {
-            return 0;
-        }
-
-        @Override
-        public void writeToParcel(Parcel dest, int flags) {
-            dest.writeParcelable(mSuperState, flags);
+            super(superState);
         }
 
         public static final @android.annotation.NonNull Parcelable.Creator<BaseSavedState> CREATOR =

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <math.h>
 #include <stdbool.h>
 #include <stdlib.h>
@@ -61,8 +62,7 @@ static void push_state(struct gfx_canvas *canvas)
 		canvas->saved = realloc(canvas->saved, canvas->saved_size * sizeof(*canvas->saved));
 	}
 	canvas->saved[canvas->n_saved++] = canvas->state;
-	canvas->state.clips = 0;
-	canvas->state.layer = false;
+	canvas->state.clipped = canvas->state.layer = false;
 }
 
 void gfx_canvas_save(struct gfx_canvas *canvas)
@@ -115,9 +115,17 @@ static void submit(struct gfx_canvas *canvas, struct op *op)
 		memcpy(text, op->text, op->text_len * sizeof(*text));
 		op->text = text;
 	}
+	if (clip) {
+		op->first_clip = !canvas->state.clipped;
+		canvas->state.clipped = true;
+	}
 	append(canvas, op);
-	if (clip)
-		canvas->state.clips++;
+}
+
+static void append_end(struct gfx_canvas *canvas, enum op_kind kind)
+{
+	struct op end = make_op(canvas, kind, NULL, (float[]){0}, 1);
+	append(canvas, &end);
 }
 
 void gfx_canvas_restore(struct gfx_canvas *canvas)
@@ -127,14 +135,10 @@ void gfx_canvas_restore(struct gfx_canvas *canvas)
 	if (canvas->painter) {
 		painter_restore(canvas->painter);
 	} else {
-		if (canvas->state.clips) {
-			struct op unclip = make_op(canvas, OP_UNCLIP, NULL, (float[]){canvas->state.clips}, 1);
-			append(canvas, &unclip);
-		}
-		if (canvas->state.layer) {
-			struct op unlayer = make_op(canvas, OP_UNLAYER, NULL, NULL, 0);
-			append(canvas, &unlayer);
-		}
+		if (canvas->state.clipped)
+			append_end(canvas, OP_UNCLIP);
+		if (canvas->state.layer)
+			append_end(canvas, OP_UNLAYER);
 	}
 	canvas->state = canvas->saved[--canvas->n_saved];
 }
@@ -484,7 +488,7 @@ void gfx_canvas_dump(const struct gfx_canvas *canvas, FILE *out)
 				fputs(" difference", out);
 			break;
 		case OP_UNCLIP:
-			fprintf(out, "unclip %d", (int)op->args[0]);
+			fputs("unclip", out);
 			break;
 		case OP_LAYER:
 			fputs("layer", out);

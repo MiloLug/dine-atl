@@ -302,13 +302,12 @@ public class AudioManager {
 
 	// The host's route, capture and call state aren't read or changed (:=general-todo::ATL-335=:).
 
-	public boolean isBluetoothA2dpOn() {
-		return false;
-	}
-
-	public boolean isWiredHeadsetOn() {
-		return false;
-	}
+	/* Copyright (C) 2007 The Android Open Source Project: the constants and signatures from here on */
+	public static final String ACTION_HEADSET_PLUG = "android.intent.action.HEADSET_PLUG";
+	public static final String ACTION_HDMI_AUDIO_PLUG = "android.media.action.HDMI_AUDIO_PLUG";
+	public static final String EXTRA_AUDIO_PLUG_STATE = "android.media.extra.AUDIO_PLUG_STATE";
+	public static final String EXTRA_MAX_CHANNEL_COUNT = "android.media.extra.MAX_CHANNEL_COUNT";
+	public static final String EXTRA_ENCODINGS = "android.media.extra.ENCODINGS";
 
 	public void setSpeakerphoneOn(boolean on) {}
 
@@ -316,18 +315,42 @@ public class AudioManager {
 		return false;
 	}
 
+	@Deprecated
+	public static final String ACTION_SCO_AUDIO_STATE_CHANGED = "android.media.SCO_AUDIO_STATE_CHANGED";
+	public static final String ACTION_SCO_AUDIO_STATE_UPDATED = "android.media.ACTION_SCO_AUDIO_STATE_UPDATED";
+	public static final String EXTRA_SCO_AUDIO_STATE = "android.media.extra.SCO_AUDIO_STATE";
+	public static final String EXTRA_SCO_AUDIO_PREVIOUS_STATE = "android.media.extra.SCO_AUDIO_PREVIOUS_STATE";
+	public static final int SCO_AUDIO_STATE_DISCONNECTED = 0;
+	public static final int SCO_AUDIO_STATE_CONNECTED = 1;
+	public static final int SCO_AUDIO_STATE_CONNECTING = 2;
+	public static final int SCO_AUDIO_STATE_ERROR = -1;
+
+	public boolean isBluetoothScoAvailableOffCall() {
+		return false;
+	}
+
+	public void startBluetoothSco() {}
+
+	public void stopBluetoothSco() {}
+
 	public void setBluetoothScoOn(boolean on) {}
 
 	public boolean isBluetoothScoOn() {
 		return false;
 	}
 
-	public void stopBluetoothSco() {}
+	@Deprecated
+	public void setBluetoothA2dpOn(boolean on) {}
 
-	public void setMode(int mode) {}
+	public boolean isBluetoothA2dpOn() {
+		return false;
+	}
 
-	public int getMode() {
-		return MODE_NORMAL;
+	@Deprecated
+	public void setWiredHeadsetOn(boolean on) {}
+
+	public boolean isWiredHeadsetOn() {
+		return false;
 	}
 
 	public void setMicrophoneMute(boolean on) {}
@@ -336,15 +359,63 @@ public class AudioManager {
 		return false;
 	}
 
+	public static final String ACTION_MICROPHONE_MUTE_CHANGED = "android.media.action.MICROPHONE_MUTE_CHANGED";
+	public static final String ACTION_SPEAKERPHONE_STATE_CHANGED = "android.media.action.SPEAKERPHONE_STATE_CHANGED";
+
+	public void setMode(int mode) {}
+
+	public int getMode() {
+		return MODE_NORMAL;
+	}
+
+	@Deprecated
+	public static final int ROUTE_EARPIECE = 1 << 0;
+	@Deprecated
+	public static final int ROUTE_SPEAKER = 1 << 1;
+	@Deprecated
+	public static final int ROUTE_BLUETOOTH = 1 << 2;
+	@Deprecated
+	public static final int ROUTE_BLUETOOTH_SCO = 1 << 2;
+	@Deprecated
+	public static final int ROUTE_HEADSET = 1 << 3;
+	@Deprecated
+	public static final int ROUTE_BLUETOOTH_A2DP = 1 << 4;
+	@Deprecated
+	public static final int ROUTE_ALL = 0xFFFFFFFF;
+
+	@Deprecated
+	public void setRouting(int mode, int routes, int mask) {}
+
+	@Deprecated
+	public int getRouting(int mode) {
+		return -1;
+	}
+
+	public static final int FX_KEY_CLICK = 0;
+	public static final int FX_FOCUS_NAVIGATION_UP = 1;
+	public static final int FX_FOCUS_NAVIGATION_DOWN = 2;
+	public static final int FX_FOCUS_NAVIGATION_LEFT = 3;
+	public static final int FX_FOCUS_NAVIGATION_RIGHT = 4;
+	public static final int FX_KEYPRESS_STANDARD = 5;
+	public static final int FX_KEYPRESS_SPACEBAR = 6;
+	public static final int FX_KEYPRESS_DELETE = 7;
+	public static final int FX_KEYPRESS_RETURN = 8;
+	public static final int FX_KEYPRESS_INVALID = 9;
+
+	public void playSoundEffect(int effectType) {}
+
+	public void playSoundEffect(int effectType, float volume) {}
+
+	public void loadSoundEffects() {}
+
+	public void unloadSoundEffects() {}
+
 	public AudioDeviceInfo[] getDevices(int flags) {
 		return new AudioDeviceInfo[0];
 	}
 
+	/** The callback is never called. */
 	public void registerAudioDeviceCallback(AudioDeviceCallback callback, Handler handler) {}
 
 	public void unregisterAudioDeviceCallback(AudioDeviceCallback callback) {}
-
-	public void playSoundEffect(int effectType) {}
-
-	public void unloadSoundEffects() {}
 }

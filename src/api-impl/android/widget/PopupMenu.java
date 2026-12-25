@@ -233,15 +233,15 @@ public class PopupMenu {
 		}
 
 		@Override
-		public SubMenu addSubMenu(int groupId, int itemId, int order, int titleRes) {
-			return addSubMenu(groupId, itemId, order, context.getString(titleRes));
-		}
-
-		@Override
 		public SubMenu addSubMenu(int groupId, int itemId, int order, CharSequence title) {
 			Item item = addItem(groupId, itemId, order, title);
 			item.subMenu = new SubItems(item);
 			return item.subMenu;
+		}
+
+		@Override
+		public SubMenu addSubMenu(int groupId, int itemId, int order, int titleRes) {
+			return addSubMenu(groupId, itemId, order, context.getString(titleRes));
 		}
 
 		/** The activities for each of specifics come first, then all for intent, none twice and never caller. */
@@ -281,42 +281,6 @@ public class PopupMenu {
 		}
 
 		@Override
-		public MenuItem findItem(int id) {
-			for (Item item : items) {
-				if (item.id == id)
-					return item;
-				MenuItem inside = item.subMenu != null ? item.subMenu.findItem(id) : null;
-				if (inside != null)
-					return inside;
-			}
-			return null;
-		}
-
-		@Override
-		public MenuItem getItem(int index) {
-			return items.get(index);
-		}
-
-		@Override
-		public int size() {
-			return items.size();
-		}
-
-		@Override
-		public boolean hasVisibleItems() {
-			for (Item item : items) {
-				if (item.visible)
-					return true;
-			}
-			return false;
-		}
-
-		@Override
-		public void clear() {
-			items.clear();
-		}
-
-		@Override
 		public void removeItem(int id) {
 			for (int i = 0; i < items.size(); i++) {
 				if (items.get(i).id == id) {
@@ -329,6 +293,11 @@ public class PopupMenu {
 		@Override
 		public void removeGroup(int groupId) {
 			items.removeIf(item -> item.groupId == groupId);
+		}
+
+		@Override
+		public void clear() {
+			items.clear();
 		}
 
 		@Override
@@ -347,6 +316,37 @@ public class PopupMenu {
 				if (item.groupId == group)
 					item.visible = visible;
 			}
+		}
+
+		@Override
+		public boolean hasVisibleItems() {
+			for (Item item : items) {
+				if (item.visible)
+					return true;
+			}
+			return false;
+		}
+
+		@Override
+		public MenuItem findItem(int id) {
+			for (Item item : items) {
+				if (item.id == id)
+					return item;
+				MenuItem inside = item.subMenu != null ? item.subMenu.findItem(id) : null;
+				if (inside != null)
+					return inside;
+			}
+			return null;
+		}
+
+		@Override
+		public int size() {
+			return items.size();
+		}
+
+		@Override
+		public MenuItem getItem(int index) {
+			return items.get(index);
 		}
 
 		@Override
@@ -466,11 +466,6 @@ public class PopupMenu {
 		}
 
 		@Override
-		public CharSequence getTitle() {
-			return title;
-		}
-
-		@Override
 		public MenuItem setTitle(CharSequence title) {
 			this.title = title;
 			return this;
@@ -482,8 +477,8 @@ public class PopupMenu {
 		}
 
 		@Override
-		public CharSequence getTitleCondensed() {
-			return titleCondensed != null ? titleCondensed : title;
+		public CharSequence getTitle() {
+			return title;
 		}
 
 		@Override
@@ -493,10 +488,16 @@ public class PopupMenu {
 		}
 
 		@Override
-		public Drawable getIcon() {
-			if (icon == null && iconRes != 0)
-				setIcon(context.getDrawable(iconRes));
-			return icon;
+		public CharSequence getTitleCondensed() {
+			return titleCondensed != null ? titleCondensed : title;
+		}
+
+		@Override
+		public MenuItem setIcon(Drawable icon) {
+			iconRes = 0;
+			this.icon = icon;
+			tintIcon();
+			return this;
 		}
 
 		@Override
@@ -507,11 +508,10 @@ public class PopupMenu {
 		}
 
 		@Override
-		public MenuItem setIcon(Drawable icon) {
-			iconRes = 0;
-			this.icon = icon;
-			tintIcon();
-			return this;
+		public Drawable getIcon() {
+			if (icon == null && iconRes != 0)
+				setIcon(context.getDrawable(iconRes));
+			return icon;
 		}
 
 		@Override
@@ -530,76 +530,8 @@ public class PopupMenu {
 		}
 
 		@Override
-		public boolean isVisible() {
-			return visible;
-		}
-
-		@Override
-		public MenuItem setVisible(boolean visible) {
-			this.visible = visible;
-			return this;
-		}
-
-		@Override
-		public boolean isEnabled() {
-			return enabled;
-		}
-
-		@Override
-		public MenuItem setEnabled(boolean enabled) {
-			this.enabled = enabled;
-			return this;
-		}
-
-		@Override
-		public boolean isCheckable() {
-			return checkable;
-		}
-
-		@Override
-		public MenuItem setCheckable(boolean checkable) {
-			this.checkable = checkable;
-			return this;
-		}
-
-		@Override
-		public boolean isChecked() {
-			return checked;
-		}
-
-		/** As AOSP's: an item of an exclusive group is checked by either value. */
-		@Override
-		public MenuItem setChecked(boolean checked) {
-			if (!exclusive) {
-				this.checked = checked;
-				return this;
-			}
-			for (Item item : owner.items) {
-				if (item.groupId == groupId && item.exclusive && item.checkable)
-					item.checked = item == this;
-			}
-			return this;
-		}
-
-		@Override
-		public boolean hasSubMenu() {
-			return subMenu != null;
-		}
-
-		@Override
-		public SubMenu getSubMenu() {
-			return subMenu;
-		}
-
-		@Override
 		public MenuItem setIntent(Intent intent) {
 			this.intent = intent;
-			return this;
-		}
-
-		@Override
-		public MenuItem setOnMenuItemClickListener(OnMenuItemClickListener listener) {
-			clickListener = listener;
 			return this;
 		}
 
@@ -620,6 +552,74 @@ public class PopupMenu {
 			return this;
 		}
 
+		@Override
+		public MenuItem setCheckable(boolean checkable) {
+			this.checkable = checkable;
+			return this;
+		}
+
+		@Override
+		public boolean isCheckable() {
+			return checkable;
+		}
+
+		/** As AOSP's: an item of an exclusive group is checked by either value. */
+		@Override
+		public MenuItem setChecked(boolean checked) {
+			if (!exclusive) {
+				this.checked = checked;
+				return this;
+			}
+			for (Item item : owner.items) {
+				if (item.groupId == groupId && item.exclusive && item.checkable)
+					item.checked = item == this;
+			}
+			return this;
+		}
+
+		@Override
+		public boolean isChecked() {
+			return checked;
+		}
+
+		@Override
+		public MenuItem setVisible(boolean visible) {
+			this.visible = visible;
+			return this;
+		}
+
+		@Override
+		public boolean isVisible() {
+			return visible;
+		}
+
+		@Override
+		public MenuItem setEnabled(boolean enabled) {
+			this.enabled = enabled;
+			return this;
+		}
+
+		@Override
+		public boolean isEnabled() {
+			return enabled;
+		}
+
+		@Override
+		public boolean hasSubMenu() {
+			return subMenu != null;
+		}
+
+		@Override
+		public SubMenu getSubMenu() {
+			return subMenu;
+		}
+
+		@Override
+		public MenuItem setOnMenuItemClickListener(OnMenuItemClickListener listener) {
+			clickListener = listener;
+			return this;
+		}
+
 		// a pop-up menu has no action bar: an action view is kept and never expands
 
 		@Override
@@ -632,11 +632,6 @@ public class PopupMenu {
 		public MenuItem setShowAsActionFlags(int action) {
 			setShowAsAction(action);
 			return this;
-		}
-
-		@Override
-		public View getActionView() {
-			return actionView;
 		}
 
 		@Override
@@ -653,8 +648,8 @@ public class PopupMenu {
 		}
 
 		@Override
-		public MenuItem setOnActionExpandListener(OnActionExpandListener listener) {
-			return this;
+		public View getActionView() {
+			return actionView;
 		}
 
 		@Override
@@ -665,6 +660,11 @@ public class PopupMenu {
 		@Override
 		public boolean isActionViewExpanded() {
 			return false;
+		}
+
+		@Override
+		public MenuItem setOnActionExpandListener(OnActionExpandListener listener) {
+			return this;
 		}
 	}
 

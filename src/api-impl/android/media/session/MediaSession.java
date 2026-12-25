@@ -13,6 +13,8 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.ResultReceiver;
+import android.text.TextUtils;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -20,43 +22,58 @@ import java.util.List;
  * src/api-impl-jni/media/android_media_session_MediaSession.c on gtk; nothing elsewhere).
  */
 public final class MediaSession {
+	@Deprecated
 	public static final int FLAG_HANDLES_MEDIA_BUTTONS = 1 << 0;
+	@Deprecated
 	public static final int FLAG_HANDLES_TRANSPORT_CONTROLS = 1 << 1;
 
-	// false once a native is missing: the build has no host controls
-	private static boolean natives = true;
+	private static volatile boolean nativesMissing; // only the gtk build has them
 
-	private final Token token = new Token();
-	private boolean active;
-	private List<QueueItem> queue;
+	private final Token sessionToken = new Token();
+	private volatile boolean active;
+	private volatile List<QueueItem> queue;
 
-	public MediaSession(Context context, String tag) {}
-
-	public Token getSessionToken() {
-		return token;
+	public MediaSession(Context context, String tag) {
+		this(context, tag, null);
 	}
 
-	public void setFlags(int flags) {}
+	/* Copyright (C) 2014 The Android Open Source Project: the signatures and argument checks from here to setExtras */
+	public MediaSession(Context context, String tag, Bundle sessionInfo) {
+		if (context == null)
+			throw new IllegalArgumentException("context cannot be null.");
+		if (TextUtils.isEmpty(tag))
+			throw new IllegalArgumentException("tag cannot be null or empty");
+	}
 
 	public void setCallback(Callback callback) {
 		setCallback(callback, null);
 	}
 
-	/** The host's controls call callback on handler's thread; a null handler means this thread's looper. */
 	public void setCallback(Callback callback, Handler handler) {
-		Callback dispatcher = null;
+		Dispatcher dispatcher = null;
 		if (callback != null)
 			dispatcher = new Dispatcher(callback, handler != null ? handler : new Handler());
-		if (!natives)
+		if (nativesMissing)
 			return;
 		try {
 			nativeSetCallback(dispatcher);
 		} catch (UnsatisfiedLinkError e) {
-			natives = false;
+			nativesMissing = true;
 		}
 	}
 
+	// The host's controls have no use for what the setters with an empty body take, nor for release.
+
+	public void setSessionActivity(PendingIntent pi) {}
+
 	public void setMediaButtonReceiver(PendingIntent mbr) {}
+
+	public void setFlags(int flags) {}
+
+	public void setPlaybackToLocal(AudioAttributes attributes) {
+		if (attributes == null)
+			throw new IllegalArgumentException("Attributes cannot be null for local playback.");
+	}
 
 	public void setActive(boolean active) {
 		this.active = active;
@@ -66,45 +83,57 @@ public final class MediaSession {
 		return active;
 	}
 
-	/** The title, subtitle and icon published come from the queue item whose id is the state's activeQueueItemId. */
+	public void sendSessionEvent(String event, Bundle extras) {
+		if (TextUtils.isEmpty(event))
+			throw new IllegalArgumentException("event cannot be null or empty");
+	}
+
+	public void release() {}
+
+	public Token getSessionToken() {
+		return sessionToken;
+	}
+
 	public void setPlaybackState(PlaybackState state) {
-		if (state == null || !natives)
+		if (state == null || nativesMissing)
 			return;
-		MediaDescription description = null;
-		if (queue != null)
-			for (QueueItem item : queue)
-				if (item.getQueueId() == state.activeQueueItemId)
-					description = item.getDescription();
-		String title = null, subtitle = null, icon = null;
-		if (description != null) {
-			title = description.title != null ? description.title.toString() : null;
-			subtitle = description.subtitle != null ? description.subtitle.toString() : null;
-			icon = description.iconUri != null ? description.iconUri.toString() : null;
-		}
+		MediaDescription item = queueItem(state.activeQueueItemId);
+		String title = item != null ? text(item.title) : null;
+		String subtitle = item != null ? text(item.subtitle) : null;
+		String iconUri = item != null ? text(item.iconUri) : null;
 		try {
-			nativeSetState(state.state, state.actions, state.position, state.updateTime, title, subtitle, icon);
+			nativeSetState(state.state, state.actions, state.position, state.updateTime, title, subtitle, iconUri);
 		} catch (UnsatisfiedLinkError e) {
-			natives = false;
+			nativesMissing = true;
 		}
+	}
+
+	private MediaDescription queueItem(long id) {
+		List<QueueItem> items = queue;
+		if (items == null)
+			return null;
+		for (QueueItem item : items) {
+			if (item.getQueueId() == id)
+				return item.getDescription();
+		}
+		return null;
+	}
+
+	private static String text(Object value) {
+		return value != null ? value.toString() : null;
 	}
 
 	public void setMetadata(MediaMetadata metadata) {}
 
 	public void setQueue(List<QueueItem> queue) {
-		this.queue = queue;
+		this.queue = queue != null ? new ArrayList<>(queue) : null;
 	}
 
 	public void setQueueTitle(CharSequence title) {}
 
-	public void release() {}
-
-	public void setPlaybackToLocal(AudioAttributes attributes) {}
+	public void setRatingType(int type) {}
 
 	public void setExtras(Bundle extras) {}
-
-	public void setSessionActivity(PendingIntent pi) {}
-
-	public void setRatingType(int type) {}
 
 	// what the native calls, on the gtk main thread
 	private static final class Dispatcher extends Callback {

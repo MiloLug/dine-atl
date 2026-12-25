@@ -52,6 +52,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.Parcel;
 import android.os.Parcelable;
 import android.os.SystemClock;
 import android.os.SystemVibrator;
@@ -961,7 +962,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 
 	private int[] mTempNestedScrollConsumed;
 
-	private int mSourceLayoutId = ID_NULL;
+	private int mSourceLayoutId = Resources.ID_NULL;
 
 	private int mExplicitStyle;
 
@@ -1619,7 +1620,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 
 	public int getExplicitStyle() {
 		if (!sDebugViewAttributes) {
-			return ID_NULL;
+			return Resources.ID_NULL;
 		}
 		return mExplicitStyle;
 	}
@@ -1939,7 +1940,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 	}
 
 	protected boolean performButtonActionOnTouchDown(MotionEvent event) {
-		if (event.isFromSource(SOURCE_MOUSE) &&
+		if (event.isFromSource(InputDevice.SOURCE_MOUSE) &&
 			(event.getButtonState() & MotionEvent.BUTTON_SECONDARY) != 0) {
 			showContextMenu(event.getX(), event.getY());
 			mPrivateFlags |= PFLAG_CANCEL_NEXT_UP_EVENT;
@@ -6667,7 +6668,34 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 	}
 
 	public static class BaseSavedState extends AbsSavedState {
-		public BaseSavedState() {}
+		public BaseSavedState(Parcel source) {
+			this(source, null);
+		}
+
+		public BaseSavedState(Parcel source, ClassLoader loader) {
+			super(source, loader);
+		}
+
+		public BaseSavedState(Parcelable superState) {
+			super(superState);
+		}
+
+		public static final Parcelable.Creator<BaseSavedState> CREATOR = new Parcelable.ClassLoaderCreator<BaseSavedState>() {
+			@Override
+			public BaseSavedState createFromParcel(Parcel in) {
+				return new BaseSavedState(in);
+			}
+
+			@Override
+			public BaseSavedState createFromParcel(Parcel in, ClassLoader loader) {
+				return new BaseSavedState(in, loader);
+			}
+
+			@Override
+			public BaseSavedState[] newArray(int size) {
+				return new BaseSavedState[size];
+			}
+		};
 	}
 
 	@Override
@@ -6679,32 +6707,30 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 		}
 	}
 
-	// AOSP constants ATL's Resources and InputDevice lack
-	private static final int ID_NULL = 0;
-	static final int SOURCE_MOUSE = 0x00002002;
-
 	// ---- toolkit natives
 
 	protected native long native_constructor(Context context, AttributeSet attrs);
 	protected native void native_destructor(long widget);
+
 	public native void native_setLayoutParams(long widget, int width, int height, int leftMargin, int topMargin, int rightMargin, int bottomMargin);
+	public native void native_setPadding(long widget, int left, int top, int right, int bottom);
+	protected native void native_requestLayout(long widget);
 	protected native void native_measure(long widget, int widthMeasureSpec, int heightMeasureSpec);
 	protected native void native_layout(long widget, int left, int top, int right, int bottom, boolean relayout);
-	protected native void native_requestLayout(long widget);
-	protected native void native_setBackgroundDrawable(long widget, long paintable);
-	protected native void native_setBackgroundColor(long widget, int color);
-	private native void native_setTextAlignment(long widget, int alignment);
-	protected native boolean native_drawBackground(long widget, long canvas);
-	protected native boolean native_drawContent(long widget, long canvas);
-	protected native void native_setFocused(long widget, boolean focused);
 	protected native void native_scrollTo(long widget, int x, int y, boolean animated);
-	private static native void nativeInvalidate(long widget);
-	native void native_setVisibility(long widget, int visibility, float alpha, boolean enabled);
-	public native void native_setPadding(long widget, int left, int top, int right, int bottom);
 	public native void getWindowVisibleDisplayFrame(Rect outRect);
 
+	protected native void native_setBackgroundDrawable(long widget, long paintable);
+	protected native void native_setBackgroundColor(long widget, int color);
+	private static native void nativeInvalidate(long widget);
+	protected native boolean native_drawBackground(long widget, long canvas);
+	protected native boolean native_drawContent(long widget, long canvas);
 	// a ViewGroup's toolkit draws its children
 	protected void native_drawChildren(long widget, long canvas) {}
+
+	native void native_setVisibility(long widget, int visibility, float alpha, boolean enabled);
+	protected native void native_setFocused(long widget, boolean focused);
+	private native void native_setTextAlignment(long widget, int alignment);
 
 	// ---- layout entries of the toolkits
 
@@ -6789,28 +6815,6 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 	}
 
 	public void setGravity(int gravity) {}
-
-	/** @hide */
-	public String getIdName() {
-		if (id == NO_ID || mResources == null)
-			return "";
-		try {
-			return mResources.getResourceName(id);
-		} catch (Resources.NotFoundException e) {
-			return "0x" + Integer.toHexString(id);
-		}
-	}
-
-	/** @hide the GTK inspector's: this class and its superclasses, most derived first */
-	public String getAllSuperClasses() {
-		StringBuilder names = new StringBuilder();
-		for (Class<?> cls = getClass(); cls != null; cls = cls.getSuperclass()) {
-			if (names.length() > 0)
-				names.append(", ");
-			names.append(cls.getCanonicalName());
-		}
-		return names.toString();
-	}
 
 	public ViewGroup.LayoutParams getLayoutParams() {
 		return layout_params;

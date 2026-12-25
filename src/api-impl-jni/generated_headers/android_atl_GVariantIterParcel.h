@@ -87,14 +87,6 @@ extern "C" {
 #define android_atl_GVariantIterParcel_POOL_SIZE 6L
 /*
  * Class:     android_atl_GVariantIterParcel
- * Method:    native_readByte
- * Signature: (J)B
- */
-JNIEXPORT jbyte JNICALL Java_android_atl_GVariantIterParcel_native_1readByte
-  (JNIEnv *, jclass, jlong);
-
-/*
- * Class:     android_atl_GVariantIterParcel
  * Method:    native_readInt
  * Signature: (J)I
  */
@@ -107,6 +99,14 @@ JNIEXPORT jint JNICALL Java_android_atl_GVariantIterParcel_native_1readInt
  * Signature: (J)Ljava/lang/String;
  */
 JNIEXPORT jstring JNICALL Java_android_atl_GVariantIterParcel_native_1readString
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_atl_GVariantIterParcel
+ * Method:    native_readByte
+ * Signature: (J)B
+ */
+JNIEXPORT jbyte JNICALL Java_android_atl_GVariantIterParcel_native_1readByte
   (JNIEnv *, jclass, jlong);
 
 #ifdef __cplusplus

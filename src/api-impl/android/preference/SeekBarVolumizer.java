@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  * From core/java/android/preference/SeekBarVolumizer.java at android-8.1.0_r81, modified for ATL:
- * the constants ATL's Settings lacks held here; the alarm's default sound from RingtoneManager;
+ * the ZEN_MODE_ constants held here; the alarm's default sound from RingtoneManager;
  * the services asked by name; annotations ATL lacks dropped.
  */
 
@@ -90,13 +90,9 @@ public class SeekBarVolumizer implements OnSeekBarChangeListener, Handler.Callba
     private static final int MSG_INIT_SAMPLE = 3;
     private static final int CHECK_RINGTONE_PLAYBACK_DELAY_MS = 1000;
 
-    // Settings.Global's and Settings.System's, which ATL's Settings lacks
+    // Settings.Global's, which ATL's Settings lacks
     private static final int ZEN_MODE_NO_INTERRUPTIONS = 2;
     private static final int ZEN_MODE_ALARMS = 3;
-    private static final String[] VOLUME_SETTINGS = {
-        "volume_voice", "volume_system", "volume_ring", "volume_music",
-        "volume_alarm", "volume_notification", "volume_bluetooth_sco"
-    };
 
     public SeekBarVolumizer(Context context, int streamType, Uri defaultUri, Callback callback) {
         mContext = context;
@@ -263,7 +259,7 @@ public class SeekBarVolumizer implements OnSeekBarChangeListener, Handler.Callba
         mHandler.sendEmptyMessage(MSG_INIT_SAMPLE);
         mVolumeObserver = new Observer(mHandler);
         mContext.getContentResolver().registerContentObserver(
-                System.getUriFor(VOLUME_SETTINGS[mStreamType]),
+                System.getUriFor(System.VOLUME_SETTINGS[mStreamType]),
                 false, mVolumeObserver);
         mReceiver.setListening(true);
     }

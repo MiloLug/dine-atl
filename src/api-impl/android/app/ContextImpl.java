@@ -205,65 +205,65 @@ public final class ContextImpl extends Context {
 
 	/** Uncached past the names getSystemService keeps (:=general-todo::ATL-285=:). */
 	private Object newService(String name) {
-		switch (name) {
-			case WINDOW_SERVICE:
-				return new WindowManagerImpl(this, null);
-			case LAYOUT_INFLATER_SERVICE:
-				return new PhoneLayoutInflater(this);
-			case JOB_SCHEDULER_SERVICE:
-				return new JobScheduler(this);
-			case KEYGUARD_SERVICE:
-				return new KeyguardManager();
-			case TELEPHONY_SERVICE:
-				return new TelephonyManager();
-			case AUDIO_SERVICE:
-				return new AudioManager(this);
-			case ACTIVITY_SERVICE:
-				return new ActivityManager(this);
-			case USB_SERVICE:
-				return new UsbManager();
-			case POWER_SERVICE:
-				return new PowerManager();
-			case DISPLAY_SERVICE:
-				return new DisplayManager();
-			case MEDIA_ROUTER_SERVICE:
-				return new MediaRouter();
-			case NOTIFICATION_SERVICE:
-				return new NotificationManager(this);
-			case ALARM_SERVICE:
-				return new AlarmManager(this);
-			case INPUT_SERVICE:
-				return new InputManager();
-			case UI_MODE_SERVICE:
-				return new UiModeManager(this);
+		switch (name) { // in SystemServiceRegistry's order
 			case ACCESSIBILITY_SERVICE:
 				return new AccessibilityManager();
-			case WIFI_SERVICE:
-				return new WifiManager();
-			case BLUETOOTH_SERVICE:
-				return new BluetoothManager();
-			case APP_OPS_SERVICE:
-				return new AppOpsManager();
-			case USER_SERVICE:
-				return new UserManager();
 			case CAPTIONING_SERVICE:
 				return new CaptioningManager();
-			case STATUS_BAR_SERVICE:
-				return new StatusBarManager();
-			case CAMERA_SERVICE:
-				return new CameraManager();
-			case COLOR_DISPLAY_SERVICE:
-				return new ColorDisplayManager();
-			case SEARCH_SERVICE:
-				return new SearchManager();
-			case STORAGE_SERVICE:
-				return new StorageManager();
-			case BATTERY_SERVICE:
-				return new BatteryManager();
+			case ACTIVITY_SERVICE:
+				return new ActivityManager(this);
+			case ALARM_SERVICE:
+				return new AlarmManager(this);
+			case AUDIO_SERVICE:
+				return new AudioManager(this);
+			case MEDIA_ROUTER_SERVICE:
+				return new MediaRouter();
+			case BLUETOOTH_SERVICE:
+				return new BluetoothManager();
 			case DOWNLOAD_SERVICE:
 				return new DownloadManager();
+			case BATTERY_SERVICE:
+				return new BatteryManager();
+			case INPUT_SERVICE:
+				return new InputManager();
+			case DISPLAY_SERVICE:
+				return new DisplayManager();
+			case COLOR_DISPLAY_SERVICE:
+				return new ColorDisplayManager();
+			case KEYGUARD_SERVICE:
+				return new KeyguardManager();
+			case LAYOUT_INFLATER_SERVICE:
+				return new PhoneLayoutInflater(this);
+			case NOTIFICATION_SERVICE:
+				return new NotificationManager(this);
+			case POWER_SERVICE:
+				return new PowerManager();
+			case SEARCH_SERVICE:
+				return new SearchManager();
+			case STATUS_BAR_SERVICE:
+				return new StatusBarManager();
+			case STORAGE_SERVICE:
+				return new StorageManager();
+			case TELEPHONY_SERVICE:
+				return new TelephonyManager();
+			case UI_MODE_SERVICE:
+				return new UiModeManager(this);
+			case USB_SERVICE:
+				return new UsbManager();
 			case WALLPAPER_SERVICE:
 				return new WallpaperManager(this);
+			case WIFI_SERVICE:
+				return new WifiManager();
+			case WINDOW_SERVICE:
+				return new WindowManagerImpl(this, null);
+			case USER_SERVICE:
+				return new UserManager();
+			case APP_OPS_SERVICE:
+				return new AppOpsManager();
+			case CAMERA_SERVICE:
+				return new CameraManager();
+			case JOB_SCHEDULER_SERVICE:
+				return new JobScheduler(this);
 			default:
 				return null;
 		}

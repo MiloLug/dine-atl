@@ -487,10 +487,6 @@ extern "C" {
 #define android_widget_ProgressBar_DRAG_FLAG_GLOBAL_PREFIX_URI_PERMISSION 128L
 #undef android_widget_ProgressBar_DRAG_FLAG_OPAQUE
 #define android_widget_ProgressBar_DRAG_FLAG_OPAQUE 512L
-#undef android_widget_ProgressBar_ID_NULL
-#define android_widget_ProgressBar_ID_NULL 0L
-#undef android_widget_ProgressBar_SOURCE_MOUSE
-#define android_widget_ProgressBar_SOURCE_MOUSE 8194L
 /*
  * Class:     android_widget_ProgressBar
  * Method:    native_constructor

@@ -708,13 +708,12 @@ public class Drawable {
 	protected void finalize() {
 		if (paintable != 0)
 			native_unref(paintable);
-		paintable = 0;
 	}
 
-	static native void native_setColorFilter(long paintable, int mode, int color, float[] matrix);
-	static native void native_setFilterBitmap(long paintable, boolean filter);
 	protected native long native_constructor();
-	protected native void native_invalidate(long paintable);
 	protected native void native_ref(long paintable);
 	protected native void native_unref(long paintable);
+	protected native void native_invalidate(long paintable);
+	static native void native_setColorFilter(long paintable, int mode, int color, float[] matrix);
+	static native void native_setFilterBitmap(long paintable, boolean filter);
 }

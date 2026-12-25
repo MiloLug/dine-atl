@@ -350,7 +350,7 @@ static const char *back(void)
 	JNIEnv *env = get_jni_env();
 	(*env)->PushLocalFrame(env, 4);
 	jobject menu = jc_get_ATLLoadedApp_open_menu(env, host_app->record);
-	jobject activity = host_app->activity_current ? (*env)->NewLocalRef(env, host_app->activity_current) : NULL;
+	jobject activity = host_app->front_activity ? (*env)->NewLocalRef(env, host_app->front_activity) : NULL;
 	bool finishing = activity && jc_get_Activity_finishing(env, activity);
 	size_t n;
 	struct atl_subwindow **shown = windows_test_shown(host_app, &n);

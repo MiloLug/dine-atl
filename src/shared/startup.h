@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_STARTUP_H
 #define SHARED_STARTUP_H
 
@@ -13,11 +14,13 @@ struct ui_window;
 
 // the VM's: every app shares them
 struct atl_paths {
-	char *api_impl_jar;
-	char *framework_res_apk;
-	char *test_runner_jar; // NULL unless instrumenting
-	char *natives_dir;
+	// the class path, in its order
+	char *runtime_jar;         // api-impl.jar
+	char *framework_apk;       // framework-res.apk
+	char *instrumentation_jar; // test_runner.jar, NULL unless instrumenting
+	char *library_dir;         // our native libraries, NULL in the embedded host
 };
+
 #define ATL_WINDOW_WIDTH_DEFAULT  960
 #define ATL_WINDOW_HEIGHT_DEFAULT 540
 #define ATL_DENSITY_DPI_DEFAULT   160

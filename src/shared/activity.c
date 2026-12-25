@@ -30,7 +30,7 @@ enum lifecycle {
 	STOPPED,
 };
 
-/* app->activity_current is the activity in front, from its view's show to its pause: the backlog's
+/* app->front_activity is the activity in front, from its view's show to its pause: the stack's
  * reference. Between an activity's callbacks finish() only sets its finishing field; the close
  * (nativeFinish) is a later message of the main thread. */
 
@@ -67,13 +67,13 @@ static struct ui_view *root_of(JNIEnv *env, jobject activity)
 
 static void push(JNIEnv *env, struct atl_app *app, jobject activity)
 {
-	if (app->backlog_len == app->backlog_cap) {
-		app->backlog_cap = app->backlog_cap ? app->backlog_cap * 2 : 8;
-		app->backlog = realloc(app->backlog, app->backlog_cap * sizeof(*app->backlog));
-		if (!app->backlog)
+	if (app->n_activities == app->activities_size) {
+		app->activities_size = app->activities_size ? app->activities_size * 2 : 8;
+		app->activities = realloc(app->activities, app->activities_size * sizeof(*app->activities));
+		if (!app->activities)
 			abort();
 	}
-	app->backlog[app->backlog_len++] = _REF(activity);
+	app->activities[app->n_activities++] = _REF(activity);
 }
 
 static void window_focus(JNIEnv *env, jobject activity, bool focused)
@@ -104,8 +104,8 @@ static void step_down(JNIEnv *env, struct atl_app *app, jobject activity)
 		pause_activity(env, app, activity);
 	else if (lifecycle == STARTED) // paused for the new intent that finished it: its windows still show
 		windows_token_visible(env, app, activity, false);
-	if (app->activity_current && same(env, app->activity_current, activity))
-		app->activity_current = NULL;
+	if (app->front_activity && same(env, app->front_activity, activity))
+		app->front_activity = NULL;
 	if (lifecycle == STARTED || lifecycle == RESUMED) {
 		stop_activity(env, activity);
 		window_focus(env, activity, false);
@@ -114,7 +114,7 @@ static void step_down(JNIEnv *env, struct atl_app *app, jobject activity)
 
 static void show(JNIEnv *env, struct atl_app *app, jobject activity)
 {
-	app->activity_current = activity;
+	app->front_activity = activity;
 	ui_window_show_activity(app->window, root_of(env, activity));
 	jobject window = window_of(env, activity);
 	jc_Window_updateFrame(env, window);
@@ -124,7 +124,7 @@ static void show(JNIEnv *env, struct atl_app *app, jobject activity)
 	(*env)->DeleteLocalRef(env, window);
 }
 
-/* Brings the backlog's activity to the front. forward: AOSP's isForward, false for one that a finish
+/* Brings the stack's activity to the front. forward: AOSP's isForward, false for one that a finish
  * uncovers. Stops after the callback that finished it. */
 static void bring_to_front(JNIEnv *env, struct atl_app *app, jobject activity, bool forward)
 {
@@ -162,30 +162,30 @@ static void bring_to_front(JNIEnv *env, struct atl_app *app, jobject activity, b
 // the topmost one that isn't finishing, as AOSP's topRunningActivity; NULL: none
 static jobject top_running(JNIEnv *env, struct atl_app *app)
 {
-	for (size_t i = app->backlog_len; i-- > 0;) {
-		if (!finishing(env, app->backlog[i]))
-			return app->backlog[i];
+	for (size_t i = app->n_activities; i-- > 0;) {
+		if (!finishing(env, app->activities[i]))
+			return app->activities[i];
 	}
 	return NULL;
 }
 
 static void update_back(JNIEnv *env, struct atl_app *app)
 {
-	jobject current = app->activity_current;
-	ui_window_set_back_enabled(app->window, app->backlog_len > 1 || (current && jc_overrides(env, current, JC_Activity_onBackPressed)));
+	jobject current = app->front_activity;
+	ui_window_set_back_enabled(app->window, app->n_activities > 1 || (current && jc_overrides(env, current, JC_Activity_onBackPressed)));
 }
 
 /* Without an activity in front, brings the topmost one there while the task is. arrived: just started or given a new
  * intent, or NULL; while a start is posted no other one comes, and the host keeps the window's state. */
 static void settle(JNIEnv *env, struct atl_app *app, jobject arrived, bool forward)
 {
-	if (!app->activity_current && app->task_front) {
+	if (!app->front_activity && app->task_front) {
 		jobject top = top_running(env, app);
 		bool has_arrived = top && arrived && same(env, top, arrived);
 		if (top && (has_arrived || !app->starts_posted))
 			bring_to_front(env, app, top, has_arrived || forward);
 	}
-	if (!app->activity_current && !(app->task_front && app->starts_posted))
+	if (!app->front_activity && !(app->task_front && app->starts_posted))
 		atl_window_state_reset(app);
 	windows_update(env, app);
 	update_back(env, app);
@@ -208,8 +208,8 @@ static void destroy(JNIEnv *env, struct atl_app *app, jobject activity, bool joi
 
 void activity_start(JNIEnv *env, struct atl_app *app, jobject activity)
 {
-	if (app->activity_current)
-		step_down(env, app, app->activity_current);
+	if (app->front_activity)
+		step_down(env, app, app->front_activity);
 	jc_Activity_atlPerformCreate(env, activity, NULL);
 	exit_on_exception(env);
 	if (!finishing(env, activity)) {
@@ -243,16 +243,16 @@ JNIEXPORT void JNICALL Java_android_app_Activity_nativeFinish(JNIEnv *env, jobje
 {
 	struct atl_app *app = atl_app_of(env, this);
 	size_t index = 0;
-	while (index < app->backlog_len && !same(env, app->backlog[index], this))
+	while (index < app->n_activities && !same(env, app->activities[index], this))
 		index++;
-	if (index == app->backlog_len) { // it finished in its onCreate, or went with those above another
+	if (index == app->n_activities) { // it finished in its onCreate, or went with those above another
 		if (!jc_get_Activity_recreating(env, this))
 			settle(env, app, NULL, false);
 		return;
 	}
-	jobject activity = app->backlog[index];
+	jobject activity = app->activities[index];
 	step_down(env, app, activity);
-	memmove(&app->backlog[index], &app->backlog[index + 1], (--app->backlog_len - index) * sizeof(*app->backlog));
+	memmove(&app->activities[index], &app->activities[index + 1], (--app->n_activities - index) * sizeof(*app->activities));
 	// its new instance starts right after this, over the one below
 	if (!jc_get_Activity_recreating(env, activity))
 		settle(env, app, NULL, false);
@@ -263,7 +263,7 @@ JNIEXPORT void JNICALL Java_android_app_Activity_nativeFinish(JNIEnv *env, jobje
 static void end_if_empty(void *data)
 {
 	struct atl_app *app = data;
-	if (app->backlog_len || app->starts_posted || !app->running)
+	if (app->n_activities || app->starts_posted || !app->running)
 		return;
 	app->running = false;
 	ui_window_close(app->window);
@@ -272,7 +272,7 @@ static void end_if_empty(void *data)
 JNIEXPORT void JNICALL Java_android_app_Activity_nativeEndIfEmpty(JNIEnv *env, jobject this)
 {
 	struct atl_app *app = atl_app_of(env, this);
-	if (!app->backlog_len)
+	if (!app->n_activities)
 		loop_main_post(app->loop, end_if_empty, app);
 }
 
@@ -298,9 +298,9 @@ JNIEXPORT jboolean JNICALL Java_android_app_Activity_nativeResumeActivity(JNIEnv
 {
 	struct atl_app *app = atl_app_of(env, context);
 	jobject found = NULL;
-	size_t keep = app->backlog_len;
+	size_t keep = app->n_activities;
 	for (; keep; keep--) {
-		jobject activity = app->backlog[keep - 1];
+		jobject activity = app->activities[keep - 1];
 		jclass its_class = (*env)->GetObjectClass(env, activity);
 		bool matches = same(env, its_class, activity_class) && !finishing(env, activity);
 		(*env)->DeleteLocalRef(env, its_class);
@@ -312,18 +312,18 @@ JNIEXPORT jboolean JNICALL Java_android_app_Activity_nativeResumeActivity(JNIEnv
 	if (!found)
 		return false;
 
-	size_t n_above = app->backlog_len - keep;
+	size_t n_above = app->n_activities - keep;
 	jobject *above = malloc((n_above + 1) * sizeof(*above));
-	memcpy(above, &app->backlog[keep], n_above * sizeof(*above));
+	memcpy(above, &app->activities[keep], n_above * sizeof(*above));
 	for (size_t i = n_above; i-- > 0;) {
 		jc_Activity_atlFinishing(env, above[i]);
 		exit_on_exception(env);
 		step_down(env, app, above[i]);
 	}
-	app->backlog_len = keep;
+	app->n_activities = keep;
 
 	jc_set_Activity_soft_forward(env, found, true);
-	bool resumed = app->activity_current && jc_get_Activity_lifecycle(env, found) == RESUMED;
+	bool resumed = app->front_activity && jc_get_Activity_lifecycle(env, found) == RESUMED;
 	if (resumed) { // an activity never gets a new intent while resumed
 		jc_Activity_atlPerformPause(env, found);
 		exit_on_exception(env);
@@ -348,12 +348,12 @@ void activity_close_all(struct atl_app *app)
 {
 	JNIEnv *env = get_jni_env();
 	(*env)->PushLocalFrame(env, 16);
-	while (app->backlog_len) {
-		jobject activity = app->backlog[app->backlog_len - 1];
+	while (app->n_activities) {
+		jobject activity = app->activities[app->n_activities - 1];
 		jc_Activity_atlFinishing(env, activity);
 		exit_on_exception(env);
 		step_down(env, app, activity);
-		app->backlog_len--;
+		app->n_activities--;
 		destroy(env, app, activity, true);
 		_UNREF(activity);
 	}
@@ -365,7 +365,7 @@ void activity_window_ready(struct atl_app *app)
 	app->window_ready = true;
 	JNIEnv *env = get_jni_env();
 	(*env)->PushLocalFrame(env, 16);
-	jobject current = app->activity_current;
+	jobject current = app->front_activity;
 	if (current && jc_get_Activity_lifecycle(env, current) == RESUMED && !finishing(env, current))
 		window_focus(env, current, true);
 	(*env)->PopLocalFrame(env, NULL);
@@ -374,7 +374,7 @@ void activity_window_ready(struct atl_app *app)
 
 jobject activity_shown_window(JNIEnv *env, struct atl_app *app)
 {
-	jobject current = app->activity_current;
+	jobject current = app->front_activity;
 	return current && !finishing(env, current) ? window_of(env, current) : NULL;
 }
 
@@ -388,11 +388,11 @@ bool activity_window_shown(JNIEnv *env, struct atl_app *app, jobject window)
 
 void activity_back(struct atl_app *app)
 {
-	if (!app->activity_current)
+	if (!app->front_activity)
 		return;
 	JNIEnv *env = get_jni_env();
 	(*env)->PushLocalFrame(env, 16);
-	struct atl_ref *decor = (struct atl_ref *)decor_of(env, app->activity_current);
+	struct atl_ref *decor = (struct atl_ref *)decor_of(env, app->front_activity);
 	int64_t now = atl_uptime_ms();
 	struct atl_key key = {.action = ATL_KEY_DOWN, .code = ATL_KEYCODE_BACK, .down_time = now, .time = now};
 	atl_upcall_key(decor, &key);
@@ -418,8 +418,8 @@ static void move_task(struct atl_app *app, bool front, bool by_host)
 		return;
 	JNIEnv *env = get_jni_env();
 	(*env)->PushLocalFrame(env, 16);
-	if (!front && app->activity_current)
-		step_down(env, app, app->activity_current);
+	if (!front && app->front_activity)
+		step_down(env, app, app->front_activity);
 	app->task_front = front;
 	settle(env, app, NULL, true);
 	if (!front)
@@ -485,7 +485,7 @@ JNIEXPORT jboolean JNICALL Java_android_app_Activity_nativeMoveTaskToBack(JNIEnv
 JNIEXPORT jboolean JNICALL Java_android_app_Activity_isTaskRoot(JNIEnv *env, jobject this)
 {
 	struct atl_app *app = atl_app_of(env, this);
-	return !app->backlog_len || same(env, app->backlog[0], this);
+	return !app->n_activities || same(env, app->activities[0], this);
 }
 
 JNIEXPORT jboolean JNICALL Java_android_app_Activity_isInMultiWindowMode(JNIEnv *env, jobject this)

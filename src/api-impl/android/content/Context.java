@@ -893,9 +893,6 @@ public abstract class Context {
 		return uri != null ? checkUriPermission(uri, pid, uid, modeFlags) : PackageManager.PERMISSION_DENIED;
 	}
 
-	// Intent's, which ours lacks
-	private static final int FLAG_GRANT_PREFIX_URI_PERMISSION = 0x00000080;
-
 	/* Copyright (C) 2006 The Android Open Source Project */
 	private static String uriModeFlagToString(int uriModeFlags) {
 		StringBuilder builder = new StringBuilder();
@@ -905,7 +902,7 @@ public abstract class Context {
 			builder.append("write and ");
 		if ((uriModeFlags & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0)
 			builder.append("persistable and ");
-		if ((uriModeFlags & FLAG_GRANT_PREFIX_URI_PERMISSION) != 0)
+		if ((uriModeFlags & Intent.FLAG_GRANT_PREFIX_URI_PERMISSION) != 0)
 			builder.append("prefix and ");
 		if (builder.length() > 5) {
 			builder.setLength(builder.length() - 5);

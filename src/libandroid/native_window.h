@@ -14,17 +14,19 @@ struct wl_surface;
 /** The window behind an android.view.Surface. EGL draws into `egl_window` with ATL_DIRECT_EGL,
  * else into textures that `surface_view_widget` shows. */
 struct ANativeWindow {
-	EGLNativeWindowType egl_window;
-	GtkWidget *surface_view_widget;
+	int refcount; // g_atomic_int: ANativeWindow_acquire, _release
+
+	GtkWidget *surface_view_widget; // a SurfaceViewWidget, held
+	gulong resize_handler;          // of the widget's "resize"
+
+	int width, height;               // px at creation
+	int buffer_width, buffer_height; // g_atomic_int: ANativeWindow_setBuffersGeometry's, 0 for the window's size
+
+	// with ATL_DIRECT_EGL only
+	EGLNativeWindowType egl_window; // a wl_egl_window or an X11 window
 	struct wl_display *wayland_display;
-	struct wl_surface *wayland_surface;
+	struct wl_surface *wayland_surface; // the subsurface
 	Display *x11_display;
-	gulong resize_handler;
-	int refcount;
-	int width; // at creation
-	int height;
-	int buffer_width; // g_atomic_int; ANativeWindow_setBuffersGeometry's, 0: the window's
-	int buffer_height;
 };
 
 struct ANativeWindow *ANativeWindow_fromSurface(JNIEnv *env, jobject surface);

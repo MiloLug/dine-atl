@@ -4,13 +4,9 @@
 
 #include <gtk/gtk.h>
 
-/* The layout manager that lets Java measure and lay out a view. GTK's main thread only. */
+#include "src/shared/measure_spec.h"
 
-// View.MeasureSpec: the mode in the top two bits, the size in px below
-#define MEASURE_SPEC_UNSPECIFIED (0 << 30)
-#define MEASURE_SPEC_EXACTLY     (1 << 30)
-#define MEASURE_SPEC_AT_MOST     (-1 - 0x7fffffff)
-#define MEASURE_SPEC_MASK        (MEASURE_SPEC_EXACTLY | MEASURE_SPEC_AT_MOST)
+/* The layout manager that lets Java measure and lay out a view. GTK's main thread only. */
 
 // ViewGroup.LayoutParams
 #define MATCH_PARENT (-1)

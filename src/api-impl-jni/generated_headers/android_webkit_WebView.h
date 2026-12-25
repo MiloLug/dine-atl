@@ -487,10 +487,6 @@ extern "C" {
 #define android_webkit_WebView_DRAG_FLAG_GLOBAL_PREFIX_URI_PERMISSION 128L
 #undef android_webkit_WebView_DRAG_FLAG_OPAQUE
 #define android_webkit_WebView_DRAG_FLAG_OPAQUE 512L
-#undef android_webkit_WebView_ID_NULL
-#define android_webkit_WebView_ID_NULL 0L
-#undef android_webkit_WebView_SOURCE_MOUSE
-#define android_webkit_WebView_SOURCE_MOUSE 8194L
 #undef android_webkit_WebView_DBG
 #define android_webkit_WebView_DBG 0L
 #undef android_webkit_WebView_FLAG_CLIP_CHILDREN

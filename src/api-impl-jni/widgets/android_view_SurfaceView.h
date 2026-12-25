@@ -10,20 +10,25 @@ G_DECLARE_FINAL_TYPE(SurfaceViewWidget, surface_view_widget, SURFACE_VIEW, WIDGE
 
 struct _SurfaceViewWidget {
 	GtkWidget parent_instance;
-	GdkTexture *texture;
-	gboolean needs_flip;
-	/* called once, when the widget is next drawn; whoever sets it clears it before the data goes */
+
+	GtkWidget *offload; // the child, a GtkGraphicsOffload
+	GtkWidget *picture; // in offload
+
+	GdkTexture *texture;  // held: surface_view_widget_set_texture's last, NULL after a canvas picture
+	gboolean needs_flip;  // the texture's first row is the bottom one
+	gint translucent;     // atomic: the holder's format has alpha, else the surface hides what is behind it
+
+	// called once at the next draw; whoever sets it clears it before its data goes
 	void (*frame_callback)(SurfaceViewWidget *surface_view_widget);
 	gpointer frame_callback_data;
-	gint translucent; // atomic; the holder's format has alpha. Without it a surface hides what is behind
-	GtkWidget *offload;
-	GtkWidget *picture;
-	GMutex canvas_mutex; // the canvas's pictures: what follows
-	GCond canvas_taken;
-	GdkPaintable *posted; // waits until the one before is drawn
-	gboolean in_flight; // a picture is shown and not drawn yet
-	gboolean show_scheduled;
-	gboolean canvas_active; // else nobody waits
+
+	// the canvas's pictures
+	GMutex canvas_mutex;     // guards the fields below
+	GCond canvas_taken;      // a posted picture was taken
+	gboolean canvas_active;  // a producer may wait only while it is set
+	GdkPaintable *posted;    // held: waits until the one before is drawn
+	gboolean show_scheduled; // an idle call will show it
+	gboolean in_flight;      // a picture is shown and not drawn yet
 };
 
 /* Takes over the reference to the texture and stretches it over the widget; needs_flip: its first row

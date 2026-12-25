@@ -146,19 +146,6 @@ void ui_view_set_focused(struct ui_view *view, bool focused)
 void ui_view_free(struct ui_view *view)
 {
 	GtkWidget *wrapper = wrapper_of(view);
-	/* a window can keep a freed field as its focus and send it focus-leave later, when the field has
-	 * no wrapper for edit.c's handlers to find: they go with the node */
-	gpointer edit = g_object_get_data(G_OBJECT(view), "atl-edit");
-	if (edit) {
-		g_signal_handlers_disconnect_matched(view, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, edit);
-		GListModel *controllers = gtk_widget_observe_controllers(GTK_WIDGET(view));
-		for (guint i = 0; i < g_list_model_get_n_items(controllers); i++) {
-			GObject *controller = g_list_model_get_item(controllers, i);
-			g_signal_handlers_disconnect_matched(controller, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, edit);
-			g_object_unref(controller);
-		}
-		g_object_unref(controllers);
-	}
 	detach(wrapper);
 	// never parented: the floating ref is still there besides ui_view_new's
 	if (g_object_is_floating(wrapper))

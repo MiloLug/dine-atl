@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *
- * From core/java/android/animation/TimeAnimator.java at android-security-10.0.0_r75, unmodified.
+ * From core/java/android/animation/TimeAnimator.java at android-17.0.0_r2, modified.
  */
 
 package android.animation;
@@ -53,7 +53,6 @@ public class TimeAnimator extends ValueAnimator {
     public void setCurrentPlayTime(long playTime) {
         long currentTime = AnimationUtils.currentAnimationTimeMillis();
         mStartTime = Math.max(mStartTime, currentTime - playTime);
-        mStartTimeCommitted = true; // do not allow start time to be compensated for jank
         animateBasedOnTime(currentTime);
     }
 

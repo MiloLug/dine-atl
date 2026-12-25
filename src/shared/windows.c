@@ -18,6 +18,7 @@
 #include "app.h"
 #include "gravity.h"
 #include "input.h"
+#include "measure_spec.h"
 #include "upcall.h"
 #include "windows.h"
 
@@ -456,8 +457,6 @@ JNIEXPORT void JNICALL Java_android_view_Window_set_1layout(JNIEnv *env, jobject
 #define GRAVITY_Y_SHIFT      4
 #define GRAVITY_CLIP_Y       0x10000000 // Gravity.DISPLAY_CLIP_VERTICAL
 #define GRAVITY_CLIP_X       0x01000000
-#define MEASURE_SPEC_EXACTLY (1 << 30)
-#define MEASURE_SPEC_AT_MOST (2 << 30)
 #define FLAG_LAYOUT_IN_SCREEN 0x00000100 // LayoutParams.FLAG_*
 #define FLAG_LAYOUT_NO_LIMITS 0x00000200
 #define UNBOUNDED             10000 // DisplayPolicy's display frame of a NO_LIMITS window

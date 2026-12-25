@@ -606,10 +606,6 @@ else
       'src/api-impl-jni/widgets/android_widget_TimePicker.c',
     )
     main_sources += wl_proto_sources
-    main_sources += gnome.genmarshal('marshal',
-      sources: 'src/api-impl-jni/widgets/marshal.list',
-      valist_marshallers: true,
-    )
     mpris = gnome.gdbus_codegen('mpris-dbus',
       sources: 'src/api-impl-jni/media/org.mpris.MediaPlayer2.xml',
       interface_prefix: 'org.mpris',

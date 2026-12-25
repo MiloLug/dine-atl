@@ -9732,10 +9732,6 @@ public final class ContactsContract {
      * a specific {@link Contacts} entry.
      */
     public static final class QuickContact {
-        // Intent's, which ours lacks
-        private static final int FLAG_ACTIVITY_CLEAR_TASK = 0x00008000;
-        private static final int FLAG_ACTIVITY_SINGLE_TOP = 0x20000000;
-
         private static void startQuickContactWithErrorToast(Context context, Intent intent) {
             try {
                 context.startActivity(intent);
@@ -9841,9 +9837,9 @@ public final class ContactsContract {
                 actualContext = ((ContextWrapper) actualContext).getBaseContext();
             }
             final int intentFlags = ((actualContext instanceof Activity)
-                    ? 0 : Intent.FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK)
+                    ? 0 : Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)
                     // Workaround for b/16898764. Declaring singleTop in manifest doesn't work.
-                    | FLAG_ACTIVITY_SINGLE_TOP;
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP;
 
             // Launch pivot dialog through intent for now
             final Intent intent = new Intent(ACTION_QUICK_CONTACT).addFlags(intentFlags);

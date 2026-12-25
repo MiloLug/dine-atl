@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <math.h>
 #include <pthread.h>
 #include <stdbool.h>
@@ -125,7 +126,7 @@ void gfx_text_font_metrics(const struct gfx_paint *paint, struct gfx_font_metric
 	}
 	CGFloat s = scale();
 	CTFontRef font = cg_font(paint->text_size / s, paint->font_family, paint->font_style);
-	float ascent = CTFontGetAscent(font) * s, descent = CTFontGetDescent(font) * s;
+	CGFloat ascent = CTFontGetAscent(font) * s, descent = CTFontGetDescent(font) * s;
 	*metrics = (struct gfx_font_metrics){
 		.top = -ascent,
 		.ascent = -ascent,

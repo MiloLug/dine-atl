@@ -82,21 +82,18 @@ the headless build; `native`, `framework`, `interpreter` and `apps` take `--gtk`
 
 ## License
 
-Code written by Lia Va for this fork is under the MIT license (`LICENSE-MIT.txt`), except code
-ported or moved from upstream ATL, which keeps ATL's license until it is reviewed.
+Code that Lia Va wrote for this fork, or that was written for it in clean rooms, is under the MIT license
+(`LICENSE-MIT.txt`), Lia Va's edits inside files under another license included. A file that is wholly ours says so in
+its first lines: `SPDX-License-Identifier: MIT`.
 
-The MIT license also covers Lia Va's edits inside files under another license; the file as a
-whole keeps its license.
+Upstream ATL is under the GNU GPL version 3 (`LICENSE.txt`). Its own code was rewritten or replaced by AOSP's, and the
+history keeps it. `LICENSE.txt` still holds for the fork as a whole. What was replaced, and which lines still equal
+upstream's, is in Dine's `notes/GPL-purge/README.md`. Nobody with legal training has reviewed it.
 
 Code by others keeps the license its header or folder states:
 
-- upstream ATL code: the GNU GPL version 3 (`LICENSE.txt`);
 - AOSP code: the Apache License 2.0 (`LICENSE-APACHE-2.0.txt`, `NOTICE-AOSP.txt`); the fork's own
   ports are listed in `doc/AOSP.md`;
 - parts of Skia, in the files that `doc/AOSP.md` names: the BSD 3-Clause License (`LICENSE-SKIA.txt`);
 - TagSoup (`src/api-impl/org/ccil/cowan/tagsoup/`): the Apache License 2.0;
-- the Wayland protocol XML in `protocol/`: the notice in each file;
-- the UnifiedPush D-Bus XML in `src/backends/system/desktop-linux/`: the GNU LGPL, as its header
-  states.
-
-A build that includes GPL code is under the GPL as a whole.
+- the Wayland protocol XML in `protocol/`: the notice in each file.

@@ -117,9 +117,6 @@ public class ValueAnimator extends Animator implements AnimationHandler.Animatio
      */
     long mStartTime = -1;
 
-    /** Only {@link TimeAnimator} sets it: no frame is committed here. */
-    boolean mStartTimeCommitted;
-
     /**
      * Set when setCurrentPlayTime() is called. If negative, animation is not currently seeked
      * to a value.

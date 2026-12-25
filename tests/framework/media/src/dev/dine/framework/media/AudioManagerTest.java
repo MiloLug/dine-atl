@@ -61,6 +61,17 @@ public class AudioManagerTest extends android.test.InstrumentationTestCase {
 		assertEquals(1, first & 7);
 	}
 
+	public void testThereIsNoRouteAndNoMicrophone() {
+		assertFalse(audio.isSpeakerphoneOn());
+		assertFalse(audio.isBluetoothScoAvailableOffCall());
+		assertFalse(audio.isBluetoothScoOn());
+		assertFalse(audio.isBluetoothA2dpOn());
+		assertFalse(audio.isWiredHeadsetOn());
+		assertFalse(audio.isMicrophoneMute());
+		assertEquals(AudioManager.MODE_NORMAL, audio.getMode());
+		assertEquals(0, audio.getDevices(AudioManager.GET_DEVICES_ALL).length);
+	}
+
 	public void testAttributesStreamTypes() {
 		int[][] usages = {{AudioAttributes.USAGE_MEDIA, AudioManager.STREAM_MUSIC}, {AudioAttributes.USAGE_GAME, AudioManager.STREAM_MUSIC},
 		                  {AudioAttributes.USAGE_ALARM, AudioManager.STREAM_ALARM},

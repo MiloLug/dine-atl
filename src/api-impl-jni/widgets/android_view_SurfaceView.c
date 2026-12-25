@@ -142,13 +142,16 @@ static void surface_view_widget_finalize(GObject *object)
 
 static void surface_view_widget_class_init(SurfaceViewWidgetClass *class)
 {
+	GObjectClass *object_class = G_OBJECT_CLASS(class);
+	object_class->dispose = surface_view_widget_dispose;
+	object_class->finalize = surface_view_widget_finalize;
+
 	GtkWidgetClass *widget_class = GTK_WIDGET_CLASS(class);
-	widget_class->measure = surface_view_widget_measure;
-	widget_class->size_allocate = surface_view_widget_size_allocate;
 	widget_class->realize = surface_view_widget_realize;
+	widget_class->size_allocate = surface_view_widget_size_allocate;
+	widget_class->measure = surface_view_widget_measure;
 	widget_class->snapshot = surface_view_widget_snapshot;
-	G_OBJECT_CLASS(class)->dispose = surface_view_widget_dispose;
-	G_OBJECT_CLASS(class)->finalize = surface_view_widget_finalize;
+
 	resize_signal = g_signal_new("resize", G_TYPE_FROM_CLASS(class), G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
 	                             G_TYPE_NONE, 2, G_TYPE_INT, G_TYPE_INT);
 }
@@ -235,11 +238,13 @@ static void surface_node_dispose(GObject *object)
 
 static void surface_node_class_init(SurfaceNodeClass *class)
 {
+	GObjectClass *object_class = G_OBJECT_CLASS(class);
+	object_class->dispose = surface_node_dispose;
+
 	GtkWidgetClass *widget_class = GTK_WIDGET_CLASS(class);
-	widget_class->measure = surface_node_measure;
 	widget_class->size_allocate = surface_node_size_allocate;
+	widget_class->measure = surface_node_measure;
 	widget_class->snapshot = surface_node_snapshot;
-	G_OBJECT_CLASS(class)->dispose = surface_node_dispose;
 }
 
 static void surface_node_init(SurfaceNode *self)
