@@ -120,11 +120,11 @@ else
   ]
   jni_headers = dir_base / 'src/api-impl-jni/generated_headers'
 
+  subdir('res/framework-res')  # framework_java, which src/api-impl compiles
   subdir('src/api-impl')  # hax_jar, which the three after it build against
   subdir('src/gstub')
   subdir('src/ghax')
   subdir('src/test-runner')
-  subdir('res/framework-res')
 
   jni_calls = custom_target('jni_calls',
     # the list's members are resolved in both jars

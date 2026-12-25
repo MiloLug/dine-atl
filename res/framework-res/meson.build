@@ -1,17 +1,17 @@
-# Opt-in: regenerating rewrites the committed, clang-formatted R.java/Manifest.java unformatted. To
-# change only values, run this aapt command into a scratch dir and copy just the APK.
-if get_option('regenerate_framework_res')
-  aapt = find_program('aapt')
-  framework_res_inputs = []
-  aapt_command = [aapt, 'package', '-x', '-f', '--custom-package', 'com.android.internal', '-S', join_paths(dir_base, 'res/framework-res/res'), '-A', join_paths(dir_base, 'res/framework-res/assets'), '-M', join_paths(dir_base, 'res/framework-res/AndroidManifest.xml'), '-J', join_paths(dir_base, 'src/api-impl/com/android/internal'), '-F', '@OUTPUT@']
-else  # fallback to prebuilt APK
-  framework_res_inputs = files('framework-res.apk')
-  aapt_command = ['cp', '@INPUT@', '@OUTPUT@']
-endif
-
-  framework_res = custom_target('framework-res.apk',
-    input : framework_res_inputs,
-    output : 'framework-res.apk',
-    command : aapt_command,
-    install : true,
-    install_dir : get_option('libdir') / 'java/dex/android_translation_layer')
+# SPDX-License-Identifier: MIT
+framework_res = custom_target('framework-res',
+  output: ['framework-res.apk', 'java'],
+  depfile: 'framework-res.d',
+  depend_files: files('../../build-aux/java_jar.py'),  # framework_res.py imports it
+  command: [
+    find_program('../../build-aux/framework_res.py'),
+    '--aapt2', find_program('aapt2'),
+    '--source', meson.current_source_dir(),
+    '--output', '@OUTPUT0@',
+    '--java', '@OUTPUT1@',
+    '--depfile', '@DEPFILE@',
+  ],
+  install: true,
+  install_dir: [dex_dir, false],
+)
+framework_java = framework_res[1]

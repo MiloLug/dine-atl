@@ -2495,7 +2495,7 @@
             <p>
             Corresponds to <code>LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT</code>.
             -->
-            <!--<enum name="default" value="0" />-->
+            <enum name="default" value="0" />
             <!-- <p>
             The window is always allowed to extend into the <code>DisplayCutout</code> areas on the
             short edges of the screen even if fullscreen or in landscape.
@@ -2559,7 +2559,7 @@
             <!-- The icon is shown when the launching activity sets the splashScreenStyle to
                  SPLASH_SCREEN_STYLE_ICON. If the launching activity does not specify any style,
                  follow the system behavior. -->
-            <!--<enum name="default" value="0" />-->
+            <enum name="default" value="0" />
             <!-- The icon is shown unless the launching app specified SPLASH_SCREEN_STYLE_EMPTY -->
             <enum name="icon_preferred" value="1" />
         </attr>
@@ -10120,7 +10120,7 @@
             <enum name="hidden" value="0" />
             <enum name="bool" value="1" />
             <enum name="choice" value="2" />
-            <enum name="multi_select" value="4" />
+            <enum name="multi-select" value="4" />
             <enum name="integer" value="5" />
             <enum name="string" value="6" />
             <enum name="bundle" value="7" />

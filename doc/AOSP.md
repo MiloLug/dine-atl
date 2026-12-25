@@ -210,6 +210,7 @@ name another project.
 | `security/keystore/KeyGenParameterSpec.java`, `KeyProtection.java` | `keystore/java/android/security/keystore/` | the whole files, `GateKeeper`'s and `KeyStore`'s constants inline |
 | `security/keystore/StrongBoxUnavailableException.java`, `SecureKeyImportUnavailableException.java` | `keystore/java/android/security/keystore/` | the whole files without an `android.security.KeyStoreException` cause |
 | `security/keystore/UserAuthArgs.java`, `ArrayUtils.java`, `Utils.java`, `KeyExpiredException.java`, `KeyNotYetValidException.java`, `KeyPermanentlyInvalidatedException.java`, `UserNotAuthenticatedException.java`, `UserPresenceUnavailableException.java` | `keystore/java/android/security/keystore/` | the whole files |
+| `annotation/FlaggedApi.java` | `platform/frameworks/libs/modules-utils`'s `java/android/annotation/FlaggedApi.java` at `android-17.0.0_r2` | the whole file |
 | `annotation/StringDef.java`, `annotation/TestApi.java` | `core/java/android/annotation/` | the whole files |
 | `animation/` `AnimatorListenerAdapter`, `ArgbEvaluator`, `Keyframe`, `TimeAnimator`, `TypeEvaluator` | the same files in `core/java/android/animation/` | the whole files |
 | `annotation/` `AnyRes`, `ColorInt`, `DrawableRes`, `FloatRange`, `IntRange`, `NonNull`, `Nullable`, `SdkConstant`, `StringRes`, `SystemApi`, `TargetApi`, `Widget` | the same files in `core/java/android/annotation/` | the whole files |
@@ -225,6 +226,9 @@ name another project.
 | `content/res/` `DrawableCache`, `ThemedResourceCache` | the same files in `core/java/android/content/res/` at `android-13.0.0_r84` | the whole files |
 | `content/res/AssetFileDescriptor.java` | `core/java/android/content/res/AssetFileDescriptor.java` | the whole file |
 | `content/res/CompatibilityInfo.java` | `core/java/android/content/res/CompatibilityInfo.java` | the whole file; no window layout translation |
+| `../../../res/framework-res/res/values/attrs.xml` (`res/` under the repo root) | `core/res/res/values/attrs.xml` of `base-3d916f71` | the whole file, unchanged |
+| `../../../res/framework-res/res/values/symbols.xml` (`res/` under the repo root) | `core/res/res/values/symbols.xml` of `base-3d916f71` | the whole file without the symbols whose resource this tree lacks |
+| `../../../res/framework-res/AndroidManifest.xml` (`res/` under the repo root) | `core/res/AndroidManifest.xml` of `base-3d916f71` | `ACCESS_BACKGROUND_LOCATION`, `ACTIVITY_RECOGNITION` and the section of removed permissions |
 | `../../../res/framework-res/res/values/public-final.xml` (`res/` under the repo root) | `core/res/res/values/public-final.xml` of `base-3d916f71` | up to the end of version S |
 | `content/pm/Signature.java` | `core/java/android/content/pm/Signature.java` | the whole file |
 | `content/pm/PackageUserState.java` | `core/java/android/content/pm/PackageUserState.java` at `android-4.4.4_r2` | the whole file |
@@ -700,6 +704,10 @@ name another project.
 | `net/nsd/NsdServiceInfo.java` | `core/java/android/net/nsd/NsdServiceInfo.java` | the whole file, unchanged |
 | `net/wifi/SupplicantState.java` | `wifi/java/android/net/wifi/SupplicantState.java` | the whole file, unchanged |
 | `telephony/JapanesePhoneNumberFormatter.java` | `telephony/java/android/telephony/JapanesePhoneNumberFormatter.java` | the whole file, unchanged |
+
+`res/framework-res/ids.txt` lists the names of AOSP's resources with their ids, in the format of
+`aapt2 link --emit-ids`; that format has no comments, so this is its notice. The build compares the linked
+package with it, and `build-aux/framework_res.py --update-ids` writes it anew.
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 

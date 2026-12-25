@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Compile a folder of Java sources into a jar, for ninja."""
+"""Compile folders of Java sources into one jar, for ninja."""
 import argparse
 import os
 import re
@@ -9,6 +9,14 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
+
+
+def folders_and_files(source):
+    folders, files = [], []
+    for folder, _, names in source.walk():
+        folders.append(folder)
+        files += [folder / name for name in names]
+    return folders, sorted(files)
 
 
 def compile_java(args, sources, classes, headers, empty):
@@ -57,7 +65,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--javac', required=True)
     parser.add_argument('--boot-class-path', required=True)
-    parser.add_argument('--source', required=True, type=Path)
+    parser.add_argument('--source', required=True, action='append', type=Path)
     parser.add_argument('--class-path', default='')
     parser.add_argument('--headers', type=Path)
     parser.add_argument('--output', required=True, type=Path)
@@ -65,10 +73,10 @@ def main():
     args = parser.parse_args()
 
     folders, sources = [], []
-    for folder, _, names in args.source.walk():
-        folders.append(folder)
-        sources += [folder / name for name in names if name.endswith('.java')]
-    sources.sort()
+    for source in args.source:
+        inside, files = folders_and_files(source)
+        folders += inside
+        sources += [path for path in files if path.suffix == '.java']
     # Ninja would rebuild forever over a listed file that does not exist.
     jars = [path for path in f'{args.boot_class_path}:{args.class_path}'.split(':')
             if os.path.isfile(path)]

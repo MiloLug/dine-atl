@@ -4,6 +4,7 @@ hax_jar = custom_target('hax',
   depfile: 'hax.d',
   command: java_jar + [
     '--source', meson.current_source_dir(),
+    '--source', framework_java,
     '--headers', jni_headers,
     '--output', '@OUTPUT@',
     '--depfile', '@DEPFILE@',

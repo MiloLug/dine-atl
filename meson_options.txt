@@ -1,6 +1,3 @@
-option('regenerate_framework_res', type: 'boolean', value: false,
-       description: 'Rebuild framework-res.apk with aapt. Rewrites src/api-impl/com/android/internal/{R,Manifest}.java')
-
 # Backend per slot; the defaults are the Linux desktop build.
 option('host', type: 'combo', choices: ['gtk', 'cli', 'embedded'], value: 'gtk',
        description: 'Process entry and app launch')
