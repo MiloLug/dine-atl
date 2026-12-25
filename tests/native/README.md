@@ -48,6 +48,10 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   an app framebuffer), the app's GL state and errors across a swap, the pacing of swaps, a surface
   destroyed with a frame under way, an app that draws on the main thread, `eglGetError`, pbuffers,
   `eglTerminate`; source `tests/libandroid/egl_test.c`.
+- `libandroid-native-window` (gtk): `ANativeWindow_fromSurface` on a thread that the main thread waits for,
+  for a widget with a size; the size it follows afterwards, also one that changed before the main loop turned;
+  a widget that gets its size later, on both threads; a `Surface` without a widget; source
+  `tests/libandroid/native_window_test.c`.
 - `libandroid-configuration`: `AConfiguration_*` over libandroidfw (each field set and read alone,
   language and country as two letters without a NUL, diff, match, isBetterThan, the configuration of an
   `AssetManager`); source `tests/libandroid/configuration_test.c`.

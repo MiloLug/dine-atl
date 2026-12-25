@@ -27,7 +27,7 @@
 #include "native_window.h"
 
 /* ANativeWindow over a SurfaceView's SurfaceViewWidget; GTK and Wayland calls happen on GTK's
- * main thread only. */
+ * main thread only; another thread just reads the widget's size and takes a reference to it. */
 
 extern GThread *main_thread_id; // backends/loop/glib/loop.c
 
@@ -222,6 +222,36 @@ static gboolean finish_if_sized_source(gpointer data)
 	return G_SOURCE_REMOVE;
 }
 
+// The size may have changed since the calling thread read it.
+static gboolean follow_size(gpointer data)
+{
+	struct window *window = data;
+	GtkWidget *widget = window->window.surface_view_widget;
+	window->window.resize_handler = g_signal_connect(widget, "resize", G_CALLBACK(on_resize), window);
+	int width = gtk_widget_get_width(widget), height = gtk_widget_get_height(widget);
+	if (width > 0 && height > 0) {
+		g_atomic_int_set(&window->current_width, width);
+		g_atomic_int_set(&window->current_height, height);
+	}
+	ANativeWindow_release(&window->window);
+	return G_SOURCE_REMOVE;
+}
+
+/* A GL thread may not wait for the main one here when the widget has a size: GLSurfaceView's main
+ * thread waits for its GL thread meanwhile. */
+static bool finish_without_main_thread(struct window *window)
+{
+	int width = gtk_widget_get_width(window->window.surface_view_widget);
+	int height = gtk_widget_get_height(window->window.surface_view_widget);
+	if (width <= 0 || height <= 0 || getenv("ATL_DIRECT_EGL"))
+		return false;
+	window->window.width = window->current_width = width;
+	window->window.height = window->current_height = height;
+	ANativeWindow_acquire(&window->window);
+	g_idle_add_full(G_PRIORITY_DEFAULT, follow_size, window, NULL);
+	return true;
+}
+
 /* Returns once the widget has a size. On the main thread it runs the main context meanwhile,
  * re-entrantly: GTK sizes the widget there. */
 struct ANativeWindow *ANativeWindow_fromSurface(JNIEnv *env, jobject surface)
@@ -232,6 +262,8 @@ struct ANativeWindow *ANativeWindow_fromSurface(JNIEnv *env, jobject surface)
 	struct window *window = calloc(1, sizeof(*window));
 	window->window.refcount = 1;
 	window->window.surface_view_widget = g_object_ref(gtk_widget_get_first_child(wrapper));
+	if (g_thread_self() != main_thread_id && finish_without_main_thread(window))
+		return &window->window;
 
 	struct from_surface request = {.window = window, .widget = window->window.surface_view_widget};
 	g_mutex_init(&request.mutex);

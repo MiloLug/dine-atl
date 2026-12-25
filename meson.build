@@ -966,6 +966,16 @@ if not apple
         'with': ['src/libandroid/egl.c'],
         'deps': [dependency('egl'), dependency('gl'), dependency('wayland-client'), dependency('wayland-egl'), gtk, jni, threads],
       },
+      'libandroid-native-window': {
+        'test': 'tests/libandroid/native_window_test.c',
+        'with': ['src/libandroid/native_window.c'],
+        'deps': [
+          dependency('egl'), dependency('gl'), dependency('wayland-client'), dependency('wayland-egl'),
+          gtk, jni, jni_generated, threads,
+          dependency('openxr').partial_dependency(compile_args: true, includes: true),
+          dependency('vulkan'), dependency('x11'),
+        ],
+      },
     }
 
     # the interpreter suite's desktop for the settings:notifications row
