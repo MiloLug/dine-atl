@@ -543,6 +543,8 @@ extern "C" {
 #define android_view_ViewGroup_PERSISTENT_ALL_CACHES 3L
 #undef android_view_ViewGroup_LAYOUT_MODE_UNDEFINED
 #define android_view_ViewGroup_LAYOUT_MODE_UNDEFINED -1L
+#undef android_view_ViewGroup_LAYOUT_MODE_CLIP_BOUNDS
+#define android_view_ViewGroup_LAYOUT_MODE_CLIP_BOUNDS 0L
 #undef android_view_ViewGroup_LAYOUT_MODE_OPTICAL_BOUNDS
 #define android_view_ViewGroup_LAYOUT_MODE_OPTICAL_BOUNDS 1L
 #undef android_view_ViewGroup_CLIP_TO_PADDING_MASK

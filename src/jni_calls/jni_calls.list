@@ -49,8 +49,6 @@ android.atl.ATLMediaSource
   appEnded
 android.atl.ATLCanvas
   new(long, int, int)
-  atlReset
-  field handle
 android.atl.ATLClipboard
   hostChanged
 android.atl.ATLInstaller
@@ -175,7 +173,6 @@ android.graphics.drawable.Drawable
   setBounds(int, int, int, int)
   getIntrinsicWidth
   getIntrinsicHeight
-  field paintable
 android.graphics.drawable.VectorDrawable
   field direct_draw_override
 # android.hardware, android.location, android.net
@@ -334,9 +331,6 @@ android.view.View
   layoutInternal
   atlDraw
   atlScrolled
-  getId
-  getIdName
-  getAllSuperClasses
   dispatchAttachedToWindow
   dispatchDetachedFromWindow
   propagateInvalidation
@@ -378,10 +372,6 @@ android.webkit.WebView
   internalGetAssetManager
   internalLoadChanged
   internalShouldOverrideUrlLoading
-android.widget.Adapter
-  getCount
-android.widget.AdapterView$OnItemSelectedListener
-  onItemSelected
 android.widget.DatePicker
   onDateChange
 android.widget.EditText
@@ -390,19 +380,17 @@ android.widget.EditText
   atlToolkitFocus
 android.widget.PopupMenu
   atlMenuResult
-android.widget.SeekBar$OnSeekBarChangeListener
-  onProgressChanged
-  onStartTrackingTouch
-  onStopTrackingTouch
+android.widget.SeekBar
+  atlValueChanged
+  atlTracking
 android.widget.Spinner
-  field popupBackground
-android.widget.SpinnerAdapter
-  getDropDownView
+  atlNewRow
+  atlBindRow
+  atlUnbindRow
+  atlFreeRow
+  atlSelected
 android.widget.TimePicker
   onTimeChange
-  field hour_spin_widget
-  field minute_spin_widget
-  field btn_widget
 # java
 java.io.FileDescriptor
   new()

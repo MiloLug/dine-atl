@@ -28,8 +28,7 @@ public class DatePickerDialog extends AlertDialog implements DatePicker.OnDateCh
 		date_set_listener = listener;
 		setTitle("Date Picker");
 		date_picker = new DatePicker(context);
-		date_picker.setOnDateChangedListener(this);
-		date_picker.updateDate(year, monthOfYear, dayOfMonth);
+		date_picker.init(year, monthOfYear, dayOfMonth, this);
 		setView(date_picker);
 	}
 

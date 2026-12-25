@@ -543,6 +543,8 @@ extern "C" {
 #define android_widget_TimePicker_PERSISTENT_ALL_CACHES 3L
 #undef android_widget_TimePicker_LAYOUT_MODE_UNDEFINED
 #define android_widget_TimePicker_LAYOUT_MODE_UNDEFINED -1L
+#undef android_widget_TimePicker_LAYOUT_MODE_CLIP_BOUNDS
+#define android_widget_TimePicker_LAYOUT_MODE_CLIP_BOUNDS 0L
 #undef android_widget_TimePicker_LAYOUT_MODE_OPTICAL_BOUNDS
 #define android_widget_TimePicker_LAYOUT_MODE_OPTICAL_BOUNDS 1L
 #undef android_widget_TimePicker_CLIP_TO_PADDING_MASK
@@ -553,14 +555,10 @@ extern "C" {
 #define android_widget_TimePicker_ARRAY_CAPACITY_INCREMENT 12L
 #undef android_widget_TimePicker_DEFAULT_CHILD_GRAVITY
 #define android_widget_TimePicker_DEFAULT_CHILD_GRAVITY 8388659L
-/*
- * Class:     android_widget_TimePicker
- * Method:    nativeSetOnTimeChangedListener
- * Signature: (J)V
- */
-JNIEXPORT void JNICALL Java_android_widget_TimePicker_nativeSetOnTimeChangedListener
-  (JNIEnv *, jobject, jlong);
-
+#undef android_widget_TimePicker_MODE_SPINNER
+#define android_widget_TimePicker_MODE_SPINNER 1L
+#undef android_widget_TimePicker_MODE_CLOCK
+#define android_widget_TimePicker_MODE_CLOCK 2L
 /*
  * Class:     android_widget_TimePicker
  * Method:    native_constructor
@@ -571,18 +569,18 @@ JNIEXPORT jlong JNICALL Java_android_widget_TimePicker_native_1constructor
 
 /*
  * Class:     android_widget_TimePicker
- * Method:    nativeSetSpinBtnValue
- * Signature: (JI)V
+ * Method:    native_setTime
+ * Signature: (JII)V
  */
-JNIEXPORT void JNICALL Java_android_widget_TimePicker_nativeSetSpinBtnValue
-  (JNIEnv *, jobject, jlong, jint);
+JNIEXPORT void JNICALL Java_android_widget_TimePicker_native_1setTime
+  (JNIEnv *, jobject, jlong, jint, jint);
 
 /*
  * Class:     android_widget_TimePicker
- * Method:    nativeGetSpinBtnValue
- * Signature: (J)I
+ * Method:    native_commit
+ * Signature: (J)V
  */
-JNIEXPORT jint JNICALL Java_android_widget_TimePicker_nativeGetSpinBtnValue
+JNIEXPORT void JNICALL Java_android_widget_TimePicker_native_1commit
   (JNIEnv *, jobject, jlong);
 
 #ifdef __cplusplus

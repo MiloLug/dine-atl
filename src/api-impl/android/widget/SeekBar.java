@@ -1,58 +1,90 @@
+/* SPDX-License-Identifier: MIT */
+
 package android.widget;
 
 import android.content.Context;
 import android.util.AttributeSet;
+import android.view.ViewParent;
 
+import com.android.internal.R;
+
+/** A slider. The toolkit's control does the dragging and the keys; its range starts at 0. */
 public class SeekBar extends AbsSeekBar {
+	public interface OnSeekBarChangeListener {
+		void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser);
+		void onStartTrackingTouch(SeekBar seekBar);
+		void onStopTrackingTouch(SeekBar seekBar);
+	}
+
+	private OnSeekBarChangeListener listener;
 
 	public SeekBar(Context context) {
-		super(context);
+		this(context, null);
 	}
 
-	public SeekBar(Context context, AttributeSet attributeSet) {
-		this(context, attributeSet, 0);
+	public SeekBar(Context context, AttributeSet attrs) {
+		this(context, attrs, R.attr.seekBarStyle);
 	}
 
-	public SeekBar(Context context, AttributeSet attributeSet, int defStyleAttr) {
-		this(context, attributeSet, defStyleAttr, 0);
+	public SeekBar(Context context, AttributeSet attrs, int defStyleAttr) {
+		this(context, attrs, defStyleAttr, 0);
 	}
 
-	public SeekBar(Context context, AttributeSet attributeSet, int defStyleAttr, int defStyleRes) {
-		super(context, attributeSet, defStyleAttr, defStyleRes);
+	public SeekBar(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
+		super(context, attrs, defStyleAttr, defStyleRes);
+		showProgress(); // the key increment got its value after ProgressBar's constructor
 	}
 
 	@Override
 	protected native long native_constructor(Context context, AttributeSet attrs);
-	@Override
-	protected native void native_setProgress(long widget, float fraction);
-	protected native int native_getProgress(long widget);
-	protected native void native_setMax(long widget, int max);
-	@Override
-	public void native_setIndeterminate(boolean indeterminate) {}
+	/** Not reported back through atlValueChanged. */
+	private native void native_setRange(long widget, int max, int value, int keyStep);
 
-	@Override
-	public void setMax(int max) {
-		this.max = max;
-		native_setMax(widget, max);
-	}
-	@Override
-	public void setProgress(int progress) {
-		this.progress = progress;
-		native_setProgress(widget, progress);
+	public void setOnSeekBarChangeListener(OnSeekBarChangeListener listener) {
+		this.listener = listener;
 	}
 
-	public native void setOnSeekBarChangeListener(final OnSeekBarChangeListener l);
-
 	@Override
-	public int getProgress() {
-		return native_getProgress(widget);
+	void showProgress() {
+		native_setRange(widget, max - getMin(), progress - getMin(), getKeyProgressIncrement());
 	}
 
-	public static interface OnSeekBarChangeListener {
-		public void onStartTrackingTouch(SeekBar seekBar);
+	@Override
+	public void setKeyProgressIncrement(int increment) {
+		super.setKeyProgressIncrement(increment);
+		showProgress();
+	}
 
-		public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser);
+	@Override
+	void onProgressRefresh(float scale, boolean fromUser, int progress) {
+		if (listener != null)
+			listener.onProgressChanged(this, progress, fromUser);
+	}
 
-		public void onStopTrackingTouch(SeekBar seekBar);
+	/** Called from C: the user moved the slider. */
+	private void atlValueChanged(int value) {
+		setProgressInternal(getMin() + value, true, false);
+	}
+
+	/** Called from C: a press on the slider began or ended. */
+	private void atlTracking(boolean tracking) {
+		if (tracking) {
+			ViewParent parent = getParent();
+			if (parent != null)
+				parent.requestDisallowInterceptTouchEvent(true);
+			if (listener != null)
+				listener.onStartTrackingTouch(this);
+		} else if (listener != null) {
+			listener.onStopTrackingTouch(this);
+		}
+	}
+
+	/** A slider always shows a value. */
+	@Override
+	public synchronized void setIndeterminate(boolean indeterminate) {
+	}
+
+	@Override
+	public void native_setIndeterminate(boolean indeterminate) {
 	}
 }

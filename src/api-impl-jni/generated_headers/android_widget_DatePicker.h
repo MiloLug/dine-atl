@@ -543,6 +543,8 @@ extern "C" {
 #define android_widget_DatePicker_PERSISTENT_ALL_CACHES 3L
 #undef android_widget_DatePicker_LAYOUT_MODE_UNDEFINED
 #define android_widget_DatePicker_LAYOUT_MODE_UNDEFINED -1L
+#undef android_widget_DatePicker_LAYOUT_MODE_CLIP_BOUNDS
+#define android_widget_DatePicker_LAYOUT_MODE_CLIP_BOUNDS 0L
 #undef android_widget_DatePicker_LAYOUT_MODE_OPTICAL_BOUNDS
 #define android_widget_DatePicker_LAYOUT_MODE_OPTICAL_BOUNDS 1L
 #undef android_widget_DatePicker_CLIP_TO_PADDING_MASK
@@ -553,6 +555,10 @@ extern "C" {
 #define android_widget_DatePicker_ARRAY_CAPACITY_INCREMENT 12L
 #undef android_widget_DatePicker_DEFAULT_CHILD_GRAVITY
 #define android_widget_DatePicker_DEFAULT_CHILD_GRAVITY 8388659L
+#undef android_widget_DatePicker_MODE_SPINNER
+#define android_widget_DatePicker_MODE_SPINNER 1L
+#undef android_widget_DatePicker_MODE_CALENDAR
+#define android_widget_DatePicker_MODE_CALENDAR 2L
 /*
  * Class:     android_widget_DatePicker
  * Method:    native_constructor
@@ -563,42 +569,10 @@ JNIEXPORT jlong JNICALL Java_android_widget_DatePicker_native_1constructor
 
 /*
  * Class:     android_widget_DatePicker
- * Method:    nativeSetOnDateChangedListener
- * Signature: (J)V
- */
-JNIEXPORT void JNICALL Java_android_widget_DatePicker_nativeSetOnDateChangedListener
-  (JNIEnv *, jobject, jlong);
-
-/*
- * Class:     android_widget_DatePicker
- * Method:    nativeGetYear
- * Signature: (J)I
- */
-JNIEXPORT jint JNICALL Java_android_widget_DatePicker_nativeGetYear
-  (JNIEnv *, jobject, jlong);
-
-/*
- * Class:     android_widget_DatePicker
- * Method:    nativeGetMonth
- * Signature: (J)I
- */
-JNIEXPORT jint JNICALL Java_android_widget_DatePicker_nativeGetMonth
-  (JNIEnv *, jobject, jlong);
-
-/*
- * Class:     android_widget_DatePicker
- * Method:    nativeGetDay
- * Signature: (J)I
- */
-JNIEXPORT jint JNICALL Java_android_widget_DatePicker_nativeGetDay
-  (JNIEnv *, jobject, jlong);
-
-/*
- * Class:     android_widget_DatePicker
- * Method:    nativeUpdateDate
+ * Method:    native_setDate
  * Signature: (JIII)V
  */
-JNIEXPORT void JNICALL Java_android_widget_DatePicker_nativeUpdateDate
+JNIEXPORT void JNICALL Java_android_widget_DatePicker_native_1setDate
   (JNIEnv *, jobject, jlong, jint, jint, jint);
 
 #ifdef __cplusplus

@@ -543,6 +543,8 @@ extern "C" {
 #define android_widget_ScrollView_PERSISTENT_ALL_CACHES 3L
 #undef android_widget_ScrollView_LAYOUT_MODE_UNDEFINED
 #define android_widget_ScrollView_LAYOUT_MODE_UNDEFINED -1L
+#undef android_widget_ScrollView_LAYOUT_MODE_CLIP_BOUNDS
+#define android_widget_ScrollView_LAYOUT_MODE_CLIP_BOUNDS 0L
 #undef android_widget_ScrollView_LAYOUT_MODE_OPTICAL_BOUNDS
 #define android_widget_ScrollView_LAYOUT_MODE_OPTICAL_BOUNDS 1L
 #undef android_widget_ScrollView_CLIP_TO_PADDING_MASK
@@ -553,6 +555,10 @@ extern "C" {
 #define android_widget_ScrollView_ARRAY_CAPACITY_INCREMENT 12L
 #undef android_widget_ScrollView_DEFAULT_CHILD_GRAVITY
 #define android_widget_ScrollView_DEFAULT_CHILD_GRAVITY 8388659L
+#undef android_widget_ScrollView_ANIMATED_SCROLL_GAP
+#define android_widget_ScrollView_ANIMATED_SCROLL_GAP 250L
+#undef android_widget_ScrollView_MAX_SCROLL_FACTOR
+#define android_widget_ScrollView_MAX_SCROLL_FACTOR 0.5f
 /*
  * Class:     android_widget_ScrollView
  * Method:    native_constructor

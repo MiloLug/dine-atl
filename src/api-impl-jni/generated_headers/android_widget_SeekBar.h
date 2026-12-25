@@ -501,35 +501,11 @@ JNIEXPORT jlong JNICALL Java_android_widget_SeekBar_native_1constructor
 
 /*
  * Class:     android_widget_SeekBar
- * Method:    native_setProgress
- * Signature: (JF)V
+ * Method:    native_setRange
+ * Signature: (JIII)V
  */
-JNIEXPORT void JNICALL Java_android_widget_SeekBar_native_1setProgress
-  (JNIEnv *, jobject, jlong, jfloat);
-
-/*
- * Class:     android_widget_SeekBar
- * Method:    native_getProgress
- * Signature: (J)I
- */
-JNIEXPORT jint JNICALL Java_android_widget_SeekBar_native_1getProgress
-  (JNIEnv *, jobject, jlong);
-
-/*
- * Class:     android_widget_SeekBar
- * Method:    native_setMax
- * Signature: (JI)V
- */
-JNIEXPORT void JNICALL Java_android_widget_SeekBar_native_1setMax
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_widget_SeekBar
- * Method:    setOnSeekBarChangeListener
- * Signature: (Landroid/widget/SeekBar/OnSeekBarChangeListener;)V
- */
-JNIEXPORT void JNICALL Java_android_widget_SeekBar_setOnSeekBarChangeListener
-  (JNIEnv *, jobject, jobject);
+JNIEXPORT void JNICALL Java_android_widget_SeekBar_native_1setRange
+  (JNIEnv *, jobject, jlong, jint, jint, jint);
 
 #ifdef __cplusplus
 }

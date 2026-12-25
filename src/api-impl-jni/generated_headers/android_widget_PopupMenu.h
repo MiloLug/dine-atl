@@ -7,6 +7,14 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_widget_PopupMenu_ITEM_ENABLED
+#define android_widget_PopupMenu_ITEM_ENABLED 1L
+#undef android_widget_PopupMenu_ITEM_CHECKABLE
+#define android_widget_PopupMenu_ITEM_CHECKABLE 2L
+#undef android_widget_PopupMenu_ITEM_CHECKED
+#define android_widget_PopupMenu_ITEM_CHECKED 4L
+#undef android_widget_PopupMenu_ITEM_SUBMENU
+#define android_widget_PopupMenu_ITEM_SUBMENU 8L
 /*
  * Class:     android_widget_PopupMenu
  * Method:    nativeShow

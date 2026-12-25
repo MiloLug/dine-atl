@@ -138,6 +138,8 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
 
 	private static final int LAYOUT_MODE_UNDEFINED = -1;
 
+	public static final int LAYOUT_MODE_CLIP_BOUNDS = 0;
+
 	public static final int LAYOUT_MODE_OPTICAL_BOUNDS = 1;
 
 	protected static final int CLIP_TO_PADDING_MASK = FLAG_CLIP_TO_PADDING | FLAG_PADDING_NOT_NULL;
@@ -2172,6 +2174,12 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
 		removeFromArray(index);
 	}
 
+	protected void detachAllViewsFromParent() {
+		for (int i = mChildrenCount - 1; i >= 0; i--) {
+			detachViewFromParent(i);
+		}
+	}
+
 	public final void offsetDescendantRectToMyCoords(View descendant, Rect rect) {
 		offsetRectBetweenParentAndChild(descendant, rect, true, false);
 	}
@@ -2395,6 +2403,15 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
 		for (int i = 0, N = getChildCount(); i < N; i++) {
 			getChildAt(i).invalidateInheritedLayoutMode(layoutModeOfRoot);
 		}
+	}
+
+	public int getLayoutMode() {
+		if (mLayoutMode == LAYOUT_MODE_UNDEFINED) {
+			final int inheritedLayoutMode = (parent instanceof ViewGroup)
+					? ((ViewGroup) parent).getLayoutMode() : LAYOUT_MODE_CLIP_BOUNDS;
+			setLayoutMode(inheritedLayoutMode, false);
+		}
+		return mLayoutMode;
 	}
 
 	public void setLayoutMode(int layoutMode) {

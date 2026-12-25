@@ -7,7 +7,9 @@ other one but never itself, a ToggleButton shows its on text, the ImageButton cl
 clicks the focused first button, ESC is Back on the task root. The toggled text and the states reach
 the toolkit too: a dump shows them (checked, pressed, disabled).
 BareColorActivity: a theme with no text color leaves the toolkit its own until a textColor sets one;
-a hint shows in the theme's hint color."""
+a hint shows in the theme's hint color.
+PickersActivity (gtk, where these have natives): the app's own changes of a Spinner, a SeekBar, a DatePicker and
+a TimePicker reach their listeners as AOSP's do, and a click opens the Spinner's list with the adapter's rows."""
 
 import re
 
@@ -136,6 +138,13 @@ SCENARIOS = [
         expect("host: task back app"),
     ]),
     Scenario("bare-color", start("BareColorActivity"), steps=[tree(name="first", check=bare)]),
+    Scenario("pickers", Start(WIDGETS, "dev/dine/widgets/PickersActivity"), targets=("gtk",),
+             lines=(re.compile(r"^pickers "),), steps=[
+        expect("pickers theme popup", "pickers item 0 Mercury", "pickers sizes true",
+               "pickers date 2023-2-3", "pickers date is 2023-2-3", "pickers time 23:40",
+               "pickers time 23:5", "pickers slider 4 false", "pickers item 2 A long name for Earth",
+               "pickers list bound 7"),
+    ]),
     Scenario("main-ios", Start(WIDGETS, "dev/dine/widgets/ControlsActivity"), targets=("ios",), steps=[
         wait("controls shown"),
         *map(shows, ("PUSH", "lamp off", "BOLD & CAPS")),

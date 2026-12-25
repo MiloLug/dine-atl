@@ -6,7 +6,7 @@ viewtree:     android.widget.Button 0,417 960x17 "open"
 viewtree: window panel 0,417 200x100
 viewtree:   android.widget.PopupWindow$PopupDecorView 0,0 200x100
 viewtree:     android.widget.PopupWindow$PopupBackgroundView 0,0 200x100
-viewtree:       android.widget.ListView 0,0 200x100
+viewtree:       android.widget.DropDownListView 0,0 200x100
 viewtree:         android.widget.TextView 0,0 200x48 "one"
-viewtree:         android.widget.TextView 0,49 200x48 "two"
+viewtree:         android.widget.TextView 0,48 200x48 "two"
 viewtree: end

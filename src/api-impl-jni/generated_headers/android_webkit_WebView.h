@@ -543,6 +543,8 @@ extern "C" {
 #define android_webkit_WebView_PERSISTENT_ALL_CACHES 3L
 #undef android_webkit_WebView_LAYOUT_MODE_UNDEFINED
 #define android_webkit_WebView_LAYOUT_MODE_UNDEFINED -1L
+#undef android_webkit_WebView_LAYOUT_MODE_CLIP_BOUNDS
+#define android_webkit_WebView_LAYOUT_MODE_CLIP_BOUNDS 0L
 #undef android_webkit_WebView_LAYOUT_MODE_OPTICAL_BOUNDS
 #define android_webkit_WebView_LAYOUT_MODE_OPTICAL_BOUNDS 1L
 #undef android_webkit_WebView_CLIP_TO_PADDING_MASK

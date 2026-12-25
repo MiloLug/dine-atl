@@ -167,7 +167,7 @@ SCENARIOS = [
         touch("up", 0, 400, 40),
         text("commit", "ap"),
         *want("actv dropdown shown"),
-        windows("panel 300,54 200x129"),   # its background's padding moves it up from the field's bottom, 60
+        windows("panel 300,54 200x128"),   # its background's padding moves it up from the field's bottom, 60
         back(),
         *want("actv dropdown dismissed"),
         windows(),

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <stdlib.h>
 
 #include "src/api-impl-jni/defines.h"
@@ -16,12 +17,12 @@ JNIEXPORT jlong JNICALL Java_android_widget_ImageView_native_1constructor(JNIEnv
 	return _INTPTR(view);
 }
 
-JNIEXPORT void JNICALL Java_android_widget_ImageView_native_1setDrawable(JNIEnv *env, jobject this, jlong widget_ptr, jlong drawable_ptr, jint width, jint height)
+JNIEXPORT void JNICALL Java_android_widget_ImageView_native_1setDrawable(JNIEnv *env, jobject this, jlong widget, jlong drawable, jint width, jint height)
 {
-	ui_image_set_drawable(_PTR(widget_ptr), _PTR(drawable_ptr), width, height);
+	ui_image_set_drawable(_PTR(widget), _PTR(drawable), width, height);
 }
 
-JNIEXPORT void JNICALL Java_android_widget_ImageView_native_1setScaleType(JNIEnv *env, jobject this, jlong widget_ptr, jint scale_type)
+JNIEXPORT void JNICALL Java_android_widget_ImageView_native_1setScaleType(JNIEnv *env, jobject this, jlong widget, jint scale_type)
 {
-	ui_image_set_scale_type(_PTR(widget_ptr), scale_type);
+	ui_image_set_scale_type(_PTR(widget), scale_type);
 }

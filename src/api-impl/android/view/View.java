@@ -4302,10 +4302,6 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 	}
 
 	public void layout(int l, int t, int r, int b) {
-		if (inSetFrame) {
-			setFrameInternal(l, t, r, b);
-			return;
-		}
 		boolean relayout = layoutFrame(l, t, r, b);
 		if (parent instanceof View) {
 			native_layout(widget, mLeft, mTop, mRight, mBottom, relayout);
@@ -4324,13 +4320,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 		int oldB = mBottom;
 		int oldR = mRight;
 
-		boolean changed;
-		inSetFrame = true;
-		try {
-			changed = isLayoutModeOptical(parent) ? setOpticalFrame(l, t, r, b) : setFrame(l, t, r, b);
-		} finally {
-			inSetFrame = false;
-		}
+		boolean changed = isLayoutModeOptical(parent) ? setOpticalFrame(l, t, r, b) : setFrame(l, t, r, b);
 
 		final boolean relayout = changed || (mPrivateFlags & PFLAG_LAYOUT_REQUIRED) == PFLAG_LAYOUT_REQUIRED;
 		if (relayout) {
@@ -4394,14 +4384,6 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 	}
 
 	protected boolean setFrame(int left, int top, int right, int bottom) {
-		return setFrameInternal(left, top, right, bottom);
-	}
-
-	// AutoCompleteTextView's setFrame calls layout(), not super.setFrame: a layout from inside
-	// setFrame only sets the frame
-	private boolean inSetFrame;
-
-	private boolean setFrameInternal(int left, int top, int right, int bottom) {
 		boolean changed = false;
 
 		if (DBG) {
@@ -4988,6 +4970,10 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 		}
 		requestLayout();
 		invalidate();
+	}
+
+	protected boolean isForegroundInsidePadding() {
+		return mForegroundInfo != null ? mForegroundInfo.mInsidePadding : true;
 	}
 
 	public int getForegroundGravity() {
@@ -6775,6 +6761,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 		try {
 			draw(canvas);
 		} finally {
+			canvas.restoreToCount(1);
 			canvas.handle = 0;
 		}
 	}

@@ -13,7 +13,7 @@
   },
   "dev.dine.framework.graphics.BitmapTest#testInSampleSizeOfAJpeg": {
     "expect": "fail",
-    "reason": "headless decodes only PNG"
+    "reason": "headless has no JPEG decoder"
   },
   "dev.dine.framework.graphics.BlendModeTest#testStrokedText": {
     "expect": "fail",

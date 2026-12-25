@@ -29,6 +29,13 @@ public abstract class KeyboardActivity extends Activity {
 		this.layout = layout;
 	}
 
+	// back in front, the first layout logs even when nothing changed
+	@Override
+	protected void onResume() {
+		super.onResume();
+		last = null;
+	}
+
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);

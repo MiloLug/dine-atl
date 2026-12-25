@@ -50,3 +50,26 @@
 .ATL-panel-title {
 	font-weight: bold;
 }
+
+/* a Spinner's item views bring their own colours and padding, made for the Android theme's backgrounds */
+.ATL-spinner > button {
+	background: none;
+	border-color: transparent;
+	box-shadow: none;
+}
+
+.ATL-popup listview {
+	background: none;
+	color: inherit;
+}
+
+.ATL-popup listview > row {
+	color: inherit;
+	padding: 0;
+}
+
+.ATL-spinner > button:hover,
+.ATL-popup listview > row.activatable:hover,
+.ATL-popup listview > row:selected {
+	background: alpha(currentColor, 0.1);
+}

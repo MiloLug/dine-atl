@@ -575,6 +575,10 @@ extern "C" {
 #define android_widget_EditText_AUTOCAP_SENTENCES 2L
 #undef android_widget_EditText_AUTOCAP_CHARACTERS
 #define android_widget_EditText_AUTOCAP_CHARACTERS 3L
+#undef android_widget_EditText_SIGNED
+#define android_widget_EditText_SIGNED 2L
+#undef android_widget_EditText_DECIMAL
+#define android_widget_EditText_DECIMAL 4L
 /*
  * Class:     android_widget_EditText
  * Method:    native_constructor

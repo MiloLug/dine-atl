@@ -235,16 +235,16 @@ a field or make an object that no C code uses yet:
 
 1. Add it to `src/jni_calls/jni_calls.list`, under its class:
 ```
-android.widget.TimePicker
-  onTimeChange
-  field btn_widget
+android.view.View
+  performClick
+  field widget
 ```
    `new` is a constructor. Parameter types are only needed to pick one of several overloads
    (`remove(int) as removeAt`); `as` gives the C name.
 2. Include `"jni_calls.h"` and call the wrapper:
 ```C
-jlong button = jc_get_TimePicker_btn_widget(env, this);
-jc_TimePicker_onTimeChange(env, this);
+jlong widget = jc_get_View_widget(env, this);
+jc_View_performClick(env, this);
 jobject array = (*env)->NewObjectArray(env, 2, jc_class(env, JC_CLASS_String), NULL);
 ```
 

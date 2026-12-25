@@ -543,6 +543,8 @@ extern "C" {
 #define android_widget_Spinner_PERSISTENT_ALL_CACHES 3L
 #undef android_widget_Spinner_LAYOUT_MODE_UNDEFINED
 #define android_widget_Spinner_LAYOUT_MODE_UNDEFINED -1L
+#undef android_widget_Spinner_LAYOUT_MODE_CLIP_BOUNDS
+#define android_widget_Spinner_LAYOUT_MODE_CLIP_BOUNDS 0L
 #undef android_widget_Spinner_LAYOUT_MODE_OPTICAL_BOUNDS
 #define android_widget_Spinner_LAYOUT_MODE_OPTICAL_BOUNDS 1L
 #undef android_widget_Spinner_CLIP_TO_PADDING_MASK
@@ -565,6 +567,14 @@ extern "C" {
 #define android_widget_Spinner_INVALID_POSITION -1L
 #undef android_widget_Spinner_INVALID_ROW_ID
 #define android_widget_Spinner_INVALID_ROW_ID -9223372036854775808LL
+#undef android_widget_Spinner_MODE_DIALOG
+#define android_widget_Spinner_MODE_DIALOG 0L
+#undef android_widget_Spinner_MODE_DROPDOWN
+#define android_widget_Spinner_MODE_DROPDOWN 1L
+#undef android_widget_Spinner_MODE_THEME
+#define android_widget_Spinner_MODE_THEME -1L
+#undef android_widget_Spinner_MAX_ITEMS_MEASURED
+#define android_widget_Spinner_MAX_ITEMS_MEASURED 15L
 /*
  * Class:     android_widget_Spinner
  * Method:    native_constructor
@@ -575,19 +585,43 @@ JNIEXPORT jlong JNICALL Java_android_widget_Spinner_native_1constructor
 
 /*
  * Class:     android_widget_Spinner
- * Method:    native_setAdapter
- * Signature: (JLandroid/widget/SpinnerAdapter;)V
+ * Method:    native_setItems
+ * Signature: (JII)V
  */
-JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setAdapter
-  (JNIEnv *, jobject, jlong, jobject);
+JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setItems
+  (JNIEnv *, jobject, jlong, jint, jint);
 
 /*
  * Class:     android_widget_Spinner
- * Method:    native_setBackgroundDrawable
+ * Method:    native_setSelection
+ * Signature: (JI)V
+ */
+JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setSelection
+  (JNIEnv *, jobject, jlong, jint);
+
+/*
+ * Class:     android_widget_Spinner
+ * Method:    native_setPopupBackground
  * Signature: (JJ)V
  */
-JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setBackgroundDrawable
+JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setPopupBackground
   (JNIEnv *, jobject, jlong, jlong);
+
+/*
+ * Class:     android_widget_Spinner
+ * Method:    native_setControlColor
+ * Signature: (JI)V
+ */
+JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setControlColor
+  (JNIEnv *, jobject, jlong, jint);
+
+/*
+ * Class:     android_widget_Spinner
+ * Method:    native_open
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1open
+  (JNIEnv *, jobject, jlong);
 
 /*
  * Class:     android_widget_Spinner
@@ -599,11 +633,11 @@ JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setBackgroundColor
 
 /*
  * Class:     android_widget_Spinner
- * Method:    setOnItemSelectedListener
- * Signature: (Landroid/widget/AdapterView/OnItemSelectedListener;)V
+ * Method:    native_setBackgroundDrawable
+ * Signature: (JJ)V
  */
-JNIEXPORT void JNICALL Java_android_widget_Spinner_setOnItemSelectedListener
-  (JNIEnv *, jobject, jobject);
+JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setBackgroundDrawable
+  (JNIEnv *, jobject, jlong, jlong);
 
 #ifdef __cplusplus
 }

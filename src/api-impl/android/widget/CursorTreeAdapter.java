@@ -1,196 +1,373 @@
+/*
+ * Copyright (C) 2007 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/* From core/java/android/widget/CursorTreeAdapter.java at android-17.0.0_r2, modified. */
+
 package android.widget;
 
+import android.content.Context;
+import android.database.ContentObserver;
 import android.database.Cursor;
 import android.database.DataSetObserver;
+import android.os.Handler;
+import android.util.Log;
+import android.util.SparseArray;
 import android.view.View;
 import android.view.ViewGroup;
 
-public abstract class CursorTreeAdapter extends BaseExpandableListAdapter implements Filterable {
-	private Cursor cursor;
-	private Cursor groupCursor;
-	private Cursor[] childCursors;
-	private DataSetObserver groupObserver;
-	private DataSetObserver childObserver;
-	private FilterQueryProvider filterQueryProvider;
+public abstract class CursorTreeAdapter extends BaseExpandableListAdapter implements Filterable,
+        CursorFilter.CursorFilterClient {
+    private Context mContext;
+    private Handler mHandler;
+    private boolean mAutoRequery;
 
-	public CursorTreeAdapter(Cursor cursor, android.content.Context context) {
-		init(cursor);
-	}
+    MyCursorHelper mGroupCursorHelper;
 
-	public CursorTreeAdapter(Cursor cursor, android.content.Context context, boolean autoRequery) {
-		init(cursor);
-	}
+    SparseArray<MyCursorHelper> mChildrenCursorHelpers;
 
-	private void init(Cursor cursor) {
-		groupCursor = cursor;
-		this.cursor = cursor;
-		childCursors = new Cursor[0];
-		groupObserver = new DataSetObserver() {
-			@Override
-			public void onChanged() {
-				notifyDataSetChanged();
-			}
+    // Filter related
+    CursorFilter mCursorFilter;
+    FilterQueryProvider mFilterQueryProvider;
 
-			@Override
-			public void onInvalidated() {
-				notifyDataSetInvalidated();
-			}
-		};
-		childObserver = new DataSetObserver() {
-			@Override
-			public void onChanged() {
-				notifyDataSetChanged();
-			}
+    public CursorTreeAdapter(Cursor cursor, Context context) {
+        init(cursor, context, true);
+    }
 
-			@Override
-			public void onInvalidated() {
-				notifyDataSetInvalidated();
-			}
-		};
-	}
+    public CursorTreeAdapter(Cursor cursor, Context context, boolean autoRequery) {
+        init(cursor, context, autoRequery);
+    }
 
-	public Cursor getChild(int groupPosition, int childPosition) {
-		Cursor cursor = getChildrenCursor(groupPosition);
-		if (cursor != null && cursor.moveToPosition(childPosition)) {
-			return cursor;
-		}
-		return null;
-	}
+    private void init(Cursor cursor, Context context, boolean autoRequery) {
+        mContext = context;
+        mHandler = new Handler();
+        mAutoRequery = autoRequery;
 
-	public long getChildId(int groupPosition, int childPosition) {
-		Cursor cursor = getChildrenCursor(groupPosition);
-		if (cursor != null && cursor.moveToPosition(childPosition)) {
-			return cursor.getLong(cursor.getColumnIndexOrThrow("_id"));
-		}
-		return 0;
-	}
+        mGroupCursorHelper = new MyCursorHelper(cursor);
+        mChildrenCursorHelpers = new SparseArray<MyCursorHelper>();
+    }
 
-	public int getChildrenCount(int groupPosition) {
-		Cursor cursor = getChildrenCursor(groupPosition);
-		return cursor != null ? cursor.getCount() : 0;
-	}
+    synchronized MyCursorHelper getChildrenCursorHelper(int groupPosition, boolean requestCursor) {
+        MyCursorHelper cursorHelper = mChildrenCursorHelpers.get(groupPosition);
 
-	public Cursor getChildrenCursor(int groupPosition) {
-		Cursor cursor = getGroup(groupPosition);
-		return cursor != null ? getChildrenCursor(cursor) : null;
-	}
+        if (cursorHelper == null) {
+            if (mGroupCursorHelper.moveTo(groupPosition) == null) return null;
 
-	public abstract Cursor getChildrenCursor(Cursor groupCursor);
+            final Cursor cursor = getChildrenCursor(mGroupCursorHelper.getCursor());
+            cursorHelper = new MyCursorHelper(cursor);
+            mChildrenCursorHelpers.put(groupPosition, cursorHelper);
+        }
 
-	public Cursor getGroup(int groupPosition) {
-		if (groupCursor != null && groupCursor.moveToPosition(groupPosition)) {
-			return groupCursor;
-		}
-		return null;
-	}
+        return cursorHelper;
+    }
 
-	public int getGroupCount() {
-		return groupCursor != null ? groupCursor.getCount() : 0;
-	}
+    abstract protected Cursor getChildrenCursor(Cursor groupCursor);
 
-	public long getGroupId(int groupPosition) {
-		if (groupCursor != null && groupCursor.moveToPosition(groupPosition)) {
-			return groupCursor.getLong(groupCursor.getColumnIndexOrThrow("_id"));
-		}
-		return 0;
-	}
+    public void setGroupCursor(Cursor cursor) {
+        mGroupCursorHelper.changeCursor(cursor, false);
+    }
 
-	public View getGroupView(int groupPosition, boolean isExpanded, View convertView, ViewGroup parent) {
-		Cursor cursor = getGroup(groupPosition);
-		if (cursor != null) {
-			return newGroupView(parent.getContext(), cursor, isExpanded, parent);
-		}
-		return newGroupView(parent.getContext(), null, isExpanded, parent);
-	}
+    public void setChildrenCursor(int groupPosition, Cursor childrenCursor) {
+        /*
+         * Don't request a cursor from the subclass, instead we will be setting
+         * the cursor ourselves.
+         */
+        MyCursorHelper childrenCursorHelper = getChildrenCursorHelper(groupPosition, false);
 
-	public View getChildView(int groupPosition, int childPosition, boolean isLastChild,
-	                         View convertView, ViewGroup parent) {
-		Cursor cursor = getChild(groupPosition, childPosition);
-		if (cursor != null) {
-			return newChildView(parent.getContext(), cursor, isLastChild, parent);
-		}
-		return newChildView(parent.getContext(), null, isLastChild, parent);
-	}
+        /*
+         * Don't release any cursor since we know exactly what data is changing
+         * (this cursor, which is still valid).
+         */
+        childrenCursorHelper.changeCursor(childrenCursor, false);
+    }
 
-	public abstract View newChildView(android.content.Context context, Cursor cursor, boolean isLastChild,
-	                                  ViewGroup parent);
+    public Cursor getChild(int groupPosition, int childPosition) {
+        // Return this group's children Cursor pointing to the particular child
+        return getChildrenCursorHelper(groupPosition, true).moveTo(childPosition);
+    }
 
-	public abstract View newGroupView(android.content.Context context, Cursor cursor, boolean isExpanded,
-	                                  ViewGroup parent);
+    public long getChildId(int groupPosition, int childPosition) {
+        return getChildrenCursorHelper(groupPosition, true).getId(childPosition);
+    }
 
-	public boolean isChildSelectable(int groupPosition, int childPosition) {
-		return true;
-	}
+    public int getChildrenCount(int groupPosition) {
+        MyCursorHelper helper = getChildrenCursorHelper(groupPosition, true);
+        return (mGroupCursorHelper.isValid() && helper != null) ? helper.getCount() : 0;
+    }
 
-	public boolean hasStableIds() {
-		return true;
-	}
+    public Cursor getGroup(int groupPosition) {
+        // Return the group Cursor pointing to the given group
+        return mGroupCursorHelper.moveTo(groupPosition);
+    }
 
-	public Cursor getCursor() {
-		return cursor;
-	}
+    public int getGroupCount() {
+        return mGroupCursorHelper.getCount();
+    }
 
-	public void setGroupCursor(Cursor cursor) {
-		if (cursor != groupCursor && groupCursor != null) {
-			groupCursor.unregisterDataSetObserver(groupObserver);
-		}
-		groupCursor = cursor;
-		if (cursor != null) {
-			cursor.registerDataSetObserver(groupObserver);
-		}
-	}
+    public long getGroupId(int groupPosition) {
+        return mGroupCursorHelper.getId(groupPosition);
+    }
 
-	public void setChildrenCursor(int groupPosition, Cursor childrenCursor) {
-		if (childCursors.length <= groupPosition) {
-			Cursor[] newCursors = new Cursor[groupPosition + 1];
-			System.arraycopy(childCursors, 0, newCursors, 0, childCursors.length);
-			childCursors = newCursors;
-		}
-		if (childCursors[groupPosition] != null && childCursors[groupPosition] != childrenCursor) {
-			childCursors[groupPosition].unregisterDataSetObserver(childObserver);
-		}
-		childCursors[groupPosition] = childrenCursor;
-		if (childrenCursor != null) {
-			childrenCursor.registerDataSetObserver(childObserver);
-		}
-	}
+    public View getGroupView(int groupPosition, boolean isExpanded, View convertView,
+            ViewGroup parent) {
+        Cursor cursor = mGroupCursorHelper.moveTo(groupPosition);
+        if (cursor == null) {
+            throw new IllegalStateException("this should only be called when the cursor is valid");
+        }
 
-	public void changeCursor(Cursor cursor) {
-		Cursor old = groupCursor;
-		if (old != cursor) {
-			groupCursor = cursor;
-			if (old != null) {
-				old.unregisterDataSetObserver(groupObserver);
-			}
-			if (cursor != null) {
-				cursor.registerDataSetObserver(groupObserver);
-			}
-			notifyDataSetChanged();
-		}
-	}
+        View v;
+        if (convertView == null) {
+            v = newGroupView(mContext, cursor, isExpanded, parent);
+        } else {
+            v = convertView;
+        }
+        bindGroupView(v, mContext, cursor, isExpanded);
+        return v;
+    }
 
-	public CharSequence convertToString(Cursor cursor) {
-		return cursor == null ? "" : cursor.toString();
-	}
+    protected abstract View newGroupView(Context context, Cursor cursor, boolean isExpanded,
+            ViewGroup parent);
 
-	public Cursor runQueryOnBackgroundThread(CharSequence constraint) {
-		if (filterQueryProvider != null) {
-			return filterQueryProvider.runQuery(constraint);
-		}
-		return cursor;
-	}
+    protected abstract void bindGroupView(View view, Context context, Cursor cursor,
+            boolean isExpanded);
 
-	public Filter getFilter() {
-		return null;
-	}
+    public View getChildView(int groupPosition, int childPosition, boolean isLastChild,
+            View convertView, ViewGroup parent) {
+        MyCursorHelper cursorHelper = getChildrenCursorHelper(groupPosition, true);
 
-	public FilterQueryProvider getFilterQueryProvider() {
-		return filterQueryProvider;
-	}
+        Cursor cursor = cursorHelper.moveTo(childPosition);
+        if (cursor == null) {
+            throw new IllegalStateException("this should only be called when the cursor is valid");
+        }
 
-	public void setFilterQueryProvider(FilterQueryProvider filterQueryProvider) {
-		this.filterQueryProvider = filterQueryProvider;
-	}
+        View v;
+        if (convertView == null) {
+            v = newChildView(mContext, cursor, isLastChild, parent);
+        } else {
+            v = convertView;
+        }
+        bindChildView(v, mContext, cursor, isLastChild);
+        return v;
+    }
 
-	protected void onContentChanged() {}
+    protected abstract View newChildView(Context context, Cursor cursor, boolean isLastChild,
+            ViewGroup parent);
+
+    protected abstract void bindChildView(View view, Context context, Cursor cursor,
+            boolean isLastChild);
+
+    public boolean isChildSelectable(int groupPosition, int childPosition) {
+        return true;
+    }
+
+    public boolean hasStableIds() {
+        return true;
+    }
+
+    private synchronized void releaseCursorHelpers() {
+        for (int pos = mChildrenCursorHelpers.size() - 1; pos >= 0; pos--) {
+            mChildrenCursorHelpers.valueAt(pos).deactivate();
+        }
+
+        mChildrenCursorHelpers.clear();
+    }
+
+    @Override
+    public void notifyDataSetChanged() {
+        notifyDataSetChanged(true);
+    }
+
+    public void notifyDataSetChanged(boolean releaseCursors) {
+        if (releaseCursors) {
+            releaseCursorHelpers();
+        }
+
+        super.notifyDataSetChanged();
+    }
+
+    @Override
+    public void notifyDataSetInvalidated() {
+        releaseCursorHelpers();
+        super.notifyDataSetInvalidated();
+    }
+
+    @Override
+    public void onGroupCollapsed(int groupPosition) {
+        deactivateChildrenCursorHelper(groupPosition);
+    }
+
+    synchronized void deactivateChildrenCursorHelper(int groupPosition) {
+        MyCursorHelper cursorHelper = getChildrenCursorHelper(groupPosition, true);
+        mChildrenCursorHelpers.remove(groupPosition);
+        cursorHelper.deactivate();
+    }
+
+    public String convertToString(Cursor cursor) {
+        return cursor == null ? "" : cursor.toString();
+    }
+
+    public Cursor runQueryOnBackgroundThread(CharSequence constraint) {
+        if (mFilterQueryProvider != null) {
+            return mFilterQueryProvider.runQuery(constraint);
+        }
+
+        return mGroupCursorHelper.getCursor();
+    }
+
+    public Filter getFilter() {
+        if (mCursorFilter == null) {
+            mCursorFilter = new CursorFilter(this);
+        }
+        return mCursorFilter;
+    }
+
+    public FilterQueryProvider getFilterQueryProvider() {
+        return mFilterQueryProvider;
+    }
+
+    public void setFilterQueryProvider(FilterQueryProvider filterQueryProvider) {
+        mFilterQueryProvider = filterQueryProvider;
+    }
+
+    public void changeCursor(Cursor cursor) {
+        mGroupCursorHelper.changeCursor(cursor, true);
+    }
+
+    public Cursor getCursor() {
+        return mGroupCursorHelper.getCursor();
+    }
+
+    class MyCursorHelper {
+        private Cursor mCursor;
+        private boolean mDataValid;
+        private int mRowIDColumn;
+        private MyContentObserver mContentObserver;
+        private MyDataSetObserver mDataSetObserver;
+
+        MyCursorHelper(Cursor cursor) {
+            final boolean cursorPresent = cursor != null;
+            mCursor = cursor;
+            mDataValid = cursorPresent;
+            mRowIDColumn = cursorPresent ? cursor.getColumnIndex("_id") : -1;
+            mContentObserver = new MyContentObserver();
+            mDataSetObserver = new MyDataSetObserver();
+            if (cursorPresent) {
+                cursor.registerContentObserver(mContentObserver);
+                cursor.registerDataSetObserver(mDataSetObserver);
+            }
+        }
+
+        Cursor getCursor() {
+            return mCursor;
+        }
+
+        int getCount() {
+            if (mDataValid && mCursor != null) {
+                return mCursor.getCount();
+            } else {
+                return 0;
+            }
+        }
+
+        long getId(int position) {
+            if (mDataValid && mCursor != null) {
+                if (mCursor.moveToPosition(position)) {
+                    return mCursor.getLong(mRowIDColumn);
+                } else {
+                    return 0;
+                }
+            } else {
+                return 0;
+            }
+        }
+
+        Cursor moveTo(int position) {
+            if (mDataValid && (mCursor != null) && mCursor.moveToPosition(position)) {
+                return mCursor;
+            } else {
+                return null;
+            }
+        }
+
+        void changeCursor(Cursor cursor, boolean releaseCursors) {
+            if (cursor == mCursor) return;
+
+            deactivate();
+            mCursor = cursor;
+            if (cursor != null) {
+                cursor.registerContentObserver(mContentObserver);
+                cursor.registerDataSetObserver(mDataSetObserver);
+                mRowIDColumn = cursor.getColumnIndex("_id");
+                mDataValid = true;
+                // notify the observers about the new cursor
+                notifyDataSetChanged(releaseCursors);
+            } else {
+                mRowIDColumn = -1;
+                mDataValid = false;
+                // notify the observers about the lack of a data set
+                notifyDataSetInvalidated();
+            }
+        }
+
+        void deactivate() {
+            if (mCursor == null) {
+                return;
+            }
+
+            mCursor.unregisterContentObserver(mContentObserver);
+            mCursor.unregisterDataSetObserver(mDataSetObserver);
+            mCursor.close();
+            mCursor = null;
+        }
+
+        boolean isValid() {
+            return mDataValid && mCursor != null;
+        }
+
+        private class MyContentObserver extends ContentObserver {
+            public MyContentObserver() {
+                super(mHandler);
+            }
+
+            @Override
+            public boolean deliverSelfNotifications() {
+                return true;
+            }
+
+            @Override
+            public void onChange(boolean selfChange) {
+                if (mAutoRequery && mCursor != null && !mCursor.isClosed()) {
+                    if (false) Log.v("Cursor", "Auto requerying " + mCursor +
+                            " due to update");
+                    mDataValid = mCursor.requery();
+                }
+            }
+        }
+
+        private class MyDataSetObserver extends DataSetObserver {
+            @Override
+            public void onChanged() {
+                mDataValid = true;
+                notifyDataSetChanged();
+            }
+
+            @Override
+            public void onInvalidated() {
+                mDataValid = false;
+                notifyDataSetInvalidated();
+            }
+        }
+    }
 }

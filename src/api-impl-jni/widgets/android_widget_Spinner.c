@@ -1,149 +1,263 @@
+/* SPDX-License-Identifier: MIT */
 #include <gtk/gtk.h>
 
-#include "../defines.h"
-#include "../util.h"
+#include "src/api-impl-jni/defines.h"
+#include "src/api-impl-jni/generated_headers/android_widget_Spinner.h"
+#include "src/api-impl-jni/util.h"
 #include "jni_calls.h"
 
-#include "AdapterView.h"
 #include "WrapperWidget.h"
 #include "src/backends/ui/gtk/gtk_ui.h"
 
-#include "../generated_headers/android_view_View.h"
-#include "../generated_headers/android_widget_Spinner.h"
+/* A GtkDropDown over a list of empty strings, one per item. Both of its factories show views that
+ * the Spinner's Java side makes, fills and keeps alive. */
 
-static void range_list_model_init(RangeListModel *list_model) {}
-static void range_list_model_class_init(RangeListModelClass *class) {}
+/* the open list on the app's popup background */
 
-static guint range_list_model_get_n_items(GListModel *list_model)
+G_DECLARE_FINAL_TYPE(PopupBackground, popup_background, POPUP, BACKGROUND, GtkWidget)
+
+struct _PopupBackground {
+	GtkWidget parent_instance;
+	GtkWidget *list;
+	GdkPaintable *paintable;
+};
+
+G_DEFINE_FINAL_TYPE(PopupBackground, popup_background, GTK_TYPE_WIDGET)
+
+static void popup_background_snapshot(GtkWidget *widget, GtkSnapshot *snapshot)
 {
-	return (RANGE_LIST_MODEL(list_model))->n_items;
+	PopupBackground *self = POPUP_BACKGROUND(widget);
+	if (self->paintable)
+		gdk_paintable_snapshot(self->paintable, snapshot, gtk_widget_get_width(widget), gtk_widget_get_height(widget));
+	gtk_widget_snapshot_child(widget, self->list, snapshot);
 }
 
-static gpointer range_list_model_get_item(GListModel *list_model, guint index)
+static void popup_background_dispose(GObject *object)
 {
-	if (index >= RANGE_LIST_MODEL(list_model)->n_items)
-		return NULL;
-	RangeListItem *item = g_object_new(range_list_item_get_type(), NULL);
-	item->model = RANGE_LIST_MODEL(list_model);
-	return item;
+	PopupBackground *self = POPUP_BACKGROUND(object);
+	g_clear_object(&self->paintable);
+	g_clear_pointer(&self->list, gtk_widget_unparent);
+	G_OBJECT_CLASS(popup_background_parent_class)->dispose(object);
 }
 
-static void range_list_model_model_init(GListModelInterface *iface)
+static void popup_background_class_init(PopupBackgroundClass *class)
 {
-	iface->get_n_items = range_list_model_get_n_items;
-	iface->get_item_type = (GType (*)(GListModel *))range_list_item_get_type;
-	iface->get_item = range_list_model_get_item;
+	G_OBJECT_CLASS(class)->dispose = popup_background_dispose;
+	GTK_WIDGET_CLASS(class)->snapshot = popup_background_snapshot;
+	gtk_widget_class_set_layout_manager_type(GTK_WIDGET_CLASS(class), GTK_TYPE_BIN_LAYOUT);
 }
 
-G_DEFINE_TYPE_WITH_CODE(RangeListModel, range_list_model, G_TYPE_OBJECT,
-                        G_IMPLEMENT_INTERFACE(G_TYPE_LIST_MODEL, range_list_model_model_init))
+static void popup_background_init(PopupBackground *self) {}
 
-static void range_list_item_class_init(RangeListItemClass *cls) {}
-static void range_list_item_init(RangeListItem *self) {}
-G_DEFINE_TYPE(RangeListItem, range_list_item, G_TYPE_OBJECT)
+static GtkWidget *popup_background_new(GtkWidget *list)
+{
+	PopupBackground *self = g_object_new(popup_background_get_type(), NULL);
+	gtk_widget_add_css_class(GTK_WIDGET(self), "ATL-popup");
+	self->list = list;
+	gtk_widget_set_parent(list, GTK_WIDGET(self));
+	return GTK_WIDGET(self);
+}
 
-static void row_view_release(gpointer view)
+/* rows; each callback skips a Spinner or a row that Java has collected */
+
+static jobject row_of(GtkListItem *item, JNIEnv *env)
+{
+	GtkWidget *wrapper = gtk_list_item_get_child(item);
+	return wrapper ? wrapper_widget_view_of(WRAPPER_WIDGET(wrapper)->child, env) : NULL;
+}
+
+static void setup_row(GtkWidget *drop_down, GtkListItem *item, bool in_list)
 {
 	JNIEnv *env = get_jni_env();
-	jc_View_dispatchDetachedFromWindow(env, view);
+	jobject this = wrapper_widget_view_of(drop_down, env);
+	if (!this)
+		return;
+	jobject row = jc_Spinner_atlNewRow(env, this, in_list);
 	exit_on_exception(env);
-	_UNREF(view);
+	gtk_list_item_set_child(item, gtk_widget_get_parent(GTK_WIDGET(_PTR(jc_get_View_widget(env, row)))));
+	(*env)->DeleteLocalRef(env, row);
+	(*env)->DeleteLocalRef(env, this);
 }
 
-static void bind_listitem_cb(GtkListItemFactory *factory, GtkListItem *list_item, jobject this)
+static void on_setup_shown(GtkSignalListItemFactory *factory, GtkListItem *item, GtkWidget *drop_down)
+{
+	setup_row(drop_down, item, false);
+}
+
+static void on_setup_listed(GtkSignalListItemFactory *factory, GtkListItem *item, GtkWidget *drop_down)
+{
+	setup_row(drop_down, item, true);
+}
+
+static void on_bind(GtkSignalListItemFactory *factory, GtkListItem *item, GtkWidget *drop_down)
 {
 	JNIEnv *env = get_jni_env();
-	(*env)->PushLocalFrame(env, 8); // GTK calls it from the base JNI frame
-
-	guint index = gtk_list_item_get_position(list_item);
-	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_list_item_get_child(list_item));
-	RangeListModel *model = RANGE_LIST_ITEM(gtk_list_item_get_item(list_item))->model;
-	int n_items = g_list_model_get_n_items(G_LIST_MODEL(model));
-	if (index >= n_items) {
-		printf("invalid index: %d >= %d\n", index, n_items);
-		exit(0);
+	jobject this = wrapper_widget_view_of(drop_down, env);
+	jobject row = row_of(item, env);
+	if (this && row) {
+		bool enabled = jc_Spinner_atlBindRow(env, this, row, gtk_list_item_get_position(item));
+		exit_on_exception(env);
+		gtk_list_item_set_activatable(item, enabled);
+		gtk_list_item_set_selectable(item, enabled);
+		// the insensitivity of a list this row was hidden with stays on it until its own changes
+		GtkWidget *wrapper = gtk_list_item_get_child(item);
+		if (gtk_widget_get_sensitive(wrapper) && !gtk_widget_is_sensitive(wrapper)) {
+			gtk_widget_set_sensitive(wrapper, FALSE);
+			gtk_widget_set_sensitive(wrapper, TRUE);
+		}
 	}
-	jobject view = jc_SpinnerAdapter_getDropDownView(env, model->adapter, index, wrapper ? wrapper->jobj : NULL, model->jobject);
+	(*env)->DeleteLocalRef(env, row);
+	(*env)->DeleteLocalRef(env, this);
+}
+
+static void on_unbind(GtkSignalListItemFactory *factory, GtkListItem *item, GtkWidget *drop_down)
+{
+	JNIEnv *env = get_jni_env();
+	jobject this = wrapper_widget_view_of(drop_down, env);
+	jobject row = row_of(item, env);
+	if (this && row) {
+		jc_Spinner_atlUnbindRow(env, this, row);
+		exit_on_exception(env);
+	}
+	(*env)->DeleteLocalRef(env, row);
+	(*env)->DeleteLocalRef(env, this);
+}
+
+static void on_teardown(GtkSignalListItemFactory *factory, GtkListItem *item, GtkWidget *drop_down)
+{
+	JNIEnv *env = get_jni_env();
+	jobject this = wrapper_widget_view_of(drop_down, env);
+	jobject row = row_of(item, env);
+	gtk_list_item_set_child(item, NULL);
+	if (this && row) {
+		jc_Spinner_atlFreeRow(env, this, row);
+		exit_on_exception(env);
+	}
+	(*env)->DeleteLocalRef(env, row);
+	(*env)->DeleteLocalRef(env, this);
+}
+
+static GtkListItemFactory *row_factory(GtkWidget *drop_down, GCallback on_setup)
+{
+	GtkListItemFactory *factory = gtk_signal_list_item_factory_new();
+	// _object: the factory may outlive the control
+	g_signal_connect_object(factory, "setup", on_setup, drop_down, 0);
+	g_signal_connect_object(factory, "bind", G_CALLBACK(on_bind), drop_down, 0);
+	g_signal_connect_object(factory, "unbind", G_CALLBACK(on_unbind), drop_down, 0);
+	g_signal_connect_object(factory, "teardown", G_CALLBACK(on_teardown), drop_down, 0);
+	return factory;
+}
+
+/* the control */
+
+static void on_selected(GtkDropDown *drop_down, GParamSpec *pspec, gpointer data)
+{
+	guint position = gtk_drop_down_get_selected(drop_down);
+	if (position == GTK_INVALID_LIST_POSITION)
+		return;
+	JNIEnv *env = get_jni_env();
+	jobject this = wrapper_widget_view_of(GTK_WIDGET(drop_down), env);
+	if (!this)
+		return;
+	jc_Spinner_atlSelected(env, this, position);
 	exit_on_exception(env);
-	/* the wrapper's ref is weak: the row keeps the view alive while its widget is the row's child,
-	 * and the view is attached as a row's root while bound */
-	jobject old_view = g_object_steal_data(G_OBJECT(list_item), "atl-view");
-	if (old_view && !(*env)->IsSameObject(env, old_view, view))
-		row_view_release(old_view);
-	else if (old_view)
-		_UNREF(old_view);
-	jc_View_dispatchAttachedToWindow(env, view);
-	exit_on_exception(env);
-	g_object_set_data_full(G_OBJECT(list_item), "atl-view", _REF(view), row_view_release);
-	GtkWidget *child = gtk_widget_get_parent(GTK_WIDGET(_PTR(jc_get_View_widget(env, view))));
-	jobject background_drawable = jc_get_Spinner_popupBackground(env, this);
-	GdkPaintable *background_paintable = background_drawable ? GDK_PAINTABLE(_PTR(jc_get_Drawable_paintable(env, background_drawable))) : NULL;
-	wrapper_widget_set_background(WRAPPER_WIDGET(child), background_paintable);
-	gtk_list_item_set_child(list_item, child);
-	(*env)->PopLocalFrame(env, NULL);
+	(*env)->DeleteLocalRef(env, this);
+}
+
+static GtkWidget *part(GtkWidget *drop_down, GType type)
+{
+	GtkWidget *child = gtk_widget_get_first_child(drop_down);
+	while (child && !g_type_is_a(G_OBJECT_TYPE(child), type))
+		child = gtk_widget_get_next_sibling(child);
+	return child;
+}
+
+static PopupBackground *popup_background_of(GtkWidget *drop_down)
+{
+	return POPUP_BACKGROUND(gtk_popover_get_child(GTK_POPOVER(part(drop_down, GTK_TYPE_POPOVER))));
 }
 
 JNIEXPORT jlong JNICALL Java_android_widget_Spinner_native_1constructor(JNIEnv *env, jobject this, jobject context, jobject attrs)
 {
-	WrapperWidget *wrapper = g_object_ref(WRAPPER_WIDGET(wrapper_widget_new()));
-	wrapper_widget_set_jobject(wrapper, env, this);
-	GtkListItemFactory *factory = gtk_signal_list_item_factory_new();
-	g_signal_connect(factory, "bind", G_CALLBACK(bind_listitem_cb), wrapper->jobj);
-	RangeListModel *model = g_object_new(range_list_model_get_type(), NULL);
-	GtkWidget *dropdown = gtk_drop_down_new(G_LIST_MODEL(model), NULL);
-	gtk_drop_down_set_factory(GTK_DROP_DOWN(dropdown), factory);
-	model->list_view = dropdown;
-	model->jobject = _WEAK_REF(this);
-	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), dropdown);
-	gtk_widget_set_name(dropdown, "Spinner");
-	input_take_native(dropdown);
-	return _INTPTR(dropdown);
+	GtkWidget *wrapper = g_object_ref(wrapper_widget_new());
+	GtkWidget *drop_down = gtk_drop_down_new(NULL, NULL);
+	gtk_widget_set_name(drop_down, "Spinner");
+	gtk_widget_add_css_class(drop_down, "ATL-spinner");
+	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), drop_down);
+	wrapper_widget_set_jobject(WRAPPER_WIDGET(wrapper), env, this);
+	input_take_native(drop_down);
+
+	GtkListItemFactory *shown = row_factory(drop_down, G_CALLBACK(on_setup_shown));
+	GtkListItemFactory *listed = row_factory(drop_down, G_CALLBACK(on_setup_listed));
+	gtk_drop_down_set_factory(GTK_DROP_DOWN(drop_down), shown);
+	gtk_drop_down_set_list_factory(GTK_DROP_DOWN(drop_down), listed);
+	g_object_unref(shown);
+	g_object_unref(listed);
+
+	GtkPopover *popover = GTK_POPOVER(part(drop_down, GTK_TYPE_POPOVER));
+	GtkWidget *list = g_object_ref(gtk_popover_get_child(popover));
+	gtk_popover_set_child(popover, NULL);
+	gtk_popover_set_child(popover, popup_background_new(list));
+	g_object_unref(list);
+	g_signal_connect(drop_down, "notify::selected", G_CALLBACK(on_selected), NULL);
+	return _INTPTR(drop_down);
 }
 
-JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setAdapter(JNIEnv *env, jobject this, jlong widget_ptr, jobject adapter)
+static void select_quietly(GtkDropDown *drop_down, int position)
 {
-	GtkDropDown *dropdown = GTK_DROP_DOWN(_PTR(widget_ptr));
-	RangeListModel *model = RANGE_LIST_MODEL(gtk_drop_down_get_model(dropdown));
-
-	guint n_items = adapter ? jc_Adapter_getCount(env, adapter) : 0;
-	if ((*env)->ExceptionCheck(env))
-		return;
-	if (model->adapter)
-		_UNREF(model->adapter);
-	model->adapter = adapter ? _REF(adapter) : NULL;
-	guint old_n_items = model->n_items;
-	model->n_items = n_items;
-	g_list_model_items_changed(G_LIST_MODEL(model), 0, old_n_items, model->n_items);
+	g_signal_handlers_block_by_func(drop_down, on_selected, NULL);
+	gtk_drop_down_set_selected(drop_down, position < 0 ? GTK_INVALID_LIST_POSITION : (guint)position);
+	g_signal_handlers_unblock_by_func(drop_down, on_selected, NULL);
 }
 
-static void on_selected_changed(GtkDropDown *dropdown, GParamSpec *pspec, jobject listener)
+JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setItems(JNIEnv *env, jobject this, jlong widget, jint count, jint selected)
 {
-	JNIEnv *env = get_jni_env();
-	int index = gtk_drop_down_get_selected(dropdown);
-	gpointer selected = gtk_drop_down_get_selected_item(dropdown);
-	if (!selected)
-		return;
-	RangeListModel *model = RANGE_LIST_ITEM(selected)->model;
-	jc_AdapterView_OnItemSelectedListener_onItemSelected(env, listener, model->jobject, NULL, index, 0);
-	exit_on_exception(env);
+	GtkDropDown *drop_down = GTK_DROP_DOWN(_PTR(widget));
+	GtkStringList *items = gtk_string_list_new(NULL);
+	for (int i = 0; i < count; i++)
+		gtk_string_list_append(items, "");
+	g_signal_handlers_block_by_func(drop_down, on_selected, NULL);
+	gtk_drop_down_set_model(drop_down, G_LIST_MODEL(items));
+	g_signal_handlers_unblock_by_func(drop_down, on_selected, NULL);
+	g_object_unref(items);
+	select_quietly(drop_down, selected);
 }
 
-JNIEXPORT void JNICALL Java_android_widget_Spinner_setOnItemSelectedListener(JNIEnv *env, jobject this, jobject listener)
+JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setSelection(JNIEnv *env, jobject this, jlong widget, jint position)
 {
-	GtkDropDown *dropdown = GTK_DROP_DOWN(_PTR(jc_get_View_widget(env, this)));
-	g_signal_connect(dropdown, "notify::selected", G_CALLBACK(on_selected_changed), _REF(listener));
+	select_quietly(GTK_DROP_DOWN(_PTR(widget)), position);
 }
 
-JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setBackgroundDrawable(JNIEnv *env, jobject this, jlong widget_ptr, jlong paintable_ptr)
+JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setPopupBackground(JNIEnv *env, jobject this, jlong widget, jlong paintable)
 {
-	GtkWidget *widget = GTK_WIDGET(_PTR(widget_ptr));
-	// background must be set to the GtkToggleButton which is the first child of the GtkDropDown
-	Java_android_view_View_native_1setBackgroundDrawable(env, this, _INTPTR(gtk_widget_get_first_child(widget)), paintable_ptr);
+	PopupBackground *background = popup_background_of(_PTR(widget));
+	if (paintable)
+		g_object_ref(_PTR(paintable));
+	g_clear_object(&background->paintable);
+	background->paintable = _PTR(paintable);
+	gtk_widget_queue_draw(GTK_WIDGET(background));
 }
 
-JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setBackgroundColor(JNIEnv *env, jobject this, jlong widget_ptr, jint color)
+JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setControlColor(JNIEnv *env, jobject this, jlong widget, jint color)
 {
-	GtkWidget *widget = GTK_WIDGET(_PTR(widget_ptr));
-	// background must be set to the GtkToggleButton which is the first child of the GtkDropDown
-	Java_android_view_View_native_1setBackgroundColor(env, this, _INTPTR(gtk_widget_get_first_child(widget)), color);
+	ui_text_set_color((struct ui_view *)part(_PTR(widget), GTK_TYPE_TOGGLE_BUTTON), color);
+	ui_text_set_color((struct ui_view *)popup_background_of(_PTR(widget)), color);
+}
+
+JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1open(JNIEnv *env, jobject this, jlong widget)
+{
+	gtk_widget_activate(GTK_WIDGET(_PTR(widget)));
+}
+
+// an app's background has its own arrow
+JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setBackgroundColor(JNIEnv *env, jobject this, jlong widget, jint color)
+{
+	ui_view_set_background_color(_PTR(widget), color);
+	gtk_drop_down_set_show_arrow(GTK_DROP_DOWN(_PTR(widget)), FALSE);
+}
+
+JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setBackgroundDrawable(JNIEnv *env, jobject this, jlong widget, jlong paintable)
+{
+	ui_view_set_background_drawable(_PTR(widget), _PTR(paintable));
+	gtk_drop_down_set_show_arrow(GTK_DROP_DOWN(_PTR(widget)), !paintable);
 }

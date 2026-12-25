@@ -1,103 +1,91 @@
+/* SPDX-License-Identifier: MIT */
 #include <gtk/gtk.h>
 
-#include "../defines.h"
-#include "../util.h"
+#include "src/api-impl-jni/defines.h"
+#include "src/api-impl-jni/generated_headers/android_widget_TimePicker.h"
+#include "src/api-impl-jni/util.h"
 #include "jni_calls.h"
 
 #include "WrapperWidget.h"
 #include "src/backends/ui/gtk/gtk_ui.h"
 
-#include "../generated_headers/android_widget_Button.h"
+struct time_picker {
+	GtkSpinButton *hour, *minute;
+	bool quiet; // Java sets the time, or is being told of one
+};
 
-static gboolean transform_spin_txt_cb(GtkSpinButton *widget, gpointer user_data G_GNUC_UNUSED)
+static struct time_picker *picker_of(GtkWidget *box)
 {
-	char *text = g_strdup_printf("%02d", gtk_spin_button_get_value_as_int(widget));
-	gtk_editable_set_text(GTK_EDITABLE(widget), text);
-	g_free(text);
+	return g_object_get_data(G_OBJECT(box), "atl-timepicker");
+}
+
+static void on_value_changed(GtkSpinButton *spin, GtkWidget *box)
+{
+	struct time_picker *picker = picker_of(box);
+	JNIEnv *env = get_jni_env();
+	jobject this = picker->quiet ? NULL : wrapper_widget_view_of(box, env);
+	if (!this)
+		return;
+	picker->quiet = true;
+	jc_TimePicker_onTimeChange(env, this, gtk_spin_button_get_value_as_int(picker->hour), gtk_spin_button_get_value_as_int(picker->minute));
+	exit_on_exception(env);
+	picker->quiet = false;
+	(*env)->DeleteLocalRef(env, this);
+}
+
+static gboolean on_output(GtkSpinButton *spin, gpointer data)
+{
+	char text[4];
+	snprintf(text, sizeof(text), "%02d", CLAMP(gtk_spin_button_get_value_as_int(spin), 0, 99));
+	if (strcmp(gtk_editable_get_text(GTK_EDITABLE(spin)), text))
+		gtk_editable_set_text(GTK_EDITABLE(spin), text);
 	return TRUE;
+}
+
+static GtkSpinButton *add_spin(GtkWidget *box, int max)
+{
+	GtkWidget *spin = gtk_spin_button_new_with_range(0, max, 1);
+	gtk_orientable_set_orientation(GTK_ORIENTABLE(spin), GTK_ORIENTATION_VERTICAL);
+	gtk_spin_button_set_wrap(GTK_SPIN_BUTTON(spin), TRUE);
+	gtk_spin_button_set_numeric(GTK_SPIN_BUTTON(spin), TRUE);
+	gtk_editable_set_width_chars(GTK_EDITABLE(spin), 2);
+	g_signal_connect(spin, "output", G_CALLBACK(on_output), NULL);
+	g_signal_connect(spin, "value-changed", G_CALLBACK(on_value_changed), box);
+	on_output(GTK_SPIN_BUTTON(spin), NULL);
+	gtk_box_append(GTK_BOX(box), spin);
+	return GTK_SPIN_BUTTON(spin);
 }
 
 JNIEXPORT jlong JNICALL Java_android_widget_TimePicker_native_1constructor(JNIEnv *env, jobject this, jobject context, jobject attrs)
 {
 	GtkWidget *wrapper = g_object_ref(wrapper_widget_new());
-	GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-	gtk_widget_set_margin_start(vbox, 10);
-	gtk_widget_set_margin_top(vbox, 10);
-
-	GtkWidget *time_select_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-
-	// add hour input
-	GtkWidget *hour_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-	GtkWidget *hours_spin_btn = gtk_spin_button_new_with_range(0.0, 24.0, 1.0);
-	gtk_orientable_set_orientation(GTK_ORIENTABLE(hours_spin_btn), GTK_ORIENTATION_VERTICAL);
-	gtk_widget_set_size_request(hour_vbox, 60, -1);
-	gtk_widget_set_tooltip_text(hours_spin_btn, "Hours");
-	gtk_box_append(GTK_BOX(hour_vbox), hours_spin_btn);
-	gtk_box_append(GTK_BOX(time_select_hbox), hour_vbox);
-	g_signal_connect(GTK_SPIN_BUTTON(hours_spin_btn), "output", G_CALLBACK(transform_spin_txt_cb), NULL);
-
-	// : label
-	GtkWidget *spacer_label = gtk_label_new(":");
-	gtk_box_append(GTK_BOX(time_select_hbox), spacer_label);
-
-	// minute input
-	GtkWidget *minute_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-	GtkWidget *minutes_spin_btn = gtk_spin_button_new_with_range(0.0, 60.0, 1.0);
-	gtk_orientable_set_orientation(GTK_ORIENTABLE(minutes_spin_btn), GTK_ORIENTATION_VERTICAL);
-	gtk_widget_set_size_request(minute_vbox, 59, -1);
-	gtk_widget_set_tooltip_text(minutes_spin_btn, "Minutes");
-	gtk_box_append(GTK_BOX(minute_vbox), minutes_spin_btn);
-	gtk_box_append(GTK_BOX(time_select_hbox), minute_vbox);
-	g_signal_connect(GTK_SPIN_BUTTON(minutes_spin_btn), "output", G_CALLBACK(transform_spin_txt_cb), NULL);
-	gtk_box_append(GTK_BOX(vbox), time_select_hbox);
-
-	// set time button
-	GtkWidget *button_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-	GtkWidget *button = gtk_button_new();
-	GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-	gtk_button_set_child(GTK_BUTTON(button), box);
-	gtk_box_append(GTK_BOX(box), gtk_label_new("Set time"));
-
-	gtk_box_append(GTK_BOX(button_hbox), button);
-	gtk_box_append(GTK_BOX(vbox), button_hbox);
-
-	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), vbox);
+	GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+	gtk_widget_set_name(box, "TimePicker");
+	struct time_picker *picker = g_new0(struct time_picker, 1);
+	g_object_set_data_full(G_OBJECT(box), "atl-timepicker", picker, g_free);
+	picker->hour = add_spin(box, 23);
+	picker->minute = add_spin(box, 59);
+	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), box);
 	wrapper_widget_set_jobject(WRAPPER_WIDGET(wrapper), env, this);
-
-	jc_set_TimePicker_hour_spin_widget(env, this, _INTPTR(hours_spin_btn));
-	jc_set_TimePicker_minute_spin_widget(env, this, _INTPTR(minutes_spin_btn));
-	jc_set_TimePicker_btn_widget(env, this, _INTPTR(button));
-
-	input_take_native(vbox);
-	return _INTPTR(vbox);
+	input_take_native(box);
+	return _INTPTR(box);
 }
 
-JNIEXPORT void JNICALL Java_android_widget_TimePicker_nativeSetSpinBtnValue(JNIEnv *env, jobject this, jlong widget_ptr, jint value)
+JNIEXPORT void JNICALL Java_android_widget_TimePicker_native_1setTime(JNIEnv *env, jobject this, jlong widget, jint hour, jint minute)
 {
-	GtkSpinButton *widget = _PTR(widget_ptr);
-	gtk_spin_button_set_value(widget, value);
+	struct time_picker *picker = picker_of(_PTR(widget));
+	bool quiet = picker->quiet;
+	picker->quiet = true;
+	gtk_spin_button_set_value(picker->hour, hour);
+	gtk_spin_button_set_value(picker->minute, minute);
+	picker->quiet = quiet;
 }
 
-JNIEXPORT jint JNICALL Java_android_widget_TimePicker_nativeGetSpinBtnValue(JNIEnv *env, jobject this, jlong widget_ptr)
+JNIEXPORT void JNICALL Java_android_widget_TimePicker_native_1commit(JNIEnv *env, jobject this, jlong widget)
 {
-	GtkSpinButton *widget = _PTR(widget_ptr);
-	return gtk_spin_button_get_value_as_int(widget);
-}
-
-static void clicked_cb(GtkWidget *button, gpointer user_data)
-{
-	JNIEnv *env = get_jni_env();
-	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(gtk_widget_get_parent(gtk_widget_get_parent(button))));
-
-	jc_TimePicker_onTimeChange(env, wrapper->jobj);
-
-	exit_on_exception(env);
-}
-
-JNIEXPORT void JNICALL Java_android_widget_TimePicker_nativeSetOnTimeChangedListener(JNIEnv *env, jobject this, jlong widget_ptr)
-{
-	GtkWidget *button = GTK_WIDGET(_PTR(widget_ptr));
-	g_signal_handlers_disconnect_matched(button, G_SIGNAL_MATCH_FUNC, 0, 0, NULL, clicked_cb, NULL);
-
-	g_signal_connect(button, "clicked", G_CALLBACK(clicked_cb), NULL);
+	struct time_picker *picker = picker_of(_PTR(widget));
+	if (picker->quiet)
+		return;
+	gtk_spin_button_update(picker->hour);
+	gtk_spin_button_update(picker->minute);
 }

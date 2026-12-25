@@ -1,259 +1,293 @@
+/* SPDX-License-Identifier: MIT */
 /*
- * Copyright (C) 2010 The Android Open Source Project
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Portions Copyright (C) 2006 The Android Open Source Project, from
+ * core/java/com/android/internal/view/menu/MenuBuilder.java at android-17.0.0_r2, Apache License
+ * 2.0; see doc/AOSP.md
  */
 
 package android.widget;
 
+import android.atl.ATLLoadedApp;
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.Drawable;
+import android.util.Log;
 import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.SubMenu;
 import android.view.View;
-import android.view.View.OnTouchListener;
+
 import com.android.internal.R;
+
 import java.util.ArrayList;
 import java.util.List;
 
-/* PopupMenu's API over the ui slot's native menu (ui_menu_show): its items go to the backend at
- * show(), which answers once with the picked item or the dismissal (atlMenuResult). */
-
+/** A menu at an anchor view, shown by the toolkit. */
 public class PopupMenu {
-	private final Context mContext;
-	private final View mAnchor;
-	private OnMenuItemClickListener mMenuItemClickListener;
-	private OnDismissListener mOnDismissListener;
-	private OnTouchListener mDragListener;
-	private long shown; // the native menu while it is up, else 0
-	private List<MenuItemImpl> shown_items; // its items in the order the backend got them
-	private MenuImpl menu;
+	private static final String TAG = "PopupMenu";
 
-	/**
-	 * Constructor to create a new popup menu with an anchor view.
-	 *
-	 * @param context Context the popup menu is running in, through which it
-	 *        can access the current theme, resources, etc.
-	 * @param anchor Anchor view for this popup. The popup will appear below
-	 *        the anchor if there is room, or above it if there is not.
-	 */
+	// the bits of nativeShow's flags
+	private static final int ITEM_ENABLED = 1;
+	private static final int ITEM_CHECKABLE = 2;
+	private static final int ITEM_CHECKED = 4;
+	private static final int ITEM_SUBMENU = 8;
+
+	public interface OnDismissListener {
+		void onDismiss(PopupMenu menu);
+	}
+
+	public interface OnMenuItemClickListener {
+		boolean onMenuItemClick(MenuItem item);
+	}
+
+	private final Context context;
+	private final View anchor;
+	private final Items menu = new Items(null);
+	private int gravity;
+	private OnMenuItemClickListener itemClickListener;
+	private OnDismissListener dismissListener;
+
+	/** nativeShow's, 0 while the menu is not up. */
+	private long handle;
+	/** The items that are up, in nativeShow's order. */
+	private List<Item> shown;
+
 	public PopupMenu(Context context, View anchor) {
 		this(context, anchor, Gravity.NO_GRAVITY);
 	}
-	/**
-	 * Constructor to create a new popup menu with an anchor view and alignment
-	 * gravity.
-	 *
-	 * @param context Context the popup menu is running in, through which it
-	 *        can access the current theme, resources, etc.
-	 * @param anchor Anchor view for this popup. The popup will appear below
-	 *        the anchor if there is room, or above it if there is not.
-	 * @param gravity The {@link Gravity} value for aligning the popup with its
-	 *        anchor.
-	 */
+
 	public PopupMenu(Context context, View anchor, int gravity) {
 		this(context, anchor, gravity, R.attr.popupMenuStyle, 0);
 	}
-	/**
-	 * Constructor a create a new popup menu with a specific style.
-	 *
-	 * @param context Context the popup menu is running in, through which it
-	 *        can access the current theme, resources, etc.
-	 * @param anchor Anchor view for this popup. The popup will appear below
-	 *        the anchor if there is room, or above it if there is not.
-	 * @param gravity The {@link Gravity} value for aligning the popup with its
-	 *        anchor.
-	 * @param popupStyleAttr An attribute in the current theme that contains a
-	 *        reference to a style resource that supplies default values for
-	 *        the popup window. Can be 0 to not look for defaults.
-	 * @param popupStyleRes A resource identifier of a style resource that
-	 *        supplies default values for the popup window, used only if
-	 *        popupStyleAttr is 0 or can not be found in the theme. Can be 0
-	 *        to not look for defaults.
-	 */
-	public PopupMenu(Context context, View anchor, int gravity, int popupStyleAttr,
-	                 int popupStyleRes) {
-		mContext = context;
-		mAnchor = anchor;
-		menu = new MenuImpl();
+
+	/** The styles have no effect on the toolkit's menu. */
+	public PopupMenu(Context context, View anchor, int gravity, int popupStyleAttr, int popupStyleRes) {
+		this.context = context;
+		this.anchor = anchor;
+		this.gravity = gravity;
 	}
 
-	/**
-	 * @return a {@link MenuInflater} that can be used to inflate menu items
-	 *         from XML into the menu returned by {@link #getMenu()}
-	 * @see #getMenu()
-	 */
-	public MenuInflater getMenuInflater() {
-		return new MenuInflater(mContext);
-	}
-
-	/**
-	 * Sets a listener that will be notified when the user selects an item from
-	 * the menu.
-	 *
-	 * @param listener the listener to notify
-	 */
-	public void setOnMenuItemClickListener(OnMenuItemClickListener listener) {
-		mMenuItemClickListener = listener;
-	}
-
-	/**
-	 * Sets a listener that will be notified when this menu is dismissed.
-	 *
-	 * @param listener the listener to notify
-	 */
-	public void setOnDismissListener(OnDismissListener listener) {
-		mOnDismissListener = listener;
-	}
-
-	// titles, parents and flags per item, depth first; flags: 1 enabled, 2 checkable, 4 checked, 8 submenu
 	private native long nativeShow(long anchor, String[] titles, int[] parents, int[] flags);
-	private native void nativeClose(long menu);
+	/** Calls atlMenuResult before it returns. */
+	private native void nativeClose(long handle);
 
-	// the visible items, a submenu's after the item that opens it
-	private static void flatten(MenuImpl from, int parent, List<MenuItemImpl> items, List<Integer> parents) {
-		for (MenuItemImpl item : from.items) {
-			if (!item.visible)
-				continue;
-			int index = items.size();
-			items.add(item);
-			parents.add(parent);
-			if (item.subMenu != null)
-				flatten(item.subMenu, index, items, parents);
-		}
+	public int getGravity() {
+		return gravity;
 	}
 
-	// the backend's answer, or nativeClose's: an item's index or -1 (UI_MENU_DISMISSED)
-	private void atlMenuResult(int index) {
-		shown = 0;
-		if (mContext.atl_process_app().open_menu == this)
-			mContext.atl_process_app().open_menu = null;
-		MenuItemImpl item = index >= 0 ? shown_items.get(index) : null;
-		shown_items = null;
-		/* Copyright (C) 2006 The Android Open Source Project: MenuItemImpl.invoke, then the
-		 * dismissal that a pick brings */
-		if (item != null && (item.click_listener == null || !item.click_listener.onMenuItemClick(item))
-		    && mMenuItemClickListener != null)
-			mMenuItemClickListener.onMenuItemClick(item);
-		if (mOnDismissListener != null)
-			mOnDismissListener.onDismiss(this);
-	}
-
-	/**
-	 * Inflate a menu resource into this PopupMenu. This is equivalent to
-	 * calling {@code popupMenu.getMenuInflater().inflate(menuRes, popupMenu.getMenu())}.
-	 *
-	 * @param menuRes Menu resource to inflate
-	 * @throws Exception
-	 */
-	public void inflate(int menuRes) throws Exception {
-		getMenuInflater().inflate(menuRes, getMenu());
-	}
-
-	/**
-	* Show the menu popup anchored to the view specified during construction.
-	*
-	* @see #dismiss()
-	*/
-	public void show() {
-		if (shown != 0)
-			return;
-		List<MenuItemImpl> items = new ArrayList<>();
-		List<Integer> parents = new ArrayList<>();
-		flatten(menu, -1, items, parents);
-		String[] titles = new String[items.size()];
-		int[] parent = new int[items.size()];
-		int[] flags = new int[items.size()];
-		for (int i = 0; i < titles.length; i++) {
-			MenuItemImpl item = items.get(i);
-			titles[i] = String.valueOf(item.title);
-			parent[i] = parents.get(i);
-			flags[i] = (item.enabled ? 1 : 0) | (item.checkable ? 2 : 0) | (item.checked ? 4 : 0) | (item.subMenu != null ? 8 : 0);
-		}
-		shown_items = items;
-		shown = nativeShow(mAnchor.widget, titles, parent, flags);
-		mContext.atl_process_app().open_menu = this;
+	public void setGravity(int gravity) {
+		this.gravity = gravity;
 	}
 
 	public Menu getMenu() {
 		return menu;
 	}
 
+	public MenuInflater getMenuInflater() {
+		return new MenuInflater(context);
+	}
+
+	public void inflate(int menuRes) {
+		getMenuInflater().inflate(menuRes, menu);
+	}
+
+	public void setOnMenuItemClickListener(OnMenuItemClickListener listener) {
+		itemClickListener = listener;
+	}
+
+	public void setOnDismissListener(OnDismissListener listener) {
+		dismissListener = listener;
+	}
+
+	public void show() {
+		if (handle != 0)
+			return;
+		if (anchor == null)
+			throw new IllegalStateException("PopupMenu cannot be used without an anchor");
+		ArrayList<Item> items = new ArrayList<>();
+		ArrayList<Integer> parents = new ArrayList<>();
+		menu.collectVisible(-1, items, parents);
+		int count = items.size();
+		if (count == 0)
+			return;
+		String[] titles = new String[count];
+		int[] parent = new int[count];
+		int[] flags = new int[count];
+		for (int i = 0; i < count; i++) {
+			Item item = items.get(i);
+			titles[i] = item.title != null ? item.title.toString() : "";
+			parent[i] = parents.get(i);
+			flags[i] = (item.enabled ? ITEM_ENABLED : 0) | (item.checkable ? ITEM_CHECKABLE : 0)
+			           | (item.checked ? ITEM_CHECKED : 0) | (item.subMenu != null ? ITEM_SUBMENU : 0);
+		}
+		shown = items;
+		app().open_menu = this;
+		handle = nativeShow(anchor.widget, titles, parent, flags);
+	}
+
 	public void dismiss() {
-		if (shown != 0)
-			nativeClose(shown);
+		if (handle != 0)
+			nativeClose(handle);
 	}
 
-	/**
-	 * Interface responsible for receiving menu item click events if the items
-	 * themselves do not have individual item click listeners.
-	 */
-	public interface OnMenuItemClickListener {
-		/**
-		 * This method will be invoked when a menu item is clicked if the item
-		 * itself did not already handle the event.
-		 *
-		 * @param item the menu item that was clicked
-		 * @return {@code true} if the event was handled, {@code false}
-		 *         otherwise
-		 */
-		boolean onMenuItemClick(MenuItem item);
+	/** Called from C once per show: the index of the picked item, or -1. */
+	private void atlMenuResult(int index) {
+		Item picked = index >= 0 ? shown.get(index) : null;
+		handle = 0;
+		shown = null;
+		if (app().open_menu == this)
+			app().open_menu = null;
+		if (picked != null)
+			perform(picked);
+		if (dismissListener != null)
+			dismissListener.onDismiss(this);
 	}
 
-	/**
-	 * Callback interface used to notify the application that the menu has closed.
-	 */
-	public interface OnDismissListener {
-		/**
-		 * Called when the associated menu has been dismissed.
-		 *
-		 * @param menu the popup menu that was dismissed
-		 */
-		void onDismiss(PopupMenu menu);
+	private ATLLoadedApp app() {
+		return context.get_atl_loaded_app();
 	}
 
-	private class MenuImpl implements Menu {
-		List<MenuItemImpl> items = new ArrayList<>();
+	/** Returns whether somebody handled it. */
+	private boolean perform(Item item) {
+		if (!item.enabled)
+			return false;
+		if (item.clickListener != null && item.clickListener.onMenuItemClick(item))
+			return true;
+		if (itemClickListener != null && itemClickListener.onMenuItemClick(item))
+			return true;
+		if (item.intent == null)
+			return false;
+		try {
+			context.startActivity(item.intent);
+			return true;
+		} catch (ActivityNotFoundException e) {
+			Log.e(TAG, "Can't find activity to handle intent; ignoring", e);
+			return false;
+		}
+	}
 
-		@Override
-		public MenuItem add(int groupId, int itemId, int order, CharSequence title) {
-			MenuItemImpl item = new MenuItemImpl(itemId, this, title, null);
-			item.group = groupId;
-			items.add(item);
+	/** A menu's items, ordered by category and order; of one submenu when parent is not null. */
+	private class Items implements Menu {
+		private static final int FLAG_APPEND_TO_GROUP = 1;
+		private static final int FLAG_PERFORM_NO_CLOSE = 1;
+
+		final ArrayList<Item> items = new ArrayList<>();
+		final Item parent;
+
+		Items(Item parent) {
+			this.parent = parent;
+		}
+
+		void collectVisible(int parentIndex, List<Item> out, List<Integer> parents) {
+			for (Item item : items) {
+				if (!item.visible)
+					continue;
+				int index = out.size();
+				out.add(item);
+				parents.add(parentIndex);
+				if (item.subMenu != null)
+					item.subMenu.collectVisible(index, out, parents);
+			}
+		}
+
+		private Item addItem(int groupId, int itemId, int order, CharSequence title) {
+			Item item = new Item(this, groupId, itemId, order, title);
+			int index = items.size();
+			while (index > 0 && items.get(index - 1).ordering > item.ordering)
+				index--;
+			items.add(index, item);
 			return item;
 		}
 
 		@Override
+		public MenuItem add(CharSequence title) {
+			return addItem(NONE, NONE, NONE, title);
+		}
+
+		@Override
+		public MenuItem add(int titleRes) {
+			return add(context.getString(titleRes));
+		}
+
+		@Override
+		public MenuItem add(int groupId, int itemId, int order, CharSequence title) {
+			return addItem(groupId, itemId, order, title);
+		}
+
+		@Override
 		public MenuItem add(int groupId, int itemId, int order, int titleRes) {
-			return add(groupId, itemId, order, mContext.getString(titleRes));
+			return addItem(groupId, itemId, order, context.getString(titleRes));
+		}
+
+		@Override
+		public SubMenu addSubMenu(int titleRes) {
+			return addSubMenu(NONE, NONE, NONE, titleRes);
+		}
+
+		@Override
+		public SubMenu addSubMenu(int groupId, int itemId, int order, int titleRes) {
+			return addSubMenu(groupId, itemId, order, context.getString(titleRes));
+		}
+
+		@Override
+		public SubMenu addSubMenu(int groupId, int itemId, int order, CharSequence title) {
+			Item item = addItem(groupId, itemId, order, title);
+			item.subMenu = new SubItems(item);
+			return item.subMenu;
+		}
+
+		/** The activities for each of specifics come first, then all for intent, none twice and never caller. */
+		@Override
+		public int addIntentOptions(int groupId, int itemId, int order, ComponentName caller,
+		                            Intent[] specifics, Intent intent, int flags, MenuItem[] outSpecificItems) {
+			if ((flags & FLAG_APPEND_TO_GROUP) == 0)
+				removeGroup(groupId);
+			PackageManager manager = context.getPackageManager();
+			ArrayList<ComponentName> added = new ArrayList<>();
+			if (caller != null)
+				added.add(caller);
+			int skipped = added.size();
+			for (int i = 0; specifics != null && i < specifics.length; i++) {
+				ResolveInfo info = specifics[i] != null ? manager.resolveActivity(specifics[i], 0) : null;
+				MenuItem item = info != null ? addActivity(groupId, itemId, order, info, specifics[i], added) : null;
+				if (item != null && outSpecificItems != null)
+					outSpecificItems[i] = item;
+			}
+			List<ResolveInfo> matches = manager.queryIntentActivities(intent, 0);
+			if (matches != null) {
+				for (ResolveInfo info : matches)
+					addActivity(groupId, itemId, order, info, intent, added);
+			}
+			return added.size() - skipped;
+		}
+
+		private MenuItem addActivity(int groupId, int itemId, int order, ResolveInfo info, Intent intent, List<ComponentName> added) {
+			ComponentName name = new ComponentName(info.activityInfo.packageName, info.activityInfo.name);
+			if (added.contains(name))
+				return null;
+			added.add(name);
+			PackageManager manager = context.getPackageManager();
+			return add(groupId, itemId, order, info.loadLabel(manager))
+			        .setIcon(info.loadIcon(manager))
+			        .setIntent(new Intent(intent).setComponent(name));
 		}
 
 		@Override
 		public MenuItem findItem(int id) {
-			for (MenuItemImpl item : items) {
+			for (Item item : items) {
 				if (item.id == id)
 					return item;
-				if (item.subMenu != null) {
-					MenuItem found = item.subMenu.findItem(id);
-					if (found != null)
-						return found;
-				}
+				MenuItem inside = item.subMenu != null ? item.subMenu.findItem(id) : null;
+				if (inside != null)
+					return inside;
 			}
 			return null;
 		}
@@ -264,78 +298,55 @@ public class PopupMenu {
 		}
 
 		@Override
-		public void clear() {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'clear'");
-		}
-
-		@Override
-		public void removeGroup(int groupId) {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'removeGroup'");
-		}
-
-		@Override
-		public SubMenu addSubMenu(int id) {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'addSubMenu'");
-		}
-
-		@Override
-		public MenuItem add(int id) {
-			return add(0, 0, 0, id);
-		}
-
-		@Override
-		public MenuItem add(CharSequence text) {
-			return add(0, 0, 0, text);
-		}
-
-		@Override
-		public void setGroupCheckable(int group, boolean checkable, boolean exclusive) {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'setGroupCheckable'");
-		}
-
-		@Override
-		public SubMenu addSubMenu(int groupId, int itemId, int order, CharSequence title) {
-			SubMenuImpl submenu = new SubMenuImpl(itemId, this, title);
-			submenu.item.group = groupId;
-			items.add(submenu.item);
-			return submenu;
-		}
-
-		@Override
-		public void setGroupVisible(int group, boolean visible) {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'setGroupVisible'");
-		}
-
-		@Override
-		public void removeItem(int id) {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'removeItem'");
-		}
-
-		@Override
 		public int size() {
 			return items.size();
 		}
 
 		@Override
 		public boolean hasVisibleItems() {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'hasVisibleItems'");
+			for (Item item : items) {
+				if (item.visible)
+					return true;
+			}
+			return false;
 		}
 
 		@Override
-		public SubMenu addSubMenu(int groupId, int itemId, int order, int titleRes) {
-			return addSubMenu(groupId, itemId, order, mContext.getString(titleRes));
+		public void clear() {
+			items.clear();
 		}
 
 		@Override
-		public int addIntentOptions(int groupId, int itemId, int order, ComponentName caller, Intent[] specifics, Intent intent, int flags, MenuItem[] outSpecificItems) {
-			return 0;
+		public void removeItem(int id) {
+			for (int i = 0; i < items.size(); i++) {
+				if (items.get(i).id == id) {
+					items.remove(i);
+					return;
+				}
+			}
+		}
+
+		@Override
+		public void removeGroup(int groupId) {
+			items.removeIf(item -> item.groupId == groupId);
+		}
+
+		@Override
+		public void setGroupCheckable(int group, boolean checkable, boolean exclusive) {
+			for (Item item : items) {
+				if (item.groupId == group) {
+					item.exclusive = exclusive;
+					item.checkable = checkable;
+				}
+			}
+		}
+
+		@Override
+		public void setGroupVisible(int group, boolean visible) {
+			for (Item item : items) {
+				if (item.groupId == group)
+					item.visible = visible;
+			}
 		}
 
 		@Override
@@ -343,33 +354,39 @@ public class PopupMenu {
 			dismiss();
 		}
 
-		/* Copyright (C) 2006 The Android Open Source Project: MenuBuilder.performIdentifierAction,
-		 * without the submenu it would open */
+		@Override
 		public boolean performIdentifierAction(int id, int flags) {
-			MenuItemImpl item = (MenuItemImpl)findItem(id);
-			if (item == null || !item.enabled)
-				return false;
-			boolean handled = item.click_listener != null && item.click_listener.onMenuItemClick(item);
-			if (!handled && mMenuItemClickListener != null)
-				handled = mMenuItemClickListener.onMenuItemClick(item);
-			dismiss();
+			Item item = (Item)findItem(id);
+			boolean handled = item != null && perform(item);
+			if (handled && (flags & FLAG_PERFORM_NO_CLOSE) == 0)
+				dismiss();
 			return handled;
 		}
 	}
 
-	private class SubMenuImpl extends MenuImpl implements SubMenu {
-		private MenuItemImpl item;
-
-		public SubMenuImpl(int id, MenuImpl parent, CharSequence title) {
-			item = new MenuItemImpl(id, parent, title, this);
+	/** The toolkit shows an item's title for its submenu, and no header. */
+	private class SubItems extends Items implements SubMenu {
+		SubItems(Item parent) {
+			super(parent);
 		}
 
 		@Override
 		public MenuItem getItem() {
-			return item;
+			return parent;
 		}
 
-		// the native menu shows no submenu header (:=bug-tracker::ATL-262=:)
+		@Override
+		public SubMenu setIcon(int iconRes) {
+			parent.setIcon(iconRes);
+			return this;
+		}
+
+		@Override
+		public SubMenu setIcon(Drawable icon) {
+			parent.setIcon(icon);
+			return this;
+		}
+
 		@Override
 		public SubMenu setHeaderTitle(int titleRes) {
 			return this;
@@ -396,98 +413,41 @@ public class PopupMenu {
 		}
 
 		@Override
-		public void clearHeader() {}
-
-		/* Copyright (C) 2006 The Android Open Source Project: SubMenuBuilder.setIcon */
-		@Override
-		public SubMenu setIcon(int iconRes) {
-			item.setIcon(iconRes);
-			return this;
-		}
-
-		@Override
-		public SubMenu setIcon(Drawable icon) {
-			item.setIcon(icon);
-			return this;
+		public void clearHeader() {
 		}
 	}
 
-	private class MenuItemImpl implements MenuItem {
-		private int id;
-		int group;
-		private MenuImpl parent;
+	private class Item implements MenuItem {
+		final Items owner;
+		final int groupId;
+		final int id;
+		final int order;
+		/** The order with its category's place in the menu. */
+		final int ordering;
 		CharSequence title;
-		SubMenuImpl subMenu;
-		boolean visible = true, enabled = true, checkable, checked;
-		OnMenuItemClickListener click_listener;
+		private CharSequence titleCondensed;
+		boolean enabled = true;
+		boolean visible = true;
+		boolean checkable;
+		boolean checked;
+		/** Checking it unchecks the others of its group. */
+		boolean exclusive;
+		SubItems subMenu;
+		Intent intent;
+		OnMenuItemClickListener clickListener;
+		private int iconRes;
+		private Drawable icon;
+		private ColorStateList iconTint;
+		private boolean hasIconTint;
+		private View actionView;
 
-		private MenuItemImpl(int id, MenuImpl parent, CharSequence title, SubMenuImpl subMenu) {
+		Item(Items owner, int groupId, int id, int order, CharSequence title) {
+			this.owner = owner;
+			this.groupId = groupId;
 			this.id = id;
-			this.parent = parent;
+			this.order = order;
 			this.title = title;
-			this.subMenu = subMenu;
-		}
-
-		@Override
-		public MenuItem setIcon(int iconRes) {
-			return this;
-		}
-
-		@Override
-		public MenuItem setIcon(Drawable icon) {
-			return this;
-		}
-
-		@Override
-		public MenuItem setVisible(boolean visible) {
-			this.visible = visible;
-			return this;
-		}
-
-		@Override
-		public MenuItem setChecked(boolean checked) {
-			this.checked = checked;
-			return this;
-		}
-
-		@Override
-		public MenuItem setEnabled(boolean enabled) {
-			this.enabled = enabled;
-			return this;
-		}
-
-		@Override
-		public MenuItem setCheckable(boolean checkable) {
-			this.checkable = checkable;
-			return this;
-		}
-
-		@Override
-		public boolean isCheckable() {
-			return checkable;
-		}
-
-		@Override
-		public MenuItem setTitleCondensed(CharSequence titleCondensed) {
-			return this;
-		}
-
-		@Override
-		public MenuItem setTitle(CharSequence title) {
-			this.title = title;
-			return this;
-		}
-
-		@Override
-		public MenuItem setActionView(View actionView) {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'setActionView'");
-		}
-
-		@Override
-		public void setShowAsAction(int action) {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'setShowAsAction'");
+			ordering = ordering(order);
 		}
 
 		@Override
@@ -497,93 +457,12 @@ public class PopupMenu {
 
 		@Override
 		public int getGroupId() {
-			return group;
+			return groupId;
 		}
-
-		@Override
-		public MenuItem setOnMenuItemClickListener(OnMenuItemClickListener listener) {
-			click_listener = listener;
-			return this;
-		}
-
-		@Override
-		public MenuItem setTitle(int resId) {
-			return setTitle(mContext.getString(resId));
-		}
-
-		@Override
-		public boolean isVisible() {
-			return visible;
-		}
-
-		@Override
-		public Drawable getIcon() {
-			return new Drawable();
-		}
-
-		@Override
-		public SubMenu getSubMenu() {
-			return subMenu;
-		}
-
-		@Override
-		public MenuItem setActionView(int resId) {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'setActionView'");
-		}
-
-		@Override
-		public View getActionView() {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'getActionView'");
-		}
-
-		@Override
-		public boolean hasSubMenu() {
-			return subMenu != null;
-		}
-
-		@Override
-		public MenuItem setOnActionExpandListener(OnActionExpandListener listener) {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'setOnActionExpandListener'");
-		}
-
-		@Override
-		public boolean isChecked() {
-			return checked;
-		}
-
-		@Override
-		public MenuItem setShowAsActionFlags(int action) {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'setShowAsActionFlags'");
-		}
-
-		@Override
-		public MenuItem setAlphabeticShortcut(char alphaChar) {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'setAlphabeticShortcut'");
-		}
-
-		@Override
-		public MenuItem setShortcut(char numeric, char alpha) { return this; }
 
 		@Override
 		public int getOrder() {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'getOrder'");
-		}
-
-		@Override
-		public boolean isEnabled() {
-			return enabled;
-		}
-
-		@Override
-		public CharSequence getTitleCondensed() {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'getTitleCondensed'");
+			return order;
 		}
 
 		@Override
@@ -592,33 +471,221 @@ public class PopupMenu {
 		}
 
 		@Override
-		public MenuItem setNumericShortcut(char numericChar) {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'setNumericShortcut'");
+		public MenuItem setTitle(CharSequence title) {
+			this.title = title;
+			return this;
 		}
 
 		@Override
-		public boolean expandActionView() {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'expandActionView'");
+		public MenuItem setTitle(int resId) {
+			return setTitle(context.getString(resId));
 		}
 
 		@Override
-		public boolean isActionViewExpanded() {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'isActionViewExpanded'");
+		public CharSequence getTitleCondensed() {
+			return titleCondensed != null ? titleCondensed : title;
 		}
 
 		@Override
-		public MenuItem setIntent(Intent intent) {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'setIntent'");
+		public MenuItem setTitleCondensed(CharSequence titleCondensed) {
+			this.titleCondensed = titleCondensed;
+			return this;
+		}
+
+		@Override
+		public Drawable getIcon() {
+			if (icon == null && iconRes != 0)
+				setIcon(context.getDrawable(iconRes));
+			return icon;
+		}
+
+		@Override
+		public MenuItem setIcon(int iconRes) {
+			this.iconRes = iconRes;
+			icon = null;
+			return this;
+		}
+
+		@Override
+		public MenuItem setIcon(Drawable icon) {
+			iconRes = 0;
+			this.icon = icon;
+			tintIcon();
+			return this;
 		}
 
 		@Override
 		public MenuItem setIconTintList(ColorStateList tint) {
-			// TODO Auto-generated method stub
-			throw new UnsupportedOperationException("Unimplemented method 'setIconTintList'");
+			iconTint = tint;
+			hasIconTint = true;
+			tintIcon();
+			return this;
 		}
+
+		private void tintIcon() {
+			if (icon != null && hasIconTint) {
+				icon = icon.mutate();
+				icon.setTintList(iconTint);
+			}
+		}
+
+		@Override
+		public boolean isVisible() {
+			return visible;
+		}
+
+		@Override
+		public MenuItem setVisible(boolean visible) {
+			this.visible = visible;
+			return this;
+		}
+
+		@Override
+		public boolean isEnabled() {
+			return enabled;
+		}
+
+		@Override
+		public MenuItem setEnabled(boolean enabled) {
+			this.enabled = enabled;
+			return this;
+		}
+
+		@Override
+		public boolean isCheckable() {
+			return checkable;
+		}
+
+		@Override
+		public MenuItem setCheckable(boolean checkable) {
+			this.checkable = checkable;
+			return this;
+		}
+
+		@Override
+		public boolean isChecked() {
+			return checked;
+		}
+
+		/** As AOSP's: an item of an exclusive group is checked by either value. */
+		@Override
+		public MenuItem setChecked(boolean checked) {
+			if (!exclusive) {
+				this.checked = checked;
+				return this;
+			}
+			for (Item item : owner.items) {
+				if (item.groupId == groupId && item.exclusive && item.checkable)
+					item.checked = item == this;
+			}
+			return this;
+		}
+
+		@Override
+		public boolean hasSubMenu() {
+			return subMenu != null;
+		}
+
+		@Override
+		public SubMenu getSubMenu() {
+			return subMenu;
+		}
+
+		@Override
+		public MenuItem setIntent(Intent intent) {
+			this.intent = intent;
+			return this;
+		}
+
+		@Override
+		public MenuItem setOnMenuItemClickListener(OnMenuItemClickListener listener) {
+			clickListener = listener;
+			return this;
+		}
+
+		// the toolkit's menu shows no shortcuts
+
+		@Override
+		public MenuItem setShortcut(char numeric, char alpha) {
+			return this;
+		}
+
+		@Override
+		public MenuItem setNumericShortcut(char numericChar) {
+			return this;
+		}
+
+		@Override
+		public MenuItem setAlphabeticShortcut(char alphaChar) {
+			return this;
+		}
+
+		// a pop-up menu has no action bar: an action view is kept and never expands
+
+		@Override
+		public void setShowAsAction(int action) {
+			if ((action & 3) == 3)
+				throw new IllegalArgumentException("SHOW_AS_ACTION_ALWAYS, SHOW_AS_ACTION_IF_ROOM, and SHOW_AS_ACTION_NEVER are mutually exclusive.");
+		}
+
+		@Override
+		public MenuItem setShowAsActionFlags(int action) {
+			setShowAsAction(action);
+			return this;
+		}
+
+		@Override
+		public View getActionView() {
+			return actionView;
+		}
+
+		@Override
+		public MenuItem setActionView(View view) {
+			actionView = view;
+			if (view != null && view.getId() == View.NO_ID && id > 0)
+				view.setId(id);
+			return this;
+		}
+
+		@Override
+		public MenuItem setActionView(int resId) {
+			return setActionView(LayoutInflater.from(context).inflate(resId, new LinearLayout(context), false));
+		}
+
+		@Override
+		public MenuItem setOnActionExpandListener(OnActionExpandListener listener) {
+			return this;
+		}
+
+		@Override
+		public boolean expandActionView() {
+			return false;
+		}
+
+		@Override
+		public boolean isActionViewExpanded() {
+			return false;
+		}
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	private static final int[] sCategoryToOrder = new int[] {
+		1, /* No category */
+		4, /* CONTAINER */
+		5, /* SYSTEM */
+		3, /* SECONDARY */
+		2, /* ALTERNATIVE */
+		0, /* SELECTED_ALTERNATIVE */
+	};
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	private static int ordering(int categoryOrder) {
+		final int index = categoryOrder >> 16;
+
+		if (index < 0 || index >= sCategoryToOrder.length) {
+			throw new IllegalArgumentException("order does not contain a valid category.");
+		}
+
+		return (sCategoryToOrder[index] << 16) | (categoryOrder & 0xffff);
 	}
 }

@@ -158,7 +158,6 @@ name another project.
 | `widget/PopupWindow.java` | `core/java/android/widget/PopupWindow.java` | the whole file; no transitions, surface insets, private flags, keyboard shortcuts or accessibility window ids; left to right only |
 | `widget/Toast.java` | `core/java/android/widget/Toast.java` | the API, `makeText` with its message view, `setText`, TN's Looper rule and window parameters |
 | `widget/Toast.java` | `services/core/java/com/android/server/notification/NotificationManagerService.java` | the toast delays (`SHORT_DELAY`, `LONG_DELAY`) |
-| `widget/PopupMenu.java` | `core/java/com/android/internal/view/menu/MenuBuilder.java`, `MenuItemImpl.java`, `SubMenuBuilder.java` | `performIdentifierAction`; `invoke`'s order: the item's listener, then the menu's; a submenu's `setIcon` forwarded to its item |
 | `view/Window.java` | `core/java/com/android/internal/policy/DecorView.java` | `onMeasure`'s least width of a floating window (`windowMinWidthMajor`/`Minor`), as `minWidth` for records' layout to apply; `setWindowBackground`'s padding from the background |
 | `view/Window.java` | `services/core/java/com/android/server/inputmethod/InputMethodManagerService.java` | `startInputOrWindowGainedFocusInternalLocked`'s switch on the soft input state, as `applySoftInputState`; `InputMethodUtils.isSoftInputModeStateVisibleAllowed`'s editor rule, for every target SDK |
 | `src/shared/windows.c` | `services/core/java/com/android/server/wm/DisplayPolicy.java` | `layoutWindowLw`'s parent and display frames of a window of a fullscreen task (`window_frames`), `offsetInputMethodWindowLw`'s cut of the content frame at the keyboard (`content_frame`) |
@@ -213,11 +212,7 @@ name another project.
 | `atl/ATLShell.java` | `packages/apps/Browser2`: `AndroidManifest.xml` | the MIME types of the browser's typed http(s) VIEW filter |
 | `atl/ATLShell.java` | `packages/apps/DocumentsUI`: `AndroidManifest.xml`, `src/com/android/documentsui/base/State.java`, `src/com/android/documentsui/picker/PickActivity.java`, `src/com/android/documentsui/picker/ActionHandler.java` | `atl.picker`'s filters (PickActivity's); the accepted MIME types (`initAcceptMimes`, `includeState`'s `*/*` for an intent with no type); the result Intent of a pick and its FLAG_GRANT_* flags (`onPickFinished`) |
 | `app/ProgressDialog.java` | `core/java/android/app/ProgressDialog.java` | the public API and `show`'s order of setters; the spinner style spins |
-| `widget/ScrollView.java` | `core/java/android/widget/ScrollView.java` | `scrollTo` and `clamp`, scrolling a focused child or a rectangle into view (`computeScrollDeltaToGetChildRectOnScreen`), `onSizeChanged`'s scroll to a focused child that showed |
-| `widget/HorizontalScrollView.java` | `core/java/android/widget/HorizontalScrollView.java` | the same across |
 | `widget/ImageView.java` | `core/java/android/widget/ImageView.java` | the whole file, without documentation, accessibility, view debug hooks, `isOpaque`, the pre-N stream density compatibility and `ImageDecoder` (a URI's drawable comes from `Drawable.createFromStream`); a toolkit image node shows the drawable, and `onDraw`'s body is `atlDrawContent`; the target SDK checks are asked per view |
-| `widget/CompoundButton.java` | `core/java/android/widget/CompoundButton.java` | `toggle`, `performClick`, `setChecked`, `onCreateDrawableState` |
-| `widget/RadioButton.java` | `core/java/android/widget/RadioButton.java` | `toggle` |
 | `text/Editable.java` | `core/java/android/text/Editable.java` | the whole file |
 | `text/Html.java` | `core/java/android/text/Html.java` | the whole file; a missing image is an empty `ColorDrawable` |
 | `src/api-impl/org/ccil/cowan/tagsoup/` | `external/tagsoup`: `src/org/ccil/cowan/tagsoup/` | the 12 files Html's parser needs, unchanged (TagSoup's own Apache 2.0 headers; its NOTICE is the license text alone) |
@@ -227,9 +222,6 @@ name another project.
 | `view/inputmethod/EditorInfo.java` | `core/java/android/view/inputmethod/EditorInfo.java` | the `IME_*` constants, `implements InputType` |
 | `widget/TextView.java` | `core/java/android/widget/TextView.java` | written for ATL over a toolkit text node; from AOSP: attribute and text appearance reading (but a default style's appearance doesn't set `textAllCaps`: `ToggleButton` would upper-case where `Button`, which has no style here, doesn't), the `setText` overloads, `append` and the `ChangeWatcher`, the listeners and filters, `setHint`, `setTypeface`, the text colours, the compound drawable setters and callbacks, the line, pixel and single-line setters, `setGravity`'s normalisation, `setTextIsSelectable`, `getUrls`, `clearComposingText`, the movement method, input types and `onEditorAction`. Left out: AOSP's own text layout and drawing, `Editor` (selection handles, action modes, cursor, error popup), marquee, auto size, input filters on a plain view's text, spans for the transformation, saved state and accessibility |
 | `widget/TextView.java` | `core/java/android/widget/Editor.java` | `setError`'s stored error |
-| `widget/EditText.java` | `core/java/android/widget/EditText.java` | `getText`, `setSelection`, `selectAll`, `extendSelection` |
-| `widget/EditText.java` | `core/java/android/view/inputmethod/BaseInputConnection.java` | `replaceText`'s order in `atlEdited`: the caret before `Editable.replace` (android-10.0.0_r47); the caret inside the inserted run afterwards (`placeCaretInsideInsertion`) is ours: AOSP's IME sets it with a second `setSelection` |
-| `widget/EditText.java` | `core/java/android/widget/TextView.java` | `setText`'s filters (`atlFiltered`), `isMultilineInputType`, `isPasswordInputType`, `setInputTypeSingleLine`, the constructor's `inputType`, `singleLine`, `password`, `maxLength` and `digits` handling, `shouldAdvanceFocusOnEnter`, `onKeyDown` and `onKeyUp`'s Enter; `setKeyListener`, `setInputType`'s number, phone and date and time listeners and its single-line check, `setFilters(Editable, InputFilter[])`'s key listener after the app's filters |
 | `text/method/KeyListener.java` | `core/java/android/text/method/KeyListener.java` | the whole file |
 | `text/method/NumberKeyListener.java` | `core/java/android/text/method/NumberKeyListener.java` | the filter: `getAcceptedChars`, `filter`, `ok`, `addDigits`, `addFormatCharsFromSkeleton(s)`, `addAmPmChars`, `collectionToArray`; no key handling (`lookup`, `onKeyDown`). No view calls a key listener: hardware keys reach the toolkit's field |
 | `text/method/DigitsKeyListener.java` | `core/java/android/text/method/DigitsKeyListener.java` | the whole file without `@GuardedBy` |
@@ -486,6 +478,46 @@ name another project.
 | `../com/android/internal/util/LineBreakBufferedWriter.java` | `core/java/com/android/internal/util/LineBreakBufferedWriter.java` at `android-17.0.0_r2` | the whole file |
 | `../../test-runner/android/test/` `ActivityUnitTestCase`, `AndroidTestRunner`, `ClassPathPackageInfoSource`, `InstrumentationTestRunner`, `RenamingDelegatingContext` | the same files in `test-runner/src/android/test/` at `android-17.0.0_r2` | the whole files; the APK paths are kept per class loader |
 | `src/shared/activity.c` | `core/java/android/app/ActivityThread.java` | the order of the lifecycle calls |
+| `appwidget/AppWidgetProvider.java` | `core/java/android/appwidget/AppWidgetProvider.java` at `android-17.0.0_r2` | the whole file |
+| `widget/AbsSpinner.java` | `core/java/android/widget/AbsSpinner.java` at `android-6.0.1_r81` | the whole file; no saved state or accessibility class name |
+| `widget/AbsoluteLayout.java` | `core/java/android/widget/AbsoluteLayout.java` at `android-17.0.0_r2` | the whole file; no `debug` |
+| `widget/AdapterView.java` | `core/java/android/widget/AdapterView.java` at `android-6.0.1_r81` | the whole file; no accessibility events, saved state or view debug hooks |
+| `widget/AutoCompleteTextView.java` | `core/java/android/widget/AutoCompleteTextView.java` at `android-11.0.0_r48` | the whole file |
+| `widget/CompoundButton.java` | `core/java/android/widget/CompoundButton.java` at `android-security-10.0.0_r75` | no autofill, saved state or drawing (the toolkit's mark) |
+| `widget/CursorTreeAdapter.java` | `core/java/android/widget/CursorTreeAdapter.java` at `android-17.0.0_r2` | the whole file |
+| `widget/ExpandableListView.java` | `core/java/android/widget/ExpandableListView.java` at `android-17.0.0_r2` | the whole file; no saved state or accessibility node |
+| `widget/FrameLayout.java` | `core/java/android/widget/FrameLayout.java` at `android-17.0.0_r2` | the whole file; no view debug hooks or accessibility class name |
+| `widget/GridLayout.java` | `core/java/android/widget/GridLayout.java` at `android-17.0.0_r2` | the whole file; no debug drawing |
+| `widget/GridView.java` | `core/java/android/widget/GridView.java` at `android-6.0.1_r81` | the whole file; no accessibility, layout animation parameters or remote adapter |
+| `widget/HorizontalScrollView.java` | `core/java/android/widget/HorizontalScrollView.java` at `android-security-10.0.0_r75` | as ScrollView |
+| `widget/ImageButton.java` | `core/java/android/widget/ImageButton.java` at `android-security-10.0.0_r75` | no pointer icon |
+| `widget/LinearLayout.java` | `core/java/android/widget/LinearLayout.java` at `android-17.0.0_r2` | dividers take their space and aren't drawn |
+| `widget/ListPopupWindow.java` | `core/java/android/widget/ListPopupWindow.java` at `android-13.0.0_r84` | the whole file; no drag-to-open |
+| `widget/ListView.java` | `core/java/android/widget/ListView.java` at `android-6.0.1_r81` | the whole file; no accessibility or remote adapter; `setCacheColorHint` is AbsListView's |
+| `widget/MediaController.java` | `core/java/android/widget/MediaController.java` at `android-security-10.0.0_r75` | the controls are built in code; the panel is a plain FrameLayout, not a PhoneWindow's |
+| `widget/MultiAutoCompleteTextView.java` | `core/java/android/widget/MultiAutoCompleteTextView.java` at `android-17.0.0_r2` | the whole file; no accessibility class name |
+| `widget/RadioButton.java` | `core/java/android/widget/RadioButton.java` at `android-security-10.0.0_r75` | no autofill or accessibility node |
+| `widget/RatingBar.java` | `core/java/android/widget/RatingBar.java` at `android-security-10.0.0_r75` | no stars drawn |
+| `widget/RelativeLayout.java` | `core/java/android/widget/RelativeLayout.java` at `android-17.0.0_r2` | the whole file; no accessibility events or view debug hooks |
+| `widget/ScrollView.java` | `core/java/android/widget/ScrollView.java` at `android-security-10.0.0_r75` | the rules only; no touch handling, edge effects or computeScroll; `fling` only computes its end, the toolkit scrolls there |
+| `widget/Switch.java` | `core/java/android/widget/Switch.java` at `android-security-10.0.0_r75` | no drawing, dragging or animation; keeps drawables, tints and texts for the getters |
+| `widget/TabHost.java` | `core/java/android/widget/TabHost.java` at `android-17.0.0_r2` | the whole file; no accessibility; a tab with an Intent shows an empty view |
+| `widget/TabWidget.java` | `core/java/android/widget/TabWidget.java` at `android-17.0.0_r2` | the whole file; no accessibility or pointer icon |
+| `widget/TableLayout.java` | `core/java/android/widget/TableLayout.java` at `android-17.0.0_r2` | the whole file; no accessibility class name |
+| `widget/TableRow.java` | `core/java/android/widget/TableRow.java` at `android-17.0.0_r2` | the whole file; no accessibility class name |
+| `widget/TextClock.java` | `core/java/android/widget/TextClock.java` at `android-17.0.0_r2` | the whole file; no clock event delegate and no other user's time |
+| `widget/ToggleButton.java` | `core/java/android/widget/ToggleButton.java` at `android-11.0.0_r48` | no indicator layer |
+| `widget/Toolbar.java` | `core/java/android/widget/Toolbar.java` at `android-security-10.0.0_r75` | no action menu, expanded action view or popup theme |
+| `widget/ViewFlipper.java` | `core/java/android/widget/ViewFlipper.java` at `android-17.0.0_r2` | the whole file; no accessibility class name |
+| `widget/ZoomButton.java` | `core/java/android/widget/ZoomButton.java` at `android-17.0.0_r2` | the whole file; no `dispatchUnhandledMove` |
+| `content/res/ResourceId.java` | `core/java/android/content/res/ResourceId.java` at `android-17.0.0_r2` | the whole file, unmodified |
+| `widget/DropDownListView.java` | `core/java/android/widget/DropDownListView.java` at `android-17.0.0_r2` | the whole file; no hover, touch forwarding or drag-to-open |
+| `widget/RtlSpacingHelper.java` | `core/java/android/widget/RtlSpacingHelper.java` at `android-security-10.0.0_r75` | the whole file |
+| `../com/android/internal/graphics/drawable/AnimationScaleListDrawable.java` | `core/java/com/android/internal/graphics/drawable/AnimationScaleListDrawable.java` at `android-security-10.0.0_r75` | the whole file; no `updateDensity` |
+| `widget/EditText.java` | `core/java/android/widget/TextView.java` at `android-security-10.0.0_r75` | the input attributes, filters in `setText` and the key listener after the app's filters, Enter's rules, `isSuggestionsEnabled`'s variations, the tap that shows the keyboard |
+| `widget/EditText.java` | `core/java/android/view/inputmethod/BaseInputConnection.java` | the caret set before `Editable.replace` in `applyEdit` |
+| `widget/Spinner.java` | `core/java/android/widget/Spinner.java` at `android-security-10.0.0_r75` | the attributes, the adapter checks, the content's width, `layout` |
+| `widget/PopupMenu.java` | `core/java/com/android/internal/view/menu/MenuBuilder.java` at `android-17.0.0_r2` | the order of items, groups, `addIntentOptions`, `performIdentifierAction` |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 

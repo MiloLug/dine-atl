@@ -1,242 +1,218 @@
+/* SPDX-License-Identifier: MIT */
 #include <gtk/gtk.h>
 
-#include "../defines.h"
-#include "../gtk_util.h"
-#include "jni_calls.h"
+#include "src/api-impl-jni/gtk_util.h"
+#include "src/api-impl-jni/util.h"
+#include "src/api-impl-jni/views/AndroidLayout.h"
+#include "src/shared/upcall.h"
 #include "src/shared/view.h"
 #include "src/slots/gfx.h"
-
-#include "../generated_headers/android_view_View.h"
+#include "jni_calls.h"
 
 #include "WrapperWidget.h"
-#include "src/api-impl-jni/views/AndroidLayout.h"
 
-G_DEFINE_TYPE(WrapperWidget, wrapper_widget, GTK_TYPE_WIDGET)
+int snapshot_in_progress = 0;
 
-typedef enum { ATL_ID = 1,
-	       ATL_ID_NAME,
-	       ATL_CLASS_NAME,
-	       ATL_SUPER_CLASS_NAMES,
-	       N_PROPERTIES } WrapperWidgetProperty;
-static GParamSpec *wrapper_widget_properties[N_PROPERTIES] = {
-	NULL,
-};
+G_DEFINE_FINAL_TYPE(WrapperWidget, wrapper_widget, GTK_TYPE_WIDGET)
 
-static void wrapper_widget_set_property(GObject *object, guint property_id, const GValue *value, GParamSpec *pspec)
+// a local ref, NULL for a collected view
+static jobject local_view(WrapperWidget *wrapper, JNIEnv *env)
 {
-	switch ((WrapperWidgetProperty)property_id) {
-		default:
-			G_OBJECT_WARN_INVALID_PROPERTY_ID(object, property_id, pspec);
-			break;
-	}
+	return wrapper->jobj ? (*env)->NewLocalRef(env, wrapper->jobj) : NULL;
 }
 
-static void wrapper_widget_get_property(GObject *object, guint property_id, GValue *value, GParamSpec *pspec)
+jobject wrapper_widget_view_of(GtkWidget *handle, JNIEnv *env)
 {
-	WrapperWidget *self = WRAPPER_WIDGET(object);
+	GtkWidget *wrapper = gtk_widget_get_parent(handle);
+	return wrapper && WRAPPER_IS_WIDGET(wrapper) ? local_view(WRAPPER_WIDGET(wrapper), env) : NULL;
+}
 
+static GtkSizeRequestMode wrapper_widget_get_request_mode(GtkWidget *widget)
+{
+	WrapperWidget *wrapper = WRAPPER_WIDGET(widget);
+	return wrapper->child ? gtk_widget_get_request_mode(wrapper->child) : GTK_SIZE_REQUEST_CONSTANT_SIZE;
+}
+
+static void wrapper_widget_measure(GtkWidget *widget, GtkOrientation orientation, int for_size,
+                                   int *minimum, int *natural, int *minimum_baseline, int *natural_baseline)
+{
+	WrapperWidget *wrapper = WRAPPER_WIDGET(widget);
+	bool vertical = orientation == GTK_ORIENTATION_VERTICAL;
+	int fixed = vertical ? wrapper->layout_height : wrapper->layout_width;
+	int other = vertical ? wrapper->layout_width : wrapper->layout_height;
+	if (fixed > 0) {
+		*minimum = *natural = fixed;
+		return;
+	}
+	if (!wrapper->child)
+		return;
+	if (other > 0)
+		for_size = other;
+	if (for_size >= 0) {
+		int least;
+		gtk_widget_measure(wrapper->child, vertical ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL, -1, &least, NULL, NULL, NULL);
+		for_size = MAX(for_size, least);
+	}
+	gtk_widget_measure(wrapper->child, orientation, for_size, minimum, natural, NULL, NULL);
+}
+
+// a child's margins are its view's padding, which may be larger than the view
+static void place(GtkWidget *child, int width, int height, int x, int y)
+{
+	gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, NULL, NULL, NULL, NULL);
+	gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, -1, NULL, NULL, NULL, NULL);
+	width = MAX(width, gtk_widget_get_margin_start(child) + gtk_widget_get_margin_end(child));
+	height = MAX(height, gtk_widget_get_margin_top(child) + gtk_widget_get_margin_bottom(child));
+	gtk_widget_allocate(child, width, height, -1, x || y ? gsk_transform_translate(NULL, &GRAPHENE_POINT_INIT(x, y)) : NULL);
+}
+
+static void read_scroll(WrapperWidget *wrapper, int *x, int *y)
+{
+	*x = *y = 0;
 	JNIEnv *env = get_jni_env();
-	(*env)->PushLocalFrame(env, 8); // GTK calls it from the base JNI frame
-
-	jobject jobj = self->jobj;
-	jclass class = _CLASS(jobj);
-
-	switch ((WrapperWidgetProperty)property_id) {
-		case ATL_ID: {
-			jint id_jint = jc_View_getId(env, jobj);
-			exit_on_exception(env);
-
-			g_value_take_string(value, g_markup_printf_escaped("0x%08x", id_jint));
-			break;
-		}
-
-		case ATL_ID_NAME: {
-			jstring id_name_jstring = jc_View_getIdName(env, jobj);
-			exit_on_exception(env);
-
-			const char *id_name = (*env)->GetStringUTFChars(env, id_name_jstring, NULL);
-			g_value_set_string(value, id_name);
-
-			(*env)->ReleaseStringUTFChars(env, id_name_jstring, id_name);
-			break;
-		}
-
-		case ATL_CLASS_NAME: {
-			jstring class_name_jstring = jc_JavaClass_getName(env, class);
-			exit_on_exception(env);
-
-			const char *class_name = (*env)->GetStringUTFChars(env, class_name_jstring, NULL);
-			g_value_set_string(value, class_name);
-
-			(*env)->ReleaseStringUTFChars(env, class_name_jstring, class_name);
-			break;
-		}
-
-		case ATL_SUPER_CLASS_NAMES: {
-			jstring super_classes_names_obj = jc_View_getAllSuperClasses(env, jobj);
-			exit_on_exception(env);
-
-			const char *super_classes_names = (*env)->GetStringUTFChars(env, super_classes_names_obj, NULL);
-			g_value_set_string(value, super_classes_names);
-
-			(*env)->ReleaseStringUTFChars(env, super_classes_names_obj, super_classes_names);
-			break;
-		}
-
-		default:
-			G_OBJECT_WARN_INVALID_PROPERTY_ID(object, property_id, pspec);
-			break;
-	}
-	(*env)->PopLocalFrame(env, NULL);
+	jobject view = local_view(wrapper, env);
+	if (!view)
+		return;
+	*x = jc_View_getScrollX(env, view);
+	*y = jc_View_getScrollY(env, view);
+	exit_on_exception(env);
+	(*env)->DeleteLocalRef(env, view);
 }
 
-static void wrapper_widget_init(WrapperWidget *wrapper_widget)
+// GTK scrolls a scroll node's content itself
+static bool shifts(const WrapperWidget *wrapper)
 {
+	return wrapper->scrolls && !GTK_IS_SCROLLED_WINDOW(wrapper->child);
 }
 
-static void wrapper_widget_dispose(GObject *wrapper_widget)
-{
-	GtkWidget *widget = GTK_WIDGET(wrapper_widget);
-	GtkWidget *child = gtk_widget_get_first_child(widget);
-	while (child) {
-		GtkWidget *_child = gtk_widget_get_next_sibling(child);
-		gtk_widget_unparent(child);
-		child = _child;
-	}
-	WrapperWidget *wrapper = WRAPPER_WIDGET(wrapper_widget);
-	if (wrapper->jvm) {
-		JNIEnv *env;
-		(*wrapper->jvm)->GetEnv(wrapper->jvm, (void **)&env, JNI_VERSION_1_6);
-		if (wrapper->jobj)
-			_WEAK_UNREF(wrapper->jobj);
-		if (wrapper->canvas)
-			_UNREF(wrapper->canvas);
-	}
-	G_OBJECT_CLASS(wrapper_widget_parent_class)->dispose(wrapper_widget);
-}
-
-GtkSizeRequestMode wrapper_widget_get_request_mode(GtkWidget *widget)
-{
-	WrapperWidget *wrapper = WRAPPER_WIDGET(widget);
-	return gtk_widget_get_request_mode(wrapper->child);
-}
-
-void wrapper_widget_measure(GtkWidget *widget, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline)
-{
-	WrapperWidget *wrapper = WRAPPER_WIDGET(widget);
-	gtk_widget_measure(wrapper->child, orientation, for_size, minimum, natural, minimum_baseline, natural_baseline);
-	if (orientation == GTK_ORIENTATION_HORIZONTAL && (wrapper->layout_width > 0)) {
-		*minimum = *natural = wrapper->layout_width;
-	} else if (orientation == GTK_ORIENTATION_VERTICAL && (wrapper->layout_height > 0)) {
-		*minimum = *natural = wrapper->layout_height;
-	}
-}
-
-void wrapper_widget_allocate(GtkWidget *widget, int width, int height, int baseline)
+// AndroidLayout gives 0x0: the size is the one Java laid out
+static void wrapper_widget_size_allocate(GtkWidget *widget, int width, int height, int baseline)
 {
 	WrapperWidget *wrapper = WRAPPER_WIDGET(widget);
 	if (!width && !height) {
 		width = wrapper->real_width;
 		height = wrapper->real_height;
 	}
-	GtkAllocation allocation = {
-		.x = 0,
-		.y = 0,
-		.width = width,
-		.height = height,
-	};
-
-	if (wrapper->scrolls) {
-		// The child needs to know its size before calling computeScroll, so we allocate it twice.
-		// second allocate will not trigger onLayout, because of unchanged size
-		gtk_widget_size_allocate(wrapper->child, &allocation, baseline);
-
-		JNIEnv *env;
-		(*wrapper->jvm)->GetEnv(wrapper->jvm, (void **)&env, JNI_VERSION_1_6);
-		jc_View_computeScroll(env, wrapper->jobj);
-		exit_on_exception(env);
-		allocation.x = -jc_View_getScrollX(env, wrapper->jobj);
-		allocation.y = -jc_View_getScrollY(env, wrapper->jobj);
-	}
-
-	if (ATL_IS_ANDROID_LAYOUT(gtk_widget_get_layout_manager(wrapper->child))) {
-		AndroidLayout *layout = ATL_ANDROID_LAYOUT(gtk_widget_get_layout_manager(wrapper->child));
-		if (layout->real_width != width || layout->real_height != height) {
-			layout->real_width = width;
-			layout->real_height = height;
-			if (!layout->needs_allocation)
-				atl_safe_gtk_widget_queue_allocate(wrapper->child);
-		}
-		if (layout->needs_allocation)
-			gtk_widget_size_allocate(wrapper->child, &allocation, baseline);
-		else
-			gtk_widget_size_allocate(wrapper->child, &(GtkAllocation){.x = allocation.x, .y = allocation.y}, baseline);
-	} else {
-		gtk_widget_size_allocate(wrapper->child, &allocation, baseline);
+	if (width != wrapper->allocated_width || height != wrapper->allocated_height) {
+		wrapper->allocated_width = width;
+		wrapper->allocated_height = height;
+		// GTK sees the same 0x0 as before and would keep the last drawing
+		gtk_widget_queue_draw(widget);
 	}
 	if (wrapper->background)
-		gtk_widget_size_allocate(wrapper->background, &allocation, baseline);
+		place(wrapper->background, width, height, 0, 0);
+	if (!wrapper->child || !gtk_widget_should_layout(wrapper->child))
+		return;
+	if (shifts(wrapper))
+		read_scroll(wrapper, &wrapper->scroll_x, &wrapper->scroll_y);
+	place(wrapper->child, width, height, -wrapper->scroll_x, -wrapper->scroll_y);
 }
 
-/* this is used to avoid queing layout changes in the middle of snapshotting */
-int snapshot_in_progress = 0;
-static void wrapper_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
+/* The view draws itself through Java, on a canvas that starts with no saves. Isolated: a blend mode
+ * composites onto what the view drew, not onto what is below it. */
+static void draw_view(WrapperWidget *wrapper, GtkSnapshot *snapshot)
 {
-	snapshot_in_progress++;
+	JNIEnv *env = get_jni_env();
+	jobject view = local_view(wrapper, env);
+	if (!view)
+		return;
+	struct gfx_canvas *canvas = (struct gfx_canvas *)snapshot;
+	gtk_snapshot_push_isolation(snapshot, GSK_ISOLATION_BACKGROUND);
+	gfx_canvas_save(canvas);
+	jc_View_atlDraw(env, view, _INTPTR(canvas));
+	exit_on_exception(env);
+	gfx_canvas_restore(canvas);
+	gtk_snapshot_pop(snapshot);
+	(*env)->DeleteLocalRef(env, view);
+}
 
+static void wrapper_widget_snapshot(GtkWidget *widget, GtkSnapshot *snapshot)
+{
 	WrapperWidget *wrapper = WRAPPER_WIDGET(widget);
-	if (wrapper->real_height > 0 && wrapper->real_width > 0) {
+	bool clips = wrapper->real_width || wrapper->real_height;
+	snapshot_in_progress++;
+	if (clips)
 		gtk_snapshot_push_clip(snapshot, &GRAPHENE_RECT_INIT(0, 0, wrapper->real_width, wrapper->real_height));
-	}
 	if (wrapper->draws) {
-		JNIEnv *env = get_jni_env();
-		// a layer by default: blend modes reach the view's own drawing, not what's below (as on iOS)
-		gtk_snapshot_push_isolation(snapshot, GSK_ISOLATION_BACKGROUND);
-		gfx_canvas_save((struct gfx_canvas *)snapshot); // its transforms end with its draw
-		jc_set_ATLCanvas_handle(env, wrapper->canvas, _INTPTR(snapshot));
-		// a widget keeps one canvas: each draw starts its Java state again, as the snapshot does
-		jc_ATLCanvas_atlReset(env, wrapper->canvas, wrapper->real_width ?: gtk_widget_get_width(widget), wrapper->real_height ?: gtk_widget_get_height(widget));
-		jc_View_draw(env, wrapper->jobj, wrapper->canvas);
-		exit_on_exception(env);
-		gfx_canvas_restore((struct gfx_canvas *)snapshot);
-		gtk_snapshot_pop(snapshot);
+		draw_view(wrapper, snapshot);
 	} else {
-		GtkWidget *widget = &wrapper->parent_instance;
-		GtkWidget *child = gtk_widget_get_first_child(widget);
-		while (child) {
-			gtk_widget_snapshot_child(widget, child, snapshot);
-			child = gtk_widget_get_next_sibling(child);
-		}
+		if (wrapper->background)
+			gtk_widget_snapshot_child(widget, wrapper->background, snapshot);
+		if (wrapper->child)
+			gtk_widget_snapshot_child(widget, wrapper->child, snapshot);
 	}
-	if (wrapper->real_height > 0 && wrapper->real_width > 0) {
+	if (clips)
 		gtk_snapshot_pop(snapshot);
-	}
-
 	snapshot_in_progress--;
+}
+
+static void report_frame(GdkFrameClock *clock, WrapperWidget *wrapper)
+{
+	JNIEnv *env = get_jni_env();
+	jobject view = local_view(wrapper, env);
+	if (!view)
+		return;
+	jc_View_propagateInvalidation(env, view);
+	exit_on_exception(env);
+	(*env)->DeleteLocalRef(env, view);
+}
+
+static void watch_frames(WrapperWidget *wrapper)
+{
+	if (!wrapper->reports_frames || wrapper->frame_clock || !gtk_widget_get_mapped(GTK_WIDGET(wrapper)))
+		return;
+	wrapper->frame_clock = g_object_ref(gtk_widget_get_frame_clock(GTK_WIDGET(wrapper)));
+	g_signal_connect(wrapper->frame_clock, "after-paint", G_CALLBACK(report_frame), wrapper);
+}
+
+static void unwatch_frames(WrapperWidget *wrapper)
+{
+	if (!wrapper->frame_clock)
+		return;
+	g_signal_handlers_disconnect_by_func(wrapper->frame_clock, report_frame, wrapper);
+	g_clear_object(&wrapper->frame_clock);
+}
+
+static void wrapper_widget_map(GtkWidget *widget)
+{
+	GTK_WIDGET_CLASS(wrapper_widget_parent_class)->map(widget);
+	watch_frames(WRAPPER_WIDGET(widget));
+}
+
+static void wrapper_widget_unmap(GtkWidget *widget)
+{
+	unwatch_frames(WRAPPER_WIDGET(widget));
+	GTK_WIDGET_CLASS(wrapper_widget_parent_class)->unmap(widget);
+}
+
+static void wrapper_widget_dispose(GObject *object)
+{
+	WrapperWidget *wrapper = WRAPPER_WIDGET(object);
+	unwatch_frames(wrapper);
+	g_clear_pointer(&wrapper->child, gtk_widget_unparent);
+	g_clear_pointer(&wrapper->background, gtk_widget_unparent);
+	if (wrapper->jobj) {
+		atl_ref_free(wrapper_widget_ref(wrapper));
+		wrapper->jobj = NULL;
+	}
+	G_OBJECT_CLASS(wrapper_widget_parent_class)->dispose(object);
 }
 
 static void wrapper_widget_class_init(WrapperWidgetClass *class)
 {
-	GObjectClass *object_class = G_OBJECT_CLASS(class);
 	GtkWidgetClass *widget_class = GTK_WIDGET_CLASS(class);
-
-	object_class->dispose = wrapper_widget_dispose;
-
 	widget_class->get_request_mode = wrapper_widget_get_request_mode;
 	widget_class->measure = wrapper_widget_measure;
-	widget_class->size_allocate = wrapper_widget_allocate;
+	widget_class->size_allocate = wrapper_widget_size_allocate;
 	widget_class->snapshot = wrapper_widget_snapshot;
+	widget_class->map = wrapper_widget_map;
+	widget_class->unmap = wrapper_widget_unmap;
+	G_OBJECT_CLASS(class)->dispose = wrapper_widget_dispose;
+}
 
-	object_class->set_property = wrapper_widget_set_property;
-	object_class->get_property = wrapper_widget_get_property;
-
-	// According to testing, these properties are not evaluated till we open the GtkInspector
-	wrapper_widget_properties[ATL_ID] = g_param_spec_string("ATL-id", "ATL: ID", "ID of the component", "", G_PARAM_READABLE);
-	wrapper_widget_properties[ATL_ID_NAME] = g_param_spec_string("ATL-id-name", "ATL: ID name", "Name of the ID of the component", "", G_PARAM_READABLE);
-	wrapper_widget_properties[ATL_CLASS_NAME] = g_param_spec_string("ATL-class-name", "ATL: Class name", "Name of the class of the component", "", G_PARAM_READABLE);
-	wrapper_widget_properties[ATL_SUPER_CLASS_NAMES] = g_param_spec_string("ATL-superclasses-names", "ATL: Super classes names", "Names of all the superclasses of the component class", "", G_PARAM_READABLE);
-
-	g_object_class_install_properties(object_class, N_PROPERTIES, wrapper_widget_properties);
+static void wrapper_widget_init(WrapperWidget *wrapper)
+{
+	wrapper->layout_width = wrapper->layout_height = WRAP_CONTENT;
 }
 
 GtkWidget *wrapper_widget_new(void)
@@ -244,46 +220,39 @@ GtkWidget *wrapper_widget_new(void)
 	return g_object_new(wrapper_widget_get_type(), NULL);
 }
 
-void wrapper_widget_set_child(WrapperWidget *parent, GtkWidget *child) // TODO: make sure there can only be one child
+void wrapper_widget_set_child(WrapperWidget *parent, GtkWidget *child)
 {
-	gtk_widget_insert_before(child, GTK_WIDGET(parent), NULL);
 	parent->child = child;
+	gtk_widget_set_parent(child, GTK_WIDGET(parent));
 }
 
-static guint queue_queue_redraw(GtkWidget *widget)
+// the frame clock's update comes before its layout, which places the content
+static gboolean compute_scroll(GtkWidget *widget, GdkFrameClock *clock, gpointer data)
 {
-	gtk_widget_queue_draw(widget);
-	g_object_unref(widget);
+	WrapperWidget *wrapper = WRAPPER_WIDGET(widget);
+	wrapper->scroll_tick = 0; // first: an invalidate inside asks for the next frame
+	if (!wrapper->jobj)
+		return G_SOURCE_REMOVE;
+	atl_upcall_view_compute_scroll(wrapper_widget_ref(wrapper));
+	int x, y;
+	read_scroll(wrapper, &x, &y);
+	if (shifts(wrapper) && (x != wrapper->scroll_x || y != wrapper->scroll_y))
+		gtk_widget_queue_allocate(widget);
 	return G_SOURCE_REMOVE;
 }
 
-void wrapper_widget_queue_draw(WrapperWidget *wrapper)
+static void queue_compute_scroll(WrapperWidget *wrapper)
 {
-	if (wrapper->draws) {
-		/* schedule the call to gtk_widget_queue_draw for a future event loop pass in case we're currently inside the snapshot */
-		/* GTK+ uses G_PRIORITY_HIGH_IDLE + 10 for resizing operations, and G_PRIORITY_HIGH_IDLE + 20 for redrawing operations. */
-		g_idle_add_full(G_PRIORITY_HIGH_IDLE + 20, G_SOURCE_FUNC(queue_queue_redraw), g_object_ref(wrapper), NULL);
-	}
-
-	if (wrapper->child)
-		gtk_widget_queue_draw(wrapper->child);
-	if (wrapper->scrolls) {
-		atl_safe_gtk_widget_queue_allocate(GTK_WIDGET(wrapper));
-	}
+	if (wrapper->scrolls && !wrapper->scroll_tick)
+		wrapper->scroll_tick = gtk_widget_add_tick_callback(GTK_WIDGET(wrapper), compute_scroll, NULL, NULL);
 }
 
 void wrapper_widget_setup(WrapperWidget *wrapper, struct atl_ref *view_ref, const struct ui_view_traits *traits)
 {
-	JNIEnv *env = get_jni_env();
-	jobject jobj = (jobject)view_ref;
-	JavaVM *jvm;
-	(*env)->GetJavaVM(env, &jvm);
-	wrapper->jvm = jvm;
-	wrapper->jobj = jobj;
+	wrapper->jobj = (jobject)view_ref;
 	wrapper->draws = traits->draws;
 	wrapper->scrolls = traits->scrolls;
-	if (traits->draws)
-		wrapper->canvas = _REF(jc_ATLCanvas_new(env, 0, 0, 0));
+	queue_compute_scroll(wrapper);
 }
 
 void wrapper_widget_set_jobject(WrapperWidget *wrapper, JNIEnv *env, jobject jobj)
@@ -293,53 +262,56 @@ void wrapper_widget_set_jobject(WrapperWidget *wrapper, JNIEnv *env, jobject job
 	wrapper_widget_setup(wrapper, (struct atl_ref *)_WEAK_REF(jobj), &traits);
 }
 
+static void redraw(WrapperWidget *wrapper)
+{
+	gtk_widget_queue_draw(GTK_WIDGET(wrapper));
+	if (wrapper->child)
+		gtk_widget_queue_draw(wrapper->child);
+}
+
+static gboolean redraw_in_tick(GtkWidget *widget, GdkFrameClock *clock, gpointer data)
+{
+	WRAPPER_WIDGET(widget)->draw_tick = 0;
+	redraw(WRAPPER_WIDGET(widget));
+	return G_SOURCE_REMOVE;
+}
+
+// GTK forgets a redraw that is asked for while it draws the widget
+void wrapper_widget_queue_draw(WrapperWidget *wrapper)
+{
+	queue_compute_scroll(wrapper);
+	if (!snapshot_in_progress)
+		redraw(wrapper);
+	else if (!wrapper->draw_tick)
+		wrapper->draw_tick = gtk_widget_add_tick_callback(GTK_WIDGET(wrapper), redraw_in_tick, NULL, NULL);
+}
+
 void wrapper_widget_set_layout_params(WrapperWidget *wrapper, int width, int height)
 {
+	if (width == wrapper->layout_width && height == wrapper->layout_height)
+		return;
 	wrapper->layout_width = width;
 	wrapper->layout_height = height;
+	atl_safe_gtk_widget_queue_resize(GTK_WIDGET(wrapper));
 }
 
 void wrapper_widget_set_background(WrapperWidget *wrapper, GdkPaintable *paintable)
 {
 	if (!paintable) {
-		if (wrapper->background) {
-			gtk_widget_unparent(wrapper->background);
-			wrapper->background = NULL;
-		}
+		g_clear_pointer(&wrapper->background, gtk_widget_unparent);
 		return;
 	}
-	if (!wrapper->background) {
-		wrapper->background = gtk_picture_new();
-		gtk_widget_insert_after(wrapper->background, GTK_WIDGET(wrapper), NULL);
+	if (wrapper->background) {
+		gtk_picture_set_paintable(GTK_PICTURE(wrapper->background), paintable);
+		return;
 	}
-	gtk_picture_set_paintable(GTK_PICTURE(wrapper->background), paintable);
-}
-
-// ComposeUI layouts need to know when to redraw native widgets. There is no way in GTK to get
-// notified about invalidations on specific widgets, but we get that global invalidation from the
-// frame clock. Just flag it as invalidated on every global invalidation. The redraw will be a
-// no-op in GTK anyway if redraw was not needed for the specific widget.
-static void on_paint(GdkFrameClock *self, WrapperWidget *wrapper)
-{
-	JNIEnv *env = get_jni_env();
-	jc_View_propagateInvalidation(env, wrapper->jobj);
-	exit_on_exception(env);
-}
-
-static void on_realize(GtkWidget *wrapper, gpointer user_data)
-{
-	GdkFrameClock *clock = gtk_widget_get_frame_clock(wrapper);
-	g_signal_connect(clock, "paint", G_CALLBACK(on_paint), wrapper);
-}
-
-static void on_unrealize(GtkWidget *wrapper, gpointer user_data)
-{
-	GdkFrameClock *clock = gtk_widget_get_frame_clock(wrapper);
-	g_signal_handlers_disconnect_by_data(clock, wrapper);
+	wrapper->background = gtk_picture_new_for_paintable(paintable);
+	gtk_widget_set_can_target(wrapper->background, FALSE);
+	gtk_widget_insert_after(wrapper->background, GTK_WIDGET(wrapper), NULL);
 }
 
 void wrapper_widget_register_invalidation_listener(WrapperWidget *wrapper)
 {
-	g_signal_connect(wrapper, "realize", G_CALLBACK(on_realize), NULL);
-	g_signal_connect(wrapper, "unrealize", G_CALLBACK(on_unrealize), NULL);
+	wrapper->reports_frames = true;
+	watch_frames(wrapper);
 }

@@ -1,9 +1,10 @@
+/* SPDX-License-Identifier: MIT */
 #include <stdlib.h>
 
 #include "src/api-impl-jni/defines.h"
-#include "jni_calls.h"
 #include "src/api-impl-jni/generated_headers/android_widget_ProgressBar.h"
 #include "src/slots/ui.h"
+#include "jni_calls.h"
 
 #include "view.h"
 
@@ -17,9 +18,9 @@ JNIEXPORT jlong JNICALL Java_android_widget_ProgressBar_native_1constructor(JNIE
 	return _INTPTR(view);
 }
 
-JNIEXPORT void JNICALL Java_android_widget_ProgressBar_native_1setProgress(JNIEnv *env, jobject this, jlong widget_ptr, jfloat fraction)
+JNIEXPORT void JNICALL Java_android_widget_ProgressBar_native_1setProgress(JNIEnv *env, jobject this, jlong widget, jfloat fraction)
 {
-	ui_progress_set_fraction(_PTR(widget_ptr), fraction);
+	ui_progress_set_fraction(_PTR(widget), fraction);
 }
 
 JNIEXPORT void JNICALL Java_android_widget_ProgressBar_native_1setIndeterminate(JNIEnv *env, jobject this, jboolean indeterminate)
