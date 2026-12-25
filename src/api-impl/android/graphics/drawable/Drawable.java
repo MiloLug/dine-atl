@@ -459,7 +459,7 @@ public class Drawable {
 		return createFromXmlForDensity(r, parser, 0, theme);
 	}
 
-	static Drawable createFromXmlForDensity(Resources r, XmlPullParser parser, int density, Theme theme) throws XmlPullParserException, IOException {
+	public static Drawable createFromXmlForDensity(Resources r, XmlPullParser parser, int density, Theme theme) throws XmlPullParserException, IOException {
 		AttributeSet attrs = Xml.asAttributeSet(parser);
 		int type;
 		do {

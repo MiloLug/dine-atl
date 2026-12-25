@@ -7,8 +7,10 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Picture;
 import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.util.Base64;
 import android.util.DisplayMetrics;
+
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
@@ -57,6 +59,19 @@ public class BitmapTest extends android.test.InstrumentationTestCase {
 		assertNotSame(loads[0], loads[1]);
 		assertSame(loads[0].getBitmap(), loads[1].getBitmap());
 		assertEquals(64, loads[1].getIntrinsicWidth());
+	}
+
+	public void testLoadsForTheDisplaysDensityShare() {
+		int density = resources().getDisplayMetrics().densityDpi;
+		for (int id : new int[] {R.drawable.photo, R.drawable.themed_shape}) {
+			Resources.Theme theme = getInstrumentation().getTargetContext().getTheme();
+			Drawable plain = resources().getDrawable(id, theme);
+			Drawable first = resources().getDrawableForDensity(id, density, theme);
+			Drawable second = resources().getDrawableForDensity(id, density, theme);
+			assertNotSame(first, second);
+			assertSame(plain.getConstantState(), first.getConstantState());
+			assertSame(first.getConstantState(), second.getConstantState());
+		}
 	}
 
 	private static Paint paint(int color) {

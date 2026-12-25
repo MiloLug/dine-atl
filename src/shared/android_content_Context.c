@@ -20,10 +20,10 @@ void atl_display_apply(JNIEnv *env, jobject config, const struct ui_display *dis
 		int height_dp = display->height * 160 / density_dpi;
 		jc_set_Configuration_screenWidthDp(env, config, width_dp);
 		jc_set_Configuration_screenHeightDp(env, config, height_dp);
-		if (width_dp >= 800 && height_dp >= 800)
-			jc_set_Configuration_screenLayout(env, config, /*SCREENLAYOUT_SIZE_LARGE*/ 0x03);
-		else
-			jc_set_Configuration_screenLayout(env, config, /*SCREENLAYOUT_SIZE_NORMAL*/ 0x02);
+		// the locale's direction is kept there too
+		int direction = jc_get_Configuration_screenLayout(env, config) & /*SCREENLAYOUT_LAYOUTDIR_MASK*/ 0xc0;
+		int size = width_dp >= 800 && height_dp >= 800 ? /*SCREENLAYOUT_SIZE_LARGE*/ 0x03 : /*SCREENLAYOUT_SIZE_NORMAL*/ 0x02;
+		jc_set_Configuration_screenLayout(env, config, direction | size);
 	}
 	// a partial update leaves night UNKNOWN: keep the night bits there
 	int ui_mode = jc_get_Configuration_uiMode(env, config);

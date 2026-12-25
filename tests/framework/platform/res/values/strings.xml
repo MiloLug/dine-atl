@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 	<string name="greeting">hello</string>
+	<string name="styled">a <b>bold</b> word</string>
+	<plurals name="apples">
+		<item quantity="one">%d apple</item>
+		<item quantity="other">%d apples</item>
+	</plurals>
 	<style name="Sample"/>
 </resources>

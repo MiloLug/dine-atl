@@ -159,8 +159,8 @@ SCENARIOS = [
     scripted("mixed", "MixedActivity", "OK;Blue;Red", [
         'dialog: show title="Mixed" message="Pick one" positive="OK" cancelable',
         "mixed ok",
-        'dialog: show panel items="Red","Blue" cancelable',
-        'dialog: show panel items="Red","Blue" cancelable',
+        'dialog: show panel light items="Red","Blue" cancelable',
+        'dialog: show panel light items="Red","Blue" cancelable',
         "dialog: close",
         "dialog: chrome width=280 left=16 top=104 right=16 bottom=16",
         "mixed custom item 1",
@@ -192,7 +192,7 @@ SCENARIOS = [
     # Blue opens a plain alert over the single choice list; the checked rows follow the answers
     scripted("choice", "ChoiceActivity", "Blue;Okay;OK;Salt;Pepper;OK;Skip", [
         "choice single shown 0",
-        'dialog: show panel title="Pick one" items="Red","Green","Blue" check=single checked=0 positive="OK" '
+        'dialog: show panel light title="Pick one" items="Red","Green","Blue" check=single checked=0 positive="OK" '
         'cancelable',
         "dialog: chrome width=280 left=16 top=168 right=16 bottom=44",
         "dialog: row 2 checked",
@@ -200,7 +200,7 @@ SCENARIOS = [
         'dialog: show title="Blue is taken" positive="Okay" cancelable',
         "dialog: close",
         "choice single ok 2",
-        'dialog: show panel title="Pick some" items="Salt","Pepper","Oil" check=multi checked=1 positive="OK" '
+        'dialog: show panel light title="Pick some" items="Salt","Pepper","Oil" check=multi checked=1 positive="OK" '
         'cancelable',
         "dialog: close",
         "dialog: chrome width=280 left=16 top=168 right=16 bottom=44",
@@ -209,7 +209,7 @@ SCENARIOS = [
         "dialog: row 1 unchecked",
         "choice multi 1 false",
         "choice multi ok 0",
-        'dialog: show panel title="Pick a fruit" negative="Skip" cancelable',
+        'dialog: show panel light title="Pick a fruit" negative="Skip" cancelable',
         "choice adapter shown",
         "dialog: close",
         "dialog: chrome width=280 left=16 top=36 right=16 bottom=44",
@@ -218,21 +218,21 @@ SCENARIOS = [
     ]),
     scripted("progress", "ProgressActivity", None, [
         "progress spinner shown true",
-        'dialog: show panel title="Wait" message="Spinning" progress=spinner indeterminate cancelable',
+        'dialog: show panel light title="Wait" message="Spinning" progress=spinner indeterminate cancelable',
         "dialog: chrome width=280 left=16 top=80 right=16 bottom=16",
         "dialog: close",
-        'dialog: show panel title="Loading" message="Please wait" progress=bar 0/10 cancelable',
+        'dialog: show panel light title="Loading" message="Please wait" progress=bar 0/10 cancelable',
         "progress bar shown",
         "dialog: chrome width=280 left=16 top=80 right=16 bottom=16",
         "dialog: progress 5/10",
-        'dialog: show panel title="Loading" message="Almost" progress=bar 5/10 cancelable',
+        'dialog: show panel light title="Loading" message="Almost" progress=bar 5/10 cancelable',
         "progress 5/10",
         "dialog: close",
         "progress done",
     ]),
     scripted("view", "ViewActivity", "OK", [
         "view shown",
-        'dialog: show panel title="View test" positive="OK" negative="Cancel" cancelable',
+        'dialog: show panel light title="View test" positive="OK" negative="Cancel" cancelable',
         "dialog: chrome width=280 left=16 top=36 right=16 bottom=44",
         'view ok ""',
         "dialog: close",
@@ -321,7 +321,7 @@ SCENARIOS = [
     ]),
     # rows Android draws inside the panel take taps; a tap finds no view under the plain alert
     session("choice-c", "ChoiceActivity", [
-        *seeks("choice single shown 0$", '^dialog: show panel title="Pick one"'),
+        *seeks("choice single shown 0$", '^dialog: show panel light title="Pick one"'),
         answer("Blue"),
         *seeks("choice single 2$", '^dialog: show title="Blue is taken"'),
         tap("nothing"),

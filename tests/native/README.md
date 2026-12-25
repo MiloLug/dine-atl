@@ -140,6 +140,9 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   gain, rate, a file's own rate, loops with no gap, the last frame, pause and resume, voices summed,
   mono and surround, 128 voices, a sound unloaded under a voice, the 1 MB cap's numbers, failed
   loads); source `tests/media/voices_test.c`.
+- `asset-input-stream` (gtk): the GIO stream over an APK's asset on a fake asset: reads from its place to the
+  end, a read error, the one delete at a close or with the last reference; source
+  `tests/shared/asset_input_stream_test.c`.
 - `media-codec-data` (gtk): the join of a video's csd-0 and csd-1 under AddressSanitizer, each of its own
   size; source `tests/media/codec_data_test.c`.
 - `media-mpris` (gtk): MediaSession's MPRIS player on a private bus (the properties for each state and action, the

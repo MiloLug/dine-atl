@@ -1,3 +1,4 @@
+asset-input-stream
 device-access
 device-connectivity
 device-delivery

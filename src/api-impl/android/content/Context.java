@@ -27,6 +27,7 @@ import android.os.BadParcelableException;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.LocaleList;
 import android.os.Looper;
 import android.os.Message;
 import android.os.RemoteException;
@@ -233,7 +234,9 @@ public abstract class Context {
 
 	static {
 		sys_config = new Configuration();
+		sys_config.fontScale = 1;
 		native_updateConfig(sys_config);
+		sys_config.setLocales(LocaleList.getDefault());
 		AndroidKeyStoreProvider.install();
 	}
 

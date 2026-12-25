@@ -2641,7 +2641,12 @@ public class PackageManager {
 		ATLLoadedApp app = ATLLoadedAppManager.getAppFromPackageName(packageName);
 		if (app == null)
 			return null;
-		return app.default_resources.getDrawable(resid, app.getDefaultTheme());
+		try {
+			return app.default_resources.getDrawable(resid, app.getDefaultTheme());
+		} catch (Resources.NotFoundException e) {
+			Slog.w(TAG, "no drawable 0x" + Integer.toHexString(resid) + " in " + packageName, e);
+			return null;
+		}
 	}
 
 	/**
@@ -2706,10 +2711,7 @@ public class PackageManager {
 	 * @see #getApplicationIcon(String)
 	 */
 	public Drawable getApplicationIcon(ApplicationInfo info) {
-		ATLLoadedApp app = ATLLoadedAppManager.getAppFromPackageName(info.packageName);
-		if (app == null)
-			return null;
-		return app.default_resources.getDrawable(info.icon, app.getDefaultTheme());
+		return info.loadIcon(this);
 	}
 
 	/**
@@ -2732,7 +2734,7 @@ public class PackageManager {
 		ATLLoadedApp app = ATLLoadedAppManager.getAppFromPackageName(packageName);
 		if (app == null)
 			return null;
-		return app.default_resources.getDrawable(app.pkg.applicationInfo.icon, app.getDefaultTheme());
+		return getApplicationIcon(app.pkg.applicationInfo);
 	}
 
 	/**

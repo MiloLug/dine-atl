@@ -962,6 +962,12 @@ if not apple
 
   if ui == 'gtk'
     native_tests += {
+      'asset-input-stream': {
+        'test': 'tests/shared/asset_input_stream_test.c',
+        'with': ['src/api-impl-jni/AssetInputStream.c'],
+        'args': shared_args,
+        'deps': [art_headers, gio],
+      },
       'media-codec-data': {
         'test': 'tests/media/codec_data_test.c',
         'with': ['src/api-impl-jni/media/codec_data.c'],

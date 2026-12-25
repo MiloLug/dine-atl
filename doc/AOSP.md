@@ -262,7 +262,15 @@ name another project.
 | `content/res/` `StringBlock`, `XmlBlock` | the same files in `core/java/android/content/res/` | the whole files |
 | `content/res/AssetManager.java` | `core/java/android/content/res/AssetManager.java` | `AssetInputStream`; the opens' exceptions (`open`, `openFd`, `openNonAsset`, `openNonAssetFd`, `openXmlBlockAsset`, `openXmlResourceParser`), `list`, `getResourceValue`, `getResourceText`, `getResourceBagText`, `getResourceTextArray`, `getThemeValue`, `getPooledString` (AOSP's `getPooledStringForCookie`); `ACCESS_*` |
 | `../../api-impl-jni/android_content_res_AssetManager.c` (under `src/`) | `core/jni/android_util_AssetManager.cpp` | `NativeSetConfiguration`, `NativeOpenXmlAsset`, the `NativeAsset*` natives (the seek's whence), `CopyValue`, `NativeGetResourceValue`, `NativeGetResourceBagValue`, `NativeGetResourceStringArray`, `NativeGetResourceStringArrayInfo`, `NativeGetResourceIntArray`, `NativeGetResourceArray`, `ToFormattedResourceString`, `NativeApplyStyle`, `NativeResolveAttrs`, `NativeRetrieveAttributes`, `NativeThemeGetAttributeValue` |
-| `content/res/Resources.java` | `core/java/android/content/res/ResourcesImpl.java`, `Resources.java` | `adjustLanguageTag`; `ID_NULL` |
+| `content/res/Resources.java` | `core/java/android/content/res/Resources.java` at `android-17.0.0_r2` | the whole file; no loaders, fonts, movies, preloading or `ResourcesManager`; its own `ResourcesImpl` per instance; an unforced style that is applied again keeps its place in `ThemeKey` |
+| `content/res/ResourcesImpl.java` | `core/java/android/content/res/ResourcesImpl.java` at `android-17.0.0_r2` | the whole file; no preloading, fonts or display adjustments; any change drops all drawables and colors; drawables inflated with their theme; `rebase` onto a fresh native theme |
+| `content/res/TypedArray.java` | `core/java/android/content/res/TypedArray.java` at `android-17.0.0_r2` | the whole file; no fonts; literal strings loaded when the array is made; native change bits converted here |
+| `content/res/Configuration.java` | `core/java/android/content/res/Configuration.java` at `android-17.0.0_r2` | the whole file; no window configuration, grammatical gender, proto, XML or qualifier strings |
+| `content/res/` `ColorStateList`, `GradientColor` | the same files in `core/java/android/content/res/` at `android-17.0.0_r2` | the whole files; no proto members |
+| `content/res/` `DrawableCache`, `ThemedResourceCache` | the same files in `core/java/android/content/res/` at `android-13.0.0_r84` | the whole files |
+| `content/res/AssetFileDescriptor.java` | `core/java/android/content/res/AssetFileDescriptor.java` | the whole file |
+| `content/res/CompatibilityInfo.java` | `core/java/android/content/res/CompatibilityInfo.java` | the whole file; no window layout translation |
+| `../../../res/framework-res/res/values/public-final.xml` (`res/` under the repo root) | `core/res/res/values/public-final.xml` of `base-3d916f71` | up to the end of version S |
 | `content/pm/Signature.java` | `core/java/android/content/pm/Signature.java` | the whole file |
 | `content/pm/PackageUserState.java` | `core/java/android/content/pm/PackageUserState.java` at `android-4.4.4_r2` | the whole file |
 | `database/` `AbstractWindowedCursor`, `ContentObservable`, `MergeCursor`, `Observable`, `StaleDataException` | the same files in `core/java/android/database/` | the whole files |
@@ -380,6 +388,8 @@ name another project.
 | `../com/google/android/gles_jni/GLImpl.java` | `opengl/java/com/google/android/gles_jni/GLImpl.java` at `android-17.0.0_r2` | the whole file; no `allowIndirectBuffers`, extension fields or native class initializer |
 | `graphics/drawable/` `AnimatedRotateDrawable`, `ClipDrawable`, `InsetDrawable`, `PictureDrawable` | the same files in `graphics/java/android/graphics/drawable/` at `android-17.0.0_r2` | the whole files |
 | `graphics/drawable/` `AnimatedVectorDrawable`, `LevelListDrawable`, `TransitionDrawable` | the same files in `graphics/java/android/graphics/drawable/` at `android-6.0.1_r81` | the whole files |
+| `graphics/drawable/ColorStateListDrawable.java` | `graphics/java/android/graphics/drawable/ColorStateListDrawable.java` at `android-17.0.0_r2` | the whole file |
+| `graphics/drawable/AnimatedStateListDrawable.java` | `graphics/java/android/graphics/drawable/AnimatedStateListDrawable.java` at `android-17.0.0_r2` | the constant state and its constructor |
 | `text/` `BidiFormatter`, `TextWatcher` | the same files in `core/java/android/text/` at `android-17.0.0_r2` | the whole files |
 | `text/method/MetaKeyKeyListener.java` | `core/java/android/text/method/MetaKeyKeyListener.java` at `android-17.0.0_r2` | the whole file |
 | `text/method/BaseKeyListener.java` | `core/java/android/text/method/BaseKeyListener.java` at `android-5.1.1_r38` | the whole file |

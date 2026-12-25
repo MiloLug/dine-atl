@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<style name="Night">
+		<item name="android:colorForeground">#ff000000</item>
+	</style>
+</resources>

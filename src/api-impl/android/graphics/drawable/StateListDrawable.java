@@ -104,7 +104,7 @@ public class StateListDrawable extends DrawableContainer {
 
 	public void inflate(Resources r, XmlPullParser parser, AttributeSet attrs, Theme theme)
 	    throws XmlPullParserException, IOException {
-		final TypedArray a = r.obtainAttributes(attrs, R.styleable.StateListDrawable);
+		final TypedArray a = obtainAttributes(r, theme, attrs, R.styleable.StateListDrawable);
 		mStateListState.setVariablePadding(a.getBoolean(R.styleable.StateListDrawable_variablePadding, false));
 		a.recycle();
 
@@ -133,10 +133,8 @@ public class StateListDrawable extends DrawableContainer {
 				continue;
 			}
 
-			// This allows state list drawable item elements to be themed at
-			// inflation time but does NOT make them work for Zygote preload.
-			final TypedArray a = r.obtainAttributes(attrs,
-			                                        R.styleable.StateListDrawableItem);
+			final TypedArray a = obtainAttributes(r, theme, attrs,
+			                                      R.styleable.StateListDrawableItem);
 			Drawable dr = a.getDrawable(R.styleable.StateListDrawableItem_drawable);
 			a.recycle();
 

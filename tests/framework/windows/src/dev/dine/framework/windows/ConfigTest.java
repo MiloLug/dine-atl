@@ -1,11 +1,15 @@
 package dev.dine.framework.windows;
 
 import android.atl.ATLTestHooks;
+import android.content.ComponentCallbacks;
+import android.content.Context;
 import android.content.Intent;
 import android.app.Dialog;
 import android.content.res.Configuration;
 import android.view.View;
 import android.view.WindowManager;
+import java.lang.reflect.Method;
+import java.util.Locale;
 
 // a night change for the app reaches its Resources and, on its main thread, an activity covering uiMode
 public class ConfigTest extends android.test.InstrumentationTestCase {
@@ -69,6 +73,37 @@ public class ConfigTest extends android.test.InstrumentationTestCase {
 		night(Configuration.UI_MODE_NIGHT_NO);
 		assertEquals(Configuration.UI_MODE_NIGHT_NO, activity.heard_night);
 		assertEquals(0xff112233, activity.getResources().getColor(R.color.tint));
+	}
+
+	public void testTheAppHearsAWholeConfiguration() {
+		final Configuration[] heard = new Configuration[1];
+		ComponentCallbacks callbacks = new ComponentCallbacks() {
+			@Override
+			public void onConfigurationChanged(Configuration config) {
+				heard[0] = config;
+			}
+
+			@Override
+			public void onLowMemory() {}
+		};
+		activity.getApplicationContext().registerComponentCallbacks(callbacks);
+		try {
+			night(Configuration.UI_MODE_NIGHT_YES);
+		} finally {
+			activity.getApplicationContext().unregisterComponentCallbacks(callbacks);
+		}
+		assertEquals(Locale.getDefault(), heard[0].locale);
+		assertEquals(1f, heard[0].fontScale);
+	}
+
+	public void testADisplayChangeKeepsTheLayoutDirection() throws Exception {
+		Method update = Context.class.getDeclaredMethod("native_updateConfig", Configuration.class);
+		update.setAccessible(true);
+		Configuration config = new Configuration();
+		config.setLocale(new Locale("iw"));
+		update.invoke(null, config);
+		assertEquals(View.LAYOUT_DIRECTION_RTL, config.getLayoutDirection());
+		assertTrue((config.screenLayout & Configuration.SCREENLAYOUT_SIZE_MASK) != 0);
 	}
 
 	// an override's configuration keeps its night through the app's changes
