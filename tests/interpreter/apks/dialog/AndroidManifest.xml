@@ -20,6 +20,7 @@
 		<activity android:name=".MixedActivity"/>
 		<activity android:name=".AlertsActivity"/>
 		<activity android:name=".ModalActivity"/>
+		<activity android:name=".ReplacedActivity"/>
 		<activity android:name=".OutsideActivity"/>
 		<activity android:name=".WatchActivity"/>
 	</application>

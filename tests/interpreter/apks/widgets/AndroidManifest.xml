@@ -25,5 +25,6 @@
 		<activity android:name=".SliderActivity"/>
 		<activity android:name=".PickersActivity"/>
 		<activity android:name=".NotifyActivity"/>
+		<service android:name=".NotifyActivity$Foreground"/>
 	</application>
 </manifest>

@@ -467,7 +467,6 @@ public final class ATLLoadedApp {
 			}
 			Configuration current = activity.getResources().getConfiguration();
 			activity.onConfigurationChanged(new Configuration(current));
-			// Window.peekDecorView answers null in ATL
 			activity.getWindow().getDecorView().dispatchConfigurationChanged(new Configuration(current));
 		}
 		return true;
@@ -682,8 +681,10 @@ public final class ATLLoadedApp {
 					break;
 				}
 			}
-			if (ended != null)
+			if (ended != null) {
 				ended.service.onDestroy();
+				ended.service.atlDestroyed();
+			}
 		});
 	}
 
@@ -699,6 +700,7 @@ public final class ATLLoadedApp {
 		if (running == null)
 			return false;
 		running.service.onDestroy();
+		running.service.atlDestroyed();
 		return true;
 	}
 

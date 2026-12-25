@@ -39,8 +39,6 @@ android.app.NativeActivity
   setWindowFormat
   showIme
   hideIme
-android.app.NotificationManager
-  field context
 # android.atl
 android.atl.ATLAudioFocus
   hostChanged

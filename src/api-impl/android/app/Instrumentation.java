@@ -1,8 +1,21 @@
 /*
- * Portions Copyright (C) 2006 The Android Open Source Project, from
- * core/java/android/app/Instrumentation.java at android-security-10.0.0_r75, Apache License 2.0;
- * see doc/AOSP.md.
+ * Portions Copyright (C) 2006 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * The API and the waits of core/java/android/app/Instrumentation.java at android-17.0.0_r2.
  */
+
 package android.app;
 
 import android.atl.ATLLoadedApp;
@@ -10,407 +23,455 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageParser;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.MessageQueue;
-import android.util.Slog;
+import android.os.SystemClock;
 import android.view.ATLInput;
+import android.view.InputDevice;
 import android.view.KeyEvent;
-import dalvik.system.DexClassLoader;
-/* for hacky classloader patching */
-import dalvik.system.DexFile;
+
 import java.io.File;
-import java.io.IOException;
-import java.lang.reflect.Array;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
+import java.nio.charset.StandardCharsets;
 
+import dalvik.system.BaseDexClassLoader;
+
+/**
+ * Runs in the app it tests and does the work of `am instrument -r` too: it prints what that prints,
+ * each line behind the app's package, because apps in one VM share stdout.
+ */
 public class Instrumentation {
-	private static final String TAG = "Instrumentation";
-	public static final String REPORT_KEY_IDENTIFIER = "id";
-	public static final String REPORT_KEY_STREAMRESULT = "stream";
+    public static final String REPORT_KEY_IDENTIFIER = "id";
+    public static final String REPORT_KEY_STREAMRESULT = "stream";
+    private static final String RUNNER_ABORTED = "Test run aborted due to unexpected exception: ";
 
-	// the test APK's app, which runs it
-	private ATLLoadedApp app;
-	// its instrumentation's target package, whose activities run in this VM with the test APK's
-	private String targetPackage;
+    private static boolean sReporterInstalled; // guarded by the class
 
-	private static Instrumentation create(ATLLoadedApp app, String className, Intent arguments) throws Exception {
-		Thread.setUncaughtExceptionPreHandler(new ExceptionHandler());
-		try {
-			String target_package = null;
-			for (PackageParser.Instrumentation instrumentation : app.pkg.instrumentation) {
-				if (className.equals(instrumentation.className)) {
-					target_package = instrumentation.info.targetPackage;
-					break;
-				}
-			}
+    private ATLLoadedApp mApp;
+    private String mTargetPackage;
+    private Handler mMainHandler;
+    private Thread mRunner;
 
-			report(app, "targetPackage: " + target_package);
+    public Instrumentation() {
+    }
 
-			if (target_package != null) {
-				PackageParser.Package target = android.atl.ATLRegistry.get().pkg(target_package);
-				if (target == null)
-					throw new IllegalStateException("instrumentation target " + target_package + " is not installed");
-				String target_path = target.applicationInfo.sourceDir;
+    /** From C, on the main thread of an app whose Application has started. */
+    private static Instrumentation create(ATLLoadedApp app, String className, Intent intent) throws Exception {
+        app.instrumented = true;
+        installReporter();
+        Instrumentation instrumentation = null;
+        try {
+            String target = targetPackage(app, className);
+            if (!target.equals(app.pkg.packageName)) {
+                addPackage(app, target);
+            }
+            instrumentation = (Instrumentation) app.loadClass(className).getConstructor().newInstance();
+            instrumentation.mApp = app;
+            instrumentation.mTargetPackage = target;
+            instrumentation.mMainHandler = new Handler(app.main_looper);
+            instrumentation.onCreate(intent != null ? intent.getExtras() : null);
+        } catch (Exception e) {
+            if (instrumentation == null || !instrumentation.onException(null, e)) {
+                abort(app, e);
+            }
+        }
+        return instrumentation;
+    }
 
-				app.default_resources.getAssets().addAssetPath(target_path);
+    /** The app's own package when its manifest doesn't declare the class. */
+    private static String targetPackage(ATLLoadedApp app, String className) {
+        for (PackageParser.Instrumentation declared : app.pkg.instrumentation) {
+            if (className.equals(declared.className) && declared.info.targetPackage != null) {
+                return declared.info.targetPackage;
+            }
+        }
+        return app.pkg.packageName;
+    }
 
-				patchClassLoader(app.class_loader, new File(target_path));
-			}
+    private static void addPackage(ATLLoadedApp app, String packageName) throws Exception {
+        ApplicationInfo info = app.getPackageManager().getApplicationInfo(packageName, 0);
+        String classPath = ATLLoadedApp.classPath(info);
+        ((BaseDexClassLoader) app.class_loader).addDexPath(classPath);
+        for (String apk : classPath.split(File.pathSeparator)) {
+            app.default_resources.getAssets().addAssetPath(apk);
+        }
+    }
 
-			Class<? extends Instrumentation> cls = app.loadClass(className).asSubclass(Instrumentation.class);
-			Constructor<? extends Instrumentation> constructor = cls.getConstructor();
-			Instrumentation i = constructor.newInstance();
-			i.app = app;
-			i.targetPackage = target_package;
-			app.instrumented = true;
-			i.onCreate(arguments != null ? arguments.getExtras() : null);
+    private static synchronized void installReporter() {
+        if (sReporterInstalled) {
+            return;
+        }
+        sReporterInstalled = true;
+        Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, e) -> {
+            ATLLoadedApp app = ATLLoadedApp.ofCurrentThread();
+            if (app != null && app.instrumented) {
+                abort(app, e);
+            } else if (previous != null) {
+                previous.uncaughtException(thread, e);
+            }
+        });
+    }
 
-			return i;
-		} catch (Exception e) {
-			/* there is no global handler for exceptions on the main thread */
-			Thread.getUncaughtExceptionPreHandler().uncaughtException(Thread.currentThread(), e);
-		}
-		return null; // we will never get here
-	}
+    private static void abort(ATLLoadedApp app, Throwable e) {
+        e.printStackTrace();
+        Bundle results = new Bundle();
+        results.putString("shortMsg", e.getClass().getName());
+        results.putString("longMsg", String.valueOf(e.getMessage()));
+        print(app, "RESULT", results, "CODE", Activity.RESULT_CANCELED);
+        Runtime.getRuntime().halt(1);
+    }
 
-	public Instrumentation() {
-	}
+    /** In one write, so that no other thread's line gets into the block. */
+    private static void print(ATLLoadedApp app, String kind, Bundle values, String codeKind, int code) {
+        StringBuilder text = new StringBuilder();
+        if (values != null) {
+            for (String key : values.keySet()) {
+                text.append("INSTRUMENTATION_").append(kind).append(": ").append(key).append('=')
+                        .append(values.get(key)).append('\n');
+            }
+        }
+        text.append("INSTRUMENTATION_").append(codeKind).append(": ").append(code);
+        String prefix = "[" + app.pkg.packageName + "] ";
+        byte[] bytes = (prefix + text.toString().replace("\n", "\n" + prefix) + "\n").getBytes(StandardCharsets.UTF_8);
+        synchronized (System.out) {
+            System.out.write(bytes, 0, bytes.length);
+            System.out.flush();
+        }
+    }
 
-	public void start() {
-		Thread t = new Thread(new Runnable() {
-			public void run() {
-				//Looper.prepare();
-				onStart();
-			}
-		});
-		t.start();
-	}
+    public void onCreate(Bundle arguments) {
+    }
 
-	public void onCreate(Bundle arguments) {
-	}
+    public void start() {
+        if (mRunner != null) {
+            throw new RuntimeException("Instrumentation already started");
+        }
+        // in the app's group: that is how a thread finds its app
+        mRunner = new Thread(mApp.group, this::onStart, "Instr: " + getClass().getName());
+        mRunner.start();
+    }
 
-	public boolean onException(Object obj, Throwable e) {
-		return false;
-	}
+    public void onStart() {
+    }
 
-	public void onStart() {
-	}
+    /** Asked about a failed {@link #onCreate} only. */
+    public boolean onException(Object obj, Throwable e) {
+        return false;
+    }
 
-	public Context getContext() {
-		return app.getApplication();
-	}
+    public void sendStatus(int resultCode, Bundle results) {
+        print(mApp, "STATUS", results, "STATUS_CODE", resultCode);
+    }
 
-	public Context getTargetContext() {
-		return app.getApplication();
-	}
+    /** The runner reports its own abort as RESULT_OK, with the exception in the stream only. */
+    private static void nameAbort(Bundle results) {
+        String stream = results != null ? results.getString(REPORT_KEY_STREAMRESULT) : null;
+        int start = stream != null ? stream.indexOf(RUNNER_ABORTED) : -1;
+        if (start < 0 || results.containsKey("shortMsg")) {
+            return;
+        }
+        String report = stream.substring(start);
+        System.err.println(report);
+        int stack = report.indexOf("\n\tat ");
+        results.putString("shortMsg", (stack >= 0 ? report.substring(0, stack) : report).trim().replace('\n', ' '));
+    }
 
-	public void setAutomaticPerformanceSnapshots() {
-	}
+    /** Ends the app; the VM and its other apps go on. */
+    public void finish(int resultCode, Bundle results) {
+        nameAbort(results);
+        print(mApp, "RESULT", results, "CODE", resultCode);
+        mApp.end();
+    }
 
-	public void setInTouchMode(boolean inTouch) {
-		ATLInput.setInTouchMode(app, inTouch);
-	}
+    public void setAutomaticPerformanceSnapshots() {
+        throw new UnsupportedOperationException("no PerformanceCollector");
+    }
 
-	public void sendKeySync(KeyEvent event) {
-		validateNotAppThread();
-		/*long downTime = event.getDownTime();
-		long eventTime = event.getEventTime();
-		int source = event.getSource();
-		if (source == InputDevice.SOURCE_UNKNOWN) {
-			source = InputDevice.SOURCE_KEYBOARD;
-		}
-		if (eventTime == 0) {
-			eventTime = SystemClock.uptimeMillis();
-		}
-		if (downTime == 0) {
-			downTime = eventTime;
-		}
-		KeyEvent newEvent = new KeyEvent(event);
-		newEvent.setTime(downTime, eventTime);
-		newEvent.setSource(source);
-		newEvent.setFlags(event.getFlags() | KeyEvent.FLAG_FROM_SYSTEM);
-		setDisplayIfNeeded(newEvent);
-		InputManagerGlobal.getInstance().injectInputEvent(newEvent,
-		InputManager.INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH);*/
-		Slog.w(TAG, "FIXME: Instrumentation.sendKeySync: " + event);
-	}
+    public Context getContext() {
+        return mApp.getApplication();
+    }
 
-	public void sendKeyDownUpSync(int keyCode) {
-		sendKeySync(new KeyEvent(KeyEvent.ACTION_DOWN, keyCode));
-		sendKeySync(new KeyEvent(KeyEvent.ACTION_UP, keyCode));
-	}
+    public Context getTargetContext() {
+        return mApp.getApplication();
+    }
 
-	static public Application newApplication(Class<?> clazz, Context context) throws InstantiationException, IllegalAccessException, ClassNotFoundException {
-		// we don't (currently?) support multiple applications in a single process
-		return (Application)context.getApplicationContext();
-	}
+    public ComponentName getComponentName() {
+        return new ComponentName(mApp.pkg.packageName, getClass().getName());
+    }
 
-	public Activity newActivity(Class<?> clazz, Context context, IBinder token, Application application,
-	                            Intent intent, ActivityInfo info, CharSequence title, Activity parent,
-	                            String id, Object lastNonConfigurationInstance) throws InstantiationException, IllegalAccessException {
-		Activity activity = (Activity)clazz.newInstance();
-		activity.getWindow().set_native_window(context.get_atl_loaded_app().getNativeWindow());
-		Slog.i(TAG, "activity.getWindow().native_window >" + activity.getWindow().native_window + "<");
-		return activity;
-	}
+    public String getProcessName() {
+        return mApp.pkg.applicationInfo.processName;
+    }
 
-	/* Copyright (C) 2006 The Android Open Source Project */
-	public void callActivityOnCreate(Activity activity, Bundle savedState) {
-		//prePerformCreate(activity);
-		runOnMainSync(new Runnable() {
-			public void run() {
-				activity.atlPerformCreate(savedState);
-			}
-		});
-		//postPerformCreate(activity);
-	}
+    public void setInTouchMode(boolean inTouch) {
+        ATLInput.setInTouchMode(mApp, inTouch);
+    }
 
-	public Activity startActivitySync(Intent intent) {
-		return startActivitySync(intent, null);
-	}
+    public void waitForIdle(Runnable recipient) {
+        mApp.main_looper.getQueue().addIdleHandler(new Idler(recipient));
+        mMainHandler.post(new EmptyRunnable());
+    }
 
-	/* Copyright (C) 2006 The Android Open Source Project: startActivitySync's order and messages (:=bug-tracker::ATL-181=:) */
-	public Activity startActivitySync(Intent intent, Bundle options) {
-		validateNotAppThread();
-		Slog.i(TAG, "startActivitySync(" + intent + ", " + options + ") called");
-		intent = new Intent(intent);
-		ComponentName component = intent.resolveActivity(getTargetContext().getPackageManager());
-		if (component == null)
-			throw new RuntimeException("Unable to resolve activity for: " + intent);
-		// a package stands for AOSP's process: the test APK and its target share this VM
-		String myProc = app.pkg.packageName;
-		String proc = component.getPackageName();
-		if (!proc.equals(myProc) && !proc.equals(targetPackage))
-			throw new RuntimeException("Intent in process " + myProc + " resolved to different process " + proc + ": " + intent);
-		intent.setComponent(component);
-		try {
-			final Activity activity = Activity.internalCreateActivity(app, app, component.getClassName(), app.getNativeWindow(), intent);
-			runOnMainSync(new Runnable() {
-				@Override
-				public void run() {
-					Activity.nativeStartActivity(activity);
-				}
-			});
-			return activity;
-		} catch (Exception e) {
-			throw new RuntimeException("Unable to start activity " + component + ": " + e, e);
-		}
-	}
+    public void waitForIdleSync() {
+        validateNotAppThread();
+        Idler idler = new Idler(null);
+        mApp.main_looper.getQueue().addIdleHandler(idler);
+        mMainHandler.post(new EmptyRunnable());
+        idler.waitForIdle();
+    }
 
-	public void runOnMainSync(Runnable runner) {
-		validateNotAppThread();
-		SyncRunnable sr = new SyncRunnable(runner);
-		new Handler(Looper.getMainLooper()).post(sr);
-		sr.waitForComplete();
-	}
+    public void runOnMainSync(Runnable runner) {
+        validateNotAppThread();
+        SyncRunnable sr = new SyncRunnable(runner);
+        mMainHandler.post(sr);
+        sr.waitForComplete();
+    }
 
-	/**
-	 * Prints text with "[<package>] " before each of its lines, values' continuation lines too, in
-	 * one write: apps sharing a VM print their blocks whole and the harness splits them by package.
-	 */
-	private static void report(ATLLoadedApp app, String text) {
-		String prefix = app != null ? "[" + app.pkg.packageName + "] " : "";
-		StringBuilder out = new StringBuilder();
-		for (String line : text.split("\n", -1))
-			out.append(prefix).append(line).append('\n');
-		System.out.print(out);
-		System.out.flush();
-	}
+    public Activity startActivitySync(Intent intent) {
+        return startActivitySync(intent, null /* options */);
+    }
 
-	public void sendStatus(int resultCode, Bundle results) {
-		StringBuilder block = new StringBuilder();
-		if (results != null) {
-			for (String key : sorted(results.keySet())) {
-				block.append("INSTRUMENTATION_STATUS: ").append(key).append('=').append(results.get(key)).append('\n');
-			}
-		}
-		block.append("INSTRUMENTATION_STATUS_CODE: ").append(resultCode);
-		report(app, block.toString());
-	}
+    public Activity startActivitySync(Intent intent, Bundle options) {
+        validateNotAppThread();
 
-	/** Prints the run's result and ends the test app; the other apps in the VM run on. */
-	public void finish(int resultCode, Bundle results) {
-		StringBuilder block = new StringBuilder();
-		boolean need_hack = false;
-		if (results != null) {
-			for (String key : sorted(results.keySet())) {
-				block.append("INSTRUMENTATION_RESULT: ").append(key).append('=').append(results.get(key)).append('\n');
-				/* HACK: no idea why this isn't recognized as an error otherwise */
-				if (((String)results.get(key)).contains("Test run aborted due to unexpected exception"))
-					need_hack = true;
-			}
-		}
-		if (need_hack) {
-			block.append("INSTRUMENTATION_STATUS: shortMsg=ugly hack: Test run aborted due to unexpected exception\n");
-			block.append("INSTRUMENTATION_STATUS_CODE: -1\n");
-		}
+        Intent start = new Intent(intent);
+        ComponentName component = start.resolveActivity(mApp.getPackageManager());
+        if (component == null) {
+            throw new RuntimeException("Unable to resolve activity for: " + start);
+        }
+        String ownPackage = mApp.pkg.packageName;
+        String activityPackage = component.getPackageName();
+        if (!activityPackage.equals(ownPackage) && !activityPackage.equals(mTargetPackage)) {
+            throw new RuntimeException("Intent in process " + ownPackage + " resolved to different process "
+                    + activityPackage + ": " + start);
+        }
+        start.setComponent(component);
 
-		block.append("INSTRUMENTATION_CODE: ").append(resultCode);
-		report(app, block.toString());
-		app.end();
-	}
+        ActivityStart startOnMain = new ActivityStart(component, start);
+        runOnMainSync(startOnMain);
+        if (startOnMain.mFailure != null) {
+            throw startOnMain.mFailure;
+        }
+        waitForIdleSync();
+        return startOnMain.mActivity;
+    }
 
-	/* Copyright (C) 2006 The Android Open Source Project */
-	private static Collection<String> sorted(Collection<String> list) {
-		final ArrayList<String> copy = new ArrayList<>(list);
-		Collections.sort(copy);
-		return copy;
-	}
+    private final class ActivityStart implements Runnable {
+        private final ComponentName mComponent;
+        private final Intent mIntent;
+        Activity mActivity;
+        RuntimeException mFailure;
 
-	/* Copyright (C) 2006 The Android Open Source Project */
-	private static final class SyncRunnable implements Runnable {
-		private final Runnable mTarget;
-		private boolean mComplete;
-		public SyncRunnable(Runnable target) {
-			mTarget = target;
-		}
-		public void run() {
-			mTarget.run();
-			synchronized (this) {
-				mComplete = true;
-				notifyAll();
-			}
-		}
-		public void waitForComplete() {
-			synchronized (this) {
-				while (!mComplete) {
-					try {
-						wait();
-					} catch (InterruptedException e) {
-					}
-				}
-			}
-		}
-	}
+        ActivityStart(ComponentName component, Intent intent) {
+            mComponent = component;
+            mIntent = intent;
+        }
 
-	/* Copyright (C) 2006 The Android Open Source Project */
-	private static final class EmptyRunnable implements Runnable {
-		public void run() {}
-	}
+        @Override
+        public void run() {
+            try {
+                mActivity = Activity.internalCreateActivity(mApp, mApp, mComponent.getClassName(),
+                        mApp.getNativeWindow(), mIntent);
+            } catch (Exception e) {
+                mFailure = new RuntimeException("Unable to start activity ComponentInfo{"
+                        + mComponent.flattenToShortString() + "}: " + e, e);
+                return;
+            }
+            Activity.nativeStartActivity(mActivity);
+        }
+    }
 
-	/* Copyright (C) 2006 The Android Open Source Project */
-	private static final class Idler implements MessageQueue.IdleHandler {
-		private final Runnable mCallback;
-		private boolean mIdle;
-		public Idler(Runnable callback) {
-			mCallback = callback;
-			mIdle = false;
-		}
-		public final boolean queueIdle() {
-			if (mCallback != null) {
-				mCallback.run();
-			}
-			synchronized (this) {
-				mIdle = true;
-				notifyAll();
-			}
-			return false;
-		}
-		public void waitForIdle() {
-			synchronized (this) {
-				while (!mIdle) {
-					try {
-						wait();
-					} catch (InterruptedException e) {
-					}
-				}
-			}
-		}
-	}
+    public void sendStringSync(String text) {
+        if (text == null) {
+            return;
+        }
+        KeyEvent[] events = android.view.KeyCharacterMap.load(android.view.KeyCharacterMap.VIRTUAL_KEYBOARD)
+                .getEvents(text.toCharArray());
+        if (events != null) {
+            for (KeyEvent event : events) {
+                sendKeySync(KeyEvent.changeTimeRepeat(event, SystemClock.uptimeMillis(), 0));
+            }
+        }
+    }
 
-	/* Copyright (C) 2006 The Android Open Source Project */
-	public void waitForIdleSync() {
-		validateNotAppThread();
-		Idler idler = new Idler(null);
-		Looper.getMainLooper().getQueue().addIdleHandler(idler);
-		new Handler(Looper.getMainLooper()).post(new EmptyRunnable());
-		idler.waitForIdle();
-	}
+    public void sendKeySync(KeyEvent event) {
+        validateNotAppThread();
 
-	/* Copyright (C) 2006 The Android Open Source Project */
-	private final void validateNotAppThread() {
-		if (Looper.myLooper() == Looper.getMainLooper()) {
-			throw new RuntimeException("This method can not be called from the main application thread");
-		}
-	}
+        long downTime = event.getDownTime();
+        long eventTime = event.getEventTime();
+        int source = event.getSource();
+        if (source == InputDevice.SOURCE_UNKNOWN) {
+            source = InputDevice.SOURCE_KEYBOARD;
+        }
+        if (eventTime == 0) {
+            eventTime = SystemClock.uptimeMillis();
+        }
+        if (downTime == 0) {
+            downTime = eventTime;
+        }
+        KeyEvent newEvent = new KeyEvent(downTime, eventTime, event.getAction(), event.getKeyCode(),
+                event.getRepeatCount(), event.getMetaState(), event.getDeviceId(), event.getScanCode(),
+                event.getFlags() | KeyEvent.FLAG_FROM_SYSTEM, source);
+        runOnMainSync(() -> {
+            Activity focused = mApp.focused_activity;
+            if (focused != null) {
+                ATLInput.dispatchKeyFromIme(focused.getWindow().getDecorView(), newEvent);
+            }
+        });
+    }
 
-	// on the dying thread: its app's run aborts, and the whole VM exits (no exit is scoped to one app)
-	private static class ExceptionHandler implements Thread.UncaughtExceptionHandler {
-		public void uncaughtException(Thread t, Throwable e) {
-			report(ATLLoadedApp.ofCurrentThread(), "INSTRUMENTATION_RESULT: shortMsg=" + e + "\nINSTRUMENTATION_STATUS_CODE: -1");
-			e.printStackTrace();
-			System.exit(1);
-		}
-	}
+    public void sendKeyDownUpSync(int keyCode) {
+        long downtime = SystemClock.uptimeMillis();
+        sendKeySync(new KeyEvent(downtime, downtime, KeyEvent.ACTION_DOWN, keyCode, 0 /*repeat*/));
+        sendKeySync(new KeyEvent(downtime, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, keyCode,
+                0 /*repeat*/));
+    }
 
-	/* -- a hacky method to patch in a classpath entry (there should be a better way *in theory*, but other approaches didn't work) -- */
-	private static Object getFieldObject(Class cls, Object obj, String field_name) {
-		try {
-			Field field = cls.getDeclaredField(field_name);
-			field.setAccessible(true);
-			Object ret = field.get(obj);
-			field.setAccessible(false);
-			return ret;
-		} catch (Exception e) {
-			e.printStackTrace();
-		}
+    public void sendCharacterSync(int keyCode) {
+        sendKeyDownUpSync(keyCode);
+    }
 
-		return null;
-	}
+    /** The one the context's app already has. */
+    public static Application newApplication(Class<?> clazz, Context context)
+            throws InstantiationException, IllegalAccessException, ClassNotFoundException {
+        return context.atl_process_app().getApplication();
+    }
 
-	private static void setFieldObject(Class cls, Object obj, String field_name, Object value) {
-		try {
-			Field field = cls.getDeclaredField(field_name);
-			field.setAccessible(true);
-			field.set(obj, value);
-			field.setAccessible(false);
-		} catch (Exception e) {
-			e.printStackTrace();
-		}
-	}
+    public void callApplicationOnCreate(Application app) {
+        app.onCreate();
+    }
 
-	private static Object createObject(Class cls, Class[] type_array, Object[] value_array) {
-		try {
-			Constructor ctor = cls.getDeclaredConstructor(type_array);
-			ctor.setAccessible(true);
-			Object ret = ctor.newInstance(value_array);
-			ctor.setAccessible(false);
-			return ret;
-		} catch (Exception e) {
-			e.printStackTrace();
-		}
+    /**
+     * Made on the main thread: the app's fields may make a Handler. The Activity has its app's
+     * Application, no parent and no earlier instance, whatever is passed.
+     */
+    public Activity newActivity(Class<?> clazz, Context context, IBinder token, Application application,
+            Intent intent, ActivityInfo info, CharSequence title, Activity parent, String id,
+            Object lastNonConfigurationInstance) throws InstantiationException, IllegalAccessException {
+        ActivityMaker maker = new ActivityMaker(clazz, context, intent, title);
+        if (Looper.myLooper() == mApp.main_looper) {
+            maker.run();
+        } else {
+            runOnMainSync(maker);
+        }
+        if (maker.mFailure instanceof InstantiationException) {
+            throw (InstantiationException) maker.mFailure;
+        }
+        if (maker.mFailure instanceof IllegalAccessException) {
+            throw (IllegalAccessException) maker.mFailure;
+        }
+        if (maker.mFailure != null) {
+            throw (RuntimeException) maker.mFailure;
+        }
+        return maker.mActivity;
+    }
 
-		return null;
-	}
+    private final class ActivityMaker implements Runnable {
+        private final Class<?> mClass;
+        private final Context mContext;
+        private final Intent mIntent;
+        private final CharSequence mTitle;
+        Activity mActivity;
+        Exception mFailure;
 
-	private static void patchClassLoader(ClassLoader cl, File apk_path) throws IOException {
-		// get cl.pathList
-		Object pathList = getFieldObject(DexClassLoader.class.getSuperclass(), cl, "pathList");
-		// get pathList.dexElements
-		Object[] dexElements = (Object[])getFieldObject(pathList.getClass(), pathList, "dexElements");
-		// Element type
-		Class<?> Element_class = dexElements.getClass().getComponentType();
-		// Create an array to replace the original array
-		Object[] DexElements_new = (Object[])Array.newInstance(Element_class, dexElements.length + 1);
-		// use this constructor: ElementDexFile.class(DexFile dexFile, File file)
-		Class[] type_array = {DexFile.class, File.class};
-		Object[] value_array = {DexFile.loadDex(apk_path.getCanonicalPath(), null, 0), apk_path};
-		Object new_element = createObject(Element_class, type_array, value_array);
-		Object[] new_element_wrapper_array = new Object[] {new_element};
-		// Copy the original elements
-		System.arraycopy(dexElements, 0, DexElements_new, 0, dexElements.length);
-		// The element of the plugin is copied in
-		System.arraycopy(new_element_wrapper_array, 0, DexElements_new, dexElements.length, new_element_wrapper_array.length);
-		// replace
-		setFieldObject(pathList.getClass(), pathList, "dexElements", DexElements_new);
-	}
+        ActivityMaker(Class<?> clazz, Context context, Intent intent, CharSequence title) {
+            mClass = clazz;
+            mContext = context;
+            mIntent = intent;
+            mTitle = title;
+        }
+
+        @Override
+        public void run() {
+            try {
+                Activity activity = (Activity) mClass.newInstance();
+                activity.intent = mIntent;
+                activity.atl_attach_base_context(mContext);
+                activity.getWindow().set_native_window(mApp.getNativeWindow());
+                activity.atlAttachTitle(mTitle);
+                mActivity = activity;
+            } catch (InstantiationException | IllegalAccessException | RuntimeException e) {
+                mFailure = e;
+            }
+        }
+    }
+
+    public void callActivityOnCreate(Activity activity, Bundle icicle) {
+        activity.atlPerformCreate(icicle);
+    }
+
+    private void validateNotAppThread() {
+        if (Looper.myLooper() == mApp.main_looper) {
+            throw new RuntimeException("This method can not be called from the main application thread");
+        }
+    }
+
+    private static final class EmptyRunnable implements Runnable {
+        public void run() {
+        }
+    }
+
+    private static final class SyncRunnable implements Runnable {
+        private final Runnable mTarget;
+        private boolean mComplete;
+
+        public SyncRunnable(Runnable target) {
+            mTarget = target;
+        }
+
+        public void run() {
+            mTarget.run();
+            synchronized (this) {
+                mComplete = true;
+                notifyAll();
+            }
+        }
+
+        public void waitForComplete() {
+            synchronized (this) {
+                while (!mComplete) {
+                    try {
+                        wait();
+                    } catch (InterruptedException e) {
+                    }
+                }
+            }
+        }
+    }
+
+    private static final class Idler implements MessageQueue.IdleHandler {
+        private final Runnable mCallback;
+        private boolean mIdle;
+
+        public Idler(Runnable callback) {
+            mCallback = callback;
+        }
+
+        public final boolean queueIdle() {
+            if (mCallback != null) {
+                mCallback.run();
+            }
+            synchronized (this) {
+                mIdle = true;
+                notifyAll();
+            }
+            return false;
+        }
+
+        public void waitForIdle() {
+            synchronized (this) {
+                while (!mIdle) {
+                    try {
+                        wait();
+                    } catch (InterruptedException e) {
+                    }
+                }
+            }
+        }
+    }
 }

@@ -40,7 +40,14 @@ static void called(GDBusConnection *bus, const char *sender, const char *path, c
 		g_variant_get_child(args, 1, "u", &replaces);
 		g_variant_get_child(args, 3, "&s", &title);
 		guint32 id = replaces ? replaces : ++last;
-		printf("desktop: notify %u %s %s\n", id, replaces ? "replaces" : "new", title);
+		char *image = NULL, *icon = NULL;
+		GVariant *hints = g_variant_get_child_value(args, 6);
+		if (g_variant_lookup(hints, "image-path", "s", &image) && g_file_test(image, G_FILE_TEST_IS_REGULAR))
+			icon = g_path_get_basename(image);
+		printf("desktop: notify %u %s %s%s%s\n", id, replaces ? "replaces" : "new", title, icon ? " icon=" : "", icon ?: "");
+		g_free(icon);
+		g_free(image);
+		g_variant_unref(hints);
 		reply = g_variant_new("(u)", id);
 	} else {
 		guint32 id;

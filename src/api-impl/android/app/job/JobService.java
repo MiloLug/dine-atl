@@ -1,34 +1,42 @@
+/*
+ * Portions Copyright (C) 2014 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License
+ *
+ * The API of core/java/android/app/job/JobService.java at android-security-10.0.0_r75.
+ */
+
 package android.app.job;
 
 import android.app.Service;
-import android.os.Handler;
-import android.util.Slog;
+import android.content.Intent;
+import android.os.IBinder;
 
+/** The scheduler has one instance per class and app, and calls it directly. */
 public abstract class JobService extends Service {
-	private static final String TAG = "JobService";
+    public static final String PERMISSION_BIND = "android.permission.BIND_JOB_SERVICE";
 
-	public abstract boolean onStartJob(JobParameters params);
+    /** Final in AOSP; tests/framework overrides it. */
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
 
-	public abstract boolean onStopJob(JobParameters params);
+    public void jobFinished(JobParameters params, boolean wantsReschedule) {
+        params.job().finish(wantsReschedule);
+    }
 
-	public void jobFinished(JobParameters params, boolean needsReschedule) {
-		Slog.i(TAG, "jobFinished(" + params + ", " + needsReschedule + ") called");
-		params.jobInfo.running = false;
-		if (needsReschedule || params.jobInfo.periodicMillis != 0) {
-			new Handler(getMainLooper()).postDelayed(new Runnable() {
-				@Override
-				public void run() {
-					if (get_atl_loaded_app().pending_jobs.get(params.jobInfo.getId()) != params.jobInfo) // cancelled or replaced
-						return;
-					params.jobInfo.running = true;
-					boolean result = onStartJob(params);
-					if (!result)
-						params.jobInfo.running = false;
-					Slog.i(TAG, "onStartJob() returned " + result);
-				}
-			}, needsReschedule ? params.jobInfo.initialBackoffMillis : params.jobInfo.periodicMillis);
-		} else {
-			get_atl_loaded_app().pending_jobs.remove(params.jobInfo.getId(), params.jobInfo);
-		}
-	}
+    public abstract boolean onStartJob(JobParameters params);
+
+    public abstract boolean onStopJob(JobParameters params);
 }

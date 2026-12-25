@@ -1,6 +1,8 @@
 package dev.dine.framework.windows;
 
+import android.app.AlertDialog;
 import android.app.Dialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -14,6 +16,7 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.TextView;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 // a Dialog's window as AOSP's dialog theme and window manager make it
@@ -645,8 +648,168 @@ public class DialogTest extends android.test.InstrumentationTestCase {
 		assertEquals("[create, start, stop false]", dialog[0].calls.toString());
 	}
 
+	public void testCreateMakesTheContentBeforeShow() {
+		final Lifecycle[] dialog = new Lifecycle[1];
+		onMain(new Runnable() {
+			public void run() {
+				dialog[0] = new Lifecycle(activity);
+				dialog[0].create();
+			}
+		});
+		assertEquals("[create]", dialog[0].calls.toString());
+		assertFalse(dialog[0].isShowing());
+		onMain(new Runnable() {
+			public void run() {
+				dialog[0].show();
+				dialog[0].dismiss();
+			}
+		});
+		assertEquals("[create, start, stop false]", dialog[0].calls.toString());
+	}
+
+	public void testStateComesBackInANewDialog() {
+		final android.os.Bundle[] created = new android.os.Bundle[1];
+		final boolean[] showing = new boolean[1];
+		onMain(new Runnable() {
+			public void run() {
+				Dialog old = new Dialog(activity);
+				old.show();
+				android.os.Bundle state = old.onSaveInstanceState();
+				state.putInt("own", 7); // as an override adds it
+				old.dismiss();
+				Dialog restored = new Dialog(activity) {
+					@Override
+					protected void onCreate(android.os.Bundle state) {
+						created[0] = state;
+					}
+				};
+				restored.onRestoreInstanceState(state);
+				showing[0] = restored.isShowing();
+				restored.dismiss();
+			}
+		});
+		assertNotNull(created[0]);
+		assertEquals(7, created[0].getInt("own"));
+		assertTrue(showing[0]);
+	}
+
 	private void onMain(Runnable runnable) {
 		getInstrumentation().runOnMainSync(runnable);
 		getInstrumentation().waitForIdleSync();
+	}
+
+	static class CountingDialog extends Dialog {
+		final List<String> calls = Collections.synchronizedList(new ArrayList<String>());
+
+		CountingDialog(android.content.Context context) {
+			super(context);
+		}
+
+		@Override
+		public void show() {
+			calls.add("show");
+			super.show();
+		}
+
+		@Override
+		public void hide() {
+			calls.add("hide");
+			super.hide();
+		}
+	}
+
+	public void testOverridesRunOnceFromAnotherThread() {
+		final CountingDialog[] dialog = new CountingDialog[1];
+		onMain(new Runnable() {
+			public void run() {
+				dialog[0] = new CountingDialog(activity);
+			}
+		});
+		dialog[0].show();
+		getInstrumentation().waitForIdleSync();
+		assertTrue(dialog[0].isShowing());
+		dialog[0].hide();
+		getInstrumentation().waitForIdleSync();
+		assertFalse(dialog[0].isShowing());
+		assertEquals("[show, hide]", dialog[0].calls.toString());
+		dismiss(dialog[0]);
+	}
+
+	public void testOnShowRunsAfterShowReturned() {
+		final List<String> order = new ArrayList<>();
+		final Dialog[] dialog = new Dialog[1];
+		onMain(new Runnable() {
+			public void run() {
+				dialog[0] = new AlertDialog.Builder(activity).setMessage("message").create();
+				dialog[0].setOnShowListener(new DialogInterface.OnShowListener() {
+					@Override
+					public void onShow(DialogInterface shown) {
+						order.add("onShow" + (shown == dialog[0] ? "" : " of another"));
+					}
+				});
+				for (int i = 0; i < 2; i++) {
+					dialog[0].show();
+					order.add("returned");
+					dialog[0].dismiss();
+				}
+			}
+		});
+		assertEquals("[returned, returned, onShow, onShow]", order.toString());
+	}
+
+	static class TouchOutsideAlert extends AlertDialog {
+		final List<Boolean> given = new ArrayList<>();
+
+		TouchOutsideAlert(android.content.Context context) {
+			super(context);
+		}
+
+		@Override
+		protected void setCanceledOnTouchOutsideNative(boolean cancel) {
+			given.add(cancel);
+			super.setCanceledOnTouchOutsideNative(cancel);
+		}
+	}
+
+	// the toolkit forgets it when its alert closes
+	public void testEachShowOfAnAlertGetsCancelOnTouchOutside() {
+		final TouchOutsideAlert[] alert = new TouchOutsideAlert[1];
+		onMain(new Runnable() {
+			public void run() {
+				alert[0] = new TouchOutsideAlert(activity);
+				alert[0].setMessage("message");
+				alert[0].setCanceledOnTouchOutside(true);
+				alert[0].show();
+				alert[0].dismiss();
+				alert[0].show();
+				alert[0].setCanceledOnTouchOutside(false);
+				alert[0].dismiss();
+			}
+		});
+		assertEquals("[true, true, false]", alert[0].given.toString());
+	}
+
+	public void testAlertWhoseOnCreateSkipsSuper() {
+		final boolean[] showing = new boolean[2];
+		onMain(new Runnable() {
+			public void run() {
+				AlertDialog alert = new AlertDialog(activity) {
+					@Override
+					protected void onCreate(android.os.Bundle state) {
+					}
+				};
+				alert.setTitle("title");
+				alert.setButton(DialogInterface.BUTTON_POSITIVE, "ok", (DialogInterface.OnClickListener)null);
+				alert.show();
+				showing[0] = alert.isShowing();
+				alert.setMessage("message");
+				alert.setCancelable(false);
+				alert.setCanceledOnTouchOutside(true);
+				alert.dismiss();
+				showing[1] = alert.isShowing();
+			}
+		});
+		assertTrue(showing[0]);
+		assertFalse(showing[1]);
 	}
 }

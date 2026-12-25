@@ -23,6 +23,7 @@ struct ui_dialog_state {
 	unsigned shown_at;      // the show count at its last show
 	bool shown;
 	bool answer_posted; // a listener's dismiss() and show() would post a second one
+	int64_t answer_since; // the posted one's first try, 0 before it
 	struct ui_alert alert; // the shown one, as ui_dialog_set_button changed it; owns its strings
 	struct ui_chrome chrome; // the last ui_dialog_chrome's
 };
@@ -59,11 +60,13 @@ static void answer(struct ui_window *dialog, int which)
 		post_answer(dialog);
 }
 
-// after Dialog.show or the result's listener returned, as a tap would come
+// after onShow or the result's listener returned, as a tap would come
 static void give_answer(void *data)
 {
 	struct ui_window *dialog = data;
 	struct ui_dialog_state *state = dialog->dialog;
+	if (state->shown && atl_dialog_answer_waits(&state->answer_since) && loop_main_post(atl_app_loop(dialog->app), give_answer, dialog))
+		return;
 	state->answer_posted = false;
 	int which;
 	if (!state->shown || !atl_dialog_scripted(&state->alert, &which))
@@ -73,8 +76,11 @@ static void give_answer(void *data)
 
 static void post_answer(struct ui_window *dialog)
 {
-	if (!dialog->dialog->answer_posted)
-		dialog->dialog->answer_posted = loop_main_post(atl_app_loop(dialog->app), give_answer, dialog);
+	struct ui_dialog_state *state = dialog->dialog;
+	if (state->answer_posted)
+		return;
+	state->answer_since = 0;
+	state->answer_posted = loop_main_post(atl_app_loop(dialog->app), give_answer, dialog);
 }
 
 static void print_labels(const char *name, const char *const *labels, int count)

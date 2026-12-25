@@ -1,23 +1,31 @@
+/*
+ * Portions Copyright (C) 2007 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * The API of core/java/android/app/StatusBarManager.java at android-17.0.0_r2.
+ */
+
 package android.app;
 
-import android.annotation.UnsupportedAppUsage;
-
+/** No shade to open or close. */
 public class StatusBarManager {
-	/**
-	 * While not being part of the official Android API, some apps use this method to open the notifications panel.
-	 */
-	@UnsupportedAppUsage
-	public void expandNotificationsPanel() {}
+    public void expandNotificationsPanel() {
+    }
 
-	/**
-	 * While not being part of the official Android API, some apps use this method to open the settings panel.
-	 */
-	@UnsupportedAppUsage
-	public void expandSettingsPanel() {}
+    public void collapsePanels() {
+    }
 
-	/**
-	 * While not being part of the official Android API, some apps use this method to hide the notification/settings panel.
-	 */
-	@UnsupportedAppUsage
-	public void collapsePanels() {}
+    public void expandSettingsPanel() {
+    }
 }

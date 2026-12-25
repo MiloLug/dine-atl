@@ -4,6 +4,7 @@
 /* Hooks for test scripts, built with the test_hooks option (ATL_TEST_HOOKS); else no-ops. */
 
 #include <stdbool.h>
+#include <stdint.h>
 
 struct atl_app;
 struct ui_alert;
@@ -16,6 +17,9 @@ struct ui_window;
  * it doesn't match. Else false. Backends ask after each show and each result that leaves the
  * dialog drawn, once onShow and the result's listener have changed the alert. */
 bool atl_dialog_scripted(const struct ui_alert *alert, int *which);
+/* On the app's main thread: whether there are answers and a Java message, as onShow's, is still due:
+ * an answer waits for it, at most 1 s from its first call with *since (atl_uptime_ms) 0. */
+bool atl_dialog_answer_waits(int64_t *since);
 /* The same answers for a PopupMenu's items: an enabled item's title (one of a submenu included) or
  * "!cancel" (UI_MENU_DISMISSED). */
 bool atl_menu_scripted(const struct ui_menu_item *items, int n, int *index);
@@ -32,6 +36,7 @@ void atl_test_drawable_freed(const char *kind);
 const char *atl_test_dump(struct atl_app *app);
 #else
 static inline bool atl_dialog_scripted(const struct ui_alert *alert, int *which) { return false; }
+static inline bool atl_dialog_answer_waits(int64_t *since) { return false; }
 static inline bool atl_menu_scripted(const struct ui_menu_item *items, int n, int *index) { return false; }
 static inline void atl_test_window_ready(struct ui_window *window) {}
 static inline void atl_test_dialog_freed(void) {}

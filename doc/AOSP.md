@@ -86,7 +86,6 @@ name another project.
 | `media/AudioManager.java` | `packages/SettingsProvider/src/com/android/providers/settings/DatabaseHelper.java` | the default streams the ringer mode affects |
 | `media/Ringtone.java` | `media/java/android/media/Ringtone.java` | the whole class but the remote player, the fallback sound (:=general-todo::ATL-337=:), the volume shaper (:=general-todo::ATL-393=:) and the hidden accessors of the Uri, with the local one opened again after a `stop()`; the title without MediaStore's |
 | `media/RingtoneManager.java` | `media/java/android/media/RingtoneManager.java` | the constants, `setType`, `inferStreamType`, the previous ringtone's setters, `getRingtone`'s answer to a failure, `isDefault`, `getDefaultType`, `getDefaultUri` |
-| `app/NotificationManager.java` | `core/java/android/app/NotificationManager.java` | the two action constants |
 | `preference/` `CheckBoxPreference`, `EditTextPreference`, `GenericInflater`, `ListPreference`, `MultiCheckPreference`, `MultiSelectListPreference`, `PreferenceCategory`, `PreferenceDataStore`, `PreferenceFragment`, `PreferenceFrameLayout`, `PreferenceGroup`, `PreferenceGroupAdapter`, `SeekBarDialogPreference`, `SeekBarPreference`, `SwitchPreference`, `TwoStatePreference`, `VolumePreference` | the same files in `core/java/android/preference/` | the whole files; annotations ATL lacks dropped; `GenericInflater` caches constructors per app |
 | `preference/Preference.java` | `core/java/android/preference/Preference.java`, `core/java/android/view/AbsSavedState.java` | the whole file; `BaseSavedState` holds `AbsSavedState`'s super state and its empty state, which comes out of a parcel as itself |
 | `preference/DialogPreference.java`, `preference/PreferenceScreen.java` | the same files in `core/java/android/preference/` | the whole files; a reopened dialog gets no state of its own back |
@@ -151,7 +150,6 @@ name another project.
 | `widget/Toast.java` | `core/java/android/widget/Toast.java` | the API, `makeText` with its message view, `setText`, TN's Looper rule and window parameters |
 | `widget/Toast.java` | `services/core/java/com/android/server/notification/NotificationManagerService.java` | the toast delays (`SHORT_DELAY`, `LONG_DELAY`) |
 | `src/shared/windows.c` | `services/core/java/com/android/server/wm/DisplayPolicy.java` | `layoutWindowLw`'s parent and display frames of a window of a fullscreen task (`window_frames`), `offsetInputMethodWindowLw`'s cut of the content frame at the keyboard (`content_frame`) |
-| `app/AlertDialog.java` | `core/java/com/android/internal/app/AlertController.java` | `canTextInput` |
 | `src/shared/windows.c` | `core/java/android/view/Gravity.java` | `apply` on one axis, left to right, without `AXIS_CLIP`; `applyDisplay` on one axis |
 | `src/shared/media_player_service.c` | `frameworks/av` at `android-16.0.0_r4`: `media/libmedia/mediaplayer.cpp`, `media/libmediaplayerservice/MediaPlayerService.cpp`, `media/libmediaplayerservice/nuplayer/NuPlayerDriver.cpp` | the states each call takes and leaves, with its status; `prepare`'s wait and its error as a status; `notify`'s state changes, also in the error state after a wrong call; one seek at a time with the last wanted one queued; the driver's rewind for a prepare after a stop, no completion while looping, the pause and start by a playback speed; `Client::notify`'s start of the next player. Not as there: a reset or a release ends a waiting `prepare`, a stop drops a queued seek, a failed `prepare` doesn't leave the next one busy, a reset always leaves the idle state |
 | `src/shared/media_service.c` | `frameworks/av`: `media/libaudioclient/AudioTrack.cpp`, `AudioTrackShared.cpp` | `write`'s loop: blocking only while the track plays, a pause, a stop or a release returning a blocked write (`ClientProxy::obtainBuffer`'s interrupt); `stop`: a stream track plays out what was written, a static one goes back to its start with no loop; `flush` doing nothing on a static or playing track; `setLoop`'s and `setPosition`'s checks (`MIN_LOOP`), a place at or past a new loop's end moving to the loop's start, a place set at or past the loop's end ending the loop; `StaticAudioTrackServerProxy`'s loop wraps, for the static track's feeder |
@@ -170,7 +168,6 @@ name another project.
 | `content/pm/PackageParser.java` | `data/etc/platform.xml` at `android-10.0.0_r47` (not at the r75 tag) | the `ACCESS_FINE_LOCATION` to `ACCESS_COARSE_LOCATION` split, for every target |
 | `app/Application.java` | `core/java/android/app/Application.java` | the whole file, without `LoadedApk`, `attach`, the autofill client, the `dispatchActivity*` methods (`Activity` walks `collectActivityLifecycleCallbacks`, which answers an array, empty for none) and `dispatchOnProvideAssistData` (assist listeners are kept, never called); `getProcessName` is the package name |
 | `app/ActionBar.java` | `core/java/android/app/ActionBar.java` | the API: constants, methods and their defaults, `Tab`, `TabListener`, `LayoutParams`, the listener interfaces; no documentation |
-| `app/ATLActionBar.java` | `core/java/com/android/internal/app/WindowDecorActionBar.java` | what tab and list navigation do: `addTab` selecting the first tab, `selectTab` and its listener calls, `removeTabAt`, `setNavigationMode` keeping the selected tab, `setSelectedNavigationItem`, `getSelectedNavigationIndex`, `getNavigationItemCount`, `setDisplayOptions` with a mask |
 | `graphics/Bitmap.java` | `graphics/java/android/graphics/Bitmap.java` | the API: `Config`, `CompressFormat`, `getDefaultDensity`/`setDefaultDensity` (the device density), `reconfigure`; the checks `checkRecycled`, `checkHardware`, `checkXYSign`, `checkWidthHeight`, `checkPixelAccess`, `checkPixelsAccess` and the methods that make them: `getPixel`, `getPixels`, `setPixel`, `setPixels`, `eraseColor`, `copy`, `copyPixelsToBuffer`'s buffer size, `copyPixelsFromBuffer` with its position, `compress`'s recycled check, `sameAs`; `createScaledBitmap`, the `createBitmap(DisplayMetrics, ...)` overloads, `isPremultiplied`, `scaleFromDensity`, `getScaledWidth`/`Height`; `createBitmap(Bitmap)` returning an immutable source itself |
 | `graphics/Bitmap.java` | `core/jni/android/graphics/Bitmap.cpp` | `Bitmap_sameAs`' size, config and alpha type checks; `bitmapCopyTo`'s opaque RGB_565 copy |
 | `graphics/Bitmap.java` | `libs/hwui/hwui/Bitmap.cpp`, `external/skia`: `src/core/SkImageInfo.cpp` | `setHasAlpha` keeping RGB_565 opaque (`Bitmap::setAlphaType`, `SkColorTypeValidateAlphaType`) |
@@ -187,9 +184,6 @@ name another project.
 | `graphics/drawable/RotateDrawable.java` | `graphics/java/android/graphics/drawable/RotateDrawable.java` | the whole file without documentation and theme attributes |
 | `graphics/drawable/Drawable.java` | `graphics/java/android/graphics/drawable/Drawable.java`, `DrawableInflater.java` | the whole file without documentation; `DrawableInflater`'s tag table; a concrete class whose native paintable the toolkits show |
 | `../../shared/ninepatch.c` (under `src/`) | `core/jni/android/graphics/NinePatchPeeker.cpp` (2011), `libs/androidfw/ResourceTypes.cpp` (2008), `core/jni/android/graphics/NinePatch.cpp` (2006) | `NinePatchPeeker::readChunk`; `Res_png_9patch`'s `deserialize`, `fill9patchOffsets` and `fileToDevice`; `validateNinePatchChunk` |
-| `app/Dialog.java` | `core/java/android/app/Dialog.java` | `dispatchTouchEvent`, `dispatchKeyEvent`, `onKeyDown`, `onKeyUp`, `onBackPressed`; the constructor's `dialogTheme` wrapper and `Gravity.CENTER`; `onTouchEvent`; `dismiss`, `dismissDialog`, `hide`, `isShowing` and `cancel` |
-| `app/AlertDialog.java` | `core/java/android/app/AlertDialog.java` | `resolveDialogTheme` without the `THEME_*` constants; the Builder's and AlertDialog's public API (content set up in `onCreate`, as AlertController installs it; its views' ids; `FLAG_ALT_FOCUSABLE_IM` for an alert without a field) |
-| `app/Instrumentation.java` | `core/java/android/app/Instrumentation.java` | `startActivitySync`'s order (copy the intent, resolve, refuse another process, set the component) and the text of its two messages, a package standing for the process; the blocks marked in the file. Its resolution is looser (:=bug-tracker::ATL-181=: in `notes/bug-tracker.md`) |
 | `app/ContextImpl.java` | `core/java/android/app/Instrumentation.java` | the text of `checkStartActivityResult`'s messages for `START_CLASS_NOT_FOUND` and `START_INTENT_NOT_RESOLVED`; the block marked in the file |
 | `app/ContextImpl.java` | `core/java/android/app/ContextImpl.java` | `setTheme`, `getTheme` and `initializeTheme` over `mTheme` and `mThemeResource`; the null checks of `createConfigurationContext`, `createDisplayContext` and `bindService`, `createPackageContext`'s message; the blocks marked in the file |
 | `content/Context.java` | `core/java/android/content/Context.java` | the constants and the public API's signatures |
@@ -197,11 +191,9 @@ name another project.
 | `content/Context.java` | `core/java/android/app/SystemServiceRegistry.java` | the class of each service name, as `getSystemServiceName` |
 | `content/Context.java` | `core/java/android/os/HandlerExecutor.java` | `getMainExecutor`'s rejection message |
 | `atl/ATLLoadedApp.java` | `core/java/android/app/ContextImpl.java` | `enforce`'s message for the calling-or-self case |
-| `app/PendingIntent.java` | `core/java/android/app/PendingIntent.java` | `CanceledException`; the block marked in the file |
 | `app/WallpaperManager.java` | `services/core/java/com/android/server/wallpaper/WallpaperManagerService.java` | `setWallpaper`'s order (`SET_WALLPAPER`, then no write when setting has no effect) and `checkPermission`'s message |
 | `atl/ATLShell.java` | `packages/apps/Browser2`: `AndroidManifest.xml` | the MIME types of the browser's typed http(s) VIEW filter |
 | `atl/ATLShell.java` | `packages/apps/DocumentsUI`: `AndroidManifest.xml`, `src/com/android/documentsui/base/State.java`, `src/com/android/documentsui/picker/PickActivity.java`, `src/com/android/documentsui/picker/ActionHandler.java` | `atl.picker`'s filters (PickActivity's); the accepted MIME types (`initAcceptMimes`, `includeState`'s `*/*` for an intent with no type); the result Intent of a pick and its FLAG_GRANT_* flags (`onPickFinished`) |
-| `app/ProgressDialog.java` | `core/java/android/app/ProgressDialog.java` | the public API and `show`'s order of setters; the spinner style spins |
 | `widget/ImageView.java` | `core/java/android/widget/ImageView.java` | the whole file, without documentation, accessibility, view debug hooks, `isOpaque`, the pre-N stream density compatibility and `ImageDecoder` (a URI's drawable comes from `Drawable.createFromStream`); a toolkit image node shows the drawable, and `onDraw`'s body is `atlDrawContent`; the target SDK checks are asked per view |
 | `text/Editable.java` | `core/java/android/text/Editable.java` | the whole file |
 | `text/Html.java` | `core/java/android/text/Html.java` | the whole file; a missing image is an empty `ColorDrawable` |
@@ -574,6 +566,75 @@ name another project.
 | `webkit/WebView.java` | `core/java/android/webkit/WebView.java` at `android-17.0.0_r2` | the `RENDERER_PRIORITY_*` constants and `RendererPriority` |
 | `../../backends/ui/gtk/dialog.c` (under `src/`) | `core/java/com/android/internal/widget/ButtonBarLayout.java` | the buttons' order, side by side or stacked |
 | `../../backends/ui/gtk/input.c` (under `src/`) | `data/keyboards/Generic.kl` | the key codes by kernel key code, those Android's `KeyEvent` and ATL share |
+| `app/ATLActionBar.java` | `core/java/com/android/internal/app/WindowDecorActionBar.java` at `android-17.0.0_r2` | the tab and navigation logic |
+| `app/ActivityGroup.java` | `core/java/android/app/ActivityGroup.java` at `android-17.0.0_r2` | the whole file, modified: no child activities, so the group itself is the current one |
+| `app/ActivityManager.java` | `core/java/android/app/ActivityManager.java` at `android-17.0.0_r2` | the API and the info classes |
+| `app/ActivityOptions.java` | `core/java/android/app/ActivityOptions.java` at `android-17.0.0_r2` | the API |
+| `app/AlarmManager.java` | `core/java/android/app/AlarmManager.java` at `android-11.0.0_r48` | the API |
+| `app/AlertDialog.java` | `core/java/android/app/AlertDialog.java` at `android-17.0.0_r2` | the whole file, modified: the platform draws the alert, through the ui slot; AlertController.AlertParams and what is needed of AlertController (core/java/com/android/internal/app/AlertController.java) are nested here |
+| `app/AppOpsManager.java` | `core/java/android/app/AppOpsManager.java` at `android-17.0.0_r2` | the API |
+| `app/ApplicationErrorReport.java` | `core/java/android/app/ApplicationErrorReport.java` at `android-17.0.0_r2` | the whole file, modified: no receiver for reports |
+| `app/ApplicationExitInfo.java` | `core/java/android/app/ApplicationExitInfo.java` at `android-17.0.0_r2` | the public constants |
+| `app/DatePickerDialog.java` | `core/java/android/app/DatePickerDialog.java` at `android-17.0.0_r2` | the whole file, modified: no validation callback, which our DatePicker lacks |
+| `app/Dialog.java` | `core/java/android/app/Dialog.java` at `android-17.0.0_r2` | the whole file, modified: over our Window's atl members in place of WindowManager and PhoneWindow, with an optional native part |
+| `app/DownloadManager.java` | `core/java/android/app/DownloadManager.java` at `android-17.0.0_r2` | the API |
+| `app/Instrumentation.java` | `core/java/android/app/Instrumentation.java` at `android-17.0.0_r2` | the API and the waits |
+| `app/IntentService.java` | `core/java/android/app/IntentService.java` at `android-17.0.0_r2` | the whole file |
+| `app/KeyguardManager.java` | `core/java/android/app/KeyguardManager.java` at `android-17.0.0_r2` | the API |
+| `app/Notification.java` | `core/java/android/app/Notification.java` at `android-17.0.0_r2` | the constants and the API |
+| `app/NotificationChannel.java` | `core/java/android/app/NotificationChannel.java` at `android-security-10.0.0_r75` | the whole file, modified: without the XML, JSON and proto forms |
+| `app/NotificationChannelGroup.java` | `core/java/android/app/NotificationChannelGroup.java` at `android-security-10.0.0_r75` | the whole file, modified: without the XML, JSON and proto forms |
+| `app/NotificationManager.java` | `core/java/android/app/NotificationManager.java` at `android-security-10.0.0_r75` | the action constants, IMPORTANCE_* and VISIBILITY_NO_OVERRIDE |
+| `app/PendingIntent.java` | `core/java/android/app/PendingIntent.java` at `android-17.0.0_r2` | the API |
+| `app/Person.java` | `core/java/android/app/Person.java` at `android-17.0.0_r2` | the whole file, modified: a Parcel drops the icon |
+| `app/ProgressDialog.java` | `core/java/android/app/ProgressDialog.java` at `android-17.0.0_r2` | the whole file, modified: the platform draws the progress; the secondary progress and the formats are kept, not drawn |
+| `app/RemoteInput.java` | `core/java/android/app/RemoteInput.java` at `android-17.0.0_r2` | the whole file, modified: a BadParcelableException where our Parcel throws a checked exception |
+| `app/SearchManager.java` | `core/java/android/app/SearchManager.java` at `android-13.0.0_r84` | the API |
+| `app/SearchableInfo.java` | `core/java/android/app/SearchableInfo.java` at `android-17.0.0_r2` | the whole file, modified: no context of another user |
+| `app/Service.java` | `core/java/android/app/Service.java` at `android-security-10.0.0_r75` | the whole file, modified: no activity manager; startForeground posts through NotificationManager |
+| `app/SharedElementCallback.java` | `core/java/android/app/SharedElementCallback.java` at `android-7.1.2_r39` | the whole file |
+| `app/SharedPreferencesImpl.java` | `core/java/android/app/SharedPreferencesImpl.java` at `android-17.0.0_r2` | the whole file, modified: loads and writes on the calling thread, apply() without a sync; listeners run on the main looper of the app |
+| `app/StatusBarManager.java` | `core/java/android/app/StatusBarManager.java` at `android-17.0.0_r2` | the API |
+| `app/TabActivity.java` | `core/java/android/app/TabActivity.java` at `android-17.0.0_r2` | the whole file, modified: the tab host is made here, and the selected tab is not saved |
+| `app/TimePickerDialog.java` | `core/java/android/app/TimePickerDialog.java` at `android-17.0.0_r2` | the whole file, modified: no input validation or 24 hour view, which our TimePicker lacks |
+| `app/UiModeManager.java` | `core/java/android/app/UiModeManager.java` at `android-security-10.0.0_r75` | the API |
+| `app/admin/DevicePolicyManager.java` | `core/java/android/app/admin/DevicePolicyManager.java` at `android-17.0.0_r2` | the API |
+| `app/job/JobInfo.java` | `core/java/android/app/job/JobInfo.java` at `android-security-10.0.0_r75` | the whole file, modified: no Parcel form, as Intent and ClipData have none; no lower limit for the backoff; with a copy for JobScheduler |
+| `app/job/JobParameters.java` | `core/java/android/app/job/JobParameters.java` at `android-security-10.0.0_r75` | the whole file, modified: it calls the scheduler's job directly, and a Parcel carries that job |
+| `app/job/JobScheduler.java` | `core/java/android/app/job/JobScheduler.java` at `android-security-10.0.0_r75` | the API |
+| `app/job/JobService.java` | `core/java/android/app/job/JobService.java` at `android-security-10.0.0_r75` | the API |
+| `app/job/JobServiceEngine.java` | `core/java/android/app/job/JobServiceEngine.java` at `android-security-10.0.0_r75` | the API |
+| `app/job/JobWorkItem.java` | `core/java/android/app/job/JobWorkItem.java` at `android-security-10.0.0_r75` | the whole file, modified: no Parcel form, as Intent has none |
+| `app/usage/UsageStatsManager.java` | `core/java/android/app/usage/UsageStatsManager.java` at `android-17.0.0_r2` | the API |
+| `os/AsyncTask.java` | `core/java/android/os/AsyncTask.java` at `android-17.0.0_r2` | the whole file, modified: executors, default executor and handler of each app |
+| `os/BaseBundle.java` | `core/java/android/os/BaseBundle.java` at `android-11.0.0_r48` | the whole file, modified: its map is always there: no lazy form that keeps a Parcel |
+| `os/BatteryManager.java` | `core/java/android/os/BatteryManager.java` at `android-17.0.0_r2` | the whole file, modified: the constants; no battery service |
+| `os/Build.java` | `core/java/android/os/Build.java` at `android-17.0.0_r2` | the whole file, modified: one fixed device, whose properties are those of SystemProperties |
+| `os/Bundle.java` | `core/java/android/os/Bundle.java` at `android-11.0.0_r48` | the whole file, modified: over BaseBundle's map; the typed getters of 17 |
+| `os/DropBoxManager.java` | `core/java/android/os/DropBoxManager.java` at `android-17.0.0_r2` | the whole file, modified: the public API; no drop box service |
+| `os/FileObserver.java` | `core/java/android/os/FileObserver.java` at `android-17.0.0_r2` | the whole file, modified: hears no events (:=general-todo::ATL-103=:) |
+| `os/Handler.java` | `core/java/android/os/Handler.java` at `android-17.0.0_r2` | the whole file, modified: a new main Handler per call, of the calling thread's app |
+| `os/LocaleList.java` | `core/java/android/os/LocaleList.java` at `android-17.0.0_r2` | the whole file, modified: writeString for writeString8 |
+| `os/Looper.java` | `core/java/android/os/Looper.java` at `android-13.0.0_r84` | the whole file, modified: the main looper is the app's; loop() returns at the end of a main thread's dispatch; no observer, proto dumps or threshold from a system property |
+| `os/Message.java` | `core/java/android/os/Message.java` at `android-13.0.0_r84` | the whole file, modified: no proto dumps; recycle() asks for the target version of the calling thread's app |
+| `os/MessageQueue.java` | `core/java/android/os/MessageQueue.java` at `android-13.0.0_r84` | the whole file, modified: next() also returns null where a main thread's dispatch ends; no file descriptor listeners or proto dumps |
+| `os/ParcelFileDescriptor.java` | `core/java/android/os/ParcelFileDescriptor.java` at `android-17.0.0_r2` | the whole file, modified: a thread waits for the OnCloseListener; no pipe2, SOCK_CLOEXEC or SOCK_SEQPACKET; mode "w" truncates |
+| `os/Parcelable.java` | `core/java/android/os/Parcelable.java` at `android-17.0.0_r2` | the whole file, modified: describeContents and writeToParcel have default bodies |
+| `os/PersistableBundle.java` | `core/java/android/os/PersistableBundle.java` at `android-11.0.0_r48` | the whole file, modified: over BaseBundle's map; no XML form |
+| `os/ResultReceiver.java` | `core/java/android/os/ResultReceiver.java` at `android-17.0.0_r2` | the whole file |
+| `os/ServiceManager.java` | `core/java/android/os/ServiceManager.java` at `android-17.0.0_r2` | the whole file, modified: there is no system process, so no service |
+| `os/StatFs.java` | `core/java/android/os/StatFs.java` at `android-17.0.0_r2` | the whole file, modified: /data is the disk of the apps' data |
+| `os/StrictMode.java` | `core/java/android/os/StrictMode.java` at `android-17.0.0_r2` | the API |
+| `os/SystemProperties.java` | `core/java/android/os/SystemProperties.java` at `android-17.0.0_r2` | the whole file, modified: a fixed set of properties; no handles or change callbacks |
+| `os/Trace.java` | `core/java/android/os/Trace.java` at `android-17.0.0_r2` | the whole file, modified: tracing is off, and calls no native |
+| `os/TraceNameSupplier.java` | `core/java/android/os/TraceNameSupplier.java` at `android-17.0.0_r2` | the whole file |
+| `os/UserManager.java` | `core/java/android/os/UserManager.java` at `android-17.0.0_r2` | the whole file, modified: the public constants and AOSP's answers for a device with one user |
+| `os/storage/OnObbStateChangeListener.java` | `core/java/android/os/storage/OnObbStateChangeListener.java` at `android-17.0.0_r2` | the whole file |
+| `os/storage/StorageManager.java` | `core/java/android/os/storage/StorageManager.java` at `android-17.0.0_r2` | the API, the constants and convert() |
+| `os/storage/StorageVolume.java` | `core/java/android/os/storage/StorageVolume.java` at `android-17.0.0_r2` | the whole file, modified: no dump, and the documents root of the primary volume is "primary", emulated or not |
+| `os/strictmode/Violation.java` | `core/java/android/os/strictmode/Violation.java` at `android-17.0.0_r2` | the whole file |
+| `transition/TransitionUtils.java` | `core/java/android/transition/TransitionUtils.java` at `android-5.1.1_r38` | the whole file, modified: the root's local matrix is the inverse of its global one |
+| `../com/android/internal/os/IResultReceiver.java` | `core/java/com/android/internal/os/IResultReceiver.aidl` at `android-17.0.0_r2` | the generated Stub and Proxy |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 

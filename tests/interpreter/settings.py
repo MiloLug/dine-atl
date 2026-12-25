@@ -2,12 +2,13 @@
 from XML: a tap on a row's title toggles its CheckBox and saves it, and enables the switch row that depends
 on it. SliderActivity's SeekBarPreference (gtk, where SeekBar has natives) shows and saves. NotifyActivity
 (gtk) posts to desktop/fake_notifications.c on a private bus: tags keep notifications apart, a player and a plain
-notification under one id replace each other, any manager cancels."""
+notification under one id replace each other, any manager cancels, an ongoing one goes with the app, a foreground
+service's with the service, and one shows without an icon that the desktop can't read."""
 
 import re
 from pathlib import Path
 
-from scenario import Scenario, Start, activate, at, dump, expect, shows, source, touch, wait
+from scenario import Scenario, Start, activate, at, dump, ends, expect, shows, source, touch, wait
 
 WIDGETS = source("widgets")
 SETTINGS = "dev/dine/widgets/SettingsActivity"
@@ -79,6 +80,17 @@ SCENARIOS = [
         wait("^desktop: player dev.dine.widgets shown$", "^desktop: close 3$"),
         expect("notify step cancel all"),
         wait("^desktop: player dev.dine.widgets gone$", "^desktop: close 2$"),
-        expect("notify step done"),
+        expect("notify step ongoing", "desktop: notify 4 new fourth",
+               "notify step foreground", "desktop: notify 5 new fifth",
+               "notify step stop foreground", "desktop: close 5",
+               # a notification that stays is still the service's
+               "notify step foreground again", "desktop: notify 6 new fifth",
+               "notify step not foreground",
+               "notify step stop service", "desktop: close 6",
+               "notify step icon", "desktop: notify 7 new sixth icon=photo.png",
+               "notify step same icon", "desktop: notify 8 new seventh icon=photo.png",
+               "notify step xml icon", "desktop: notify 9 new eighth",
+               "notify step done", "desktop: close 4"),   # the end of the app withdraws it
+        ends(0),
     ]),
 ]

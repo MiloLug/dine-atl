@@ -3,8 +3,11 @@ package dev.dine.framework.basics;
 import android.app.job.JobInfo;
 import android.app.job.JobParameters;
 import android.app.job.JobScheduler;
+import android.app.job.JobWorkItem;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
+import android.os.Looper;
 import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 
@@ -38,7 +41,7 @@ public class JobSchedulerTest extends android.test.InstrumentationTestCase {
 	// a test that failed midway leaves no job behind for the next one
 	@Override
 	protected void tearDown() throws Exception {
-		for (int id = 1; id <= 7; id++)
+		for (int id = 1; id <= 12; id++)
 			scheduler().cancel(id);
 		barrier();
 		super.tearDown();
@@ -123,5 +126,73 @@ public class JobSchedulerTest extends android.test.InstrumentationTestCase {
 		}
 		barrier();
 		assertEquals(Arrays.asList("start", "stop"), TestJobService.events);
+	}
+
+	public void testADoneJobIsNoLongerPending() throws Exception {
+		scheduler().schedule(job(8).build());
+		assertNotNull(scheduler().getPendingJob(8));
+		barrier();
+		assertNotNull("a running job is pending", scheduler().getPendingJob(8));
+		TestJobService.instance.jobFinished(TestJobService.lastParams, false);
+		assertNull(scheduler().getPendingJob(8));
+		assertEquals(0, scheduler().getAllPendingJobs().size());
+	}
+
+	public void testOneInfoScheduledAgainStartsOnce() throws Exception {
+		JobInfo info = job(9).setMinimumLatency(100).build();
+		scheduler().schedule(info);
+		scheduler().cancel(9);
+		scheduler().schedule(info);
+		scheduler().schedule(info);
+		Thread.sleep(500);
+		barrier();
+		assertEquals(Arrays.asList("start"), TestJobService.events);
+	}
+
+	public void testEnqueuedWorkReachesOneJobInOrder() throws Exception {
+		JobInfo info = job(10).setMinimumLatency(100).build();
+		scheduler().enqueue(info, new JobWorkItem(new Intent("one")));
+		scheduler().enqueue(info, new JobWorkItem(new Intent("two")));
+		Thread.sleep(500);
+		barrier();
+		assertEquals(Arrays.asList("start"), TestJobService.events);
+		JobParameters params = TestJobService.lastParams;
+		JobWorkItem one = params.dequeueWork();
+		assertEquals("one", one.getIntent().getAction());
+		params.completeWork(one);
+		JobWorkItem two = params.dequeueWork();
+		assertEquals("two", two.getIntent().getAction());
+		assertNull(params.dequeueWork());
+		assertNotNull("work is still out", scheduler().getPendingJob(10));
+		params.completeWork(two);
+		assertNull(params.dequeueWork());
+		assertNull("the last work ends the job", scheduler().getPendingJob(10));
+	}
+
+	public void testAServiceTheManifestLacksIsRefused() throws Exception {
+		try {
+			scheduler().schedule(new JobInfo.Builder(11, new ComponentName(context(), "dev.dine.framework.basics.Missing")).build());
+			fail("scheduled a job of no service");
+		} catch (IllegalArgumentException expected) {
+		}
+	}
+
+	// an app that catches what its messages throw goes on
+	public void testAJobThatThrowsDoesntStayPending() throws Exception {
+		final RuntimeException failure = new IllegalStateException("job");
+		final Throwable[] caught = new Throwable[1];
+		TestJobService.failure = failure;
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				try {
+					scheduler().schedule(job(12).build());
+					Looper.loop();
+				} catch (Exception e) {
+					caught[0] = e;
+				}
+			}
+		});
+		assertSame(failure, caught[0]);
+		assertNull(scheduler().getPendingJob(12));
 	}
 }

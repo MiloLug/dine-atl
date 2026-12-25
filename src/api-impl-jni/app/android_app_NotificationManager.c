@@ -1,93 +1,144 @@
+// SPDX-License-Identifier: MIT
 #include <gio/gdesktopappinfo.h>
 #include <gtk/gtk.h>
 
-#include "../../shared/app.h"
 #include "../defines.h"
 #include "../util.h"
 #include "jni_calls.h"
-#include "src/backends/host/gtk/intents.h"
-
 #include "mpris-dbus.h"
+#include "src/backends/host/gtk/intents.h"
+#include "src/shared/app.h"
 
 #include "../generated_headers/android_app_NotificationManager.h"
 
-#define MPRIS_BUS_NAME_PREFIX "org.mpris.MediaPlayer2."
-#define MPRIS_OBJECT_NAME     "/org/mpris/MediaPlayer2"
+#define DEFAULT_APPLICATION_ID "com.example.demo_application" // main.c's, for an app started by path
+#define SEND_INTERVAL_MS       100
 
-/* ongoing notifications to be removed when the app is closed */
-static GHashTable *ongoing_notifications = NULL;
+extern GtkWidget *window;
+extern MediaPlayer2Player *mpris_player;
 
-/* We queue up notification updates in pending_notifications to make sure that there is at least 200ms
-   delay between consecutive updates. This prevents dynamic notification updated from arriving in wrong
-   order at the desktop environment.
-   Normally 20ms should be enough to prevent notification update order issues, but we use a 10x larger value
-   to be safe and 200ms should be more than enough as notification update interval. */
-static GHashTable *pending_notifications = NULL;
-static GMutex pending_notifications_mutex = {0};
-static GSource *send_notifcation_timer = NULL;
+/* Any thread queues, GTK's main thread sends. The queue has one entry per id, the newest state, so that a
+ * burst of updates costs the desktop one per interval. */
+static struct {
+	GMutex mutex;
+	GHashTable *unsent;  // id -> GNotification, or NULL to withdraw it
+	GHashTable *ongoing; // ids
+	guint source;
+	gint64 last_send_us; // the monotonic clock
+} queue;
 
-static gboolean send_notifcation_func(GSource *send_notifcation_timer, GSourceFunc callback, gpointer user_data)
+static char *notification_name(gpointer id)
 {
-	GApplication *app = g_application_get_default();
-	GHashTableIter iter;
-	gpointer key, value;
-	gboolean notification_sent = FALSE;
+	return g_strdup_printf("atl-notification-%d", GPOINTER_TO_INT(id));
+}
 
-	g_mutex_lock(&pending_notifications_mutex);
-	g_hash_table_iter_init(&iter, pending_notifications);
-	while (g_hash_table_iter_next(&iter, &key, &value)) {
-		char *id_string = g_strdup_printf("%d", GPOINTER_TO_INT(key));
-		if (value)
-			g_application_send_notification(app, id_string, value);
-		else
-			g_application_withdraw_notification(app, id_string);
-		g_free(id_string);
-		g_hash_table_iter_remove(&iter);
-		notification_sent = TRUE;
-	}
-	g_mutex_unlock(&pending_notifications_mutex);
+static void unref_notification(gpointer notification)
+{
+	if (notification)
+		g_object_unref(notification);
+}
 
-	if (notification_sent)
-		g_source_set_ready_time(send_notifcation_timer, g_source_get_time(send_notifcation_timer) + 200000L); // 200ms
+/* GNOME's own notification service drops what comes from an application with no .desktop file; the
+ * freedesktop one takes it. GIO reads this when the first notification makes its backend. */
+static void choose_backend(GApplication *application)
+{
+	char *desktop_id = g_strdup_printf("%s.desktop", g_application_get_application_id(application));
+	GDesktopAppInfo *info = g_desktop_app_info_new(desktop_id);
+	if (info)
+		g_object_unref(info);
 	else
-		g_source_set_ready_time(send_notifcation_timer, -1);
-
-	return G_SOURCE_CONTINUE;
-}
-static GSourceFuncs send_notifcation_funcs = {
-	.dispatch = send_notifcation_func,
-};
-static void unref_nullsafe(void *data)
-{
-	if (data)
-		g_object_unref(data);
+		g_setenv("GNOTIFICATION_BACKEND", "freedesktop", FALSE);
+	g_free(desktop_id);
 }
 
-static void queue_notification(int id, GNotification *notification)
+void remove_ongoing_notifications(void);
+
+static void send_queued(void)
 {
-	g_mutex_lock(&pending_notifications_mutex);
-	if (!pending_notifications) {
-		pending_notifications = g_hash_table_new_full(NULL, NULL, NULL, unref_nullsafe);
-		send_notifcation_timer = g_source_new(&send_notifcation_funcs, sizeof(GSource));
-		g_source_attach(send_notifcation_timer, NULL);
-		GApplication *app = g_application_get_default();
-		gchar *desktop_id = g_strdup_printf("%s.desktop", g_application_get_application_id(app));
-		GDesktopAppInfo *info = g_desktop_app_info_new(desktop_id);
-		/* Some desktop environments don't allow XDG-portal notifications without a desktop file.
-		   There is no public API to force a specific backend, so we have to set the environment variable.
-		   The GNOTIFICATION_BACKEND variable will be read by GIO the first time the notification backend is used.
-		   This method should be future proof unless the freedesktop backend is removed. */
-		if (!info)
-			setenv("GNOTIFICATION_BACKEND", "freedesktop", 0);
-		else
-			g_object_unref(info);
-		g_free(desktop_id);
-		ongoing_notifications = g_hash_table_new(NULL, NULL);
+	static bool prepared;
+	GApplication *application = g_application_get_default();
+	g_mutex_lock(&queue.mutex);
+	GHashTable *unsent = queue.unsent;
+	queue.unsent = NULL;
+	queue.last_send_us = g_get_monotonic_time();
+	g_mutex_unlock(&queue.mutex);
+	if (!unsent)
+		return;
+
+	if (!prepared) {
+		prepared = true;
+		choose_backend(application);
+		// the last moment at which the application can send
+		g_signal_connect(application, "shutdown", G_CALLBACK(remove_ongoing_notifications), NULL);
 	}
-	g_hash_table_insert(pending_notifications, GINT_TO_POINTER(id), notification);
-	g_mutex_unlock(&pending_notifications_mutex);
-	if (g_source_get_ready_time(send_notifcation_timer) == -1)
-		g_source_set_ready_time(send_notifcation_timer, 0); // immediately
+	GHashTableIter iter;
+	gpointer id, notification;
+	g_hash_table_iter_init(&iter, unsent);
+	while (g_hash_table_iter_next(&iter, &id, &notification)) {
+		char *name = notification_name(id);
+		if (notification)
+			g_application_send_notification(application, name, notification);
+		else
+			g_application_withdraw_notification(application, name);
+		g_free(name);
+	}
+	g_hash_table_unref(unsent);
+}
+
+static gboolean on_send_time(gpointer unused)
+{
+	g_mutex_lock(&queue.mutex);
+	queue.source = 0;
+	g_mutex_unlock(&queue.mutex);
+	send_queued();
+	return G_SOURCE_REMOVE;
+}
+
+/** Takes the notification over; NULL withdraws. */
+static void enqueue(int id, GNotification *notification, bool ongoing)
+{
+	g_mutex_lock(&queue.mutex);
+	if (!queue.unsent)
+		queue.unsent = g_hash_table_new_full(NULL, NULL, NULL, unref_notification);
+	if (!queue.ongoing)
+		queue.ongoing = g_hash_table_new(NULL, NULL);
+	g_hash_table_replace(queue.unsent, GINT_TO_POINTER(id), notification);
+	if (ongoing)
+		g_hash_table_add(queue.ongoing, GINT_TO_POINTER(id));
+	else
+		g_hash_table_remove(queue.ongoing, GINT_TO_POINTER(id));
+	if (!queue.source) {
+		gint64 wait_ms = SEND_INTERVAL_MS - (g_get_monotonic_time() - queue.last_send_us) / 1000;
+		queue.source = g_timeout_add(queue.last_send_us ? CLAMP(wait_ms, 0, SEND_INTERVAL_MS) : 0, on_send_time, NULL);
+	}
+	g_mutex_unlock(&queue.mutex);
+}
+
+/** On GTK's main thread. The host calls it after the application's shutdown, when nothing can be sent. */
+void remove_ongoing_notifications(void)
+{
+	GApplication *application = g_application_get_default();
+	if (!application || !g_application_get_is_registered(application))
+		return;
+	g_mutex_lock(&queue.mutex);
+	if (queue.ongoing) {
+		GHashTableIter iter;
+		gpointer id;
+		if (!queue.unsent)
+			queue.unsent = g_hash_table_new_full(NULL, NULL, NULL, unref_notification);
+		g_hash_table_iter_init(&iter, queue.ongoing);
+		while (g_hash_table_iter_next(&iter, &id, NULL))
+			g_hash_table_replace(queue.unsent, id, NULL);
+		g_hash_table_remove_all(queue.ongoing);
+	}
+	bool any = queue.unsent != NULL;
+	g_mutex_unlock(&queue.mutex);
+	if (!any)
+		return;
+	send_queued();
+	GDBusConnection *connection = g_application_get_dbus_connection(application);
+	if (connection)
+		g_dbus_connection_flush_sync(connection, NULL, NULL);
 }
 
 JNIEXPORT jlong JNICALL Java_android_app_NotificationManager_nativeInitBuilder(JNIEnv *env, jobject this)
@@ -95,134 +146,176 @@ JNIEXPORT jlong JNICALL Java_android_app_NotificationManager_nativeInitBuilder(J
 	return _INTPTR(g_notification_new(""));
 }
 
-JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeAddAction(JNIEnv *env, jobject this, jlong builder_ptr, jstring name_jstr, jint type, jobject intent)
+JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeAddAction(JNIEnv *env, jobject this, jlong builder, jstring title_jstr, jint type, jobject intent)
 {
-	GNotification *notification = _PTR(builder_ptr);
-	const char *name = "";
-	if (name_jstr)
-		name = (*env)->GetStringUTFChars(env, name_jstr, NULL);
 	const char *action = intent_actionname_from_type(type);
-	if (action)
-		g_notification_add_button_with_target_value(notification, name, action, intent_serialize(env, intent));
-	if (name_jstr)
-		(*env)->ReleaseStringUTFChars(env, name_jstr, name);
+	if (!action)
+		return;
+	char *title = jstring_to_utf8(env, title_jstr);
+	g_notification_add_button_with_target_value(_PTR(builder), title ?: "", action, intent_serialize(env, intent));
+	free(title);
 }
 
-JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowNotification(JNIEnv *env, jobject this, jlong builder_ptr, jint id, jstring title_jstr, jstring text_jstr, jstring icon_jstr, jboolean ongoing, jint type, jobject intent)
+/* The icon at path in app's APKs, copied once into its data dir; NULL when it can't be decoded (an
+ * XML drawable). Any thread. */
+static GIcon *apk_icon(struct atl_app *app, const char *path)
 {
-	GNotification *notification = _PTR(builder_ptr);
+	static GMutex mutex;
+	static GHashTable *copies; // a copy's path -> whether it can be decoded
+	char *target = g_strdup_printf("cache/notification-icons/%s", path);
+	char *copy = g_build_filename(app->data_dir, target, NULL);
+	g_mutex_lock(&mutex);
+	if (!copies)
+		copies = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+	gpointer decodes;
+	// the app may have cleared its cache since
+	if (!g_hash_table_lookup_extended(copies, copy, NULL, &decodes) || (decodes && !g_file_test(copy, G_FILE_TEST_IS_REGULAR))) {
+		extract_from_apk(app, path, target);
+		GdkTexture *texture = gdk_texture_new_from_filename(copy, NULL);
+		decodes = GINT_TO_POINTER(texture != NULL);
+		g_clear_object(&texture);
+		g_hash_table_replace(copies, g_strdup(copy), decodes);
+	}
+	g_mutex_unlock(&mutex);
+	GIcon *icon = NULL;
+	if (decodes) {
+		GFile *file = g_file_new_for_path(copy);
+		icon = g_file_icon_new(file);
+		g_object_unref(file);
+	}
+	g_free(copy);
+	g_free(target);
+	return icon;
+}
 
-	if (title_jstr) {
-		const char *title = (*env)->GetStringUTFChars(env, title_jstr, NULL);
-		g_notification_set_title(notification, title);
-		(*env)->ReleaseStringUTFChars(env, title_jstr, title);
-	}
-	if (text_jstr) {
-		const char *text = (*env)->GetStringUTFChars(env, text_jstr, NULL);
+JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowNotification(JNIEnv *env, jobject this, jobject context, jlong builder, jint id, jstring title_jstr, jstring text_jstr, jstring icon_jstr, jboolean ongoing, jint type, jobject intent)
+{
+	GNotification *notification = _PTR(builder);
+	char *title = jstring_to_utf8(env, title_jstr);
+	char *text = jstring_to_utf8(env, text_jstr);
+	char *icon_path = jstring_to_utf8(env, icon_jstr);
+
+	g_notification_set_title(notification, title ?: "");
+	if (text)
 		g_notification_set_body(notification, text);
-		(*env)->ReleaseStringUTFChars(env, text_jstr, text);
-	}
-	if (icon_jstr) {
-		const char *icon_path = (*env)->GetStringUTFChars(env, icon_jstr, NULL);
-		jobject context = jc_get_NotificationManager_context(env, this);
-		struct atl_app *app = atl_app_of(env, context);
-		(*env)->DeleteLocalRef(env, context);
-		extract_from_apk(app, icon_path, icon_path);
-		char *icon_path_full = g_strdup_printf("%s/%s", app->data_dir, icon_path);
-		GMappedFile *icon_file = g_mapped_file_new(icon_path_full, FALSE, NULL);
-		if (icon_file) {
-			GBytes *icon_bytes = g_mapped_file_get_bytes(icon_file);
-			GIcon *icon = g_bytes_icon_new(icon_bytes);
-			g_notification_set_icon(notification, icon);
-			g_object_unref(icon);
-			g_bytes_unref(icon_bytes);
-			g_mapped_file_unref(icon_file);
-		}
-		g_free(icon_path_full);
-		(*env)->ReleaseStringUTFChars(env, icon_jstr, icon_path);
+	struct atl_app *app = atl_app_of(env, context);
+	GIcon *icon = app && icon_path && *icon_path ? apk_icon(app, icon_path) : NULL;
+	if (icon) {
+		g_notification_set_icon(notification, icon);
+		g_object_unref(icon);
 	}
 	const char *action = intent_actionname_from_type(type);
 	if (action)
 		g_notification_set_default_action_and_target_value(notification, action, intent_serialize(env, intent));
-	queue_notification(id, notification);
-	if (ongoing)
-		g_hash_table_add(ongoing_notifications, GINT_TO_POINTER(id));
+	enqueue(id, notification, ongoing);
+
+	free(title);
+	free(text);
+	free(icon_path);
 }
 
 JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeCancel(JNIEnv *env, jobject this, jint id)
 {
-	queue_notification(id, NULL);
+	enqueue(id, NULL, false);
 }
 
-static void remove_ongoing_notification(gpointer key, gpointer value, gpointer user_data)
-{
-	char *id_string = g_strdup_printf("%d", GPOINTER_TO_INT(key));
-	g_application_withdraw_notification(g_application_get_default(), id_string);
-	g_free(id_string);
-}
+/* The media player on the session bus; GTK's main thread only. */
+static struct {
+	guint name;
+	MediaPlayer2 *root;
+	MediaPlayer2Player *player;
+} mpris;
 
-void remove_ongoing_notifications()
-{
-	if (ongoing_notifications)
-		g_hash_table_foreach(ongoing_notifications, remove_ongoing_notification, NULL);
-}
+struct mpris_show {
+	char *package;
+	char *identity;
+};
 
-static MediaPlayer2 *mpris = NULL;
-static int dbus_name_id = 0;
-extern MediaPlayer2Player *mpris_player;
-extern GtkWindow *window;
-
-static gboolean on_media_player_handle_raise(MediaPlayer2 *mpris, GDBusMethodInvocation *invocation, gpointer user_data)
+static gboolean on_raise(MediaPlayer2 *root, GDBusMethodInvocation *invocation, gpointer unused)
 {
-	gtk_window_present(window);
-	media_player2_complete_raise(mpris, invocation);
+	if (window)
+		gtk_window_present(GTK_WINDOW(window));
+	media_player2_complete_raise(root, invocation);
 	return TRUE;
 }
 
-static void on_bus_acquired(GDBusConnection *connection, const char *name, gpointer user_data)
+static void export_player(GDBusInterfaceSkeleton *skeleton, GDBusConnection *connection)
 {
-	g_dbus_interface_skeleton_export(G_DBUS_INTERFACE_SKELETON(mpris),
-	                                 connection, MPRIS_OBJECT_NAME, NULL);
-
-	g_dbus_interface_skeleton_export(G_DBUS_INTERFACE_SKELETON(mpris_player),
-	                                 connection, MPRIS_OBJECT_NAME, NULL);
+	GError *error = NULL;
+	if (!g_dbus_interface_skeleton_export(skeleton, connection, "/org/mpris/MediaPlayer2", &error)) {
+		fprintf(stderr, "MPRIS: %s\n", error->message);
+		g_error_free(error);
+	}
 }
 
-JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowMPRIS(JNIEnv *env, jobject this, jstring package_name_jstr, jstring identity_jstr)
+static void on_bus_acquired(GDBusConnection *connection, const char *name, gpointer unused)
 {
-	if (!mpris) {
-		mpris = media_player2_skeleton_new();
-		g_signal_connect(mpris, "handle-raise", G_CALLBACK(on_media_player_handle_raise), NULL);
+	export_player(G_DBUS_INTERFACE_SKELETON(mpris.root), connection);
+	export_player(G_DBUS_INTERFACE_SKELETON(mpris.player), connection);
+}
+
+// the bus may not have been there yet
+static void unexport_player(GDBusInterfaceSkeleton *skeleton)
+{
+	if (g_dbus_interface_skeleton_get_connection(skeleton))
+		g_dbus_interface_skeleton_unexport(skeleton);
+}
+
+static gboolean hide_mpris(gpointer unused)
+{
+	if (!mpris.name)
+		return G_SOURCE_REMOVE;
+	g_bus_unown_name(mpris.name);
+	mpris.name = 0;
+	unexport_player(G_DBUS_INTERFACE_SKELETON(mpris.root));
+	unexport_player(G_DBUS_INTERFACE_SKELETON(mpris.player));
+	g_clear_object(&mpris.root);
+	g_clear_object(&mpris.player);
+	return G_SOURCE_REMOVE;
+}
+
+static gboolean show_mpris(gpointer data)
+{
+	struct mpris_show *show = data;
+	hide_mpris(NULL);
+	if (!mpris_player) { // no MediaSession: nothing to control
+		fprintf(stderr, "MPRIS: a media notification without a MediaSession isn't shown\n");
+		return G_SOURCE_REMOVE;
 	}
-	const char *package_name = NULL;
-	const char *app_id = g_application_get_application_id(G_APPLICATION(gtk_window_get_application(window)));
-	if ((app_id == NULL || strcmp(app_id, "com.example.demo_application") == 0) && package_name_jstr) {
-		// fall back to package name
-		app_id = package_name = (*env)->GetStringUTFChars(env, package_name_jstr, NULL);
-	}
-	if (!dbus_name_id) {
-		gchar *bus_name = g_strdup_printf("%s%s", MPRIS_BUS_NAME_PREFIX, app_id);
-		dbus_name_id = g_bus_own_name(G_BUS_TYPE_SESSION, bus_name, G_BUS_NAME_OWNER_FLAGS_NONE,
-		                              on_bus_acquired, NULL, NULL, mpris, NULL);
-		g_free(bus_name);
-	}
-	media_player2_set_can_raise(mpris, TRUE);
-	media_player2_set_desktop_entry(mpris, app_id);
-	if (package_name) {
-		(*env)->ReleaseStringUTFChars(env, package_name_jstr, package_name);
-	}
-	if (identity_jstr) {
-		const char *identity = (*env)->GetStringUTFChars(env, identity_jstr, NULL);
-		media_player2_set_identity(mpris, identity);
-		(*env)->ReleaseStringUTFChars(env, identity_jstr, identity);
-	}
+
+	const char *application_id = g_application_get_application_id(g_application_get_default());
+	if (!application_id || !strcmp(application_id, DEFAULT_APPLICATION_ID))
+		application_id = show->package;
+	mpris.root = media_player2_skeleton_new();
+	media_player2_set_can_raise(mpris.root, TRUE);
+	media_player2_set_identity(mpris.root, show->identity ?: application_id);
+	media_player2_set_desktop_entry(mpris.root, application_id);
+	g_signal_connect(mpris.root, "handle-raise", G_CALLBACK(on_raise), NULL);
+	mpris.player = g_object_ref(mpris_player);
+
+	char *name = g_strdup_printf("org.mpris.MediaPlayer2.%s", application_id);
+	mpris.name = g_bus_own_name(G_BUS_TYPE_SESSION, name, G_BUS_NAME_OWNER_FLAGS_NONE, on_bus_acquired, NULL, NULL, NULL, NULL);
+	g_free(name);
+	return G_SOURCE_REMOVE;
+}
+
+static void free_mpris_show(gpointer data)
+{
+	struct mpris_show *show = data;
+	free(show->package);
+	free(show->identity);
+	g_free(show);
+}
+
+JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowMPRIS(JNIEnv *env, jobject this, jstring package_jstr, jstring identity_jstr)
+{
+	struct mpris_show *show = g_new(struct mpris_show, 1);
+	show->package = jstring_to_utf8(env, package_jstr);
+	show->identity = jstring_to_utf8(env, identity_jstr);
+	g_idle_add_full(G_PRIORITY_DEFAULT, show_mpris, show, free_mpris_show);
 }
 
 JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeCancelMPRIS(JNIEnv *env, jobject this)
 {
-	if (dbus_name_id) {
-		g_dbus_interface_skeleton_unexport(G_DBUS_INTERFACE_SKELETON(mpris));
-		g_dbus_interface_skeleton_unexport(G_DBUS_INTERFACE_SKELETON(mpris_player));
-		g_clear_handle_id(&dbus_name_id, g_bus_unown_name);
-	}
+	g_idle_add_full(G_PRIORITY_DEFAULT, hide_mpris, NULL, NULL);
 }

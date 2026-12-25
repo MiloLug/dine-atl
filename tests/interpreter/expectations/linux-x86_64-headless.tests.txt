@@ -122,3 +122,4 @@ windows:state-480
 windows:toast
 keyboard:dialogmodes
 keyboard:modes
+dialog:replaced

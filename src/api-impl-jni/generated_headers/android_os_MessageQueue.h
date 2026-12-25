@@ -7,6 +7,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_os_MessageQueue_DEBUG
+#define android_os_MessageQueue_DEBUG 0L
 /*
  * Class:     android_os_MessageQueue
  * Method:    nativeInit
@@ -26,10 +28,10 @@ JNIEXPORT void JNICALL Java_android_os_MessageQueue_nativeDestroy
 /*
  * Class:     android_os_MessageQueue
  * Method:    nativePollOnce
- * Signature: (JI)Z
+ * Signature: (JIZ)Z
  */
 JNIEXPORT jboolean JNICALL Java_android_os_MessageQueue_nativePollOnce
-  (JNIEnv *, jclass, jlong, jint);
+  (JNIEnv *, jclass, jlong, jint, jboolean);
 
 /*
  * Class:     android_os_MessageQueue
@@ -41,10 +43,10 @@ JNIEXPORT void JNICALL Java_android_os_MessageQueue_nativeWake
 
 /*
  * Class:     android_os_MessageQueue
- * Method:    nativeIsIdling
+ * Method:    nativeIsPolling
  * Signature: (J)Z
  */
-JNIEXPORT jboolean JNICALL Java_android_os_MessageQueue_nativeIsIdling
+JNIEXPORT jboolean JNICALL Java_android_os_MessageQueue_nativeIsPolling
   (JNIEnv *, jclass, jlong);
 
 #ifdef __cplusplus

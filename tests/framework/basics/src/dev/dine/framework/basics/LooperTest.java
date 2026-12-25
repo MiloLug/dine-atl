@@ -1,5 +1,6 @@
 package dev.dine.framework.basics;
 
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Canvas;
@@ -107,5 +108,25 @@ public class LooperTest extends android.test.InstrumentationTestCase {
 			}
 		});
 		assertTrue("messages held up by a view that invalidates in onDraw", done);
+	}
+
+	// a dialog's own loop: what is due in it runs, also while the toolkit waits for its turn
+	public void testANestedLoopRunsWhatIsDue() throws Exception {
+		final NotificationManager manager = (NotificationManager)getInstrumentation().getTargetContext().getSystemService(Context.NOTIFICATION_SERVICE);
+		final AtomicBoolean ran = new AtomicBoolean();
+		final AtomicBoolean ranInside = new AtomicBoolean();
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				manager.cancel(12345); // on gtk a source of its main loop, ready at once
+				new Handler().post(new Runnable() {
+					public void run() {
+						ran.set(true);
+					}
+				});
+				Looper.loop();
+				ranInside.set(ran.get());
+			}
+		});
+		assertTrue(ranInside.get());
 	}
 }

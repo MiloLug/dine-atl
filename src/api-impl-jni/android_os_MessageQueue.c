@@ -1,85 +1,74 @@
-#include "defines.h"
-#include "util.h"
-#include "jni_calls.h"
-
-#include <stdbool.h>
-#include <stdint.h>
+/* SPDX-License-Identifier: MIT */
 #include <stdlib.h>
 
-#include "generated_headers/android_os_MessageQueue.h"
 #include "src/slots/loop.h"
+#include "jni_calls.h"
 
-struct native_message_queue {
-	struct loop_main *main; // an Android main thread's, whose loop belongs to the platform
-	struct loop_worker *worker; // any other thread's
-	bool polled; // main: the running dispatch made its first poll
+#include "defines.h"
+#include "util.h"
+#include "generated_headers/android_os_MessageQueue.h"
+
+/* One of the two is set. The platform owns a main loop. */
+struct message_queue {
+	struct loop_main *main;
+	struct loop_worker *worker;
 };
+
+JNIEXPORT jlong JNICALL Java_android_os_MessageQueue_nativeInit(JNIEnv *env, jclass class)
+{
+	struct message_queue *queue = calloc(1, sizeof(*queue));
+	if (!queue) {
+		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_OutOfMemoryError), NULL);
+		return 0;
+	}
+	queue->main = loop_main_current();
+	if (!queue->main)
+		queue->worker = loop_worker_new();
+	return _INTPTR(queue);
+}
+
+JNIEXPORT void JNICALL Java_android_os_MessageQueue_nativeDestroy(JNIEnv *env, jclass class, jlong ptr)
+{
+	struct message_queue *queue = _PTR(ptr);
+	if (queue->worker)
+		loop_worker_free(queue->worker);
+	free(queue);
+}
+
+JNIEXPORT jboolean JNICALL Java_android_os_MessageQueue_nativePollOnce(JNIEnv *env, jclass class, jlong ptr, jint timeout_ms,
+                                                                       jboolean may_give_way)
+{
+	struct message_queue *queue = _PTR(ptr);
+	if (queue->worker) {
+		loop_worker_poll(queue->worker, timeout_ms);
+		return JNI_FALSE;
+	}
+	if (timeout_ms == 0)
+		return may_give_way && loop_main_yield(queue->main);
+	if (timeout_ms > 0)
+		loop_main_schedule(queue->main, timeout_ms);
+	return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL Java_android_os_MessageQueue_nativeWake(JNIEnv *env, jclass class, jlong ptr)
+{
+	struct message_queue *queue = _PTR(ptr);
+	if (queue->main)
+		loop_main_wake(queue->main);
+	else
+		loop_worker_wake(queue->worker);
+}
+
+JNIEXPORT jboolean JNICALL Java_android_os_MessageQueue_nativeIsPolling(JNIEnv *env, jclass class, jlong ptr)
+{
+	struct message_queue *queue = _PTR(ptr);
+	return queue->worker && loop_worker_is_idling(queue->worker);
+}
 
 struct loop_main *prepare_main_looper(JNIEnv *env)
 {
 	struct loop_main *loop = loop_main_prepare();
-
 	jc_Looper_prepareMainLooper(env);
 	exit_on_exception(env);
 	return loop;
-}
-
-JNIEXPORT jlong JNICALL Java_android_os_MessageQueue_nativeInit(JNIEnv *env, jclass this)
-{
-	struct native_message_queue *message_queue = calloc(1, sizeof(struct native_message_queue));
-
-	message_queue->main = loop_main_current();
-	message_queue->worker = message_queue->main ? NULL : loop_worker_new();
-
-	return _INTPTR(message_queue);
-}
-
-JNIEXPORT void JNICALL Java_android_os_MessageQueue_nativeDestroy(JNIEnv *env, jclass this, jlong ptr)
-{
-	struct native_message_queue *message_queue = _PTR(ptr);
-
-	if (message_queue->worker)
-		loop_worker_free(message_queue->worker);
-	free(message_queue);
-}
-
-JNIEXPORT jboolean JNICALL Java_android_os_MessageQueue_nativePollOnce(JNIEnv *env, jclass this, jlong ptr, jint timeout_millis)
-{
-	struct native_message_queue *message_queue = _PTR(ptr);
-
-	if (!message_queue->worker) {
-		if (!timeout_millis) {
-			/* Android polls between any two messages. Here the loop's own work (layout, frames,
-			 * input) gets its turn after each message; a dispatch's first poll goes on to the
-			 * messages, so that work can't hold them up either. */
-			if (!message_queue->polled || !loop_main_yield(message_queue->main)) {
-				message_queue->polled = true;
-				return false;
-			}
-		} else if (timeout_millis != -1) { // -1 means no more messages
-			loop_main_schedule(message_queue->main, timeout_millis);
-		}
-		message_queue->polled = false;
-		return true; // indicate that java side should return to block in the platform loop
-	}
-
-	loop_worker_poll(message_queue->worker, timeout_millis);
-	return false;
-}
-
-JNIEXPORT void JNICALL Java_android_os_MessageQueue_nativeWake(JNIEnv *env, jclass this, jlong ptr)
-{
-	struct native_message_queue *message_queue = _PTR(ptr);
-
-	if (message_queue->worker)
-		loop_worker_wake(message_queue->worker);
-	else
-		loop_main_wake(message_queue->main);
-}
-
-JNIEXPORT jboolean JNICALL Java_android_os_MessageQueue_nativeIsIdling(JNIEnv *env, jclass this, jlong ptr)
-{
-	struct native_message_queue *message_queue = _PTR(ptr);
-
-	return message_queue->worker && loop_worker_is_idling(message_queue->worker);
 }

@@ -12,15 +12,22 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/os/AsyncTask.java at android-17.0.0_r2, modified: executors, default executor and handler of
+ * each app.
  */
 
 package android.os;
 
+import android.annotation.Hide;
+import android.annotation.Nullable;
+import android.annotation.WorkerThread;
 import android.atl.ATLLoadedApp;
+import android.compat.annotation.UnsupportedAppUsage;
+
 import java.util.ArrayDeque;
-import java.util.IdentityHashMap;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
@@ -38,15 +45,17 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * <p>AsyncTask enables proper and easy use of the UI thread. This class allows to
- * perform background operations and publish results on the UI thread without
- * having to manipulate threads and/or handlers.</p>
+ * <p>AsyncTask was intended to enable proper and easy use of the UI thread. However, the most
+ * common use case was for integrating into UI, and that would cause Context leaks, missed
+ * callbacks, or crashes on configuration changes. It also has inconsistent behavior on different
+ * versions of the platform, swallows exceptions from {@code doInBackground}, and does not provide
+ * much utility over using {@link Executor}s directly.</p>
  *
  * <p>AsyncTask is designed to be a helper class around {@link Thread} and {@link Handler}
  * and does not constitute a generic threading framework. AsyncTasks should ideally be
  * used for short operations (a few seconds at the most.) If you need to keep threads
  * running for long periods of time, it is highly recommended you use the various APIs
- * provided by the <code>java.util.concurrent</code> pacakge such as {@link Executor},
+ * provided by the <code>java.util.concurrent</code> package such as {@link Executor},
  * {@link ThreadPoolExecutor} and {@link FutureTask}.</p>
  *
  * <p>An asynchronous task is defined by a computation that runs on a background thread and
@@ -58,7 +67,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <div class="special reference">
  * <h3>Developer Guides</h3>
  * <p>For more information about using tasks and threads, read the
- * <a href="{@docRoot}guide/topics/fundamentals/processes-and-threads.html">Processes and
+ * <a href="{@docRoot}guide/components/processes-and-threads.html">Processes and
  * Threads</a> developer guide.</p>
  * </div>
  *
@@ -73,7 +82,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  *     protected Long doInBackground(URL... urls) {
  *         int count = urls.length;
  *         long totalSize = 0;
- *         for (int i = 0; i < count; i++) {
+ *         for (int i = 0; i &lt; count; i++) {
  *             totalSize += Downloader.downloadFile(urls[i]);
  *             publishProgress((int) ((i / (float) count) * 100));
  *             // Escape early if cancel() is called
@@ -136,7 +145,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  *     computation finishes. The result of the background computation is passed to
  *     this step as a parameter.</li>
  * </ol>
- *
+ * 
  * <h2>Cancelling a task</h2>
  * <p>A task can be cancelled at any time by invoking {@link #cancel(boolean)}. Invoking
  * this method will cause subsequent calls to {@link #isCancelled()} to return true.
@@ -161,13 +170,22 @@ import java.util.concurrent.atomic.AtomicInteger;
  * </ul>
  *
  * <h2>Memory observability</h2>
- * <p>AsyncTask guarantees that all callback calls are synchronized in such a way that the following
- * operations are safe without explicit synchronizations.</p>
+ * <p>AsyncTask guarantees that all callback calls are synchronized to ensure the following
+ * without explicit synchronizations.</p>
  * <ul>
- *     <li>Set member fields in the constructor or {@link #onPreExecute}, and refer to them
- *     in {@link #doInBackground}.
- *     <li>Set member fields in {@link #doInBackground}, and refer to them in
- *     {@link #onProgressUpdate} and {@link #onPostExecute}.
+ *     <li>The memory effects of {@link #onPreExecute}, and anything else
+ *     executed before the call to {@link #execute}, including the construction
+ *     of the AsyncTask object, are visible to {@link #doInBackground}.
+ *     <li>The memory effects of {@link #doInBackground} are visible to
+ *     {@link #onPostExecute}.
+ *     <li>Any memory effects of {@link #doInBackground} preceding a call
+ *     to {@link #publishProgress} are visible to the corresponding
+ *     {@link #onProgressUpdate} call. (But {@link #doInBackground} continues to
+ *     run, and care needs to be taken that later updates in {@link #doInBackground}
+ *     do not interfere with an in-progress {@link #onProgressUpdate} call.)
+ *     <li>Any memory effects preceding a call to {@link #cancel} are visible
+ *     after a call to {@link #isCancelled} that returns true as a result, or
+ *     during and after a resulting call to {@link #onCancelled}.
  * </ul>
  *
  * <h2>Order of execution</h2>
@@ -179,581 +197,779 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>If you truly want parallel execution, you can invoke
  * {@link #executeOnExecutor(java.util.concurrent.Executor, Object[])} with
  * {@link #THREAD_POOL_EXECUTOR}.</p>
+ *
+ * @deprecated Use the standard <code>java.util.concurrent</code> or
+ *   <a href="https://developer.android.com/topic/libraries/architecture/coroutines">
+ *   Kotlin concurrency utilities</a> instead.
  */
+@Deprecated
 public abstract class AsyncTask<Params, Progress, Result> {
-	private static final String LOG_TAG = "AsyncTask";
+    private static final String LOG_TAG = "AsyncTask";
 
-	private static final int CPU_COUNT = Runtime.getRuntime().availableProcessors();
-	private static final int CORE_POOL_SIZE = CPU_COUNT + 1;
-	private static final int MAXIMUM_POOL_SIZE = CPU_COUNT * 2 + 1;
-	private static final int KEEP_ALIVE = 1;
+    // We keep only a single pool thread around all the time.
+    // We let the pool grow to a fairly large number of threads if necessary,
+    // but let them time out quickly. In the unlikely case that we run out of threads,
+    // we fall back to a simple unbounded-queue executor.
+    // This combination ensures that:
+    // 1. We normally keep few threads (1) around.
+    // 2. We queue only after launching a significantly larger, but still bounded, set of threads.
+    // 3. We keep the total number of threads bounded, but still allow an unbounded set
+    //    of tasks to be queued.
+    private static final int CORE_POOL_SIZE = 1;
+    private static final int MAXIMUM_POOL_SIZE = 20;
+    private static final int BACKUP_POOL_SIZE = 5;
+    private static final int KEEP_ALIVE_SECONDS = 3;
 
-	/* Each app has its own pool, serial executor and default executor, so its tasks run on threads
-	 * of its own; the static executors forward to the calling thread's app's. */
-	private static final class AppExecutors {
-		final ThreadPoolExecutor pool;
-		final SerialExecutor serial;
-		volatile Executor defaultExecutor;
+    /** An entry stays with the VM, as the app's native record does, which holds the app too. */
+    private static final HashMap<ATLLoadedApp, AppExecutors> sExecutors = new HashMap<>();
 
-		AppExecutors(final ATLLoadedApp app) {
-			ThreadFactory factory = new ThreadFactory() {
-				private final AtomicInteger mCount = new AtomicInteger(1);
+    /** The pool, the serial queue, the default executor and the handler of one app. */
+    private static final class AppExecutors implements ThreadFactory, RejectedExecutionHandler {
+        private final ThreadGroup mGroup;
+        private final AtomicInteger mCount = new AtomicInteger(1);
+        // Used only for rejected executions; guarded by this.
+        private ThreadPoolExecutor mBackupPool;
+        final ThreadPoolExecutor mPool;
+        final Executor mSerial;
+        volatile Executor mDefault;
+        final Handler mHandler;
 
-				public Thread newThread(Runnable r) {
-					return new Thread(app.group, r, "AsyncTask #" + mCount.getAndIncrement());
-				}
-			};
-			pool = new ThreadPoolExecutor(CORE_POOL_SIZE, MAXIMUM_POOL_SIZE, KEEP_ALIVE, TimeUnit.SECONDS,
-			                              new LinkedBlockingQueue<Runnable>(128), factory);
-			serial = new SerialExecutor(pool);
-			defaultExecutor = serial;
-		}
-	}
+        AppExecutors(ATLLoadedApp app) {
+            mGroup = app.group;
+            mPool = new ThreadPoolExecutor(CORE_POOL_SIZE, MAXIMUM_POOL_SIZE, KEEP_ALIVE_SECONDS,
+                    TimeUnit.SECONDS, new SynchronousQueue<Runnable>(), this, this);
+            mSerial = new SerialExecutor(mPool);
+            mDefault = SERIAL_EXECUTOR;
+            mHandler = new InternalHandler(app.main_looper);
+        }
 
-	private static final Map<ATLLoadedApp, AppExecutors> sAppExecutors = new IdentityHashMap<>();
+        /** The group tells which app a thread belongs to, whichever thread starts it. */
+        @Override
+        public Thread newThread(Runnable r) {
+            return new Thread(mGroup, r, "AsyncTask #" + mCount.getAndIncrement());
+        }
 
-	private static AppExecutors appExecutors() {
-		ATLLoadedApp app = ATLLoadedApp.ofCurrentThread();
-		if (app == null)
-			throw new IllegalStateException("AsyncTask used on a thread of no app");
-		synchronized (sAppExecutors) {
-			AppExecutors executors = sAppExecutors.get(app);
-			if (executors == null) {
-				executors = new AppExecutors(app);
-				sAppExecutors.put(app, executors);
-			}
-			return executors;
-		}
-	}
+        @Override
+        public void rejectedExecution(Runnable r, ThreadPoolExecutor e) {
+            android.util.Log.w(LOG_TAG, "Exceeded ThreadPoolExecutor pool size");
+            // As a last ditch fallback, run it on an executor with an unbounded queue.
+            // Create this executor lazily, hopefully almost never.
+            synchronized (this) {
+                if (mBackupPool == null) {
+                    mBackupPool = new ThreadPoolExecutor(BACKUP_POOL_SIZE, BACKUP_POOL_SIZE,
+                            KEEP_ALIVE_SECONDS, TimeUnit.SECONDS,
+                            new LinkedBlockingQueue<Runnable>(), (ThreadFactory) this);
+                    mBackupPool.allowCoreThreadTimeOut(true);
+                }
+            }
+            mBackupPool.execute(r);
+        }
+    }
 
-	/**
-	 * An {@link Executor} that can be used to execute tasks in parallel.
-	 */
-	public static final Executor THREAD_POOL_EXECUTOR = new AppPoolExecutor();
+    private static AppExecutors executors() {
+        ATLLoadedApp app = ATLLoadedApp.ofCurrentThreadOrThrow();
+        synchronized (sExecutors) {
+            AppExecutors executors = sExecutors.get(app);
+            if (executors == null) {
+                executors = new AppExecutors(app);
+                sExecutors.put(app, executors);
+            }
+            return executors;
+        }
+    }
 
-	/**
-	 * An {@link Executor} that executes tasks one at a time in serial
-	 * order.  This serialization is global to a particular process.
-	 */
-	public static final Executor SERIAL_EXECUTOR = new Executor() {
-		public void execute(Runnable r) {
-			appExecutors().serial.execute(r);
-		}
-	};
+    /**
+     * An {@link Executor} that can be used to execute tasks in parallel. It serves the calling
+     * thread's app; apps cast it to ThreadPoolExecutor to resize the pool.
+     *
+     * @deprecated Globally sharing a single thread pool generally results in suboptimal thread
+     * grouping. Consider using your own thread pool or java.util.concurrent.Executors.
+     */
+    @Deprecated
+    public static final Executor THREAD_POOL_EXECUTOR = new AppPoolExecutor();
 
-	private static final int MESSAGE_POST_RESULT = 0x1;
-	private static final int MESSAGE_POST_PROGRESS = 0x2;
+    /**
+     * An {@link Executor} that executes tasks one at a time in serial order. This serialization is
+     * global to the calling thread's app.
+     *
+     * @deprecated Globally serializing tasks results in excessive queuing for unrelated operations.
+     */
+    @Deprecated
+    public static final Executor SERIAL_EXECUTOR = r -> executors().mSerial.execute(r);
 
-	private final InternalHandler mHandler; // on the main looper of the app that made the task
-	private final WorkerRunnable<Params, Result> mWorker;
-	private final FutureTask<Result> mFuture;
+    /** Every public method goes to the pool of the calling thread's app; its own never runs. */
+    private static final class AppPoolExecutor extends ThreadPoolExecutor {
+        AppPoolExecutor() {
+            super(0, 1, 0, TimeUnit.SECONDS, new SynchronousQueue<Runnable>());
+        }
 
-	private volatile Status mStatus = Status.PENDING;
+        @Override
+        public void execute(Runnable command) {
+            executors().mPool.execute(command);
+        }
 
-	private final AtomicBoolean mCancelled = new AtomicBoolean();
-	private final AtomicBoolean mTaskInvoked = new AtomicBoolean();
+        @Override
+        public void shutdown() {
+            executors().mPool.shutdown();
+        }
 
-	private static class SerialExecutor implements Executor {
-		final ArrayDeque<Runnable> mTasks = new ArrayDeque<Runnable>();
-		final Executor mPool;
-		Runnable mActive;
+        @Override
+        public List<Runnable> shutdownNow() {
+            return executors().mPool.shutdownNow();
+        }
 
-		SerialExecutor(Executor pool) {
-			mPool = pool;
-		}
+        @Override
+        public boolean isShutdown() {
+            return executors().mPool.isShutdown();
+        }
 
-		public synchronized void execute(final Runnable r) {
-			mTasks.offer(new Runnable() {
-				public void run() {
-					try {
-						r.run();
-					} finally {
-						scheduleNext();
-					}
-				}
-			});
-			if (mActive == null) {
-				scheduleNext();
-			}
-		}
+        @Override
+        public boolean isTerminating() {
+            return executors().mPool.isTerminating();
+        }
 
-		protected synchronized void scheduleNext() {
-			if ((mActive = mTasks.poll()) != null) {
-				mPool.execute(mActive);
-			}
-		}
-	}
+        @Override
+        public boolean isTerminated() {
+            return executors().mPool.isTerminated();
+        }
 
-	/**
-	 * Indicates the current status of the task. Each status will be set only once
-	 * during the lifetime of a task.
-	 */
-	public enum Status {
-		/**
-		 * Indicates that the task has not been executed yet.
-		 */
-		PENDING,
-		/**
-		 * Indicates that the task is running.
-		 */
-		RUNNING,
-		/**
-		 * Indicates that {@link AsyncTask#onPostExecute} has finished.
-		 */
-		FINISHED,
-	}
+        @Override
+        public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
+            return executors().mPool.awaitTermination(timeout, unit);
+        }
 
-	/**
-	 * @hide
-	 */
-	public static void setDefaultExecutor(Executor exec) {
-		appExecutors().defaultExecutor = exec;
-	}
+        @Override
+        public void setThreadFactory(ThreadFactory factory) {
+            executors().mPool.setThreadFactory(factory);
+        }
 
-	/**
-	 * Creates a new asynchronous task. This constructor must be invoked on the UI thread.
-	 */
-	public AsyncTask() {
-		mHandler = new InternalHandler();
-		mWorker = new WorkerRunnable<Params, Result>() {
-			public Result call() throws Exception {
-				mTaskInvoked.set(true);
+        @Override
+        public ThreadFactory getThreadFactory() {
+            return executors().mPool.getThreadFactory();
+        }
 
-				Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
-				// noinspection unchecked
-				return postResult(doInBackground(mParams));
-			}
-		};
+        @Override
+        public void setRejectedExecutionHandler(RejectedExecutionHandler handler) {
+            executors().mPool.setRejectedExecutionHandler(handler);
+        }
 
-		mFuture = new FutureTask<Result>(mWorker) {
-			@Override
-			protected void done() {
-				try {
-					postResultIfNotInvoked(get());
-				} catch (InterruptedException e) {
-					android.util.Log.w(LOG_TAG, e);
-				} catch (ExecutionException e) {
-					throw new RuntimeException("An error occured while executing doInBackground()",
-					                           e.getCause());
-				} catch (CancellationException e) {
-					postResultIfNotInvoked(null);
-				}
-			}
-		};
-	}
+        @Override
+        public RejectedExecutionHandler getRejectedExecutionHandler() {
+            return executors().mPool.getRejectedExecutionHandler();
+        }
 
-	private void postResultIfNotInvoked(Result result) {
-		final boolean wasTaskInvoked = mTaskInvoked.get();
-		if (!wasTaskInvoked) {
-			postResult(result);
-		}
-	}
+        @Override
+        public void setCorePoolSize(int size) {
+            executors().mPool.setCorePoolSize(size);
+        }
 
-	private Result postResult(Result result) {
-		@SuppressWarnings("unchecked")
-		Message message = mHandler.obtainMessage(MESSAGE_POST_RESULT,
-		                                         new AsyncTaskResult<Result>(this, result));
-		message.sendToTarget();
-		return result;
-	}
+        @Override
+        public int getCorePoolSize() {
+            return executors().mPool.getCorePoolSize();
+        }
 
-	/**
-	 * Returns the current status of this task.
-	 *
-	 * @return The current status.
-	 */
-	public final Status getStatus() {
-		return mStatus;
-	}
+        @Override
+        public boolean prestartCoreThread() {
+            return executors().mPool.prestartCoreThread();
+        }
 
-	/**
-	 * Override this method to perform a computation on a background thread. The
-	 * specified parameters are the parameters passed to {@link #execute}
-	 * by the caller of this task.
-	 *
-	 * This method can call {@link #publishProgress} to publish updates
-	 * on the UI thread.
-	 *
-	 * @param params The parameters of the task.
-	 *
-	 * @return A result, defined by the subclass of this task.
-	 *
-	 * @see #onPreExecute()
-	 * @see #onPostExecute
-	 * @see #publishProgress
-	 */
-	protected abstract Result doInBackground(Params... params);
+        @Override
+        public int prestartAllCoreThreads() {
+            return executors().mPool.prestartAllCoreThreads();
+        }
 
-	/**
-	 * Runs on the UI thread before {@link #doInBackground}.
-	 *
-	 * @see #onPostExecute
-	 * @see #doInBackground
-	 */
-	protected void onPreExecute() {
-	}
+        @Override
+        public boolean allowsCoreThreadTimeOut() {
+            return executors().mPool.allowsCoreThreadTimeOut();
+        }
 
-	/**
-	 * <p>Runs on the UI thread after {@link #doInBackground}. The
-	 * specified result is the value returned by {@link #doInBackground}.</p>
-	 *
-	 * <p>This method won't be invoked if the task was cancelled.</p>
-	 *
-	 * @param result The result of the operation computed by {@link #doInBackground}.
-	 *
-	 * @see #onPreExecute
-	 * @see #doInBackground
-	 * @see #onCancelled(Object)
-	 */
-	@SuppressWarnings({"UnusedDeclaration"})
-	protected void onPostExecute(Result result) {
-	}
+        @Override
+        public void allowCoreThreadTimeOut(boolean value) {
+            executors().mPool.allowCoreThreadTimeOut(value);
+        }
 
-	/**
-	 * Runs on the UI thread after {@link #publishProgress} is invoked.
-	 * The specified values are the values passed to {@link #publishProgress}.
-	 *
-	 * @param values The values indicating progress.
-	 *
-	 * @see #publishProgress
-	 * @see #doInBackground
-	 */
-	@SuppressWarnings({"UnusedDeclaration"})
-	protected void onProgressUpdate(Progress... values) {
-	}
+        @Override
+        public void setMaximumPoolSize(int size) {
+            executors().mPool.setMaximumPoolSize(size);
+        }
 
-	/**
-	 * <p>Runs on the UI thread after {@link #cancel(boolean)} is invoked and
-	 * {@link #doInBackground(Object[])} has finished.</p>
-	 *
-	 * <p>The default implementation simply invokes {@link #onCancelled()} and
-	 * ignores the result. If you write your own implementation, do not call
-	 * <code>super.onCancelled(result)</code>.</p>
-	 *
-	 * @param result The result, if any, computed in
-	 *               {@link #doInBackground(Object[])}, can be null
-	 *
-	 * @see #cancel(boolean)
-	 * @see #isCancelled()
-	 */
-	@SuppressWarnings({"UnusedParameters"})
-	protected void onCancelled(Result result) {
-		onCancelled();
-	}
+        @Override
+        public int getMaximumPoolSize() {
+            return executors().mPool.getMaximumPoolSize();
+        }
 
-	/**
-	 * <p>Applications should preferably override {@link #onCancelled(Object)}.
-	 * This method is invoked by the default implementation of
-	 * {@link #onCancelled(Object)}.</p>
-	 *
-	 * <p>Runs on the UI thread after {@link #cancel(boolean)} is invoked and
-	 * {@link #doInBackground(Object[])} has finished.</p>
-	 *
-	 * @see #onCancelled(Object)
-	 * @see #cancel(boolean)
-	 * @see #isCancelled()
-	 */
-	protected void onCancelled() {
-	}
+        @Override
+        public void setKeepAliveTime(long time, TimeUnit unit) {
+            executors().mPool.setKeepAliveTime(time, unit);
+        }
 
-	/**
-	 * Returns <tt>true</tt> if this task was cancelled before it completed
-	 * normally. If you are calling {@link #cancel(boolean)} on the task,
-	 * the value returned by this method should be checked periodically from
-	 * {@link #doInBackground(Object[])} to end the task as soon as possible.
-	 *
-	 * @return <tt>true</tt> if task was cancelled before it completed
-	 *
-	 * @see #cancel(boolean)
-	 */
-	public final boolean isCancelled() {
-		return mCancelled.get();
-	}
+        @Override
+        public long getKeepAliveTime(TimeUnit unit) {
+            return executors().mPool.getKeepAliveTime(unit);
+        }
 
-	/**
-	 * <p>Attempts to cancel execution of this task.  This attempt will
-	 * fail if the task has already completed, already been cancelled,
-	 * or could not be cancelled for some other reason. If successful,
-	 * and this task has not started when <tt>cancel</tt> is called,
-	 * this task should never run. If the task has already started,
-	 * then the <tt>mayInterruptIfRunning</tt> parameter determines
-	 * whether the thread executing this task should be interrupted in
-	 * an attempt to stop the task.</p>
-	 *
-	 * <p>Calling this method will result in {@link #onCancelled(Object)} being
-	 * invoked on the UI thread after {@link #doInBackground(Object[])}
-	 * returns. Calling this method guarantees that {@link #onPostExecute(Object)}
-	 * is never invoked. After invoking this method, you should check the
-	 * value returned by {@link #isCancelled()} periodically from
-	 * {@link #doInBackground(Object[])} to finish the task as early as
-	 * possible.</p>
-	 *
-	 * @param mayInterruptIfRunning <tt>true</tt> if the thread executing this
-	 *        task should be interrupted; otherwise, in-progress tasks are allowed
-	 *        to complete.
-	 *
-	 * @return <tt>false</tt> if the task could not be cancelled,
-	 *         typically because it has already completed normally;
-	 *         <tt>true</tt> otherwise
-	 *
-	 * @see #isCancelled()
-	 * @see #onCancelled(Object)
-	 */
-	public final boolean cancel(boolean mayInterruptIfRunning) {
-		mCancelled.set(true);
-		return mFuture.cancel(mayInterruptIfRunning);
-	}
+        @Override
+        public BlockingQueue<Runnable> getQueue() {
+            return executors().mPool.getQueue();
+        }
 
-	/**
-	 * Waits if necessary for the computation to complete, and then
-	 * retrieves its result.
-	 *
-	 * @return The computed result.
-	 *
-	 * @throws CancellationException If the computation was cancelled.
-	 * @throws ExecutionException If the computation threw an exception.
-	 * @throws InterruptedException If the current thread was interrupted
-	 *         while waiting.
-	 */
-	public final Result get() throws InterruptedException, ExecutionException {
-		return mFuture.get();
-	}
+        @Override
+        public boolean remove(Runnable task) {
+            return executors().mPool.remove(task);
+        }
 
-	/**
-	 * Waits if necessary for at most the given time for the computation
-	 * to complete, and then retrieves its result.
-	 *
-	 * @param timeout Time to wait before cancelling the operation.
-	 * @param unit The time unit for the timeout.
-	 *
-	 * @return The computed result.
-	 *
-	 * @throws CancellationException If the computation was cancelled.
-	 * @throws ExecutionException If the computation threw an exception.
-	 * @throws InterruptedException If the current thread was interrupted
-	 *         while waiting.
-	 * @throws TimeoutException If the wait timed out.
-	 */
-	public final Result get(long timeout, TimeUnit unit) throws InterruptedException,
-								    ExecutionException, TimeoutException {
-		return mFuture.get(timeout, unit);
-	}
+        @Override
+        public void purge() {
+            executors().mPool.purge();
+        }
 
-	/**
-	 * Executes the task with the specified parameters. The task returns
-	 * itself (this) so that the caller can keep a reference to it.
-	 *
-	 * <p>Note: this function schedules the task on a queue for a single background
-	 * thread or pool of threads depending on the platform version.  When first
-	 * introduced, AsyncTasks were executed serially on a single background thread.
-	 * Starting with {@link android.os.Build.VERSION_CODES#DONUT}, this was changed
-	 * to a pool of threads allowing multiple tasks to operate in parallel. Starting
-	 * {@link android.os.Build.VERSION_CODES#HONEYCOMB}, tasks are back to being
-	 * executed on a single thread to avoid common application errors caused
-	 * by parallel execution.  If you truly want parallel execution, you can use
-	 * the {@link #executeOnExecutor} version of this method
-	 * with {@link #THREAD_POOL_EXECUTOR}; however, see commentary there for warnings
-	 * on its use.
-	 *
-	 * <p>This method must be invoked on the UI thread.
-	 *
-	 * @param params The parameters of the task.
-	 *
-	 * @return This instance of AsyncTask.
-	 *
-	 * @throws IllegalStateException If {@link #getStatus()} returns either
-	 *         {@link AsyncTask.Status#RUNNING} or {@link AsyncTask.Status#FINISHED}.
-	 *
-	 * @see #executeOnExecutor(java.util.concurrent.Executor, Object[])
-	 * @see #execute(Runnable)
-	 */
-	public final AsyncTask<Params, Progress, Result> execute(Params... params) {
-		return executeOnExecutor(appExecutors().defaultExecutor, params);
-	}
+        @Override
+        public int getPoolSize() {
+            return executors().mPool.getPoolSize();
+        }
 
-	/**
-	 * Executes the task with the specified parameters. The task returns
-	 * itself (this) so that the caller can keep a reference to it.
-	 *
-	 * <p>This method is typically used with {@link #THREAD_POOL_EXECUTOR} to
-	 * allow multiple tasks to run in parallel on a pool of threads managed by
-	 * AsyncTask, however you can also use your own {@link Executor} for custom
-	 * behavior.
-	 *
-	 * <p><em>Warning:</em> Allowing multiple tasks to run in parallel from
-	 * a thread pool is generally <em>not</em> what one wants, because the order
-	 * of their operation is not defined.  For example, if these tasks are used
-	 * to modify any state in common (such as writing a file due to a button click),
-	 * there are no guarantees on the order of the modifications.
-	 * Without careful work it is possible in rare cases for the newer version
-	 * of the data to be over-written by an older one, leading to obscure data
-	 * loss and stability issues.  Such changes are best
-	 * executed in serial; to guarantee such work is serialized regardless of
-	 * platform version you can use this function with {@link #SERIAL_EXECUTOR}.
-	 *
-	 * <p>This method must be invoked on the UI thread.
-	 *
-	 * @param exec The executor to use.  {@link #THREAD_POOL_EXECUTOR} is available as a
-	 *              convenient process-wide thread pool for tasks that are loosely coupled.
-	 * @param params The parameters of the task.
-	 *
-	 * @return This instance of AsyncTask.
-	 *
-	 * @throws IllegalStateException If {@link #getStatus()} returns either
-	 *         {@link AsyncTask.Status#RUNNING} or {@link AsyncTask.Status#FINISHED}.
-	 *
-	 * @see #execute(Object[])
-	 */
-	public final AsyncTask<Params, Progress, Result> executeOnExecutor(Executor exec,
-	                                                                   Params... params) {
-		if (mStatus != Status.PENDING) {
-			switch (mStatus) {
-				case RUNNING:
-					throw new IllegalStateException("Cannot execute task:"
-					                                + " the task is already running.");
-				case FINISHED:
-					throw new IllegalStateException("Cannot execute task:"
-					                                + " the task has already been executed "
-					                                + "(a task can be executed only once)");
-			}
-		}
+        @Override
+        public int getActiveCount() {
+            return executors().mPool.getActiveCount();
+        }
 
-		mStatus = Status.RUNNING;
+        @Override
+        public int getLargestPoolSize() {
+            return executors().mPool.getLargestPoolSize();
+        }
 
-		onPreExecute();
+        @Override
+        public long getTaskCount() {
+            return executors().mPool.getTaskCount();
+        }
 
-		mWorker.mParams = params;
-		exec.execute(mFuture);
+        @Override
+        public long getCompletedTaskCount() {
+            return executors().mPool.getCompletedTaskCount();
+        }
 
-		return this;
-	}
+        @Override
+        public String toString() {
+            return executors().mPool.toString();
+        }
+    }
 
-	/**
-	 * Convenience version of {@link #execute(Object...)} for use with
-	 * a simple Runnable object. See {@link #execute(Object[])} for more
-	 * information on the order of execution.
-	 *
-	 * @see #execute(Object[])
-	 * @see #executeOnExecutor(java.util.concurrent.Executor, Object[])
-	 */
-	public static void execute(Runnable runnable) {
-		appExecutors().defaultExecutor.execute(runnable);
-	}
+    private static final int MESSAGE_POST_RESULT = 0x1;
+    private static final int MESSAGE_POST_PROGRESS = 0x2;
 
-	/**
-	 * This method can be invoked from {@link #doInBackground} to
-	 * publish updates on the UI thread while the background computation is
-	 * still running. Each call to this method will trigger the execution of
-	 * {@link #onProgressUpdate} on the UI thread.
-	 *
-	 * {@link #onProgressUpdate} will note be called if the task has been
-	 * canceled.
-	 *
-	 * @param values The progress values to update the UI with.
-	 *
-	 * @see #onProgressUpdate
-	 * @see #doInBackground
-	 */
-	protected final void publishProgress(Progress... values) {
-		if (!isCancelled()) {
-			mHandler.obtainMessage(MESSAGE_POST_PROGRESS,
-			                       new AsyncTaskResult<Progress>(this, values))
-			    .sendToTarget();
-		}
-	}
+    @UnsupportedAppUsage
+    private final WorkerRunnable<Params, Result> mWorker;
+    @UnsupportedAppUsage
+    private final FutureTask<Result> mFuture;
 
-	private void finish(Result result) {
-		if (isCancelled()) {
-			onCancelled(result);
-		} else {
-			onPostExecute(result);
-		}
-		mStatus = Status.FINISHED;
-	}
+    @UnsupportedAppUsage
+    private volatile Status mStatus = Status.PENDING;
+    
+    private final AtomicBoolean mCancelled = new AtomicBoolean();
+    @UnsupportedAppUsage
+    private final AtomicBoolean mTaskInvoked = new AtomicBoolean();
 
-	private static class InternalHandler extends Handler {
-		/* undocumented change lifted from marshmallow; fixes crashes when the app uses this on a thread that doesn't have a looper */
-		public InternalHandler() {
-			super(appMainLooper());
-		}
+    private final Handler mHandler;
 
-		private static Looper appMainLooper() {
-			Looper looper = Looper.getMainLooper();
-			if (looper == null)
-				throw new IllegalStateException("AsyncTask made on a thread of no app");
-			return looper;
-		}
+    private static class SerialExecutor implements Executor {
+        private final Executor mPool;
+        final ArrayDeque<Runnable> mTasks = new ArrayDeque<Runnable>();
+        Runnable mActive;
 
-		@SuppressWarnings({"unchecked", "RawUseOfParameterizedType"})
-		@Override
-		public void handleMessage(Message msg) {
-			AsyncTaskResult result = (AsyncTaskResult)msg.obj;
-			switch (msg.what) {
-				case MESSAGE_POST_RESULT:
-					// There is only one result
-					result.mTask.finish(result.mData[0]);
-					break;
-				case MESSAGE_POST_PROGRESS:
-					result.mTask.onProgressUpdate(result.mData);
-					break;
-			}
-		}
-	}
+        SerialExecutor(Executor pool) {
+            mPool = pool;
+        }
 
-	private static abstract class WorkerRunnable<Params, Result> implements Callable<Result> {
-		Params[] mParams;
-	}
+        public synchronized void execute(final Runnable r) {
+            mTasks.offer(new Runnable() {
+                public void run() {
+                    try {
+                        r.run();
+                    } finally {
+                        scheduleNext();
+                    }
+                }
+            });
+            if (mActive == null) {
+                scheduleNext();
+            }
+        }
 
-	@SuppressWarnings({"RawUseOfParameterizedType"})
-	private static class AsyncTaskResult<Data> {
-		final AsyncTask mTask;
-		final Data[] mData;
+        protected synchronized void scheduleNext() {
+            if ((mActive = mTasks.poll()) != null) {
+                mPool.execute(mActive);
+            }
+        }
+    }
 
-		AsyncTaskResult(AsyncTask task, Data... data) {
-			mTask = task;
-			mData = data;
-		}
-	}
+    /**
+     * Indicates the current status of the task. Each status will be set only once
+     * during the lifetime of a task.
+     */
+    public enum Status {
+        /**
+         * Indicates that the task has not been executed yet.
+         */
+        PENDING,
+        /**
+         * Indicates that the task is running.
+         */
+        RUNNING,
+        /**
+         * Indicates that {@link AsyncTask#onPostExecute} has finished.
+         */
+        FINISHED,
+    }
 
-	// apps cast THREAD_POOL_EXECUTOR to ThreadPoolExecutor: each method is the calling app's pool's
-	private static final class AppPoolExecutor extends ThreadPoolExecutor {
-		AppPoolExecutor() {
-			super(0, 1, KEEP_ALIVE, TimeUnit.SECONDS, new SynchronousQueue<Runnable>());
-		}
+    private Handler getHandler() {
+        return mHandler;
+    }
 
-		private static ThreadPoolExecutor pool() {
-			return appExecutors().pool;
-		}
+    @Hide
+    @UnsupportedAppUsage
+    public static void setDefaultExecutor(Executor exec) {
+        executors().mDefault = exec;
+    }
 
-		@Override public void execute(Runnable command) { pool().execute(command); }
-		@Override public void shutdown() { pool().shutdown(); }
-		@Override public List<Runnable> shutdownNow() { return pool().shutdownNow(); }
-		@Override public boolean isShutdown() { return pool().isShutdown(); }
-		@Override public boolean isTerminating() { return pool().isTerminating(); }
-		@Override public boolean isTerminated() { return pool().isTerminated(); }
-		@Override public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException { return pool().awaitTermination(timeout, unit); }
-		@Override public void setThreadFactory(ThreadFactory threadFactory) { pool().setThreadFactory(threadFactory); }
-		@Override public ThreadFactory getThreadFactory() { return pool().getThreadFactory(); }
-		@Override public void setRejectedExecutionHandler(RejectedExecutionHandler handler) { pool().setRejectedExecutionHandler(handler); }
-		@Override public RejectedExecutionHandler getRejectedExecutionHandler() { return pool().getRejectedExecutionHandler(); }
-		@Override public void setCorePoolSize(int corePoolSize) { pool().setCorePoolSize(corePoolSize); }
-		@Override public int getCorePoolSize() { return pool().getCorePoolSize(); }
-		@Override public boolean prestartCoreThread() { return pool().prestartCoreThread(); }
-		@Override public int prestartAllCoreThreads() { return pool().prestartAllCoreThreads(); }
-		@Override public boolean allowsCoreThreadTimeOut() { return pool().allowsCoreThreadTimeOut(); }
-		@Override public void allowCoreThreadTimeOut(boolean value) { pool().allowCoreThreadTimeOut(value); }
-		@Override public void setMaximumPoolSize(int maximumPoolSize) { pool().setMaximumPoolSize(maximumPoolSize); }
-		@Override public int getMaximumPoolSize() { return pool().getMaximumPoolSize(); }
-		@Override public void setKeepAliveTime(long time, TimeUnit unit) { pool().setKeepAliveTime(time, unit); }
-		@Override public long getKeepAliveTime(TimeUnit unit) { return pool().getKeepAliveTime(unit); }
-		@Override public BlockingQueue<Runnable> getQueue() { return pool().getQueue(); }
-		@Override public boolean remove(Runnable task) { return pool().remove(task); }
-		@Override public void purge() { pool().purge(); }
-		@Override public int getPoolSize() { return pool().getPoolSize(); }
-		@Override public int getActiveCount() { return pool().getActiveCount(); }
-		@Override public int getLargestPoolSize() { return pool().getLargestPoolSize(); }
-		@Override public long getTaskCount() { return pool().getTaskCount(); }
-		@Override public long getCompletedTaskCount() { return pool().getCompletedTaskCount(); }
-		@Override public String toString() { return pool().toString(); }
-	}
+    /**
+     * Creates a new asynchronous task. This constructor must be invoked on the UI thread.
+     */
+    public AsyncTask() {
+        this((Looper) null);
+    }
+
+    /**
+     * Creates a new asynchronous task. This constructor must be invoked on the UI thread.
+     */
+    @Hide
+    public AsyncTask(@Nullable Handler handler) {
+        this(handler != null ? handler.getLooper() : null);
+    }
+
+    /**
+     * Creates a new asynchronous task. This constructor must be invoked on the UI thread.
+     */
+    @Hide
+    public AsyncTask(@Nullable Looper callbackLooper) {
+        final Handler mainHandler = executors().mHandler;
+        mHandler = callbackLooper == null || callbackLooper == mainHandler.getLooper()
+            ? mainHandler
+            : new Handler(callbackLooper);
+
+        mWorker = new WorkerRunnable<Params, Result>() {
+            public Result call() throws Exception {
+                mTaskInvoked.set(true);
+                Result result = null;
+                try {
+                    Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
+                    //noinspection unchecked
+                    result = doInBackground(mParams);
+                    Binder.flushPendingCommands();
+                } catch (Throwable tr) {
+                    mCancelled.set(true);
+                    throw tr;
+                } finally {
+                    postResult(result);
+                }
+                return result;
+            }
+        };
+
+        mFuture = new FutureTask<Result>(mWorker) {
+            @Override
+            protected void done() {
+                try {
+                    postResultIfNotInvoked(get());
+                } catch (InterruptedException e) {
+                    android.util.Log.w(LOG_TAG, e);
+                } catch (ExecutionException e) {
+                    throw new RuntimeException("An error occurred while executing doInBackground()",
+                            e.getCause());
+                } catch (CancellationException e) {
+                    postResultIfNotInvoked(null);
+                }
+            }
+        };
+    }
+
+    private void postResultIfNotInvoked(Result result) {
+        final boolean wasTaskInvoked = mTaskInvoked.get();
+        if (!wasTaskInvoked) {
+            postResult(result);
+        }
+    }
+
+    private Result postResult(Result result) {
+        @SuppressWarnings("unchecked")
+        Message message = getHandler().obtainMessage(MESSAGE_POST_RESULT,
+                new AsyncTaskResult<Result>(this, result));
+        message.sendToTarget();
+        return result;
+    }
+
+    /**
+     * Returns the current status of this task.
+     *
+     * @return The current status.
+     */
+    public final Status getStatus() {
+        return mStatus;
+    }
+
+    /**
+     * Override this method to perform a computation on a background thread. The
+     * specified parameters are the parameters passed to {@link #execute}
+     * by the caller of this task.
+     *
+     * This will normally run on a background thread. But to better
+     * support testing frameworks, it is recommended that this also tolerates
+     * direct execution on the foreground thread, as part of the {@link #execute} call.
+     *
+     * This method can call {@link #publishProgress} to publish updates
+     * on the UI thread.
+     *
+     * @param params The parameters of the task.
+     *
+     * @return A result, defined by the subclass of this task.
+     *
+     * @see #onPreExecute()
+     * @see #onPostExecute
+     * @see #publishProgress
+     */
+    @WorkerThread
+    protected abstract Result doInBackground(Params... params);
+
+    /**
+     * Runs on the UI thread before {@link #doInBackground}.
+     * Invoked directly by {@link #execute} or {@link #executeOnExecutor}.
+     * The default version does nothing.
+     *
+     * @see #onPostExecute
+     * @see #doInBackground
+     */
+    protected void onPreExecute() {
+    }
+
+    /**
+     * <p>Runs on the UI thread after {@link #doInBackground}. The
+     * specified result is the value returned by {@link #doInBackground}.
+     * To better support testing frameworks, it is recommended that this be
+     * written to tolerate direct execution as part of the execute() call.
+     * The default version does nothing.</p>
+     * 
+     * <p>This method won't be invoked if the task was cancelled.</p>
+     *
+     * @param result The result of the operation computed by {@link #doInBackground}.
+     *
+     * @see #onPreExecute
+     * @see #doInBackground
+     * @see #onCancelled(Object) 
+     */
+    @SuppressWarnings({"UnusedDeclaration"})
+    protected void onPostExecute(Result result) {
+    }
+
+    /**
+     * Runs on the UI thread after {@link #publishProgress} is invoked.
+     * The specified values are the values passed to {@link #publishProgress}.
+     * The default version does nothing.
+     *
+     * @param values The values indicating progress.
+     *
+     * @see #publishProgress
+     * @see #doInBackground
+     */
+    @SuppressWarnings({"UnusedDeclaration"})
+    protected void onProgressUpdate(Progress... values) {
+    }
+
+    /**
+     * <p>Runs on the UI thread after {@link #cancel(boolean)} is invoked and
+     * {@link #doInBackground(Object[])} has finished.</p>
+     * 
+     * <p>The default implementation simply invokes {@link #onCancelled()} and
+     * ignores the result. If you write your own implementation, do not call
+     * <code>super.onCancelled(result)</code>.</p>
+     *
+     * @param result The result, if any, computed in
+     *               {@link #doInBackground(Object[])}, can be null
+     * 
+     * @see #cancel(boolean)
+     * @see #isCancelled()
+     */
+    @SuppressWarnings({"UnusedParameters"})
+    protected void onCancelled(Result result) {
+        onCancelled();
+    }    
+    
+    /**
+     * <p>Applications should preferably override {@link #onCancelled(Object)}.
+     * This method is invoked by the default implementation of
+     * {@link #onCancelled(Object)}.
+     * The default version does nothing.</p>
+     * 
+     * <p>Runs on the UI thread after {@link #cancel(boolean)} is invoked and
+     * {@link #doInBackground(Object[])} has finished.</p>
+     *
+     * @see #onCancelled(Object) 
+     * @see #cancel(boolean)
+     * @see #isCancelled()
+     */
+    protected void onCancelled() {
+    }
+
+    /**
+     * Returns <tt>true</tt> if this task was cancelled before it completed
+     * normally. If you are calling {@link #cancel(boolean)} on the task,
+     * the value returned by this method should be checked periodically from
+     * {@link #doInBackground(Object[])} to end the task as soon as possible.
+     *
+     * @return <tt>true</tt> if task was cancelled before it completed
+     *
+     * @see #cancel(boolean)
+     */
+    public final boolean isCancelled() {
+        return mCancelled.get();
+    }
+
+    /**
+     * <p>Attempts to cancel execution of this task.  This attempt will
+     * fail if the task has already completed, already been cancelled,
+     * or could not be cancelled for some other reason. If successful,
+     * and this task has not started when <tt>cancel</tt> is called,
+     * this task should never run. If the task has already started,
+     * then the <tt>mayInterruptIfRunning</tt> parameter determines
+     * whether the thread executing this task should be interrupted in
+     * an attempt to stop the task.</p>
+     * 
+     * <p>Calling this method will result in {@link #onCancelled(Object)} being
+     * invoked on the UI thread after {@link #doInBackground(Object[])} returns.
+     * Calling this method guarantees that onPostExecute(Object) is never
+     * subsequently invoked, even if <tt>cancel</tt> returns false, but
+     * {@link #onPostExecute} has not yet run.  To finish the
+     * task as early as possible, check {@link #isCancelled()} periodically from
+     * {@link #doInBackground(Object[])}.</p>
+     *
+     * <p>This only requests cancellation. It never waits for a running
+     * background task to terminate, even if <tt>mayInterruptIfRunning</tt> is
+     * true.</p>
+     *
+     * @param mayInterruptIfRunning <tt>true</tt> if the thread executing this
+     *        task should be interrupted; otherwise, in-progress tasks are allowed
+     *        to complete.
+     *
+     * @return <tt>false</tt> if the task could not be cancelled,
+     *         typically because it has already completed normally;
+     *         <tt>true</tt> otherwise
+     *
+     * @see #isCancelled()
+     * @see #onCancelled(Object)
+     */
+    public final boolean cancel(boolean mayInterruptIfRunning) {
+        mCancelled.set(true);
+        return mFuture.cancel(mayInterruptIfRunning);
+    }
+
+    /**
+     * Waits if necessary for the computation to complete, and then
+     * retrieves its result.
+     *
+     * @return The computed result.
+     *
+     * @throws CancellationException If the computation was cancelled.
+     * @throws ExecutionException If the computation threw an exception.
+     * @throws InterruptedException If the current thread was interrupted
+     *         while waiting.
+     */
+    public final Result get() throws InterruptedException, ExecutionException {
+        return mFuture.get();
+    }
+
+    /**
+     * Waits if necessary for at most the given time for the computation
+     * to complete, and then retrieves its result.
+     *
+     * @param timeout Time to wait before cancelling the operation.
+     * @param unit The time unit for the timeout.
+     *
+     * @return The computed result.
+     *
+     * @throws CancellationException If the computation was cancelled.
+     * @throws ExecutionException If the computation threw an exception.
+     * @throws InterruptedException If the current thread was interrupted
+     *         while waiting.
+     * @throws TimeoutException If the wait timed out.
+     */
+    public final Result get(long timeout, TimeUnit unit) throws InterruptedException,
+            ExecutionException, TimeoutException {
+        return mFuture.get(timeout, unit);
+    }
+
+    /**
+     * Executes the task with the specified parameters. The task returns
+     * itself (this) so that the caller can keep a reference to it.
+     * 
+     * <p>Note: this function schedules the task on a queue for a single background
+     * thread or pool of threads depending on the platform version.  When first
+     * introduced, AsyncTasks were executed serially on a single background thread.
+     * Starting with {@link android.os.Build.VERSION_CODES#DONUT}, this was changed
+     * to a pool of threads allowing multiple tasks to operate in parallel. Starting
+     * {@link android.os.Build.VERSION_CODES#HONEYCOMB}, tasks are back to being
+     * executed on a single thread to avoid common application errors caused
+     * by parallel execution.  If you truly want parallel execution, you can use
+     * the {@link #executeOnExecutor} version of this method
+     * with {@link #THREAD_POOL_EXECUTOR}; however, see commentary there for warnings
+     * on its use.
+     *
+     * <p>This method must be invoked on the UI thread.
+     *
+     * @param params The parameters of the task.
+     *
+     * @return This instance of AsyncTask.
+     *
+     * @throws IllegalStateException If {@link #getStatus()} returns either
+     *         {@link AsyncTask.Status#RUNNING} or {@link AsyncTask.Status#FINISHED}.
+     *
+     * @see #executeOnExecutor(java.util.concurrent.Executor, Object[])
+     * @see #execute(Runnable)
+     */
+    public final AsyncTask<Params, Progress, Result> execute(Params... params) {
+        return executeOnExecutor(executors().mDefault, params);
+    }
+
+    /**
+     * Executes the task with the specified parameters. The task returns
+     * itself (this) so that the caller can keep a reference to it.
+     * 
+     * <p>This method is typically used with {@link #THREAD_POOL_EXECUTOR} to
+     * allow multiple tasks to run in parallel on a pool of threads managed by
+     * AsyncTask, however you can also use your own {@link Executor} for custom
+     * behavior.
+     * 
+     * <p><em>Warning:</em> Allowing multiple tasks to run in parallel from
+     * a thread pool is generally <em>not</em> what one wants, because the order
+     * of their operation is not defined.  For example, if these tasks are used
+     * to modify any state in common (such as writing a file due to a button click),
+     * there are no guarantees on the order of the modifications.
+     * Without careful work it is possible in rare cases for the newer version
+     * of the data to be over-written by an older one, leading to obscure data
+     * loss and stability issues.  Such changes are best
+     * executed in serial; to guarantee such work is serialized regardless of
+     * platform version you can use this function with {@link #SERIAL_EXECUTOR}.
+     *
+     * <p>This method must be invoked on the UI thread.
+     *
+     * @param exec The executor to use.  {@link #THREAD_POOL_EXECUTOR} is available as a
+     *              convenient process-wide thread pool for tasks that are loosely coupled.
+     * @param params The parameters of the task.
+     *
+     * @return This instance of AsyncTask.
+     *
+     * @throws IllegalStateException If {@link #getStatus()} returns either
+     *         {@link AsyncTask.Status#RUNNING} or {@link AsyncTask.Status#FINISHED}.
+     *
+     * @see #execute(Object[])
+     */
+    public final AsyncTask<Params, Progress, Result> executeOnExecutor(Executor exec,
+            Params... params) {
+        if (mStatus != Status.PENDING) {
+            switch (mStatus) {
+                case RUNNING:
+                    throw new IllegalStateException("Cannot execute task:"
+                            + " the task is already running.");
+                case FINISHED:
+                    throw new IllegalStateException("Cannot execute task:"
+                            + " the task has already been executed "
+                            + "(a task can be executed only once)");
+            }
+        }
+
+        mStatus = Status.RUNNING;
+
+        onPreExecute();
+
+        mWorker.mParams = params;
+        exec.execute(mFuture);
+
+        return this;
+    }
+
+    /**
+     * Convenience version of {@link #execute(Object...)} for use with
+     * a simple Runnable object. See {@link #execute(Object[])} for more
+     * information on the order of execution.
+     *
+     * @see #execute(Object[])
+     * @see #executeOnExecutor(java.util.concurrent.Executor, Object[])
+     */
+    public static void execute(Runnable runnable) {
+        executors().mDefault.execute(runnable);
+    }
+
+    /**
+     * This method can be invoked from {@link #doInBackground} to
+     * publish updates on the UI thread while the background computation is
+     * still running. Each call to this method will trigger the execution of
+     * {@link #onProgressUpdate} on the UI thread.
+     *
+     * {@link #onProgressUpdate} will not be called if the task has been
+     * canceled.
+     *
+     * @param values The progress values to update the UI with.
+     *
+     * @see #onProgressUpdate
+     * @see #doInBackground
+     */
+    @WorkerThread
+    protected final void publishProgress(Progress... values) {
+        if (!isCancelled()) {
+            getHandler().obtainMessage(MESSAGE_POST_PROGRESS,
+                    new AsyncTaskResult<Progress>(this, values)).sendToTarget();
+        }
+    }
+
+    private void finish(Result result) {
+        if (isCancelled()) {
+            onCancelled(result);
+        } else {
+            onPostExecute(result);
+        }
+        mStatus = Status.FINISHED;
+    }
+
+    private static class InternalHandler extends Handler {
+        public InternalHandler(Looper looper) {
+            super(looper);
+        }
+
+        @SuppressWarnings({"unchecked", "RawUseOfParameterizedType"})
+        @Override
+        public void handleMessage(Message msg) {
+            AsyncTaskResult<?> result = (AsyncTaskResult<?>) msg.obj;
+            switch (msg.what) {
+                case MESSAGE_POST_RESULT:
+                    // There is only one result
+                    result.mTask.finish(result.mData[0]);
+                    break;
+                case MESSAGE_POST_PROGRESS:
+                    result.mTask.onProgressUpdate(result.mData);
+                    break;
+            }
+        }
+    }
+
+    private static abstract class WorkerRunnable<Params, Result> implements Callable<Result> {
+        Params[] mParams;
+    }
+
+    @SuppressWarnings({"RawUseOfParameterizedType"})
+    private static class AsyncTaskResult<Data> {
+        final AsyncTask mTask;
+        final Data[] mData;
+
+        AsyncTaskResult(AsyncTask task, Data... data) {
+            mTask = task;
+            mData = data;
+        }
+    }
 }

@@ -36,6 +36,8 @@ void atl_upcall_looper_loop(void);
 /* On an app's main thread: the message its Java queue would run next is due. Read without the
  * queue's lock: other threads may add to it meanwhile. */
 bool atl_upcall_looper_message_due(void);
+/* The same, or a due message that a sync barrier holds back. */
+bool atl_upcall_looper_message_waits(void);
 #endif
 /* Applies the known fields to Context.sys_config and each loaded app's configuration; gtk's
  * portal sends night per app (atl_nav_set_night). */

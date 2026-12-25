@@ -88,7 +88,11 @@ def chrome_at(ctx) -> tuple[int, int]:
     return p[0] + 4, p[1] + 4
 
 
-KEEP_SHOWN = 'dialog: show title="Keep test" message="Keep it open?" positive="Yes" (disabled) negative="No" cancelable'
+KEEP_SHOWN = [
+    'dialog: show title="Keep test" message="Keep it open?" positive="Yes" negative="No" neutral="Later" cancelable',
+    'dialog: button positive="Yes" disabled',
+    "dialog: button neutral hidden",
+]
 LATE_SHOWN = ('dialog: show title="Late test" message="Change it later?" positive="Yes" negative="No" neutral="Later" '
               'cancelable')
 
@@ -120,9 +124,9 @@ SCENARIOS = [
         "dialog: close",
         "dialog canceled",   # AOSP's cancel() dismisses at once and sends the cancel message
     ]),
-    # shown from onCreate, the alert shows once its activity does: with onShow's changes
+    # what onShow changes reaches the shown alert, before the first answer
     scripted("keep", "KeepActivity", "No;Sure", [
-        KEEP_SHOWN,
+        *KEEP_SHOWN,
         "keep no kept",
         'dialog: button positive="Yes"',
         'dialog: button positive="Sure"',
@@ -130,7 +134,7 @@ SCENARIOS = [
         "dialog: close",
         "keep done",
     ]),
-    *(scripted(f"keep-{a.lower()}", "KeepActivity", a, [KEEP_SHOWN], status=1, unanswered=unanswered("Keep test", a))
+    *(scripted(f"keep-{a.lower()}", "KeepActivity", a, KEEP_SHOWN, status=1, unanswered=unanswered("Keep test", a))
       for a in ("Yes", "Later")),
     # the same buttons, changed while the alert is drawn: all three answer until "No" changes them
     scripted("late", "LateActivity", "Later", [
@@ -189,12 +193,19 @@ SCENARIOS = [
         "modal done",
         "dialog: close",
     ]),
+    # the app's own content closes the platform's alert, once
+    scripted("replaced", "ReplacedActivity", None, [
+        'dialog: show title="Replaced" message="old" cancelable',
+        "dialog: close",
+        "replaced showing true",
+        "replaced dismissed",
+    ], targets=("headless",)),
     # Blue opens a plain alert over the single choice list; the checked rows follow the answers
     scripted("choice", "ChoiceActivity", "Blue;Okay;OK;Salt;Pepper;OK;Skip", [
-        "choice single shown 0",
         'dialog: show panel light title="Pick one" items="Red","Green","Blue" check=single checked=0 positive="OK" '
         'cancelable',
         "dialog: chrome width=280 left=16 top=168 right=16 bottom=44",
+        "choice single shown 0",
         "dialog: row 2 checked",
         "choice single 2",
         'dialog: show title="Blue is taken" positive="Okay" cancelable',
@@ -210,9 +221,9 @@ SCENARIOS = [
         "choice multi 1 false",
         "choice multi ok 0",
         'dialog: show panel light title="Pick a fruit" negative="Skip" cancelable',
-        "choice adapter shown",
         "dialog: close",
         "dialog: chrome width=280 left=16 top=36 right=16 bottom=44",
+        "choice adapter shown",
         "dialog: close",
         "choice done",
     ]),
@@ -231,9 +242,9 @@ SCENARIOS = [
         "progress done",
     ]),
     scripted("view", "ViewActivity", "OK", [
-        "view shown",
         'dialog: show panel light title="View test" positive="OK" negative="Cancel" cancelable',
         "dialog: chrome width=280 left=16 top=36 right=16 bottom=44",
+        "view shown",
         'view ok ""',
         "dialog: close",
         "view dismissed",
@@ -301,8 +312,9 @@ SCENARIOS = [
     ]),
     # the toolkit's own tap on the panel's field (cli "text tap"), as a touch is
     session("view-tap", "ViewActivity", [
-        *seeks("view shown$", "^dialog: chrome "),
+        seek("^dialog: chrome "),
         seek("onWindowFocusChanged.*hasFocus: true"),   # the soft input state has run
+        seek("view shown$"),
         dump(check=panel, name="view"),
         text("tap", field_at),
         seek(KEYBOARD),
@@ -314,14 +326,14 @@ SCENARIOS = [
     ]),
     # a touch outside the panel cancels the alert: no "view ok"
     session("view-outside", "ViewActivity", [
-        *seeks("view shown$", "^dialog: chrome "),
+        *seeks("^dialog: chrome ", "view shown$"),
         *touch_at(5, 5),
         seek("view dismissed$"),
         ends(0),
     ]),
     # rows Android draws inside the panel take taps; a tap finds no view under the plain alert
     session("choice-c", "ChoiceActivity", [
-        *seeks("choice single shown 0$", '^dialog: show panel light title="Pick one"'),
+        *seeks('^dialog: show panel light title="Pick one"', "choice single shown 0$"),
         answer("Blue"),
         *seeks("choice single 2$", '^dialog: show title="Blue is taken"'),
         tap("nothing"),

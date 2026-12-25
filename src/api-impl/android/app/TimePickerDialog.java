@@ -1,54 +1,190 @@
+/*
+ * Copyright (C) 2007 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * From core/java/android/app/TimePickerDialog.java at android-17.0.0_r2, modified: no input validation, no 24 hour
+ * view in the saved state.
+ */
+
 package android.app;
 
+import android.annotation.TestApi;
+import android.compat.annotation.UnsupportedAppUsage;
 import android.content.Context;
+import android.content.DialogInterface.OnClickListener;
+import android.content.DialogInterface;
+import android.os.Bundle;
 import android.util.TypedValue;
+import android.widget.TimePicker.OnTimeChangedListener;
 import android.widget.TimePicker;
+
 import com.android.internal.R;
 
-public class TimePickerDialog extends AlertDialog implements TimePicker.OnTimeChangedListener {
+/**
+ * A dialog that prompts the user for the time of day using a
+ * {@link TimePicker}.
+ *
+ * <p>
+ * See the <a href="{@docRoot}guide/topics/ui/controls/pickers.html">Pickers</a>
+ * guide.
+ */
+public class TimePickerDialog extends AlertDialog implements OnClickListener,
+        OnTimeChangedListener {
+    private static final String HOUR = "hour";
+    private static final String MINUTE = "minute";
 
-	private TimePicker time_picker;
-	private OnTimeSetListener time_set_listener = null;
+    @UnsupportedAppUsage
+    private final TimePicker mTimePicker;
+    private final OnTimeSetListener mTimeSetListener;
 
-	public TimePickerDialog(Context context, OnTimeSetListener listener, int hourOfDay, int minute, boolean is24HourView) {
-		this(context, 0, listener, hourOfDay, minute, is24HourView);
-	}
+    private final int mInitialHourOfDay;
+    private final int mInitialMinute;
+    private final boolean mIs24HourView;
 
-	public TimePickerDialog(Context context, int themeResId, OnTimeSetListener listener, int hourOfDay, int minute, boolean is24HourView) {
-		super(context, resolveDialogTheme(context, themeResId));
+    /**
+     * The callback interface used to indicate the user is done filling in
+     * the time (e.g. they clicked on the 'OK' button).
+     */
+    public interface OnTimeSetListener {
+        /**
+         * Called when the user is done setting a new time and the dialog has
+         * closed.
+         *
+         * @param view the view associated with this listener
+         * @param hourOfDay the hour that was set
+         * @param minute the minute that was set
+         */
+        void onTimeSet(TimePicker view, int hourOfDay, int minute);
+    }
 
-		time_set_listener = listener;
-		setTitle("Time Picker");
-		time_picker = new TimePicker(context);
-		time_picker.setHour(hourOfDay);
-		time_picker.setMinute(minute);
-		time_picker.setOnTimeChangedListener(this);
-		setView(time_picker);
-	}
+    /**
+     * Creates a new time picker dialog.
+     *
+     * @param context the parent context
+     * @param listener the listener to call when the time is set
+     * @param hourOfDay the initial hour
+     * @param minute the initial minute
+     * @param is24HourView whether this is a 24 hour view or AM/PM
+     */
+    public TimePickerDialog(Context context, OnTimeSetListener listener, int hourOfDay, int minute,
+            boolean is24HourView) {
+        this(context, 0, listener, hourOfDay, minute, is24HourView);
+    }
 
-	public void updateTime(int hourOfDay, int minuteOfHour) {
-		time_picker.setHour(hourOfDay);
-		time_picker.setMinute(minuteOfHour);
-	}
+    static int resolveDialogTheme(Context context, int resId) {
+        if (resId == 0) {
+            final TypedValue outValue = new TypedValue();
+            context.getTheme().resolveAttribute(R.attr.timePickerDialogTheme, outValue, true);
+            return outValue.resourceId;
+        } else {
+            return resId;
+        }
+    }
 
-	public void onTimeChanged(TimePicker view, int hourOfDay, int minute) {
-		if (time_set_listener != null) {
-			time_set_listener.onTimeSet(time_picker, time_picker.getHour(), time_picker.getMinute());
-		}
-	}
+    /**
+     * Creates a new time picker dialog with the specified theme.
+     * <p>
+     * The theme is overlaid on top of the theme of the parent {@code context}.
+     * If {@code themeResId} is 0, the dialog will be inflated using the theme
+     * specified by the
+     * {@link android.R.attr#timePickerDialogTheme android:timePickerDialogTheme}
+     * attribute on the parent {@code context}'s theme.
+     *
+     * @param context the parent context
+     * @param themeResId the resource ID of the theme to apply to this dialog
+     * @param listener the listener to call when the time is set
+     * @param hourOfDay the initial hour
+     * @param minute the initial minute
+     * @param is24HourView Whether this is a 24 hour view, or AM/PM.
+     */
+    public TimePickerDialog(Context context, int themeResId, OnTimeSetListener listener,
+            int hourOfDay, int minute, boolean is24HourView) {
+        super(context, resolveDialogTheme(context, themeResId));
 
-	public static interface OnTimeSetListener {
-		void onTimeSet(TimePicker view, int hourOfDay, int minute);
-	}
+        mTimeSetListener = listener;
+        mInitialHourOfDay = hourOfDay;
+        mInitialMinute = minute;
+        mIs24HourView = is24HourView;
 
-	/* function ported from AOSP - Copyright 2007, The Android Open Source Project */
-	static int resolveDialogTheme(Context context, int resId) {
-		if (resId == 0) {
-			final TypedValue outValue = new TypedValue();
-			context.getTheme().resolveAttribute(R.attr.timePickerDialogTheme, outValue, true);
-			return outValue.resourceId;
-		} else {
-			return resId;
-		}
-	}
+        final Context themeContext = getContext();
+        mTimePicker = new TimePicker(themeContext);
+        setView(mTimePicker);
+        setButton(BUTTON_POSITIVE, themeContext.getString(R.string.ok), this);
+        setButton(BUTTON_NEGATIVE, themeContext.getString(R.string.cancel), this);
+
+        mTimePicker.setIs24HourView(mIs24HourView);
+        mTimePicker.setCurrentHour(mInitialHourOfDay);
+        mTimePicker.setCurrentMinute(mInitialMinute);
+        mTimePicker.setOnTimeChangedListener(this);
+    }
+
+    /**
+     * @return the time picker displayed in the dialog
+     */
+    @TestApi
+    public TimePicker getTimePicker() {
+        return mTimePicker;
+    }
+
+    @Override
+    public void onTimeChanged(TimePicker view, int hourOfDay, int minute) {
+        /* do nothing */
+    }
+
+    @Override
+    public void onClick(DialogInterface dialog, int which) {
+        switch (which) {
+            case BUTTON_POSITIVE:
+                // Clearing focus forces the dialog to commit any pending
+                // changes, e.g. typed text in a NumberPicker.
+                mTimePicker.clearFocus();
+                if (mTimeSetListener != null) {
+                    mTimeSetListener.onTimeSet(mTimePicker, mTimePicker.getCurrentHour(),
+                            mTimePicker.getCurrentMinute());
+                }
+                break;
+            case BUTTON_NEGATIVE:
+                cancel();
+                break;
+        }
+    }
+
+    /**
+     * Sets the current time.
+     *
+     * @param hourOfDay The current hour within the day.
+     * @param minuteOfHour The current minute within the hour.
+     */
+    public void updateTime(int hourOfDay, int minuteOfHour) {
+        mTimePicker.setCurrentHour(hourOfDay);
+        mTimePicker.setCurrentMinute(minuteOfHour);
+    }
+
+    @Override
+    public Bundle onSaveInstanceState() {
+        final Bundle state = super.onSaveInstanceState();
+        state.putInt(HOUR, mTimePicker.getCurrentHour());
+        state.putInt(MINUTE, mTimePicker.getCurrentMinute());
+        return state;
+    }
+
+    @Override
+    public void onRestoreInstanceState(Bundle savedInstanceState) {
+        super.onRestoreInstanceState(savedInstanceState);
+        final int hour = savedInstanceState.getInt(HOUR);
+        final int minute = savedInstanceState.getInt(MINUTE);
+        mTimePicker.setCurrentHour(hour);
+        mTimePicker.setCurrentMinute(minute);
+    }
 }

@@ -1,7 +1,10 @@
+/* SPDX-License-Identifier: MIT */
+// for memfd_create
 #define _GNU_SOURCE
+
 #include <errno.h>
-#include <fcntl.h>
-#include <stdint.h>
+#include <pthread.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,144 +12,182 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include <glib.h>
+#ifndef __linux__
+	#include <fcntl.h>
+	#include <limits.h>
+#endif
+
+#include "jni_calls.h"
 
 #include "defines.h"
 #include "util.h"
-#include "jni_calls.h"
 #include "generated_headers/android_os_MemoryFile.h"
 
-#ifndef MFD_CLOEXEC
-	#define MFD_CLOEXEC 0x0001U
-#endif
+#define NAME_SIZE 250 // memfd_create refuses a longer label
 
-/*
- * Storage for fd -> {ptr, length} mapping.
- */
-static GHashTable *s_mappings = NULL;
+/* Java holds a mapping in an int: its index here plus 1. */
+static struct mapping {
+	char *address; // NULL: free
+	size_t length;
+} *mappings;
+static size_t n_mappings;
+static pthread_mutex_t mappings_lock = PTHREAD_MUTEX_INITIALIZER;
 
-typedef struct {
-	void *ptr;
-	int length;
-} Mapping;
-
-static Mapping *get_mapping(int fd)
+static jint mapping_add(void *address, size_t length)
 {
-	return s_mappings ? g_hash_table_lookup(s_mappings, GINT_TO_POINTER(fd)) : NULL;
-}
-
-static void store_mapping(int fd, void *ptr, int length)
-{
-	if (!s_mappings)
-		s_mappings = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, free);
-	Mapping *m = malloc(sizeof(*m));
-	m->ptr = ptr;
-	m->length = length;
-	g_hash_table_insert(s_mappings, GINT_TO_POINTER(fd), m);
-}
-
-static void remove_mapping(int fd)
-{
-	if (s_mappings)
-		g_hash_table_remove(s_mappings, GINT_TO_POINTER(fd));
-}
-
-JNIEXPORT jobject JNICALL Java_android_os_MemoryFile_native_1open(JNIEnv *env, jclass this, jstring name, jint length)
-{
-	const char *cname = name ? (*env)->GetStringUTFChars(env, name, NULL) : "memory-file";
-	int fd = memfd_create(cname, MFD_CLOEXEC);
-	if (name)
-		(*env)->ReleaseStringUTFChars(env, name, cname);
-	if (fd < 0) {
-		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_IOException), "Failed to create memfd");
-		return NULL;
+	pthread_mutex_lock(&mappings_lock);
+	size_t i = 0;
+	while (i < n_mappings && mappings[i].address)
+		i++;
+	if (i == n_mappings) {
+		size_t n = n_mappings ? n_mappings * 2 : 8;
+		struct mapping *grown = n < INT32_MAX ? realloc(mappings, n * sizeof(*grown)) : NULL;
+		if (!grown) {
+			pthread_mutex_unlock(&mappings_lock);
+			return 0;
+		}
+		memset(grown + n_mappings, 0, (n - n_mappings) * sizeof(*grown));
+		mappings = grown;
+		n_mappings = n;
 	}
-	if (length > 0 && ftruncate(fd, length) < 0) {
-		close(fd);
-		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_IOException), "Failed to set size");
-		return NULL;
-	}
-
-	jobject result = jc_FileDescriptor_new(env);
-	jc_FileDescriptor_setInt(env, result, fd);
-
-	return result;
+	mappings[i] = (struct mapping){address, length};
+	pthread_mutex_unlock(&mappings_lock);
+	return i + 1;
 }
 
-JNIEXPORT jint JNICALL Java_android_os_MemoryFile_native_1mmap(JNIEnv *env, jclass this, jobject fdObj, jint length, jint mode)
+static struct mapping mapping_get(jint token, bool take)
 {
-	int fd = jc_FileDescriptor_getInt(env, fdObj);
-
-	int prot = 0;
-	if (mode & 0x1)
-		prot |= PROT_READ;
-	if (mode & 0x2)
-		prot |= PROT_WRITE;
-
-	void *addr = mmap(NULL, length, prot, MAP_SHARED, fd, 0);
-	if (addr == MAP_FAILED) {
-		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_IOException), strerror(errno));
-		return 0;
+	struct mapping mapping = {0};
+	pthread_mutex_lock(&mappings_lock);
+	if (token > 0 && token <= n_mappings) {
+		mapping = mappings[token - 1];
+		if (take)
+			mappings[token - 1].address = NULL;
 	}
+	pthread_mutex_unlock(&mappings_lock);
+	return mapping;
+}
 
-	store_mapping(fd, addr, length);
+// a descriptor of an empty region that no path leads to, or -1
+static int region_open(const char *name)
+{
+#ifdef __linux__
+	return memfd_create(name, MFD_CLOEXEC);
+#else
+	const char *dir = getenv("TMPDIR");
+	char path[PATH_MAX];
+	if (snprintf(path, sizeof(path), "%s/memoryfile.XXXXXX", dir && *dir ? dir : "/tmp") >= sizeof(path)) {
+		errno = ENAMETOOLONG;
+		return -1;
+	}
+	int fd = mkstemp(path);
+	if (fd >= 0) {
+		unlink(path);
+		fcntl(fd, F_SETFD, FD_CLOEXEC);
+	}
 	return fd;
+#endif
 }
 
-JNIEXPORT void JNICALL Java_android_os_MemoryFile_native_1munmap(JNIEnv *env, jclass this, jint address, jint length)
+static void throw_errno(JNIEnv *env, const char *what)
 {
-	Mapping *m = get_mapping(address);
-	if (m) {
-		munmap(m->ptr, length);
-		remove_mapping(address);
+	char message[128];
+	snprintf(message, sizeof(message), "%s failed: %s", what, strerror(errno));
+	(*env)->ThrowNew(env, jc_class(env, JC_CLASS_IOException), message);
+}
+
+JNIEXPORT jobject JNICALL Java_android_os_MemoryFile_native_1open(JNIEnv *env, jclass class, jstring name, jint length)
+{
+	char label[NAME_SIZE];
+	char *utf8 = jstring_to_utf8(env, name);
+	snprintf(label, sizeof(label), "%s", utf8 ? utf8 : "MemoryFile");
+	free(utf8);
+	int fd = region_open(label);
+	if (fd < 0 || ftruncate(fd, length) < 0) {
+		throw_errno(env, "making the region");
+		if (fd >= 0)
+			close(fd);
+		return NULL;
 	}
-}
-
-JNIEXPORT void JNICALL Java_android_os_MemoryFile_native_1close(JNIEnv *env, jclass this, jobject fdObj)
-{
-	int fd = jc_FileDescriptor_getInt(env, fdObj);
-
-	if (fd >= 0)
+	jobject descriptor = jc_FileDescriptor_new(env);
+	if (!descriptor) {
 		close(fd);
+		return NULL;
+	}
+	jc_FileDescriptor_setInt(env, descriptor, fd);
+	return descriptor;
 }
 
-JNIEXPORT jint JNICALL Java_android_os_MemoryFile_native_1read(JNIEnv *env, jclass this, jobject fdObj, jint address, jbyteArray buffer, jint srcOffset, jint destOffset, jint count, jboolean isUnpinned)
+JNIEXPORT jint JNICALL Java_android_os_MemoryFile_native_1mmap(JNIEnv *env, jclass class, jobject descriptor, jint length, jint prot)
 {
-	Mapping *m = get_mapping(address);
-	if (!m) {
-		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_IOException), "Memory file has been purged");
+	void *address = mmap(NULL, length, prot, MAP_SHARED, jc_FileDescriptor_getInt(env, descriptor), 0);
+	if (address == MAP_FAILED) {
+		throw_errno(env, "mmap");
 		return 0;
 	}
-	jbyte *buf = (*env)->GetByteArrayElements(env, buffer, NULL);
-	memcpy(buf + destOffset, (jbyte *)m->ptr + srcOffset, count);
-	(*env)->ReleaseByteArrayElements(env, buffer, buf, 0);
+	jint token = mapping_add(address, length);
+	if (!token) {
+		munmap(address, length);
+		errno = ENOMEM;
+		throw_errno(env, "mmap");
+	}
+	return token;
+}
+
+JNIEXPORT void JNICALL Java_android_os_MemoryFile_native_1munmap(JNIEnv *env, jclass class, jint token, jint length)
+{
+	struct mapping mapping = mapping_get(token, true);
+	errno = EINVAL;
+	if (!mapping.address || munmap(mapping.address, mapping.length) < 0)
+		throw_errno(env, "munmap");
+}
+
+JNIEXPORT void JNICALL Java_android_os_MemoryFile_native_1close(JNIEnv *env, jclass class, jobject descriptor)
+{
+	int fd = jc_FileDescriptor_getInt(env, descriptor);
+	if (fd < 0)
+		return;
+	jc_FileDescriptor_setInt(env, descriptor, -1);
+	close(fd);
+}
+
+JNIEXPORT jint JNICALL Java_android_os_MemoryFile_native_1read(JNIEnv *env, jclass class, jobject descriptor, jint token, jbyteArray buffer,
+                                                               jint src_offset, jint dest_offset, jint count, jboolean unpinned)
+{
+	struct mapping mapping = mapping_get(token, false);
+	if (!mapping.address) {
+		errno = EINVAL;
+		throw_errno(env, "read");
+		return -1;
+	}
+	(*env)->SetByteArrayRegion(env, buffer, dest_offset, count, (const jbyte *)mapping.address + src_offset);
 	return count;
 }
 
-JNIEXPORT void JNICALL Java_android_os_MemoryFile_native_1write(JNIEnv *env, jclass this, jobject fdObj, jint address, jbyteArray buffer, jint srcOffset, jint destOffset, jint count, jboolean isUnpinned)
+JNIEXPORT void JNICALL Java_android_os_MemoryFile_native_1write(JNIEnv *env, jclass class, jobject descriptor, jint token, jbyteArray buffer,
+                                                                jint src_offset, jint dest_offset, jint count, jboolean unpinned)
 {
-	Mapping *m = get_mapping(address);
-	if (!m) {
-		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_IOException), "Memory file has been purged");
+	struct mapping mapping = mapping_get(token, false);
+	if (!mapping.address) {
+		errno = EINVAL;
+		throw_errno(env, "write");
 		return;
 	}
-	jbyte *buf = (*env)->GetByteArrayElements(env, buffer, NULL);
-	memcpy((jbyte *)m->ptr + destOffset, buf + srcOffset, count);
-	(*env)->ReleaseByteArrayElements(env, buffer, buf, 0);
+	(*env)->GetByteArrayRegion(env, buffer, src_offset, count, (jbyte *)mapping.address + dest_offset);
 }
 
-JNIEXPORT void JNICALL Java_android_os_MemoryFile_native_1pin(JNIEnv *env, jclass this, jobject fdObj, jboolean pin)
+// nothing purges a region
+JNIEXPORT void JNICALL Java_android_os_MemoryFile_native_1pin(JNIEnv *env, jclass class, jobject descriptor, jboolean pin)
 {
 }
 
-JNIEXPORT jint JNICALL Java_android_os_MemoryFile_native_1get_1size(JNIEnv *env, jclass this, jobject fdObj)
+// -1 for a descriptor of something else, as AOSP's for one that isn't ashmem's
+JNIEXPORT jint JNICALL Java_android_os_MemoryFile_native_1get_1size(JNIEnv *env, jclass class, jobject descriptor)
 {
-	int fd = jc_FileDescriptor_getInt(env, fdObj);
-
-	struct stat st;
-	if (fstat(fd, &st) < 0) {
-		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_IOException), strerror(errno));
-		return 0;
+	struct stat stat;
+	if (fstat(jc_FileDescriptor_getInt(env, descriptor), &stat) < 0) {
+		throw_errno(env, "fstat");
+		return -1;
 	}
-	return st.st_size;
+	return S_ISREG(stat.st_mode) ? stat.st_size : -1;
 }

@@ -9,6 +9,12 @@ extern "C" {
 #endif
 #undef android_app_AlertDialog_RESULT_CANCEL
 #define android_app_AlertDialog_RESULT_CANCEL -2147483648L
+#undef android_app_AlertDialog_DISMISS
+#define android_app_AlertDialog_DISMISS 67L
+#undef android_app_AlertDialog_CANCEL
+#define android_app_AlertDialog_CANCEL 68L
+#undef android_app_AlertDialog_SHOW
+#define android_app_AlertDialog_SHOW 69L
 #undef android_app_AlertDialog_CHECK_NONE
 #define android_app_AlertDialog_CHECK_NONE 0L
 #undef android_app_AlertDialog_CHECK_SINGLE
@@ -21,12 +27,22 @@ extern "C" {
 #define android_app_AlertDialog_PROGRESS_SPINNER 1L
 #undef android_app_AlertDialog_PROGRESS_BAR
 #define android_app_AlertDialog_PROGRESS_BAR 2L
+#undef android_app_AlertDialog_THEME_TRADITIONAL
+#define android_app_AlertDialog_THEME_TRADITIONAL 1L
+#undef android_app_AlertDialog_THEME_HOLO_DARK
+#define android_app_AlertDialog_THEME_HOLO_DARK 2L
+#undef android_app_AlertDialog_THEME_HOLO_LIGHT
+#define android_app_AlertDialog_THEME_HOLO_LIGHT 3L
+#undef android_app_AlertDialog_THEME_DEVICE_DEFAULT_DARK
+#define android_app_AlertDialog_THEME_DEVICE_DEFAULT_DARK 4L
+#undef android_app_AlertDialog_THEME_DEVICE_DEFAULT_LIGHT
+#define android_app_AlertDialog_THEME_DEVICE_DEFAULT_LIGHT 5L
 /*
  * Class:     android_app_AlertDialog
- * Method:    nativeShowAlert
+ * Method:    nativeShow
  * Signature: (JLjava/lang/String;Ljava/lang/String;[Ljava/lang/String;I[ZIZIIZZZ[Ljava/lang/String;[ZZ)V
  */
-JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeShowAlert
+JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeShow
   (JNIEnv *, jobject, jlong, jstring, jstring, jobjectArray, jint, jbooleanArray, jint, jboolean, jint, jint, jboolean, jboolean, jboolean, jobjectArray, jbooleanArray, jboolean);
 
 /*
@@ -44,6 +60,30 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetButton
  */
 JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetProgress
   (JNIEnv *, jobject, jlong, jint, jint, jboolean, jboolean);
+
+/*
+ * Class:     android_app_AlertDialog
+ * Method:    nativeSetCanceledOnTouchOutside
+ * Signature: (JZ)V
+ */
+JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetCanceledOnTouchOutside
+  (JNIEnv *, jobject, jlong, jboolean);
+
+/*
+ * Class:     android_app_AlertDialog
+ * Method:    nativeClose
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeClose
+  (JNIEnv *, jobject, jlong);
+
+/*
+ * Class:     android_app_AlertDialog
+ * Method:    nativeFree
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeFree
+  (JNIEnv *, jclass, jlong);
 
 #ifdef __cplusplus
 }

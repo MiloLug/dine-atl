@@ -17,12 +17,15 @@ public class TestJobService extends JobService {
 	static volatile boolean rescheduleNext;
 	// onStartJob returns false: the job is done
 	static volatile boolean doneAtStart;
+	// thrown by the next onStartJob
+	static volatile RuntimeException failure;
 
 	static void reset() {
 		events.clear();
 		lastParams = null;
 		rescheduleNext = false;
 		doneAtStart = false;
+		failure = null;
 	}
 
 	@Override
@@ -30,6 +33,8 @@ public class TestJobService extends JobService {
 		instance = this;
 		lastParams = params;
 		events.add("start");
+		if (failure != null)
+			throw failure;
 		if (rescheduleNext) {
 			rescheduleNext = false;
 			jobFinished(params, true);

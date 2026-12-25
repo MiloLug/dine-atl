@@ -12,300 +12,398 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/os/Looper.java at android-13.0.0_r84, modified: the main looper is the app's; loop() returns
+ * at the end of a main thread's dispatch; no observer, proto dumps or threshold from a system property.
  */
 
 package android.os;
 
-import android.atl.ATLLoadedApp;
+import android.annotation.NonNull;
+import android.annotation.Nullable;
+import android.compat.annotation.UnsupportedAppUsage;
 import android.util.Log;
-import android.util.PrefixPrinter;
 import android.util.Printer;
+import android.util.Slog;
+import android.atl.ATLLoadedApp;
 
 /**
- * Class used to run a message loop for a thread.  Threads by default do
- * not have a message loop associated with them; to create one, call
- * {@link #prepare} in the thread that is to run the loop, and then
- * {@link #loop} to have it process messages until the loop is stopped.
- *
- * <p>Most interaction with a message loop is through the
- * {@link Handler} class.
- *
- * <p>This is a typical example of the implementation of a Looper thread,
- * using the separation of {@link #prepare} and {@link #loop} to create an
- * initial Handler to communicate with the Looper.
- *
- * <pre>
- *  class LooperThread extends Thread {
- *      public Handler mHandler;
- *
- *      public void run() {
- *          Looper.prepare();
- *
- *          mHandler = new Handler() {
- *              public void handleMessage(Message msg) {
- *                  // process incoming messages here
- *              }
- *          };
- *
- *          Looper.loop();
- *      }
- *  }</pre>
- */
+  * Class used to run a message loop for a thread.  Threads by default do
+  * not have a message loop associated with them; to create one, call
+  * {@link #prepare} in the thread that is to run the loop, and then
+  * {@link #loop} to have it process messages until the loop is stopped.
+  *
+  * <p>Most interaction with a message loop is through the
+  * {@link Handler} class.
+  *
+  * <p>This is a typical example of the implementation of a Looper thread,
+  * using the separation of {@link #prepare} and {@link #loop} to create an
+  * initial Handler to communicate with the Looper.
+  *
+  * <pre>
+  *  class LooperThread extends Thread {
+  *      public Handler mHandler;
+  *
+  *      public void run() {
+  *          Looper.prepare();
+  *
+  *          mHandler = new Handler(Looper.myLooper()) {
+  *              public void handleMessage(Message msg) {
+  *                  // process incoming messages here
+  *              }
+  *          };
+  *
+  *          Looper.loop();
+  *      }
+  *  }</pre>
+  */
 public final class Looper {
-	private static final String TAG = "Looper";
+    /*
+     * API Implementation Note:
+     *
+     * This class contains the code required to set up and manage an event loop
+     * based on MessageQueue.  APIs that affect the state of the queue should be
+     * defined on MessageQueue or Handler rather than on Looper itself.  For example,
+     * idle handlers and sync barriers are defined on the queue whereas preparing the
+     * thread, looping, and quitting are defined on the looper.
+     */
 
-	// sThreadLocal.get() will return null unless you've called prepare().
-	static final ThreadLocal<Looper> sThreadLocal = new ThreadLocal<Looper>();
+    private static final String TAG = "Looper";
 
-	final MessageQueue mQueue;
-	final Thread mThread;
+    // sThreadLocal.get() will return null unless you've called prepare().
+    @UnsupportedAppUsage
+    static final ThreadLocal<Looper> sThreadLocal = new ThreadLocal<Looper>();
 
-	private Printer mLogging;
+    @UnsupportedAppUsage
+    final MessageQueue mQueue;
+    final Thread mThread;
 
-	/**
-	 * Initialize the current thread as a looper.
-	 * This gives you a chance to create handlers that then reference
-	 * this looper, before actually starting the loop. Be sure to call
-	 * {@link #loop()} after calling this method, and end it by calling
-	 * {@link #quit()}.
-	 */
-	public static void prepare() {
-		prepare(true);
-	}
+    @UnsupportedAppUsage
+    private Printer mLogging;
+    private long mTraceTag;
 
-	private static void prepare(boolean quitAllowed) {
-		if (sThreadLocal.get() != null) {
-			throw new RuntimeException("Only one Looper may be created per thread");
-		}
-		sThreadLocal.set(new Looper(quitAllowed));
-	}
+    /**
+     * If set, the looper will show a warning log if a message dispatch takes longer than this.
+     */
+    private long mSlowDispatchThresholdMs;
 
-	/**
-	 * Initialize the current thread as a looper, marking it as an
-	 * application's main looper. The main looper for your application
-	 * is created by the Android environment, so you should never need
-	 * to call this function yourself.  See also: {@link #prepare()}
-	 */
-	public static void prepareMainLooper() {
-		ATLLoadedApp app = ATLLoadedApp.ofCurrentThread();
-		if (app == null)
-			throw new IllegalStateException("no app runs on this thread");
-		prepare(false);
-		synchronized (Looper.class) {
-			// following check was added in AOSP Jelly Bean release. Disable it based on targetSdk for compatibility with old CTS
-			if (app.main_looper != null
-			    && app.pkg.applicationInfo.targetSdkVersion >= Build.VERSION_CODES.JELLY_BEAN) {
-				throw new IllegalStateException("The main Looper has already been prepared.");
-			}
-			app.main_looper = myLooper();
-		}
-	}
+    /**
+     * If set, the looper will show a warning log if a message delivery (actual delivery time -
+     * post time) takes longer than this.
+     */
+    private long mSlowDeliveryThresholdMs;
 
-	/**
-	 * Returns the application's main looper, which lives in the main thread of the application.
-	 * Null on a thread that belongs to no app.
-	 */
-	public static Looper getMainLooper() {
-		ATLLoadedApp app = ATLLoadedApp.ofCurrentThread();
-		return app != null ? app.main_looper : null;
-	}
+    /**
+     * True if a message delivery takes longer than {@link #mSlowDeliveryThresholdMs}.
+     */
+    private boolean mSlowDeliveryDetected;
 
-	/**
-	 * Run the message queue in this thread. Be sure to call
-	 * {@link #quit()} to end the loop.
-	 */
-	public static void loop() {
-		final Looper me = myLooper();
-		if (me == null) {
-			throw new RuntimeException("No Looper; Looper.prepare() wasn't called on this thread.");
-		}
-		final MessageQueue queue = me.mQueue;
+    /** Initialize the current thread as a looper.
+      * This gives you a chance to create handlers that then reference
+      * this looper, before actually starting the loop. Be sure to call
+      * {@link #loop()} after calling this method, and end it by calling
+      * {@link #quit()}.
+      */
+    public static void prepare() {
+        prepare(true);
+    }
 
-		// Make sure the identity of this thread is that of the local process,
-		// and keep track of what that identity token actually is.
-		//Binder.clearCallingIdentity();
-		//final long ident = Binder.clearCallingIdentity();
+    private static void prepare(boolean quitAllowed) {
+        if (sThreadLocal.get() != null) {
+            throw new RuntimeException("Only one Looper may be created per thread");
+        }
+        sThreadLocal.set(new Looper(quitAllowed));
+    }
 
-		for (;;) {
-			Message msg = queue.next(); // might block
-			if (msg == null) {
-				// No message indicates that the message queue is quitting.
-				return;
-			}
+    /**
+     * Initialize the current thread as a looper, marking it as an
+     * application's main looper. See also: {@link #prepare()}
+     *
+     * @deprecated The main looper for your application is created by the Android environment,
+     *   so you should never need to call this function yourself.
+     */
+    @Deprecated
+    public static void prepareMainLooper() {
+        ATLLoadedApp app = ATLLoadedApp.ofCurrentThreadOrThrow();
+        prepare(false);
+        synchronized (Looper.class) {
+            if (app.main_looper != null) {
+                throw new IllegalStateException("The main Looper has already been prepared.");
+            }
+            app.main_looper = myLooper();
+        }
+    }
 
-			// This must be in a local variable, in case a UI event sets the logger
-			Printer logging = me.mLogging;
-			if (logging != null) {
-				logging.println(">>>>> Dispatching to " + msg.target + " " + msg.callback + ": " + msg.what);
-			}
+    /**
+     * Returns the application's main looper, which lives in the main thread of the application.
+     */
+    public static Looper getMainLooper() {
+        ATLLoadedApp app = ATLLoadedApp.ofCurrentThread();
+        return app != null ? app.main_looper : null;
+    }
 
-			msg.target.dispatchMessage(msg);
+    /**
+     * Poll and deliver single message, return true if the outer loop should continue.
+     */
+    @SuppressWarnings("AndroidFrameworkBinderIdentity")
+    private static boolean loopOnce(final Looper me, final long ident) {
+        Message msg = me.mQueue.next(); // might block
+        if (msg == null) {
+            // No message: the queue quits, or a main thread's dispatch ends.
+            return false;
+        }
 
-			if (logging != null) {
-				logging.println("<<<<< Finished to " + msg.target + " " + msg.callback);
-			}
+        // This must be in a local variable, in case a UI event sets the logger
+        final Printer logging = me.mLogging;
+        if (logging != null) {
+            logging.println(">>>>> Dispatching to " + msg.target + " "
+                    + msg.callback + ": " + msg.what);
+        }
+        final long traceTag = me.mTraceTag;
+        long slowDispatchThresholdMs = me.mSlowDispatchThresholdMs;
+        long slowDeliveryThresholdMs = me.mSlowDeliveryThresholdMs;
+        final boolean logSlowDelivery = (slowDeliveryThresholdMs > 0) && (msg.when > 0);
+        final boolean logSlowDispatch = (slowDispatchThresholdMs > 0);
 
-			// Make sure that during the course of dispatching the
-			// identity of the thread wasn't corrupted.
-			/*final long newIdent = Binder.clearCallingIdentity();
-			if (ident != newIdent) {
-				Log.wtf(TAG, "Thread identity changed from 0x" + Long.toHexString(ident) + " to 0x" + Long.toHexString(newIdent) + " while dispatching to " + msg.target.getClass().getName() + " " + msg.callback + " what=" + msg.what);
-			}
-*/
-			msg.recycle();
-		}
-	}
+        final boolean needStartTime = logSlowDelivery || logSlowDispatch;
+        final boolean needEndTime = logSlowDispatch;
 
-	/**
-	 * Return the Looper object associated with the current thread.  Returns
-	 * null if the calling thread is not associated with a Looper.
-	 */
-	public static Looper myLooper() {
-		return sThreadLocal.get();
-	}
+        if (traceTag != 0 && Trace.isTagEnabled(traceTag)) {
+            Trace.traceBegin(traceTag, msg.target.getTraceName(msg));
+        }
 
-	/**
-	 * Control logging of messages as they are processed by this Looper.  If
-	 * enabled, a log message will be written to <var>printer</var>
-	 * at the beginning and ending of each message dispatch, identifying the
-	 * target Handler and message contents.
-	 *
-	 * @param printer A Printer object that will receive log messages, or
-	 * null to disable message logging.
-	 */
-	public void setMessageLogging(Printer printer) {
-		mLogging = printer;
-	}
+        final long dispatchStart = needStartTime ? SystemClock.uptimeMillis() : 0;
+        final long dispatchEnd;
+        try {
+            msg.target.dispatchMessage(msg);
+            dispatchEnd = needEndTime ? SystemClock.uptimeMillis() : 0;
+        } finally {
+            if (traceTag != 0) {
+                Trace.traceEnd(traceTag);
+            }
+        }
+        if (logSlowDelivery) {
+            if (me.mSlowDeliveryDetected) {
+                if ((dispatchStart - msg.when) <= 10) {
+                    Slog.w(TAG, "Drained");
+                    me.mSlowDeliveryDetected = false;
+                }
+            } else {
+                if (showSlowLog(slowDeliveryThresholdMs, msg.when, dispatchStart, "delivery",
+                        msg)) {
+                    // Once we write a slow delivery log, suppress until the queue drains.
+                    me.mSlowDeliveryDetected = true;
+                }
+            }
+        }
+        if (logSlowDispatch) {
+            showSlowLog(slowDispatchThresholdMs, dispatchStart, dispatchEnd, "dispatch", msg);
+        }
 
-	/**
-	 * Return the {@link MessageQueue} object associated with the current
-	 * thread.  This must be called from a thread running a Looper, or a
-	 * NullPointerException will be thrown.
-	 */
-	public static MessageQueue myQueue() {
-		return myLooper().mQueue;
-	}
+        if (logging != null) {
+            logging.println("<<<<< Finished to " + msg.target + " " + msg.callback);
+        }
 
-	private Looper(boolean quitAllowed) {
-		mQueue = new MessageQueue(quitAllowed);
-		mThread = Thread.currentThread();
-	}
+        // Make sure that during the course of dispatching the
+        // identity of the thread wasn't corrupted.
+        final long newIdent = Binder.clearCallingIdentity();
+        if (ident != newIdent) {
+            Log.wtf(TAG, "Thread identity changed from 0x"
+                    + Long.toHexString(ident) + " to 0x"
+                    + Long.toHexString(newIdent) + " while dispatching to "
+                    + msg.target.getClass().getName() + " "
+                    + msg.callback + " what=" + msg.what);
+        }
 
-	/**
-	 * Returns true if the current thread is this looper's thread.
-	 * @hide
-	 */
-	public boolean isCurrentThread() {
-		return Thread.currentThread() == mThread;
-	}
+        msg.recycleUnchecked();
 
-	/**
-	 * Quits the looper.
-	 * <p>
-	 * Causes the {@link #loop} method to terminate without processing any
-	 * more messages in the message queue.
-	 * </p><p>
-	 * Any attempt to post messages to the queue after the looper is asked to quit will fail.
-	 * For example, the {@link Handler#sendMessage(Message)} method will return false.
-	 * </p><p class="note">
-	 * Using this method may be unsafe because some messages may not be delivered
-	 * before the looper terminates.  Consider using {@link #quitSafely} instead to ensure
-	 * that all pending work is completed in an orderly manner.
-	 * </p>
-	 *
-	 * @see #quitSafely
-	 */
-	public void quit() {
-		mQueue.quit(false);
-	}
+        return true;
+    }
 
-	/**
-	 * Quits the looper safely.
-	 * <p>
-	 * Causes the {@link #loop} method to terminate as soon as all remaining messages
-	 * in the message queue that are already due to be delivered have been handled.
-	 * However pending delayed messages with due times in the future will not be
-	 * delivered before the loop terminates.
-	 * </p><p>
-	 * Any attempt to post messages to the queue after the looper is asked to quit will fail.
-	 * For example, the {@link Handler#sendMessage(Message)} method will return false.
-	 * </p>
-	 */
-	public void quitSafely() {
-		mQueue.quit(true);
-	}
+    /**
+     * Run the message queue in this thread. Be sure to call
+     * {@link #quit()} to end the loop.
+     */
+    @SuppressWarnings("AndroidFrameworkBinderIdentity")
+    public static void loop() {
+        final Looper me = myLooper();
+        if (me == null) {
+            throw new RuntimeException("No Looper; Looper.prepare() wasn't called on this thread.");
+        }
+        // Make sure the identity of this thread is that of the local process,
+        // and keep track of what that identity token actually is.
+        Binder.clearCallingIdentity();
+        final long ident = Binder.clearCallingIdentity();
 
-	/**
-	 * Posts a synchronization barrier to the Looper's message queue.
-	 *
-	 * Message processing occurs as usual until the message queue encounters the
-	 * synchronization barrier that has been posted.  When the barrier is encountered,
-	 * later synchronous messages in the queue are stalled (prevented from being executed)
-	 * until the barrier is released by calling {@link #removeSyncBarrier} and specifying
-	 * the token that identifies the synchronization barrier.
-	 *
-	 * This method is used to immediately postpone execution of all subsequently posted
-	 * synchronous messages until a condition is met that releases the barrier.
-	 * Asynchronous messages (see {@link Message#isAsynchronous} are exempt from the barrier
-	 * and continue to be processed as usual.
-	 *
-	 * This call must be always matched by a call to {@link #removeSyncBarrier} with
-	 * the same token to ensure that the message queue resumes normal operation.
-	 * Otherwise the application will probably hang!
-	 *
-	 * @return A token that uniquely identifies the barrier.  This token must be
-	 * passed to {@link #removeSyncBarrier} to release the barrier.
-	 *
-	 * @hide
-	 */
-	public int postSyncBarrier() {
-		return mQueue.enqueueSyncBarrier(SystemClock.uptimeMillis());
-	}
+        me.mQueue.beginLoop();
+        for (;;) {
+            if (!loopOnce(me, ident)) {
+                return;
+            }
+        }
+    }
 
-	/**
-	 * Removes a synchronization barrier.
-	 *
-	 * @param token The synchronization barrier token that was returned by
-	 * {@link #postSyncBarrier}.
-	 *
-	 * @throws IllegalStateException if the barrier was not found.
-	 *
-	 * @hide
-	 */
-	public void removeSyncBarrier(int token) {
-		mQueue.removeSyncBarrier(token);
-	}
+    private static boolean showSlowLog(long threshold, long measureStart, long measureEnd,
+            String what, Message msg) {
+        final long actualTime = measureEnd - measureStart;
+        if (actualTime < threshold) {
+            return false;
+        }
+        // For slow delivery, the current message isn't really important, but log it anyway.
+        Slog.w(TAG, "Slow " + what + " took " + actualTime + "ms "
+                + Thread.currentThread().getName() + " h="
+                + msg.target.getClass().getName() + " c=" + msg.callback + " m=" + msg.what);
+        return true;
+    }
 
-	/**
-	 * Return the Thread associated with this Looper.
-	 */
-	public Thread getThread() {
-		return mThread;
-	}
+    /**
+     * Return the Looper object associated with the current thread.  Returns
+     * null if the calling thread is not associated with a Looper.
+     */
+    public static @Nullable Looper myLooper() {
+        return sThreadLocal.get();
+    }
 
-	/**
-	 * @hide
-	 */
-	public MessageQueue getQueue() {
-		return mQueue;
-	}
+    /**
+     * Return the {@link MessageQueue} object associated with the current
+     * thread.  This must be called from a thread running a Looper, or a
+     * NullPointerException will be thrown.
+     */
+    public static @NonNull MessageQueue myQueue() {
+        return myLooper().mQueue;
+    }
 
-	/**
-	 * Return whether this looper's thread is currently idle, waiting for new work
-	 * to do.  This is intrinsically racy, since its state can change before you get
-	 * the result back.
-	 * @hide
-	 */
-	public boolean isIdling() {
-		return mQueue.isIdling();
-	}
+    private Looper(boolean quitAllowed) {
+        mQueue = new MessageQueue(quitAllowed);
+        mThread = Thread.currentThread();
+    }
 
-	public void dump(Printer pw, String prefix) {
-		pw.println(prefix + toString());
-		mQueue.dump(pw, prefix + "  ");
-	}
+    /**
+     * Returns true if the current thread is this looper's thread.
+     */
+    public boolean isCurrentThread() {
+        return Thread.currentThread() == mThread;
+    }
 
-	public String toString() {
-		return "Looper (" + mThread.getName() + ", tid " + mThread.getId() + ") {" + Integer.toHexString(System.identityHashCode(this)) + "}";
-	}
+    /**
+     * Control logging of messages as they are processed by this Looper.  If
+     * enabled, a log message will be written to <var>printer</var>
+     * at the beginning and ending of each message dispatch, identifying the
+     * target Handler and message contents.
+     *
+     * @param printer A Printer object that will receive log messages, or
+     * null to disable message logging.
+     */
+    public void setMessageLogging(@Nullable Printer printer) {
+        mLogging = printer;
+    }
+
+    /** {@hide} */
+    @UnsupportedAppUsage
+    public void setTraceTag(long traceTag) {
+        mTraceTag = traceTag;
+    }
+
+    /**
+     * Set a thresholds for slow dispatch/delivery log.
+     * {@hide}
+     */
+    public void setSlowLogThresholdMs(long slowDispatchThresholdMs, long slowDeliveryThresholdMs) {
+        mSlowDispatchThresholdMs = slowDispatchThresholdMs;
+        mSlowDeliveryThresholdMs = slowDeliveryThresholdMs;
+    }
+
+    /**
+     * Quits the looper.
+     * <p>
+     * Causes the {@link #loop} method to terminate without processing any
+     * more messages in the message queue.
+     * </p><p>
+     * Any attempt to post messages to the queue after the looper is asked to quit will fail.
+     * For example, the {@link Handler#sendMessage(Message)} method will return false.
+     * </p><p class="note">
+     * Using this method may be unsafe because some messages may not be delivered
+     * before the looper terminates.  Consider using {@link #quitSafely} instead to ensure
+     * that all pending work is completed in an orderly manner.
+     * </p>
+     *
+     * @see #quitSafely
+     */
+    public void quit() {
+        mQueue.quit(false);
+    }
+
+    /**
+     * Quits the looper safely.
+     * <p>
+     * Causes the {@link #loop} method to terminate as soon as all remaining messages
+     * in the message queue that are already due to be delivered have been handled.
+     * However pending delayed messages with due times in the future will not be
+     * delivered before the loop terminates.
+     * </p><p>
+     * Any attempt to post messages to the queue after the looper is asked to quit will fail.
+     * For example, the {@link Handler#sendMessage(Message)} method will return false.
+     * </p>
+     */
+    public void quitSafely() {
+        mQueue.quit(true);
+    }
+
+    /**
+     * Gets the Thread associated with this Looper.
+     *
+     * @return The looper's thread.
+     */
+    public @NonNull Thread getThread() {
+        return mThread;
+    }
+
+    /**
+     * Whether the looper's thread is blocked in the queue's wait; a main thread never is.
+     *
+     * @hide
+     */
+    public boolean isIdling() {
+        return mQueue.isPolling();
+    }
+
+    /**
+     * Gets this looper's message queue.
+     *
+     * @return The looper's message queue.
+     */
+    public @NonNull MessageQueue getQueue() {
+        return mQueue;
+    }
+
+    /**
+     * Dumps the state of the looper for debugging purposes.
+     *
+     * @param pw A printer to receive the contents of the dump.
+     * @param prefix A prefix to prepend to each line which is printed.
+     */
+    public void dump(@NonNull Printer pw, @NonNull String prefix) {
+        pw.println(prefix + toString());
+        mQueue.dump(pw, prefix + "  ", null);
+    }
+
+    /**
+     * Dumps the state of the looper for debugging purposes.
+     *
+     * @param pw A printer to receive the contents of the dump.
+     * @param prefix A prefix to prepend to each line which is printed.
+     * @param handler Only dump messages for this Handler.
+     * @hide
+     */
+    public void dump(@NonNull Printer pw, @NonNull String prefix, Handler handler) {
+        pw.println(prefix + toString());
+        mQueue.dump(pw, prefix + "  ", handler);
+    }
+
+    @Override
+    public String toString() {
+        return "Looper (" + mThread.getName() + ", tid " + mThread.getId()
+                + ") {" + Integer.toHexString(System.identityHashCode(this)) + "}";
+    }
+
 }

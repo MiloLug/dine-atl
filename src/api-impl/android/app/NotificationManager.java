@@ -23,14 +23,23 @@ public class NotificationManager {
 	/* Copyright (C) 2007 The Android Open Source Project */
 	public static final String ACTION_INTERRUPTION_FILTER_CHANGED = "android.app.action.INTERRUPTION_FILTER_CHANGED";
 	public static final String ACTION_NOTIFICATION_POLICY_CHANGED = "android.app.action.NOTIFICATION_POLICY_CHANGED";
+	public static final int IMPORTANCE_UNSPECIFIED = -1000;
+	public static final int IMPORTANCE_NONE = 0;
+	public static final int IMPORTANCE_MIN = 1;
+	public static final int IMPORTANCE_LOW = 2;
+	public static final int IMPORTANCE_DEFAULT = 3;
+	public static final int IMPORTANCE_HIGH = 4;
+	public static final int IMPORTANCE_MAX = 5;
+	/** @hide */
+	public static final int VISIBILITY_NO_OVERRIDE = -1000;
 
 	private static final boolean NATIVES = hasNatives();
 
-	private final Context context; // read by android_app_NotificationManager.c
+	private final Context context;
 
 	private native long nativeInitBuilder();
 	private native void nativeAddAction(long builder, String title, int type, Intent intent);
-	private native void nativeShowNotification(long builder, int id, String title, String text, String icon, boolean ongoing, int type, Intent intent);
+	private native void nativeShowNotification(Context context, long builder, int id, String title, String text, String icon, boolean ongoing, int type, Intent intent);
 	private native void nativeShowMPRIS(String packageName, String identity);
 	private native void nativeCancel(int id);
 	private native void nativeCancelMPRIS();
@@ -88,7 +97,7 @@ public class NotificationManager {
 			long builder = nativeInitBuilder();
 			for (Notification.Action action : notification.actions)
 				nativeAddAction(builder, action.title, type(action.intent), intent(action.intent));
-			nativeShowNotification(builder, nativeId, notification.title, notification.text, notification.iconPath,
+			nativeShowNotification(context, builder, nativeId, notification.title, notification.text, notification.iconPath,
 			                       notification.ongoing, type(notification.intent), intent(notification.intent));
 			app.posted_notifications.add(nativeId);
 		}

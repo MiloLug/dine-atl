@@ -44,6 +44,18 @@ bool atl_upcall_looper_message_due(void)
 	(*env)->PopLocalFrame(env, NULL);
 	return due;
 }
+
+bool atl_upcall_looper_message_waits(void)
+{
+	JNIEnv *env = get_jni_env();
+	(*env)->PushLocalFrame(env, 16);
+	jobject looper = jc_Looper_myLooper(env);
+	jobject queue = looper ? jc_get_Looper_mQueue(env, looper) : NULL;
+	jobject head = queue ? jc_get_MessageQueue_mMessages(env, queue) : NULL;
+	bool waits = head && jc_get_Message_when(env, head) <= atl_uptime_ms(); // a barrier has a time too
+	(*env)->PopLocalFrame(env, NULL);
+	return waits;
+}
 #endif
 
 void atl_upcall_display_changed(const struct ui_display *display)

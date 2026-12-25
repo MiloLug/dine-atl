@@ -21,7 +21,8 @@
 
 /* A dialog's UIKit side; UIKit's thread only once shown. The blocks hold it, so a tap on an alert
  * still dismissing after ui_dialog_free reads a NULL ref, not freed memory. The alert is built from
- * the model when it presents: changes queued after a show in the same batch (onShow's) are in it. */
+ * the model when it presents: changes queued after a show in the same batch are in it; a button that a
+ * later one (onShow's) relabels or hides rebuilds it. */
 @interface ATLDialog : NSObject {
 @public
 	struct atl_app *app;
