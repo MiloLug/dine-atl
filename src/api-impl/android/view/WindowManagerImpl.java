@@ -1,62 +1,77 @@
+/*
+ * SPDX-License-Identifier: MIT
+ *
+ * Portions Copyright (C) 2006 The Android Open Source Project, from
+ * core/java/android/view/WindowManagerGlobal.java at android-security-10.0.0_r75, Apache License
+ * 2.0; see doc/AOSP.md.
+ */
+
 package android.view;
 
 import android.content.Context;
 
-/* AOSP's WindowManagerImpl over windows.c's registry: an added view is the root of a window of its
- * own (Window.atlAddView). One per Context; an Activity's is its Window's, which gives the windows
- * added through it the activity's token as AOSP's Window.adjustLayoutParamsForSubWindow. */
-public final class WindowManagerImpl implements WindowManager, ViewManager {
+/** Opens a {@link Window} for each added view; a view's window is its {@code decor_window}. */
+public final class WindowManagerImpl implements WindowManager {
 	private final Context context;
 	private final Window parent_window;
+	private final Display display = new Display();
 
+	/** parentWindow: gives added windows its token, null for a context without a window. */
 	public WindowManagerImpl(Context context, Window parentWindow) {
 		this.context = context;
-		this.parent_window = parentWindow;
+		parent_window = parentWindow;
 	}
 
-	public android.view.Display getDefaultDisplay() {
-		return new android.view.Display();
-	}
-
-	private static WindowManager.LayoutParams windowParams(ViewGroup.LayoutParams params) {
+	/* Copyright (C) 2006 The Android Open Source Project: the checks of addView, updateViewLayout and removeView */
+	private static WindowManager.LayoutParams checked(View view, ViewGroup.LayoutParams params) {
+		checkView(view);
 		if (!(params instanceof WindowManager.LayoutParams))
 			throw new IllegalArgumentException("Params must be WindowManager.LayoutParams");
 		return (WindowManager.LayoutParams)params;
 	}
 
-	private static Window added(View view) {
-		Window window = view != null ? Window.atlAddedWindow(view) : null;
-		if (window == null)
+	private static void checkView(View view) {
+		if (view == null)
+			throw new IllegalArgumentException("view must not be null");
+	}
+
+	private static Window windowOf(View view) {
+		if (view.decor_window == null)
 			throw new IllegalArgumentException("View=" + view + " not attached to window manager");
-		return window;
+		return view.decor_window;
 	}
 
 	@Override
 	public void addView(View view, ViewGroup.LayoutParams params) {
-		if (view == null)
-			throw new IllegalArgumentException("view must not be null");
-		WindowManager.LayoutParams wparams = windowParams(params);
-		if (Window.atlAddedWindow(view) != null)
+		WindowManager.LayoutParams wparams = checked(view, params);
+		if (view.decor_window != null)
 			throw new IllegalStateException("View " + view + " has already been added to the window manager.");
 		if (parent_window != null)
-			parent_window.adjustLayoutParamsForSubWindow(wparams);
+			parent_window.adjustLayoutParams(wparams);
 		Window.atlAddView(context, view, wparams);
 	}
 
 	@Override
 	public void updateViewLayout(View view, ViewGroup.LayoutParams params) {
-		if (view == null)
-			throw new IllegalArgumentException("view must not be null");
-		added(view).atlUpdateLayout(windowParams(params));
+		WindowManager.LayoutParams wparams = checked(view, params);
+		Window window = windowOf(view);
+		view.setLayoutParams(wparams);
+		window.setAttributes(wparams);
 	}
 
 	@Override
 	public void removeView(View view) {
-		added(view).atlRemoveView();
+		removeViewImmediate(view);
 	}
 
 	@Override
 	public void removeViewImmediate(View view) {
-		removeView(view);
+		checkView(view);
+		windowOf(view).atlRemoveView();
+	}
+
+	@Override
+	public Display getDefaultDisplay() {
+		return display;
 	}
 }

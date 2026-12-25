@@ -1,14 +1,20 @@
+// SPDX-License-Identifier: MIT
 package android.view;
 
-public class WindowManagerGlobal {
+import android.os.IBinder;
+
+/** Finds windows by their tokens; the list of windows is src/shared/windows.c's. */
+public final class WindowManagerGlobal {
 	private static final WindowManagerGlobal instance = new WindowManagerGlobal();
+
+	private WindowManagerGlobal() {}
 
 	public static WindowManagerGlobal getInstance() {
 		return instance;
 	}
 
-	// the root view of the window the token stands for, as AOSP's: null for a token of no window
-	public View getWindowView(android.os.IBinder token) {
-		return token instanceof Window.Token ? ((Window.Token)token).window.atlDecor() : null;
+	/** Returns the root of the window that the token belongs to, or null. */
+	public View getWindowView(IBinder windowToken) {
+		return windowToken instanceof Window.Token ? ((Window.Token)windowToken).window.getDecorView() : null;
 	}
 }

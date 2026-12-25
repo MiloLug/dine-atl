@@ -29,10 +29,11 @@ import android.widget.TextView;
  * - TALL: the pan one as tall as the window;
  * - OVER: the pan one of WRAP_CONTENT height, 400 px: taller than the room above the keyboard;
  * - VISIBLE: the dialog with SOFT_INPUT_STATE_VISIBLE, which opens the keyboard with its window;
+ * - MODES: the pan one 400 px high, with ModeButtons above the field;
  * - POPUP: a ListPopupWindow shown below a field of the adjustPan activity, 400 px down, where the
  *   keyboard covers the field's bottom and the popup. */
 public abstract class WindowKeyboardActivity extends Activity {
-	static final int PAN = 0, RESIZE = 1, POPUP = 2, VISIBLE = 3, TALL = 4, BOTTOM = 5, OVER = 6;
+	static final int PAN = 0, RESIZE = 1, POPUP = 2, VISIBLE = 3, TALL = 4, BOTTOM = 5, OVER = 6, MODES = 7;
 
 	private final String name;
 	private final int mode;
@@ -103,6 +104,8 @@ public abstract class WindowKeyboardActivity extends Activity {
 		column.addView(field, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 		setContentView(behind);
 		Dialog dialog = new Dialog(this);
+		if (mode == MODES)
+			column.addView(new ModeButtons(this, dialog.getWindow()), 1);
 		dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.WHITE));
 		dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
 		if (mode == RESIZE)
@@ -114,7 +117,7 @@ public abstract class WindowKeyboardActivity extends Activity {
 		if (mode == VISIBLE)
 			dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
 		dialog.setContentView(column);
-		dialog.getWindow().setLayout(400, mode == TALL ? ViewGroup.LayoutParams.MATCH_PARENT : mode == OVER ? ViewGroup.LayoutParams.WRAP_CONTENT : 300);
+		dialog.getWindow().setLayout(400, mode == TALL ? ViewGroup.LayoutParams.MATCH_PARENT : mode == OVER ? ViewGroup.LayoutParams.WRAP_CONTENT : mode == MODES ? 400 : 300);
 		field.requestFocus(); // before the show, as an input dialog does
 		dialog.show();
 		report(column, field);

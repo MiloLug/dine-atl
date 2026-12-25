@@ -1,31 +1,30 @@
+// SPDX-License-Identifier: MIT
 #include "src/api-impl-jni/defines.h"
-#include "jni_calls.h"
 #include "src/api-impl-jni/generated_headers/android_view_ViewTreeObserver.h"
 #include "src/slots/ui.h"
 
-// the observer's observation of `what` from now on, for its Java field
-static jlong observe(JNIEnv *env, jobject this, jlong observation, enum ui_observe what, bool observed)
+#include "jni_calls.h"
+
+/* The observation to keep after a wish for one: the current, a new or none. */
+static jlong observe(JNIEnv *env, jobject observer, jlong current, bool wanted, enum ui_observe what)
 {
-	struct ui_window *window = _PTR(jc_get_ViewTreeObserver_window(env, this));
-	if (!window) // a floating observer: merged into its view's window on attach
-		return observation;
-	if (observed && !observation)
-		return _INTPTR(ui_window_observe(window, (struct atl_ref *)_WEAK_REF(this), what));
-	if (!observed && observation) {
-		ui_window_unobserve(window, _PTR(observation));
-		return 0;
-	}
-	return observation;
+	struct ui_window *window = _PTR(jc_get_ViewTreeObserver_window(env, observer));
+	if (!window || wanted == (current != 0))
+		return current;
+	if (wanted)
+		return _INTPTR(ui_window_observe(window, (struct atl_ref *)_WEAK_REF(observer), what));
+	ui_window_unobserve(window, _PTR(current));
+	return 0;
 }
 
-JNIEXPORT void JNICALL Java_android_view_ViewTreeObserver_native_1set_1have_1global_1layout_1listeners(JNIEnv *env, jobject this, jboolean have_listeners)
+JNIEXPORT void JNICALL Java_android_view_ViewTreeObserver_native_1observe_1global_1layout(JNIEnv *env, jobject this, jboolean wanted)
 {
-	jlong observation = jc_get_ViewTreeObserver_global_layout_observation(env, this);
-	jc_set_ViewTreeObserver_global_layout_observation(env, this, observe(env, this, observation, UI_OBSERVE_LAYOUT, have_listeners));
+	jlong current = jc_get_ViewTreeObserver_global_layout_observation(env, this);
+	jc_set_ViewTreeObserver_global_layout_observation(env, this, observe(env, this, current, wanted, UI_OBSERVE_LAYOUT));
 }
 
-JNIEXPORT void JNICALL Java_android_view_ViewTreeObserver_native_1set_1have_1predraw_1listeners(JNIEnv *env, jobject this, jboolean have_listeners)
+JNIEXPORT void JNICALL Java_android_view_ViewTreeObserver_native_1observe_1pre_1draw(JNIEnv *env, jobject this, jboolean wanted)
 {
-	jlong observation = jc_get_ViewTreeObserver_pre_draw_observation(env, this);
-	jc_set_ViewTreeObserver_pre_draw_observation(env, this, observe(env, this, observation, UI_OBSERVE_DRAW, have_listeners));
+	jlong current = jc_get_ViewTreeObserver_pre_draw_observation(env, this);
+	jc_set_ViewTreeObserver_pre_draw_observation(env, this, observe(env, this, current, wanted, UI_OBSERVE_DRAW));
 }

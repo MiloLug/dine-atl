@@ -505,6 +505,7 @@ if ui == 'gtk'
     'src/backends/ui/gtk/input.c',
     'src/backends/ui/gtk/menu.c',
     'src/backends/ui/gtk/text.c',
+    'src/backends/ui/gtk/title_bar.c',
     'src/backends/ui/gtk/toast.c',
     'src/backends/ui/gtk/view.c',
     'src/backends/ui/gtk/widgets.c',
@@ -974,6 +975,11 @@ if not apple
         'test': 'tests/gfx/ninepatch_test.c',
         'with': ['src/backends/gfx/gsk/ninepatch.c', 'src/shared/ninepatch.c'],
         'deps': [gtk, libm, threads],
+      },
+      'ui-title-bar': {
+        'test': 'tests/ui/title_bar_test.c',
+        'with': ['src/backends/ui/gtk/title_bar.c'],
+        'deps': [gtk, libm],
       },
       'media-codec-data': {
         'test': 'tests/media/codec_data_test.c',

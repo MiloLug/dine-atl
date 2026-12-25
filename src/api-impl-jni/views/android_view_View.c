@@ -1,182 +1,162 @@
-#include <assert.h>
-#include <stdio.h>
-
+// SPDX-License-Identifier: MIT
 #include <gtk/gtk.h>
 
-#include "../defines.h"
-#include "../gtk_util.h"
+#include "src/api-impl-jni/defines.h"
+#include "src/api-impl-jni/util.h"
+#include "src/api-impl-jni/widgets/WrapperWidget.h"
+#include "src/backends/ui/gtk/gtk_ui.h"
+#include "src/shared/input.h"
 #include "jni_calls.h"
 
-#include "../views/AndroidLayout.h"
-#include "../widgets/WrapperWidget.h"
-#include "src/backends/ui/gtk/gtk_ui.h"
-#include "src/slots/ui.h"
+#define SOURCE_MOUSE 0x2002 // InputDevice.SOURCE_MOUSE
 
-#include "../generated_headers/android_view_MotionEvent.h"
-#include "../generated_headers/android_view_View.h"
+// android.view.MotionEvent
+#define ACTION_HOVER_MOVE  7
+#define ACTION_SCROLL      8
+#define ACTION_HOVER_ENTER 9
+#define ACTION_HOVER_EXIT  10
 
-#define JAVA_ENUM_CLASS android_view_MotionEvent
-enum {
-	JAVA_ENUM(ACTION_DOWN),
-	JAVA_ENUM(ACTION_UP),
-	JAVA_ENUM(ACTION_MOVE),
-	JAVA_ENUM(ACTION_CANCEL),
+#define NOTCH_PX 64 // com.android.internal.R.dimen.config_verticalScrollFactor, at 160 dpi
 
-	JAVA_ENUM(ACTION_POINTER_DOWN),
-	JAVA_ENUM(ACTION_POINTER_UP),
+#define HOVERING_KEY "atl-hovering"
 
-	JAVA_ENUM(ACTION_HOVER_MOVE),
-	JAVA_ENUM(ACTION_SCROLL),
-	JAVA_ENUM(ACTION_HOVER_ENTER),
-	JAVA_ENUM(ACTION_HOVER_EXIT),
-};
-#undef JAVA_ENUM_CLASS
+// the event's position in the app's window, which Java calls raw
+static graphene_point_t raw_position(WrapperWidget *wrapper, double x, double y)
+{
+	graphene_point_t raw = GRAPHENE_POINT_INIT(x, y);
+	GtkRoot *root = gtk_widget_get_root(GTK_WIDGET(wrapper));
+	GtkWidget *content = GTK_IS_WINDOW(root) ? gtk_window_get_child(GTK_WINDOW(root)) : NULL;
+	if (content && !gtk_widget_compute_point(GTK_WIDGET(wrapper), content, &GRAPHENE_POINT_INIT(x, y), &raw))
+		raw = GRAPHENE_POINT_INIT(x, y);
+	return raw;
+}
 
-#define SOURCE_CLASS_POINTER 0x2
+#define WHEEL_KEY "atl-wheel"
 
-// wrappers whose hover exit waits for the pointers to go up (composeUI apps don't want it while one is down)
-static GSList *hover_exits_pending;
+// an ancestor that hears the wheel gives it to its children itself, but a native scroller between would take it first
+static bool heard_above(WrapperWidget *wrapper)
+{
+	for (GtkWidget *widget = gtk_widget_get_parent(GTK_WIDGET(wrapper)); widget && !GTK_IS_SCROLLED_WINDOW(widget); widget = gtk_widget_get_parent(widget)) {
+		if (g_object_get_data(G_OBJECT(widget), WHEEL_KEY))
+			return true;
+	}
+	return false;
+}
 
-static void call_hover_callback(jobject this, int action, float x, float y, float raw_x, float raw_y)
+static gboolean on_scroll(GtkEventControllerScroll *controller, double dx, double dy, WrapperWidget *wrapper)
+{
+	if (heard_above(wrapper))
+		return FALSE;
+	if (gtk_event_controller_scroll_get_unit(controller) == GDK_SCROLL_UNIT_SURFACE) {
+		dx /= NOTCH_PX;
+		dy /= NOTCH_PX;
+	}
+	JNIEnv *env = get_jni_env();
+	jobject view = (*env)->NewLocalRef(env, wrapper->jobj);
+	if (!view)
+		return FALSE;
+	// a scroll event carries no position of its own
+	graphene_point_t raw = raw_position(wrapper, wrapper->hover_x, wrapper->hover_y);
+	jobject event = jc_MotionEvent_new_scroll(env, SOURCE_MOUSE, ACTION_SCROLL, atl_uptime_ms(), wrapper->hover_x, wrapper->hover_y, raw.x, raw.y, dx, 0 - dy);
+	bool taken = jc_View_dispatchGenericMotionEvent(env, view, event);
+	if (clear_app_exception(env))
+		taken = false;
+	(*env)->DeleteLocalRef(env, event);
+	(*env)->DeleteLocalRef(env, view);
+	return taken;
+}
+
+static void send_hover(WrapperWidget *wrapper, int action)
 {
 	JNIEnv *env = get_jni_env();
-	jobject motion_event = jc_MotionEvent_new_single(env, SOURCE_CLASS_POINTER, action, 0, x, y, raw_x, raw_y);
-	jc_View_dispatchHoverEvent(env, this, motion_event);
-	exit_on_exception(env);
-	(*env)->DeleteLocalRef(env, motion_event); // GTK calls back in the base JNI frame
+	jobject view = (*env)->NewLocalRef(env, wrapper->jobj);
+	if (!view)
+		return;
+	graphene_point_t raw = raw_position(wrapper, wrapper->hover_x, wrapper->hover_y);
+	jobject event = jc_MotionEvent_new_single(env, SOURCE_MOUSE, action, atl_uptime_ms(), wrapper->hover_x, wrapper->hover_y, raw.x, raw.y);
+	jc_View_dispatchHoverEvent(env, view, event);
+	clear_app_exception(env);
+	(*env)->DeleteLocalRef(env, event);
+	(*env)->DeleteLocalRef(env, view);
+}
+
+static bool hovering(WrapperWidget *wrapper)
+{
+	return g_object_get_data(G_OBJECT(wrapper), HOVERING_KEY);
+}
+
+static void set_hovering(WrapperWidget *wrapper, bool hovers)
+{
+	g_object_set_data(G_OBJECT(wrapper), HOVERING_KEY, hovers ? wrapper : NULL);
+}
+
+static void on_motion(GtkEventControllerMotion *controller, double x, double y, WrapperWidget *wrapper)
+{
+	wrapper->hover_x = x;
+	wrapper->hover_y = y;
+}
+
+static void on_hover(GtkEventControllerMotion *controller, double x, double y, WrapperWidget *wrapper)
+{
+	wrapper->hover_exit_pending = FALSE;
+	if (!input_pointers_up())
+		return;
+	bool was = hovering(wrapper);
+	set_hovering(wrapper, true);
+	send_hover(wrapper, was ? ACTION_HOVER_MOVE : ACTION_HOVER_ENTER);
+}
+
+static GPtrArray *pending; // the wrappers that wait for their exit, held
+
+static void on_leave(GtkEventControllerMotion *controller, WrapperWidget *wrapper)
+{
+	if (!hovering(wrapper))
+		return;
+	if (input_pointers_up()) {
+		set_hovering(wrapper, false);
+		send_hover(wrapper, ACTION_HOVER_EXIT);
+		return;
+	}
+	wrapper->hover_exit_pending = TRUE;
+	if (!pending)
+		pending = g_ptr_array_new_with_free_func(g_object_unref);
+	if (!g_ptr_array_find(pending, wrapper, NULL))
+		g_ptr_array_add(pending, g_object_ref(wrapper));
 }
 
 void view_flush_hover_exits(void)
 {
-	for (GSList *l = hover_exits_pending; l; l = l->next) {
-		WrapperWidget *wrapper = l->data;
+	GPtrArray *waiting = g_steal_pointer(&pending);
+	if (!waiting)
+		return;
+	for (guint i = 0; i < waiting->len; i++) {
+		WrapperWidget *wrapper = waiting->pdata[i];
+		if (!wrapper->hover_exit_pending) // the pointer is back
+			continue;
 		wrapper->hover_exit_pending = FALSE;
-		call_hover_callback(wrapper->jobj, ACTION_HOVER_EXIT, 0, 0, 0, 0);
-		g_object_unref(wrapper);
+		set_hovering(wrapper, false);
+		send_hover(wrapper, ACTION_HOVER_EXIT);
 	}
-	g_clear_pointer(&hover_exits_pending, g_slist_free);
+	g_ptr_array_unref(waiting);
 }
 
-static void transform_coords_to_widget_relative(GtkWidget *widget, double *x, double *y)
-{
-	int ret;
-
-	graphene_point_t p;
-	double off_x;
-	double off_y;
-
-	GtkWidget *window = GTK_WIDGET(gtk_widget_get_native(widget));
-	gtk_native_get_surface_transform(GTK_NATIVE(window), &off_x, &off_y);
-	ret = gtk_widget_compute_point(window, widget, &GRAPHENE_POINT_INIT(*x - off_x, *y - off_y), &p);
-	assert(ret);
-
-	*x = p.x;
-	*y = p.y;
-}
-
-#define MAGIC_SCROLL_FACTOR 32
-
-/* Gtk4 for whatever reason doesn't report cursor position for GtkEventControllerScroll, thankfully
- * it's not too annoying to get it ourselves */
-gboolean hacky_get_cursor_position(GtkWidget *widget, double *x, double *y)
-{
-	GdkSeat *seat;
-	GdkSurface *surface;
-	GdkDevice *device_pointer;
-
-	seat = gdk_display_get_default_seat(gtk_widget_get_display(widget));
-
-	device_pointer = gdk_seat_get_pointer(seat);
-	surface = gtk_native_get_surface(gtk_widget_get_native(widget));
-
-	return gdk_surface_get_device_position(surface,
-	                                       device_pointer,
-	                                       x, y, NULL);
-}
-
-static gboolean scroll_cb(GtkEventControllerScroll *controller, gdouble dx, gdouble dy, jobject this)
-{
-	double x;
-	double y;
-	double raw_x;
-	double raw_y;
-
-	JNIEnv *env = get_jni_env();
-	GdkScrollUnit scroll_unit = gtk_event_controller_scroll_get_unit(controller);
-	GdkEvent *event = gtk_event_controller_get_current_event(GTK_EVENT_CONTROLLER(controller));
-	GtkWidget *widget = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(controller));
-	WrapperWidget *wrapper = WRAPPER_WIDGET(widget);
-	hacky_get_cursor_position(widget, &raw_x, &raw_y);
-	x = raw_x, y = raw_y;
-	transform_coords_to_widget_relative(widget, &x, &y);
-
-	if (scroll_unit == GDK_SCROLL_UNIT_SURFACE) {
-		dx /= MAGIC_SCROLL_FACTOR;
-		dy /= MAGIC_SCROLL_FACTOR;
-	}
-	jobject motion_event = jc_MotionEvent_new_scroll(env, SOURCE_CLASS_POINTER, ACTION_SCROLL, gdk_event_get_time(event),
-	                                                 x, y, raw_x, raw_y, dx, -dy);
-
-	gboolean ret = jc_View_dispatchGenericMotionEvent(env, this, motion_event);
-	exit_on_exception(env);
-	(*env)->DeleteLocalRef(env, motion_event);
-
-	// HACK: replay last hover event to work around scrolling issues in composeUI apps
-	if (wrapper->hover_x && wrapper->hover_y)
-		call_hover_callback(this, ACTION_HOVER_MOVE, wrapper->hover_x, wrapper->hover_y, wrapper->hover_x, wrapper->hover_y);
-
-	return ret;
-}
-
-static void hover_enter_cb(GtkEventControllerMotion *controller, double x, double y, WrapperWidget *wrapper)
-{
-	double raw_x;
-	double raw_y;
-	GdkEvent *event = gtk_event_controller_get_current_event(GTK_EVENT_CONTROLLER(controller));
-	gdk_event_get_position(event, &raw_x, &raw_y);
-	wrapper->hover_exit_pending = FALSE;
-	wrapper->hover_x = x;
-	wrapper->hover_y = y;
-	call_hover_callback(wrapper->jobj, ACTION_HOVER_ENTER, x, y, raw_x, raw_y);
-}
-
-static void hover_leave_cb(GtkEventControllerMotion *controller, WrapperWidget *wrapper)
-{
-	if (input_pointers_up()) {
-		call_hover_callback(wrapper->jobj, ACTION_HOVER_EXIT, 0, 0, 0, 0);
-	} else if (!wrapper->hover_exit_pending) {
-		wrapper->hover_exit_pending = TRUE;
-		hover_exits_pending = g_slist_prepend(hover_exits_pending, g_object_ref(wrapper));
-	}
-}
-
-static void hover_motion_cb(GtkEventControllerMotion *controller, double x, double y, WrapperWidget *wrapper)
-{
-	double raw_x;
-	double raw_y;
-	GdkEvent *event = gtk_event_controller_get_current_event(GTK_EVENT_CONTROLLER(controller));
-	gdk_event_get_position(event, &raw_x, &raw_y);
-	wrapper->hover_x = x;
-	wrapper->hover_y = y;
-	call_hover_callback(wrapper->jobj, ACTION_HOVER_MOVE, x, y, raw_x, raw_y);
-}
-
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 void view_attach_motion_controllers(WrapperWidget *wrapper, const struct ui_view_traits *traits)
 {
 	if (traits->generic_motion) {
-		GtkEventController *controller = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
-
-		g_signal_connect(controller, "scroll", G_CALLBACK(scroll_cb), wrapper->jobj);
-		gtk_widget_add_controller(GTK_WIDGET(wrapper), controller);
+		g_object_set_data(G_OBJECT(wrapper), WHEEL_KEY, wrapper);
+		GtkEventController *scroll = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES);
+		g_signal_connect(scroll, "scroll", G_CALLBACK(on_scroll), wrapper);
+		gtk_widget_add_controller(GTK_WIDGET(wrapper), scroll);
 	}
+	if (!traits->generic_motion && !traits->hovers)
+		return;
+	GtkEventController *motion = gtk_event_controller_motion_new();
+	g_signal_connect(motion, "enter", G_CALLBACK(on_motion), wrapper);
+	g_signal_connect(motion, "motion", G_CALLBACK(on_motion), wrapper);
 	if (traits->hovers) {
-		GtkEventController *controller = gtk_event_controller_motion_new();
-
-		g_signal_connect(controller, "enter", G_CALLBACK(hover_enter_cb), wrapper);
-		g_signal_connect(controller, "leave", G_CALLBACK(hover_leave_cb), wrapper);
-		g_signal_connect(controller, "motion", G_CALLBACK(hover_motion_cb), wrapper);
-		gtk_widget_add_controller(GTK_WIDGET(wrapper), controller);
+		g_signal_connect(motion, "enter", G_CALLBACK(on_hover), wrapper);
+		g_signal_connect(motion, "motion", G_CALLBACK(on_hover), wrapper);
+		g_signal_connect(motion, "leave", G_CALLBACK(on_leave), wrapper);
 	}
+	gtk_widget_add_controller(GTK_WIDGET(wrapper), motion);
 }

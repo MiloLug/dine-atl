@@ -1,18 +1,15 @@
+// SPDX-License-Identifier: MIT
 package android.atl;
 
+import android.R;
 import android.app.Dialog;
 import android.content.Context;
 import android.view.WindowManager;
 
-// gtk's on-screen keyboard: its own layer-shell window, as Android's input method window is one
+/** Holds an input method's view in a toolkit window of its own, at the screen's bottom edge. It lives as long as the process. */
 public class ATLKeyboardDialog extends Dialog {
-	@Override
-	protected native long nativeInit();
-	private native void nativePresent(long window);
-	private native void nativeHide(long window);
-
 	public ATLKeyboardDialog(Context context) {
-		super(context);
+		super(context, R.style.Theme_InputMethod); // no background of its own
 		getWindow().setType(WindowManager.LayoutParams.TYPE_INPUT_METHOD);
 	}
 
@@ -20,6 +17,12 @@ public class ATLKeyboardDialog extends Dialog {
 	protected boolean atlNativeAlert() {
 		return true;
 	}
+
+	/** Returns the window that shows the decor; no other native of Dialog can take this handle. */
+	@Override
+	protected native long nativeInit();
+	private native void nativePresent(long window);
+	private native void nativeHide(long window);
 
 	@Override
 	protected void showNative() {
@@ -31,11 +34,12 @@ public class ATLKeyboardDialog extends Dialog {
 		nativeHide(nativePtr);
 	}
 
-	// the keyboard's window lives as long as the process
+	@Override
+	public void setTitle(CharSequence title) {}
+
 	@Override
 	protected void destroyNative() {}
 
-	// its native window is no ui-slot dialog
 	@Override
 	protected void setCanceledOnTouchOutsideNative(boolean cancel) {}
 }

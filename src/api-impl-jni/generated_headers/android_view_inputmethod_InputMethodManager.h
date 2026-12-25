@@ -7,29 +7,53 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_view_inputmethod_InputMethodManager_SHOW_IMPLICIT
+#define android_view_inputmethod_InputMethodManager_SHOW_IMPLICIT 1L
+#undef android_view_inputmethod_InputMethodManager_SHOW_FORCED
+#define android_view_inputmethod_InputMethodManager_SHOW_FORCED 2L
+#undef android_view_inputmethod_InputMethodManager_HIDE_IMPLICIT_ONLY
+#define android_view_inputmethod_InputMethodManager_HIDE_IMPLICIT_ONLY 1L
+#undef android_view_inputmethod_InputMethodManager_HIDE_NOT_ALWAYS
+#define android_view_inputmethod_InputMethodManager_HIDE_NOT_ALWAYS 2L
+#undef android_view_inputmethod_InputMethodManager_RESULT_UNCHANGED_SHOWN
+#define android_view_inputmethod_InputMethodManager_RESULT_UNCHANGED_SHOWN 0L
+#undef android_view_inputmethod_InputMethodManager_RESULT_UNCHANGED_HIDDEN
+#define android_view_inputmethod_InputMethodManager_RESULT_UNCHANGED_HIDDEN 1L
+#undef android_view_inputmethod_InputMethodManager_RESULT_SHOWN
+#define android_view_inputmethod_InputMethodManager_RESULT_SHOWN 2L
+#undef android_view_inputmethod_InputMethodManager_RESULT_HIDDEN
+#define android_view_inputmethod_InputMethodManager_RESULT_HIDDEN 3L
 /*
  * Class:     android_view_inputmethod_InputMethodManager
- * Method:    nativeInit
- * Signature: ()J
+ * Method:    native_connect
+ * Signature: (JLandroid/view/inputmethod/InputConnection;I)Z
  */
-JNIEXPORT jlong JNICALL Java_android_view_inputmethod_InputMethodManager_nativeInit
+JNIEXPORT jboolean JNICALL Java_android_view_inputmethod_InputMethodManager_native_1connect
+  (JNIEnv *, jclass, jlong, jobject, jint);
+
+/*
+ * Class:     android_view_inputmethod_InputMethodManager
+ * Method:    native_show
+ * Signature: ()Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_view_inputmethod_InputMethodManager_native_1show
   (JNIEnv *, jclass);
 
 /*
  * Class:     android_view_inputmethod_InputMethodManager
- * Method:    nativeShowSoftInput
- * Signature: (JJLandroid/view/inputmethod/InputConnection;I)Z
+ * Method:    native_shown
+ * Signature: ()Z
  */
-JNIEXPORT jboolean JNICALL Java_android_view_inputmethod_InputMethodManager_nativeShowSoftInput
-  (JNIEnv *, jobject, jlong, jlong, jobject, jint);
+JNIEXPORT jboolean JNICALL Java_android_view_inputmethod_InputMethodManager_native_1shown
+  (JNIEnv *, jclass);
 
 /*
  * Class:     android_view_inputmethod_InputMethodManager
- * Method:    nativeHideSoftInput
- * Signature: (J)V
+ * Method:    native_disconnect
+ * Signature: ()V
  */
-JNIEXPORT void JNICALL Java_android_view_inputmethod_InputMethodManager_nativeHideSoftInput
-  (JNIEnv *, jobject, jlong);
+JNIEXPORT void JNICALL Java_android_view_inputmethod_InputMethodManager_native_1disconnect
+  (JNIEnv *, jclass);
 
 #ifdef __cplusplus
 }

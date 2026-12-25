@@ -729,6 +729,8 @@ dev.dine.framework.input.FocusTest#testGlobalListenerHearsTheFocusedChildLeaving
 dev.dine.framework.input.FocusTest#testListViewHearsItsFocus
 dev.dine.framework.input.FocusTest#testRemovedFocusedChildLosesFocus
 dev.dine.framework.input.FocusTest#testTouchModeRefusesPlainFocusables
+dev.dine.framework.input.GestureMathTest#testPinchScales
+dev.dine.framework.input.GestureMathTest#testVelocityOfEachPointer
 dev.dine.framework.input.InputMethodServiceTest#testLife
 dev.dine.framework.input.KeyTest#testBackAfterShowSoftInput
 dev.dine.framework.input.KeyTest#testBackReachesOnBackPressed
@@ -743,6 +745,7 @@ dev.dine.framework.input.ListScrollTest#testGridViewMovesItsRows
 dev.dine.framework.input.ListScrollTest#testListViewMovesItsRows
 dev.dine.framework.input.ListScrollTest#testListViewSelectsTheRow
 dev.dine.framework.input.ListScrollTest#testNestedScrollingChildKeepsTheDrag
+dev.dine.framework.input.ObserverTest#testDrawingIsNoLayout
 dev.dine.framework.input.ObserverTest#testFloatingObserverKeepsItsListeners
 dev.dine.framework.input.ScrollTest#testScrollChangeListener
 dev.dine.framework.input.ScrollTest#testScrollToClampsToTheChild
@@ -1439,6 +1442,7 @@ dev.dine.framework.windows.SoftInputTest#testActivityStateVisibleOnlyGoingForwar
 dev.dine.framework.windows.SoftInputTest#testActivityStateVisibleOpensTheKeyboard
 dev.dine.framework.windows.SoftInputTest#testActivityWithoutAFieldHidesTheKeyboard
 dev.dine.framework.windows.SoftInputTest#testAlertWithoutAFieldLeavesTheKeyboard
+dev.dine.framework.windows.SoftInputTest#testAnAddedScrollContainerLeavesTheMode
 dev.dine.framework.windows.SoftInputTest#testDialogStateAlwaysHiddenHidesTheKeyboard
 dev.dine.framework.windows.SoftInputTest#testDialogStateAlwaysVisibleOpensTheKeyboard
 dev.dine.framework.windows.SoftInputTest#testDialogStateHiddenHidesTheKeyboard
@@ -1450,12 +1454,22 @@ dev.dine.framework.windows.SoftInputTest#testNotFocusableDialogLeavesTheKeyboard
 dev.dine.framework.windows.SoftInputTest#testScrollContainer
 dev.dine.framework.windows.SoftInputTest#testSetter
 dev.dine.framework.windows.SoftInputTest#testUnchangedStateLeavesTheKeyboard
+dev.dine.framework.windows.SoftInputTest#testUnspecifiedStatePanWindowOpensTheKeyboardOnALargeScreen
 dev.dine.framework.windows.SoftInputTest#testUnspecifiedStateResizeWindowOnlyGoingForward
 dev.dine.framework.windows.SoftInputTest#testUnspecifiedStateResizeWindowOpensTheKeyboardGoingForward
+dev.dine.framework.windows.SystemUiTest#testABackgroundWithTheSamePaddingLeavesTheContents
+dev.dine.framework.windows.SystemUiTest#testABarHiddenInOnResumeReachesTheInsets
+dev.dine.framework.windows.SystemUiTest#testAHiddenBarDispatchesInsetsOnce
+dev.dine.framework.windows.SystemUiTest#testAPlainBackgroundLeavesTheContentsPadding
+dev.dine.framework.windows.SystemUiTest#testAnInvisibleViewExcludesNoGestures
 dev.dine.framework.windows.SystemUiTest#testBackground
+dev.dine.framework.windows.SystemUiTest#testBarsThatStayDispatchNoInsets
+dev.dine.framework.windows.SystemUiTest#testContentSetInOnResumeGetsTheInsets
 dev.dine.framework.windows.SystemUiTest#testCoverTopByCutoutMode
 dev.dine.framework.windows.SystemUiTest#testFlags
 dev.dine.framework.windows.SystemUiTest#testInsetsController
+dev.dine.framework.windows.SystemUiTest#testLightStatusBarFlag
+dev.dine.framework.windows.SystemUiTest#testTheFirstLayoutDispatchesNoInsetsItself
 dev.dine.framework.windows.SystemUiTest#testWindowFlagsAndListener
 dev.dine.framework.windows.ToastTest#testCancelShowsTheNext
 dev.dine.framework.windows.ToastTest#testMakeTextHasItsMessageView

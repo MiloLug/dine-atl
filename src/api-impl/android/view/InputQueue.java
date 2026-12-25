@@ -1,24 +1,23 @@
+// SPDX-License-Identifier: MIT
+
 package android.view;
 
+/** The queue of a window whose input goes to native code. */
 public final class InputQueue {
-	// for now, we will put a GtkEventController for the window here
-	private long native_ptr = 0;
+	/** {@code AInputQueue *}, set by {@link Window#takeInputQueue}'s native part. */
+	private long native_ptr;
 
+	/** Returns the native queue, 0 before a window gave its input to this queue. */
 	public long getNativePtr() {
-		return native_ptr; // FIXME?
+		return native_ptr;
 	}
 
-	public static interface Callback {
-		/**
-		 * Called when the given InputQueue is now associated with the
-		 * thread making this call, so it can start receiving events from it.
-		 */
+	/** Hears when a window's input goes to a queue, and when it no longer does. */
+	public interface Callback {
+		/** The window's input now goes to the queue. */
 		void onInputQueueCreated(InputQueue queue);
 
-		/**
-		 * Called when the given InputQueue is no longer associated with
-		 * the thread and thus not dispatching events.
-		 */
+		/** The queue gets nothing more; the callee must not touch it after this returns. */
 		void onInputQueueDestroyed(InputQueue queue);
 	}
 }

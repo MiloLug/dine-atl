@@ -3,7 +3,9 @@ package dev.dine.framework.windows;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -75,6 +77,43 @@ public class SoftInputTest extends android.test.InstrumentationTestCase {
 		});
 		activity.finish();
 		assertEquals(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN, mode & ADJUST);
+	}
+
+	private int adjustOf(final PlainActivity activity) {
+		getInstrumentation().waitForIdleSync();
+		return onMain(new java.util.concurrent.Callable<Integer>() {
+			public Integer call() throws Exception {
+				java.lang.reflect.Field adjust = activity.getWindow().getClass().getDeclaredField("wanted_adjust");
+				adjust.setAccessible(true);
+				return adjust.getInt(activity.getWindow());
+			}
+		});
+	}
+
+	// AOSP's: views decide at the first layout and after a change of visibility, not when one is added
+	public void testAnAddedScrollContainerLeavesTheMode() throws InterruptedException {
+		final PlainActivity activity = start(PlainActivity.class);
+		for (int i = 0; i < 100 && adjustOf(activity) == WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED; i++)
+			Thread.sleep(50);
+		int before = adjustOf(activity);
+		final ScrollView container = new ScrollView(activity);
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				((ViewGroup)activity.findViewById(android.R.id.content)).addView(container);
+			}
+		});
+		int added = adjustOf(activity);
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				container.setVisibility(View.INVISIBLE);
+				container.setVisibility(View.VISIBLE);
+			}
+		});
+		int shown = adjustOf(activity);
+		activity.finish();
+		assertEquals(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN, before);
+		assertEquals(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN, added);
+		assertEquals(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE, shown);
 	}
 
 	// AOSP's: a view with a vertical scroll bar is one unless it says
@@ -223,7 +262,7 @@ public class SoftInputTest extends android.test.InstrumentationTestCase {
 	}
 
 	// an unspecified state going forward into a field opens the keyboard where the window resizes for it (where it
-	// pans it opens none: the keyboard:pan scenario's PanActivity, which no "keyboard: on" line may follow; gtk's toolkit focus requests one)
+	// pans it opens none: the keyboard:pan scenario's PanActivity, which no "keyboard: on" line may follow)
 	public void testUnspecifiedStateResizeWindowOpensTheKeyboardGoingForward() {
 		PlainActivity activity = start(ResizeFieldActivity.class);
 		getInstrumentation().waitForIdleSync();
@@ -319,5 +358,20 @@ public class SoftInputTest extends android.test.InstrumentationTestCase {
 		getInstrumentation().waitForIdleSync();
 		assertTrue(requested(activity));
 		activity.finish();
+	}
+
+	// InputMethodManagerService's doAutoShow: on a large screen a window that pans opens it too
+	public void testUnspecifiedStatePanWindowOpensTheKeyboardOnALargeScreen() {
+		final PlainActivity activity = start(PlainActivity.class);
+		final Configuration config = activity.getResources().getConfiguration();
+		final int normal = config.screenLayout;
+		config.screenLayout = normal & ~Configuration.SCREENLAYOUT_SIZE_MASK | Configuration.SCREENLAYOUT_SIZE_LARGE;
+		try {
+			showDialog(activity, WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
+			assertTrue(requested(activity));
+		} finally {
+			config.screenLayout = normal;
+			activity.finish();
+		}
 	}
 }

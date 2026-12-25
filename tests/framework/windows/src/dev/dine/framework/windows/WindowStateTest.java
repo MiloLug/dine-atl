@@ -39,7 +39,7 @@ public class WindowStateTest extends android.test.InstrumentationTestCase {
 						activity_layouts++;
 					}
 				});
-				layouts = predraws = 0; // ATL's addOnPreDrawListener calls the listener at once
+				layouts = predraws = 0;
 				dialog.show();
 			}
 		});

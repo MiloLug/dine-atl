@@ -1,374 +1,457 @@
+// SPDX-License-Identifier: MIT
 #include <gtk/gtk.h>
+
 #include <math.h>
 
-#include "src/api-impl-jni/gtk_util.h"
 #include "src/api-impl-jni/widgets/WrapperWidget.h"
 #include "src/shared/input.h"
 #include "src/slots/ui.h"
 
 #include "gtk_ui.h"
 
-/* A TextView is a GtkLabel in a GtkBox that also holds the compound drawables; a button's handle holds
- * such a box. Handles without a label (an EditText's GtkText, any view for the alignment) skip the
- * calls that need one. */
+extern int snapshot_in_progress; // WrapperWidget.c
 
-GtkLabel *text_get_label(GtkWidget *handle)
+struct ui_view *toolkit_node_new(GtkWidget *inner, struct atl_ref *view_ref, const struct ui_view_traits *traits)
 {
-	return g_object_get_data(G_OBJECT(handle), "atl-label");
+	GtkWidget *wrapper = g_object_ref(wrapper_widget_new());
+	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), inner);
+	wrapper_widget_setup(WRAPPER_WIDGET(wrapper), view_ref, traits);
+	view_attach_motion_controllers(WRAPPER_WIDGET(wrapper), traits);
+	return (struct ui_view *)inner;
 }
 
-static void apply_attributes(GtkLabel *label);
+/* A label cut after max_lines of its whole text, where GtkLabel's own limit is per paragraph, and
+ * at least min_lines high. */
+G_DECLARE_FINAL_TYPE(LineBox, line_box, ATL, LINE_BOX, GtkWidget)
 
-/* GtkLabel's own line limit counts per paragraph. The label's measure goes through this manager,
- * which drops the lines past max at the width GTK gives the label; the box clips them. */
-G_DECLARE_FINAL_TYPE(TextCapLayout, text_cap_layout, ATL, TEXT_CAP_LAYOUT, GtkLayoutManager)
-
-struct _TextCapLayout {
-	GtkLayoutManager parent_instance;
+struct _LineBox {
+	GtkWidget parent_instance;
+	GtkWidget *label;
+	int min_lines, max_lines; // 0 and -1: none
 };
 
-G_DEFINE_FINAL_TYPE(TextCapLayout, text_cap_layout, GTK_TYPE_LAYOUT_MANAGER)
+G_DEFINE_FINAL_TYPE(LineBox, line_box, GTK_TYPE_WIDGET)
 
-static int cap_height(GtkLabel *label, int for_width, int height)
+// the bottom of line number n, or of the last one
+static int lines_height(PangoLayout *layout, int n)
 {
-	int max = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(label), "atl-max-lines")) - 1;
-	if (max < 0)
-		return height;
-	PangoLayout *layout = pango_layout_copy(gtk_label_get_layout(label));
-	pango_layout_set_width(layout, for_width >= 0 ? for_width * PANGO_SCALE : -1);
-	if (pango_layout_get_line_count(layout) > max) {
-		PangoLayoutIter *iter = pango_layout_get_iter(layout);
-		for (int i = 0; i < max; i++)
-			pango_layout_iter_next_line(iter);
-		int cut, end;
-		pango_layout_iter_get_line_yrange(iter, &cut, &end);
-		pango_layout_iter_free(iter);
-		PangoRectangle logical;
-		pango_layout_get_extents(layout, NULL, &logical);
-		// rounded up, as GtkLabel rounds its layout's size
-		height -= PANGO_PIXELS_CEIL(logical.height) - PANGO_PIXELS_CEIL(cut);
+	PangoLayoutIter *iter = pango_layout_get_iter(layout);
+	while (--n > 0 && pango_layout_iter_next_line(iter))
+		;
+	int bottom;
+	pango_layout_iter_get_line_yrange(iter, NULL, &bottom);
+	pango_layout_iter_free(iter);
+	return PANGO_PIXELS_CEIL(bottom);
+}
+
+// the label's text as it would lay it out at width
+static PangoLayout *layout_at(GtkLabel *label, const char *text, int width)
+{
+	PangoLayout *layout = gtk_widget_create_pango_layout(GTK_WIDGET(label), text);
+	pango_layout_set_attributes(layout, gtk_label_get_attributes(label));
+	if (gtk_label_get_wrap(label) && width >= 0) {
+		pango_layout_set_wrap(layout, gtk_label_get_wrap_mode(label));
+		pango_layout_set_width(layout, width * PANGO_SCALE);
 	}
+	return layout;
+}
+
+static int line_height(LineBox *box)
+{
+	PangoLayout *layout = gtk_widget_create_pango_layout(box->label, " ");
+	PangoAttrList *plain = g_object_get_data(G_OBJECT(box->label), "atl-plain-attributes");
+	pango_layout_set_attributes(layout, plain);
+	int height = lines_height(layout, 1);
 	g_object_unref(layout);
 	return height;
 }
 
-// a widget's manager replaces its class's measure, allocate and request mode: the label's own run here
-static void text_cap_layout_measure(GtkLayoutManager *manager, GtkWidget *widget, GtkOrientation orientation, int for_size,
-                                    int *min, int *nat, int *min_baseline, int *nat_baseline)
+static GtkSizeRequestMode line_box_get_request_mode(GtkWidget *widget)
 {
-	GTK_WIDGET_GET_CLASS(widget)->measure(widget, orientation, for_size, min, nat, min_baseline, nat_baseline);
-	if (orientation == GTK_ORIENTATION_VERTICAL) {
-		*min = cap_height(GTK_LABEL(widget), for_size, *min);
-		*nat = cap_height(GTK_LABEL(widget), for_size, *nat);
+	return GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
+}
+
+static void line_box_measure(GtkWidget *widget, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline)
+{
+	LineBox *box = ATL_LINE_BOX(widget);
+	if (orientation == GTK_ORIENTATION_HORIZONTAL) {
+		gtk_widget_measure(box->label, orientation, -1, minimum, natural, NULL, NULL);
+		return;
+	}
+	gtk_widget_measure(box->label, orientation, for_size, NULL, natural, NULL, NULL);
+	if (box->max_lines == 0) {
+		*natural = 0;
+	} else if (box->max_lines > 0) {
+		PangoLayout *layout = layout_at(GTK_LABEL(box->label), gtk_label_get_text(GTK_LABEL(box->label)), for_size);
+		*natural = MIN(*natural, lines_height(layout, box->max_lines));
+		g_object_unref(layout);
+	}
+	if (box->min_lines > 0)
+		*natural = MAX(*natural, box->min_lines * line_height(box));
+	*minimum = *natural;
+}
+
+// the label gets the height of its whole text: what is below the box is cut
+static void line_box_size_allocate(GtkWidget *widget, int width, int height, int baseline)
+{
+	GtkWidget *label = ATL_LINE_BOX(widget)->label;
+	int min_width, natural;
+	gtk_widget_measure(label, GTK_ORIENTATION_HORIZONTAL, -1, &min_width, NULL, NULL, NULL);
+	width = MAX(width, min_width);
+	gtk_widget_measure(label, GTK_ORIENTATION_VERTICAL, width, NULL, &natural, NULL, NULL);
+	gtk_widget_size_allocate(label, &(GtkAllocation){0, 0, width, MAX(height, natural)}, -1);
+}
+
+/* The cut ends at the last whole line shown: a box higher than its lines, as one with an exact
+ * height, has no part of the next one either. */
+static void line_box_snapshot(GtkWidget *widget, GtkSnapshot *snapshot)
+{
+	LineBox *box = ATL_LINE_BOX(widget);
+	int width = gtk_widget_get_width(widget), height = gtk_widget_get_height(widget);
+	if (box->max_lines > 0) {
+		PangoLayout *layout = gtk_label_get_layout(GTK_LABEL(box->label));
+		if (pango_layout_get_line_count(layout) > box->max_lines)
+			height = MIN(height, lines_height(layout, box->max_lines));
+	}
+	gtk_snapshot_push_clip(snapshot, &GRAPHENE_RECT_INIT(0, 0, width, box->max_lines == 0 ? 0 : height));
+	gtk_widget_snapshot_child(widget, box->label, snapshot);
+	gtk_snapshot_pop(snapshot);
+}
+
+static void line_box_dispose(GObject *object)
+{
+	g_clear_pointer(&ATL_LINE_BOX(object)->label, gtk_widget_unparent);
+	G_OBJECT_CLASS(line_box_parent_class)->dispose(object);
+}
+
+static void line_box_class_init(LineBoxClass *class)
+{
+	G_OBJECT_CLASS(class)->dispose = line_box_dispose;
+	GTK_WIDGET_CLASS(class)->get_request_mode = line_box_get_request_mode;
+	GTK_WIDGET_CLASS(class)->measure = line_box_measure;
+	GTK_WIDGET_CLASS(class)->size_allocate = line_box_size_allocate;
+	GTK_WIDGET_CLASS(class)->snapshot = line_box_snapshot;
+}
+
+static void line_box_init(LineBox *box)
+{
+	box->max_lines = -1;
+}
+
+/* What Java set on a text node; apply shows it. */
+struct text {
+	GtkLabel *label;
+	LineBox *lines;
+	GtkWidget *box, *column; // left, column, right in the box; top, lines, bottom in the column
+	GtkWidget *pictures[4];  // left, top, right, bottom
+	char *content;
+	PangoAttrList *runs;
+	bool colored, selectable;
+	uint32_t color;
+	float size; // px, 0: GTK's
+	int min_lines, max_lines;
+	enum ui_ellipsize ellipsize;
+	guint waiting; // apply's tick callback after a snapshot
+};
+
+static struct text *text_of(void *handle)
+{
+	return g_object_get_data(G_OBJECT(handle), "atl-text");
+}
+
+GtkLabel *text_get_label(GtkWidget *handle)
+{
+	struct text *text = text_of(handle);
+	return text ? text->label : NULL;
+}
+
+static void insert(PangoAttrList *list, PangoAttribute *attribute, guint start, guint end)
+{
+	attribute->start_index = start;
+	attribute->end_index = end;
+	pango_attr_list_insert(list, attribute);
+}
+
+static guint16 channel(uint32_t argb, int shift)
+{
+	return ((argb >> shift) & 0xff) * 0x101;
+}
+
+static void insert_color(PangoAttrList *list, uint32_t argb, bool background, guint start, guint end)
+{
+	guint16 r = channel(argb, 16), g = channel(argb, 8), b = channel(argb, 0);
+	// Pango takes an alpha of 0 for an unset one
+	guint16 alpha = MAX(channel(argb, 24), 1);
+	insert(list, background ? pango_attr_background_new(r, g, b) : pango_attr_foreground_new(r, g, b), start, end);
+	insert(list, background ? pango_attr_background_alpha_new(alpha) : pango_attr_foreground_alpha_new(alpha), start, end);
+}
+
+static PangoAttrList *plain_attributes(bool colored, uint32_t color, float size)
+{
+	PangoAttrList *list = pango_attr_list_new();
+	// tabular digits, as a Paint measures them (gfx/gsk/text.c)
+	insert(list, pango_attr_font_features_new("tnum"), PANGO_ATTR_INDEX_FROM_TEXT_BEGINNING, PANGO_ATTR_INDEX_TO_TEXT_END);
+	if (colored)
+		insert_color(list, color, false, PANGO_ATTR_INDEX_FROM_TEXT_BEGINNING, PANGO_ATTR_INDEX_TO_TEXT_END);
+	if (size > 0)
+		insert(list, pango_attr_size_new_absolute(lroundf(size * PANGO_SCALE)), PANGO_ATTR_INDEX_FROM_TEXT_BEGINNING, PANGO_ATTR_INDEX_TO_TEXT_END);
+	return list;
+}
+
+static void apply(struct text *text)
+{
+	if (strcmp(gtk_label_get_text(text->label), text->content))
+		gtk_label_set_text(text->label, text->content);
+	PangoAttrList *list = plain_attributes(text->colored, text->color, text->size);
+	g_object_set_data_full(G_OBJECT(text->label), "atl-plain-attributes", pango_attr_list_copy(list), (GDestroyNotify)pango_attr_list_unref);
+	if (text->runs) {
+		GSList *runs = pango_attr_list_get_attributes(text->runs);
+		for (GSList *l = runs; l; l = l->next)
+			pango_attr_list_insert(list, l->data);
+		g_slist_free(runs);
+	}
+	if (!pango_attr_list_equal(list, gtk_label_get_attributes(text->label)))
+		gtk_label_set_attributes(text->label, list);
+	pango_attr_list_unref(list);
+
+	// Pango ellipsizes each paragraph to a line of its own, so only a text of one line takes it
+	bool ellipsized = text->ellipsize != UI_ELLIPSIZE_NONE && text->max_lines == 1;
+	gtk_label_set_wrap(text->label, !ellipsized);
+	gtk_label_set_ellipsize(text->label, !ellipsized                                ? PANGO_ELLIPSIZE_NONE
+	                                     : text->ellipsize == UI_ELLIPSIZE_START  ? PANGO_ELLIPSIZE_START
+	                                     : text->ellipsize == UI_ELLIPSIZE_MIDDLE ? PANGO_ELLIPSIZE_MIDDLE
+	                                                                              : PANGO_ELLIPSIZE_END);
+	if (text->lines->min_lines != text->min_lines || text->lines->max_lines != text->max_lines) {
+		text->lines->min_lines = text->min_lines;
+		text->lines->max_lines = text->max_lines;
+		gtk_widget_queue_resize(GTK_WIDGET(text->lines));
+	}
+	if (gtk_label_get_selectable(text->label) != text->selectable) {
+		gtk_label_set_selectable(text->label, text->selectable);
+		if (text->selectable)
+			input_take_native(GTK_WIDGET(text->label));
+		else
+			input_return_native(GTK_WIDGET(text->label));
 	}
 }
 
-static void text_cap_layout_allocate(GtkLayoutManager *manager, GtkWidget *widget, int width, int height, int baseline)
+static gboolean apply_in_tick(GtkWidget *label, GdkFrameClock *clock, gpointer data)
 {
-	GTK_WIDGET_GET_CLASS(widget)->size_allocate(widget, width, height, baseline);
+	struct text *text = data;
+	text->waiting = 0;
+	apply(text);
+	return G_SOURCE_REMOVE;
 }
 
-static GtkSizeRequestMode text_cap_layout_get_request_mode(GtkLayoutManager *manager, GtkWidget *widget)
+// an app may change a text from its onDraw, inside GTK's snapshot, where no resize may be queued
+static void changed(struct text *text)
 {
-	return GTK_WIDGET_GET_CLASS(widget)->get_request_mode(widget);
+	if (!snapshot_in_progress)
+		apply(text);
+	else if (!text->waiting)
+		text->waiting = gtk_widget_add_tick_callback(GTK_WIDGET(text->label), apply_in_tick, text, NULL);
 }
 
-static void text_cap_layout_class_init(TextCapLayoutClass *klass)
+static void text_free(gpointer data)
 {
-	GtkLayoutManagerClass *manager_class = GTK_LAYOUT_MANAGER_CLASS(klass);
-	manager_class->measure = text_cap_layout_measure;
-	manager_class->allocate = text_cap_layout_allocate;
-	manager_class->get_request_mode = text_cap_layout_get_request_mode;
+	struct text *text = data;
+	g_free(text->content);
+	if (text->runs)
+		pango_attr_list_unref(text->runs);
+	if (text->waiting)
+		gtk_widget_remove_tick_callback(GTK_WIDGET(text->label), text->waiting);
+	g_object_unref(text->label);
+	g_free(text);
 }
 
-static void text_cap_layout_init(TextCapLayout *self) {}
-
-GtkWidget *text_box_new(GtkWidget *handle, const char *class_name, const char *text)
+GtkWidget *text_box_new(GtkWidget *handle, const char *class_name, const char *content)
 {
-	GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-	GtkWidget *label = gtk_label_new(text);
-	gtk_label_set_wrap(GTK_LABEL(label), TRUE);
-	gtk_label_set_xalign(GTK_LABEL(label), 0.f);
-	gtk_label_set_yalign(GTK_LABEL(label), 0.f);
-	gtk_widget_set_hexpand(label, TRUE);
-	gtk_widget_set_layout_manager(label, g_object_new(text_cap_layout_get_type(), NULL));
-	gtk_box_append(GTK_BOX(box), label);
-	g_object_set_data(G_OBJECT(handle ?: box), "atl-label", label);
-	g_object_set_data_full(G_OBJECT(handle ?: box), "atl-class-name", g_strdup(class_name), g_free);
-
-	apply_attributes(GTK_LABEL(label));
-	return box;
+	struct text *text = g_new0(struct text, 1);
+	text->content = g_strdup(content ?: "");
+	text->max_lines = -1;
+	text->box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+	text->column = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+	text->lines = g_object_new(line_box_get_type(), NULL);
+	text->lines->label = gtk_label_new(content);
+	text->label = g_object_ref_sink(GTK_LABEL(text->lines->label));
+	gtk_label_set_wrap(text->label, TRUE);
+	gtk_label_set_wrap_mode(text->label, PANGO_WRAP_WORD_CHAR);
+	gtk_label_set_xalign(text->label, 0);
+	gtk_label_set_yalign(text->label, 0);
+	gtk_widget_set_parent(text->lines->label, GTK_WIDGET(text->lines));
+	gtk_widget_set_hexpand(text->column, TRUE);
+	gtk_widget_set_vexpand(GTK_WIDGET(text->lines), TRUE);
+	gtk_box_append(GTK_BOX(text->column), GTK_WIDGET(text->lines));
+	gtk_box_append(GTK_BOX(text->box), text->column);
+	GObject *owner = G_OBJECT(handle ?: text->box);
+	g_object_set_data_full(owner, "atl-text", text, text_free);
+	g_object_set_data_full(owner, "atl-class-name", g_strdup(class_name), g_free);
+	return text->box;
 }
 
 struct ui_view *ui_text_new(struct atl_ref *view_ref, const char *class_name, const struct ui_view_traits *traits, const char *text)
 {
-	GtkWidget *wrapper = g_object_ref(wrapper_widget_new());
-	GtkWidget *box = text_box_new(NULL, class_name, text);
-	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), box);
-	wrapper_widget_setup(WRAPPER_WIDGET(wrapper), view_ref, traits);
-	return (struct ui_view *)box;
+	return toolkit_node_new(text_box_new(NULL, class_name, text), view_ref, traits);
 }
 
-static void apply_min_lines(GtkLabel *label);
-
-static void add(PangoAttrList *attrs, PangoAttribute *attr, int start, int end)
+void ui_text_set_styled(struct ui_view *view, const char *content, const struct ui_text_run *runs, size_t n_runs)
 {
-	attr->start_index = start;
-	attr->end_index = end;
-	pango_attr_list_insert(attrs, attr);
-}
-
-// a run with its range in the bytes of the text it came with
-struct byte_run {
-	int start, end;
-	struct ui_text_run run;
-};
-
-// tabular digits and the size ui_text_set_size set over the whole text, then the runs (scale x isn't drawn)
-static void apply_attributes(GtkLabel *label)
-{
-	PangoAttrList *attrs = pango_attr_list_new();
-	pango_attr_list_insert(attrs, pango_attr_font_features_new("tnum"));
-	float *size = g_object_get_data(G_OBJECT(label), "atl-text-size");
-	if (size)
-		pango_attr_list_insert(attrs, pango_attr_size_new_absolute(roundf(*size * PANGO_SCALE)));
-	GArray *runs = g_object_get_data(G_OBJECT(label), "atl-text-runs");
-	for (guint i = 0; runs && i < runs->len; i++) {
-		const struct byte_run *byte_run = &g_array_index(runs, struct byte_run, i);
-		const struct ui_text_run *run = &byte_run->run;
-		int start = byte_run->start, end = byte_run->end;
-		if (run->set & UI_RUN_COLOR) {
-			add(attrs, pango_attr_foreground_new(((run->color >> 16) & 0xff) * 257, ((run->color >> 8) & 0xff) * 257, (run->color & 0xff) * 257), start, end);
-			add(attrs, pango_attr_foreground_alpha_new((run->color >> 24) * 257), start, end);
-		}
-		if (run->set & UI_RUN_BACKGROUND) {
-			add(attrs, pango_attr_background_new(((run->background >> 16) & 0xff) * 257, ((run->background >> 8) & 0xff) * 257, (run->background & 0xff) * 257), start, end);
-			add(attrs, pango_attr_background_alpha_new((run->background >> 24) * 257), start, end);
-		}
-		if (run->set & UI_RUN_SIZE)
-			add(attrs, pango_attr_size_new_absolute(roundf(run->size * PANGO_SCALE)), start, end);
-		if (run->set & UI_RUN_STYLE) {
-			add(attrs, pango_attr_weight_new(run->style & UI_TEXT_BOLD ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL), start, end);
-			add(attrs, pango_attr_style_new(run->style & UI_TEXT_ITALIC ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL), start, end);
-		}
-		if (run->set & UI_RUN_FAMILY)
-			add(attrs, pango_attr_family_new(run->family == 1 ? "serif" : run->family == 2 ? "monospace" : "sans"), start, end);
-		if (run->set & UI_RUN_UNDERLINE)
-			add(attrs, pango_attr_underline_new(PANGO_UNDERLINE_SINGLE), start, end);
-		if (run->set & UI_RUN_STRIKE)
-			add(attrs, pango_attr_strikethrough_new(TRUE), start, end);
-		if (run->set & UI_RUN_BASELINE)
-			add(attrs, pango_attr_rise_new(-run->baseline_shift * PANGO_SCALE), start, end);
-	}
-	gtk_label_set_attributes(label, attrs);
-	pango_attr_list_unref(attrs);
-	apply_min_lines(label);
-}
-
-extern int snapshot_in_progress;
-
-// the latest text and its runs at once
-static void set_styled(GtkLabel *label)
-{
-	gtk_label_set_text(label, g_object_get_data(G_OBJECT(label), "atl-text"));
-	apply_attributes(label);
-}
-
-static gboolean set_styled_later(GtkWidget *label, GdkFrameClock *clock, gpointer data)
-{
-	set_styled(GTK_LABEL(label));
-	return G_SOURCE_REMOVE;
-}
-
-void ui_text_set_styled(struct ui_view *view, const char *text, const struct ui_text_run *runs, size_t n_runs)
-{
-	GtkLabel *label = text_get_label(GTK_WIDGET(view));
-	if (!label)
+	struct text *text = text_of(view);
+	if (!text)
 		return;
-	GArray *copy = NULL;
-	if (n_runs) {
-		copy = g_array_sized_new(FALSE, FALSE, sizeof(struct byte_run), n_runs);
-		for (size_t i = 0; i < n_runs; i++) {
-			struct byte_run byte_run = {atl_utf8_offset(text, runs[i].start), atl_utf8_offset(text, runs[i].end), runs[i]};
-			g_array_append_val(copy, byte_run);
+	g_free(text->content);
+	text->content = g_strdup(content ?: "");
+	g_clear_pointer(&text->runs, pango_attr_list_unref);
+	if (n_runs)
+		text->runs = pango_attr_list_new();
+	for (size_t i = 0; i < n_runs; i++) {
+		const struct ui_text_run *run = &runs[i];
+		guint start = atl_utf8_offset(text->content, run->start), end = atl_utf8_offset(text->content, run->end);
+		if (start >= end)
+			continue;
+		if (run->set & UI_RUN_COLOR)
+			insert_color(text->runs, run->color, false, start, end);
+		if (run->set & UI_RUN_BACKGROUND)
+			insert_color(text->runs, run->background, true, start, end);
+		if (run->set & UI_RUN_SIZE)
+			insert(text->runs, pango_attr_size_new_absolute(lroundf(run->size * PANGO_SCALE)), start, end);
+		if (run->set & UI_RUN_STYLE) {
+			insert(text->runs, pango_attr_weight_new(run->style & UI_TEXT_BOLD ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL), start, end);
+			insert(text->runs, pango_attr_style_new(run->style & UI_TEXT_ITALIC ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL), start, end);
 		}
+		// 0, sans, is the font GTK gives the label
+		if ((run->set & UI_RUN_FAMILY) && run->family)
+			insert(text->runs, pango_attr_family_new(run->family == 1 ? "serif" : "monospace"), start, end);
+		if (run->set & UI_RUN_UNDERLINE)
+			insert(text->runs, pango_attr_underline_new(PANGO_UNDERLINE_SINGLE), start, end);
+		if (run->set & UI_RUN_STRIKE)
+			insert(text->runs, pango_attr_strikethrough_new(TRUE), start, end);
+		if (run->set & UI_RUN_BASELINE)
+			insert(text->runs, pango_attr_rise_new(lroundf(-run->baseline_shift * PANGO_SCALE)), start, end);
 	}
-	g_object_set_data_full(G_OBJECT(label), "atl-text-runs", copy, copy ? (GDestroyNotify)g_array_unref : NULL);
-	g_object_set_data_full(G_OBJECT(label), "atl-text", g_strdup(text), g_free);
-	if (snapshot_in_progress) // a change now drops the widget from this snapshot: the next frame's
-		gtk_widget_add_tick_callback(GTK_WIDGET(label), set_styled_later, NULL, NULL);
-	else
-		set_styled(label);
+	changed(text);
 }
 
-/* we kinda need per-widget css */
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 void ui_text_set_color(struct ui_view *view, uint32_t color)
 {
-	GtkWidget *widget = GTK_WIDGET(view);
-
-	GtkStyleContext *style_context = gtk_widget_get_style_context(widget);
-
-	GtkCssProvider *old_provider = g_object_get_data(G_OBJECT(widget), "color_style_provider");
-	if (old_provider)
-		gtk_style_context_remove_provider(style_context, GTK_STYLE_PROVIDER(old_provider));
-
-	GtkCssProvider *css_provider = gtk_css_provider_new();
-
-	char *css_string = g_markup_printf_escaped("* { color: #%06x%02x; }", color & 0xFFFFFF, (color >> 24) & 0xFF);
-	gtk_css_provider_load_from_string(css_provider, css_string);
-	g_free(css_string);
-
-	gtk_style_context_add_provider(style_context, GTK_STYLE_PROVIDER(css_provider), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-	g_object_set_data_full(G_OBJECT(widget), "color_style_provider", css_provider, g_object_unref);
-}
-#pragma GCC diagnostic pop
-
-// one layout of n lines: rounded once, as GtkLabel rounds its text's
-static int lines_height(GtkLabel *label, int n)
-{
-	GString *text = g_string_new("X");
-	for (int i = 1; i < n; i++)
-		g_string_append(text, "\nX");
-	PangoLayout *layout = gtk_widget_create_pango_layout(GTK_WIDGET(label), text->str);
-	g_string_free(text, TRUE);
-	pango_layout_set_attributes(layout, gtk_label_get_attributes(label));
-	int height;
-	pango_layout_get_pixel_size(layout, NULL, &height);
-	g_object_unref(layout);
-	return height;
-}
-
-// min lines as the label's least height
-static void apply_min_lines(GtkLabel *label)
-{
-	int min = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(label), "atl-min-lines"));
-	gtk_widget_set_size_request(GTK_WIDGET(label), -1, min > 0 ? lines_height(label, min) : -1);
-}
-
-// the size set, else the label's font's: GTK resolves it to px
-float ui_text_get_size(struct ui_view *view)
-{
-	GtkLabel *label = text_get_label(GTK_WIDGET(view));
-	if (!label)
-		return 0;
-	float *size = g_object_get_data(G_OBJECT(label), "atl-text-size");
-	if (size)
-		return *size;
-	const PangoFontDescription *font = pango_context_get_font_description(gtk_widget_get_pango_context(GTK_WIDGET(label)));
-	return (float)pango_font_description_get_size(font) / PANGO_SCALE;
-}
-
-// Pango ellipsizes a paragraph to one line, so only a label of one line takes the ellipsis; more
-// lines are TextCapLayout's cut
-static void apply_ellipsize(GtkLabel *label)
-{
-	static const PangoEllipsizeMode modes[] = {[UI_ELLIPSIZE_NONE] = PANGO_ELLIPSIZE_NONE, [UI_ELLIPSIZE_START] = PANGO_ELLIPSIZE_START,
-	                                           [UI_ELLIPSIZE_MIDDLE] = PANGO_ELLIPSIZE_MIDDLE, [UI_ELLIPSIZE_END] = PANGO_ELLIPSIZE_END};
-	int max = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(label), "atl-max-lines")) - 1;
-	gtk_label_set_ellipsize(label, max == 1 ? modes[GPOINTER_TO_INT(g_object_get_data(G_OBJECT(label), "atl-ellipsize"))] : PANGO_ELLIPSIZE_NONE);
-}
-
-void ui_text_set_ellipsize(struct ui_view *view, enum ui_ellipsize ellipsize)
-{
-	GtkLabel *label = text_get_label(GTK_WIDGET(view));
-	if (!label)
+	if (GTK_IS_TEXT(view)) {
+		PangoAttrList *list = plain_attributes(true, color, 0);
+		gtk_text_set_attributes(GTK_TEXT(view), list);
+		pango_attr_list_unref(list);
 		return;
-	g_object_set_data(G_OBJECT(label), "atl-ellipsize", GINT_TO_POINTER(ellipsize));
-	apply_ellipsize(label);
-	gtk_widget_queue_resize(GTK_WIDGET(label));
-}
-
-void ui_text_set_lines(struct ui_view *view, int min, int max)
-{
-	GtkLabel *label = text_get_label(GTK_WIDGET(view));
-	if (!label)
+	}
+	struct text *text = text_of(view);
+	if (!text)
 		return;
-	g_object_set_data(G_OBJECT(label), "atl-max-lines", GINT_TO_POINTER(max + 1)); // 0: unset
-	apply_ellipsize(label);
-	gtk_widget_set_overflow(GTK_WIDGET(view), max >= 0 ? GTK_OVERFLOW_HIDDEN : GTK_OVERFLOW_VISIBLE);
-	g_object_set_data(G_OBJECT(label), "atl-min-lines", GINT_TO_POINTER(min));
-	apply_min_lines(label);
-	gtk_widget_queue_resize(GTK_WIDGET(label)); // GTK keeps the label's measures
+	text->colored = true;
+	text->color = color;
+	changed(text);
 }
 
 void ui_text_set_size(struct ui_view *view, float size)
 {
-	GtkLabel *label = text_get_label(GTK_WIDGET(view));
-	if (!label)
+	struct text *text = text_of(view);
+	if (!text)
 		return;
-	g_object_set_data_full(G_OBJECT(label), "atl-text-size", g_memdup2(&size, sizeof(size)), g_free);
-	apply_attributes(label);
+	text->size = size;
+	changed(text);
 }
 
+float ui_text_get_size(struct ui_view *view)
+{
+	struct text *text = text_of(view);
+	if (text && text->size > 0)
+		return text->size;
+	PangoContext *context = gtk_widget_get_pango_context(text ? GTK_WIDGET(text->label) : GTK_WIDGET(view));
+	const PangoFontDescription *font = pango_context_get_font_description(context);
+	float size = pango_font_description_get_size(font) / (float)PANGO_SCALE;
+	if (pango_font_description_get_size_is_absolute(font))
+		return size;
+	double dpi = pango_cairo_context_get_resolution(context);
+	return size * (dpi > 0 ? dpi : 96) / 72;
+}
+
+void ui_text_set_lines(struct ui_view *view, int min, int max)
+{
+	struct text *text = text_of(view);
+	if (!text)
+		return;
+	text->min_lines = min;
+	text->max_lines = max;
+	changed(text);
+}
+
+void ui_text_set_ellipsize(struct ui_view *view, enum ui_ellipsize ellipsize)
+{
+	struct text *text = text_of(view);
+	if (!text)
+		return;
+	text->ellipsize = ellipsize;
+	changed(text);
+}
+
+// the classes style the children of the widget they are on
 void ui_text_set_style(struct ui_view *view, int style)
 {
-	GtkWidget *widget = GTK_WIDGET(view);
-	gtk_widget_remove_css_class(widget, "ATL-font-bold");
-	gtk_widget_remove_css_class(widget, "ATL-font-italic");
-	if (style & UI_TEXT_BOLD)
-		gtk_widget_add_css_class(widget, "ATL-font-bold");
-	if (style & UI_TEXT_ITALIC)
-		gtk_widget_add_css_class(widget, "ATL-font-italic");
-	GtkLabel *label = text_get_label(widget);
-	if (label)
-		apply_min_lines(label);
+	GtkWidget *wrapper = gtk_widget_get_parent(GTK_WIDGET(view));
+	const struct {
+		int flag;
+		const char *class;
+	} classes[] = {{UI_TEXT_BOLD, "ATL-font-bold"}, {UI_TEXT_ITALIC, "ATL-font-italic"}};
+	for (size_t i = 0; i < G_N_ELEMENTS(classes); i++) {
+		if (style & classes[i].flag)
+			gtk_widget_add_css_class(wrapper, classes[i].class);
+		else
+			gtk_widget_remove_css_class(wrapper, classes[i].class);
+	}
 }
 
 void ui_text_set_alignment(struct ui_view *view, int alignment)
 {
-	static const float xalign[] = {[UI_TEXT_ALIGN_START] = 0.f, [UI_TEXT_ALIGN_CENTER] = .5f, [UI_TEXT_ALIGN_END] = 1.f};
-	if (GTK_IS_TEXT(view)) { // an EditText's field
-		gtk_editable_set_alignment(GTK_EDITABLE(view), xalign[alignment]);
+	float align = alignment == UI_TEXT_ALIGN_CENTER ? 0.5 : alignment == UI_TEXT_ALIGN_END ? 1 : 0;
+	if (GTK_IS_TEXT(view)) {
+		gtk_editable_set_alignment(GTK_EDITABLE(view), align);
 		return;
 	}
 	GtkLabel *label = text_get_label(GTK_WIDGET(view));
 	if (!label)
 		return;
-	static const GtkJustification justify[] = {[UI_TEXT_ALIGN_START] = GTK_JUSTIFY_LEFT, [UI_TEXT_ALIGN_CENTER] = GTK_JUSTIFY_CENTER,
-	                                           [UI_TEXT_ALIGN_END] = GTK_JUSTIFY_RIGHT};
-	gtk_label_set_xalign(label, xalign[alignment]);
-	gtk_label_set_justify(label, justify[alignment]);
+	gtk_label_set_xalign(label, align);
+	gtk_label_set_justify(label, alignment == UI_TEXT_ALIGN_CENTER ? GTK_JUSTIFY_CENTER : alignment == UI_TEXT_ALIGN_END ? GTK_JUSTIFY_RIGHT : GTK_JUSTIFY_LEFT);
 }
 
-// the label keeps its own presses for the selection and its menu: Java's clicks on it stop
-void ui_text_set_selectable(struct ui_view *view, bool selectable)
-{
-	GtkLabel *label = text_get_label(GTK_WIDGET(view));
-	if (!label)
-		return;
-	gtk_label_set_selectable(label, selectable);
-	if (selectable)
-		input_take_native(GTK_WIDGET(label));
-	else
-		input_return_native(GTK_WIDGET(label));
-}
-
-// pictures before and after the label in its box
 void ui_text_set_drawables(struct ui_view *view, struct gfx_drawable *left, struct gfx_drawable *top, struct gfx_drawable *right, struct gfx_drawable *bottom)
 {
-	GtkLabel *label = text_get_label(GTK_WIDGET(view));
-	if (!label)
+	struct text *text = text_of(view);
+	if (!text)
 		return;
-	GtkWidget *box = gtk_widget_get_parent(GTK_WIDGET(label));
-	gtk_orientable_set_orientation(GTK_ORIENTABLE(box), (left || right) ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL);
-
-	GdkPaintable *paintable = (GdkPaintable *)(left ?: top);
-	GtkWidget *picture = gtk_widget_get_first_child(box);
-	if (GTK_IS_PICTURE(picture)) {
-		gtk_picture_set_paintable(GTK_PICTURE(picture), paintable);
-	} else if (paintable) {
-		picture = gtk_picture_new_for_paintable(paintable);
-		gtk_widget_insert_after(picture, box, NULL);
+	struct gfx_drawable *drawables[] = {left, top, right, bottom};
+	for (int i = 0; i < 4; i++) {
+		GtkBox *box = GTK_BOX(i % 2 ? text->column : text->box);
+		if (!drawables[i]) {
+			if (text->pictures[i])
+				gtk_box_remove(box, text->pictures[i]);
+			text->pictures[i] = NULL;
+			continue;
+		}
+		if (!text->pictures[i]) {
+			text->pictures[i] = gtk_picture_new();
+			gtk_widget_set_halign(text->pictures[i], GTK_ALIGN_CENTER);
+			gtk_widget_set_valign(text->pictures[i], GTK_ALIGN_CENTER);
+			if (i < 2)
+				gtk_box_prepend(box, text->pictures[i]);
+			else
+				gtk_box_append(box, text->pictures[i]);
+		}
+		gtk_picture_set_paintable(GTK_PICTURE(text->pictures[i]), GDK_PAINTABLE(drawables[i]));
 	}
+}
 
-	paintable = (GdkPaintable *)(right ?: bottom);
-	picture = gtk_widget_get_last_child(box);
-	if (GTK_IS_PICTURE(picture)) {
-		gtk_picture_set_paintable(GTK_PICTURE(picture), paintable);
-	} else if (paintable) {
-		picture = gtk_picture_new_for_paintable(paintable);
-		gtk_widget_insert_before(picture, box, NULL);
-	}
+void ui_text_set_selectable(struct ui_view *view, bool selectable)
+{
+	struct text *text = text_of(view);
+	if (!text)
+		return;
+	text->selectable = selectable;
+	changed(text);
 }

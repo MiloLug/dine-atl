@@ -10,6 +10,7 @@
 #include "src/slots/ui.h"
 
 #include "app.h"
+#include "input.h"
 #include "test_hooks.h"
 #include "upcall.h"
 
@@ -77,6 +78,16 @@ bool atl_dialog_scripted(const struct ui_alert *alert, int *which)
 		no_match(alert->title, answer);
 	free(answer);
 	return true;
+}
+
+bool atl_dialog_answer_waits(int64_t *since)
+{
+	if (!scripted())
+		return false;
+	int64_t now = atl_uptime_ms();
+	if (!*since)
+		*since = now;
+	return now - *since < BUSY_MS && atl_upcall_looper_message_waits();
 }
 
 static bool menu_match(const struct ui_menu_item *items, int n, const char *answer, int *index)

@@ -1,247 +1,110 @@
 /*
+ * SPDX-License-Identifier: MIT
+ *
  * Portions Copyright (C) 2006 The Android Open Source Project, from
- * core/java/android/view/ViewRootImpl.java at android-security-10.0.0_r75, Apache License 2.0;
- * see doc/AOSP.md.
+ * core/java/android/view/ViewRootImpl.java at android-security-10.0.0_r75, Apache License 2.0; see
+ * doc/AOSP.md.
  */
+
 package android.view;
 
-import android.app.Activity;
 import android.atl.ATLLoadedApp;
 import android.content.Context;
 import android.graphics.Rect;
-import android.view.inputmethod.InputMethodManager;
 
-/* What AOSP's ViewRootImpl does with input, for ATL's hosts: touch mode, and the entries the ui
- * backends call (atl_upcall_touch, atl_upcall_key) with the root view of the window that got the
- * event. Its state is the app's (ATLLoadedApp): keys that went down unhandled, whose fallback
- * stands in for them until their up; whether the IME took a Back, which then hides the keyboard
- * and the window gets neither half. */
+import java.util.Set;
+
+/**
+ * ViewRootImpl's input stages: touch mode, and the way of a key. src/shared/input.c calls them with a
+ * window's root; each returns whether the app took the event. The state is the app's.
+ */
 public final class ATLInput {
 	private ATLInput() {}
 
-	private static ATLLoadedApp app(View view) {
-		return view.getContext().atl_process_app();
+	static boolean touch(View root, MotionEvent event) {
+		int action = event.getActionMasked();
+		if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_SCROLL)
+			ensureTouchMode(event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN), root);
+		Window.Callback callback = callbackOf(root);
+		if (callback != null && event.isTouchEvent())
+			return callback.dispatchTouchEvent(event);
+		return event.isTouchEvent() ? root.dispatchTouchEvent(event) : root.dispatchGenericMotionEvent(event);
+	}
+
+	/** An event that comes later than the state it was made for: a root that has gone gets nothing. */
+	static boolean touchPosted(View root, MotionEvent event) {
+		return root.isAttachedToWindow() && touch(root, event);
+	}
+
+	private static Window.Callback callbackOf(View root) {
+		return root.decor_window != null ? root.decor_window.getCallback() : null;
 	}
 
 	static boolean isInTouchMode(Context context) {
 		return context.atl_process_app().touch_mode;
 	}
 
-	// Instrumentation.setInTouchMode: only the mode; focus follows at the next input
+	/** Sets the mode alone, for Instrumentation. */
 	public static void setInTouchMode(ATLLoadedApp app, boolean inTouchMode) {
 		app.touch_mode = inTouchMode;
 	}
 
-	static boolean touch(View root, MotionEvent event) {
-		Window window = root.decor_window;
-		int action = event.getActionMasked();
-		if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_SCROLL)
-			ensureTouchMode(event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN), root);
-		Window.Callback callback = window != null ? window.getCallback() : null;
-		return callback != null ? callback.dispatchTouchEvent(event) : root.dispatchTouchEvent(event);
-	}
-
-	// a CANCEL the backend posted for a window that left: a decor detached meanwhile gets nothing, as
-	// AOSP's dead ViewRootImpl does
-	static boolean touchPosted(View root, MotionEvent event) {
-		return root.isAttachedToWindow() && touch(root, event);
-	}
-
-	// the app's window gives keys to its topmost shown focusable window, as Android gives it the focus
-	static boolean key(View root, KeyEvent event) {
-		Window window = root.decor_window;
-		if (window != null && window.atlCreator() instanceof Activity) {
-			Window top = Window.atlKeyWindow(root.getContext());
-			if (top != null)
-				window = top;
-		}
-		View decor = window != null ? window.atlDecor() : root;
-
-		if (checkForLeavingTouchModeAndConsume(event, decor))
-			return true;
-		java.util.Set<Integer> fallingBack = app(root).keys_falling_back;
-		boolean handled = deliver(window, decor, event);
-		int code = event.getKeyCode(), fallbackCode = fallbackKeyCode(code);
-		if (fallbackCode != KeyEvent.KEYCODE_UNKNOWN) {
-			if (event.getAction() == KeyEvent.ACTION_DOWN && !handled && event.getRepeatCount() == 0) {
-				fallingBack.add(code);
-				return deliver(window, decor, fallback(event, fallbackCode));
-			}
-			if (fallingBack.contains(code)) {
-				if (event.getAction() == KeyEvent.ACTION_UP)
-					fallingBack.remove(code);
-				return deliver(window, decor, fallback(event, fallbackCode));
-			}
-		}
-		if (!handled && event.getAction() == KeyEvent.ACTION_DOWN)
-			handled = performFocusNavigation(event, decor);
-		return handled;
-	}
-
-	// TextView.onEditorAction's Enter: ViewRootImpl.dispatchKeyFromIme
-	public static boolean dispatchKeyFromIme(View view, KeyEvent event) {
-		return key(view.getRootView(), event);
-	}
-
-	// ViewRootImpl's stages: the focused view before the IME (an AutoCompleteTextView's drop-down
-	// takes Back there), the IME, then the window
-	private static boolean deliver(Window window, View decor, KeyEvent event) {
-		if (menuTakesBack(app(decor), event))
-			return true;
-		if (decor.dispatchKeyEventPreIme(event))
-			return true;
-		if (keyboardTakesBack(app(decor), event))
-			return true;
-		Window.Callback callback = window != null ? window.getCallback() : null;
-		return callback != null ? callback.dispatchKeyEvent(event) : decor.dispatchKeyEvent(event);
-	}
-
-	// an open PopupMenu is Android's focused popup window: Back closes it, at the up as PopupDecorView
-	private static boolean menuTakesBack(ATLLoadedApp app, KeyEvent event) {
-		if (event.getKeyCode() != KeyEvent.KEYCODE_BACK || app.open_menu == null)
-			return false;
-		if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled())
-			app.open_menu.dismiss();
-		return true;
-	}
-
-	private static boolean keyboardTakesBack(ATLLoadedApp app, KeyEvent event) {
-		if (event.getKeyCode() != KeyEvent.KEYCODE_BACK)
-			return false;
-		if (event.getAction() == KeyEvent.ACTION_DOWN) {
-			if (event.getRepeatCount() == 0 && app.input_method.atlHideKeyboard())
-				app.keyboard_took_back = true;
-			return app.keyboard_took_back;
-		}
-		boolean took = app.keyboard_took_back;
-		app.keyboard_took_back = false;
-		return took;
-	}
-
-	/* Android 10's Generic.kcm gives NUMPAD_ENTER the fallback ENTER. ESCAPE's BACK is ATL's, since
-	 * a keyboard on iOS has no Back key; Android's keymap gives plain ESCAPE none, and Dialog takes it. */
-	private static int fallbackKeyCode(int keyCode) {
-		switch (keyCode) {
-			case KeyEvent.KEYCODE_NUMPAD_ENTER:
-				return KeyEvent.KEYCODE_ENTER;
-			case KeyEvent.KEYCODE_ESCAPE:
-				return KeyEvent.KEYCODE_BACK;
-			default:
-				return KeyEvent.KEYCODE_UNKNOWN;
-		}
-	}
-
-	private static KeyEvent fallback(KeyEvent event, int keyCode) {
-		return new KeyEvent(event.getDownTime(), event.getEventTime(), event.getAction(), keyCode, event.getRepeatCount(), event.getMetaState(),
-		                    event.getDeviceId(), event.getScanCode(), event.getFlags() | KeyEvent.FLAG_FALLBACK, event.getSource());
-	}
-
-	// true when the mode changed and focus with it
+	/** Returns whether the focus changed with the mode. */
 	static boolean ensureTouchMode(boolean inTouchMode, View root) {
-		ATLLoadedApp app = app(root);
+		ATLLoadedApp app = root.getContext().atl_process_app();
 		if (app.touch_mode == inTouchMode)
 			return false;
 		app.touch_mode = inTouchMode;
-		Window window = root.decor_window;
-		if (window != null && window.view_tree_observer != null)
-			window.view_tree_observer.dispatchOnTouchModeChanged(inTouchMode);
+		root.getViewTreeObserver().dispatchOnTouchModeChanged(inTouchMode);
 		return inTouchMode ? enterTouchMode(root) : leaveTouchMode(root);
 	}
 
+	/* Copyright (C) 2006 The Android Open Source Project: enterTouchMode to leaveTouchMode */
 	private static boolean enterTouchMode(View root) {
-		if (root.hasFocus()) {
-			// note: not relying on mFocusedView here because this could
-			// be when the window is first being added, and mFocused isn't
-			// set yet.
-			final View focused = root.findFocus();
-			if (focused != null && !focused.isFocusableInTouchMode()) {
-				final ViewGroup ancestorToTakeFocus = findAncestorToTakeFocusInTouchMode(focused);
-				if (ancestorToTakeFocus != null) {
-					// there is an ancestor that wants focus after its
-					// descendants that is focusable in touch mode.. give it
-					// focus
-					return ancestorToTakeFocus.requestFocus();
-				} else {
-					// There's nothing to focus. Clear and propagate through the
-					// hierarchy, but don't attempt to place new focus.
-					focused.clearFocusInternal(null, true, false);
-					return true;
-				}
-			}
-		}
-		return false;
+		View focused = root.findFocus();
+		if (focused == null || focused.isFocusableInTouchMode())
+			return false;
+		ViewGroup ancestor = findAncestorToTakeFocusInTouchMode(focused);
+		if (ancestor != null)
+			return ancestor.requestFocus();
+		focused.clearFocusInternal(null, true, false);
+		return true;
 	}
 
 	private static ViewGroup findAncestorToTakeFocusInTouchMode(View focused) {
 		ViewParent parent = focused.getParent();
 		while (parent instanceof ViewGroup) {
-			final ViewGroup vgParent = (ViewGroup)parent;
-			if (vgParent.getDescendantFocusability() == ViewGroup.FOCUS_AFTER_DESCENDANTS
-			    && vgParent.isFocusableInTouchMode()) {
-				return vgParent;
-			}
-			parent = vgParent.getParent();
+			ViewGroup group = (ViewGroup)parent;
+			if (group.getDescendantFocusability() == ViewGroup.FOCUS_AFTER_DESCENDANTS && group.isFocusableInTouchMode())
+				return group;
+			parent = group.isRootNamespace() ? null : group.getParent();
 		}
 		return null;
 	}
 
 	private static boolean leaveTouchMode(View root) {
-		if (root.hasFocus()) {
-			View focusedView = root.findFocus();
-			if (!(focusedView instanceof ViewGroup)) {
-				// some view has focus, let it keep it
+		View focused = root.findFocus();
+		if (focused != null) {
+			// a focused group keeps it unless it wants its children to have it first
+			if (!(focused instanceof ViewGroup) || ((ViewGroup)focused).getDescendantFocusability() != ViewGroup.FOCUS_AFTER_DESCENDANTS)
 				return false;
-			} else if (((ViewGroup)focusedView).getDescendantFocusability() != ViewGroup.FOCUS_AFTER_DESCENDANTS) {
-				// some view group has focus, and doesn't prefer its children
-				// over itself for focus, so let them keep it.
-				return false;
-			}
 		}
-
-		// find the best view to give focus to in this brave new non-touch-mode
-		// world
 		return root.restoreDefaultFocus();
 	}
 
-	private static boolean checkForLeavingTouchModeAndConsume(KeyEvent event, View root) {
-		// Only relevant in touch mode.
-		if (!app(root).touch_mode) {
+	/* Copyright (C) 2006 The Android Open Source Project: checkForLeavingTouchModeAndConsume and its key sets */
+	private static boolean leavesTouchModeAndConsumes(View root, KeyEvent event) {
+		if (!isInTouchMode(root.getContext()) || event.getAction() == KeyEvent.ACTION_UP || (event.getFlags() & KeyEvent.FLAG_KEEP_TOUCH_MODE) != 0)
 			return false;
-		}
-
-		// Only consider leaving touch mode on DOWN or MULTIPLE actions, never on UP.
-		final int action = event.getAction();
-		if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_MULTIPLE) {
-			return false;
-		}
-
-		// Don't leave touch mode if the IME told us not to.
-		if ((event.getFlags() & KeyEvent.FLAG_KEEP_TOUCH_MODE) != 0) {
-			return false;
-		}
-
-		// If the key can be used for keyboard navigation then leave touch mode
-		// and select a focused view if needed (in ensureTouchMode).
-		// When a new focused view is selected, we consume the navigation key because
-		// navigation doesn't make much sense unless a view already has focus so
-		// the key's purpose is to set focus.
-		if (isNavigationKey(event)) {
+		if (isNavigationKey(event))
 			return ensureTouchMode(false, root);
-		}
-
-		// If the key can be used for typing then leave touch mode
-		// and select a focused view if needed (in ensureTouchMode).
-		// Always allow the view to process the typing key.
-		if (isTypingKey(event)) {
+		if (event.getUnicodeChar() > 0)
 			ensureTouchMode(false, root);
-			return false;
-		}
-
 		return false;
 	}
 
-	private static boolean isNavigationKey(KeyEvent keyEvent) {
-		switch (keyEvent.getKeyCode()) {
+	private static boolean isNavigationKey(KeyEvent event) {
+		switch (event.getKeyCode()) {
 			case KeyEvent.KEYCODE_DPAD_LEFT:
 			case KeyEvent.KEYCODE_DPAD_RIGHT:
 			case KeyEvent.KEYCODE_DPAD_UP:
@@ -255,69 +118,122 @@ public final class ATLInput {
 			case KeyEvent.KEYCODE_SPACE:
 			case KeyEvent.KEYCODE_ENTER:
 				return true;
+			default:
+				return false;
+		}
+	}
+
+	/** A key at an activity's window is the topmost focusable window's over it. */
+	static boolean key(View root, KeyEvent event) {
+		if (root.decor_window != null && root.decor_window.isActivity()) {
+			Window over = Window.atlKeyWindow(root.getContext());
+			if (over != null)
+				root = over.getDecorView();
+		}
+		boolean handled = dispatch(root, event);
+		return fallBack(root, event, handled) || handled;
+	}
+
+	private static boolean dispatch(View root, KeyEvent event) {
+		return menuTakesBack(root, event) || root.dispatchKeyEventPreIme(event) || keyboardTakesBack(root, event) || dispatchPostIme(root, event);
+	}
+
+	private static boolean menuTakesBack(View root, KeyEvent event) {
+		ATLLoadedApp app = root.getContext().atl_process_app();
+		if (event.getKeyCode() != KeyEvent.KEYCODE_BACK || app.open_menu == null)
+			return false;
+		if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled())
+			app.open_menu.dismiss();
+		return true;
+	}
+
+	private static boolean keyboardTakesBack(View root, KeyEvent event) {
+		if (event.getKeyCode() != KeyEvent.KEYCODE_BACK)
+			return false;
+		ATLLoadedApp app = root.getContext().atl_process_app();
+		if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
+			app.keyboard_took_back = app.input_method.atlHideKeyboard();
+		boolean taken = app.keyboard_took_back;
+		if (event.getAction() == KeyEvent.ACTION_UP)
+			app.keyboard_took_back = false;
+		return taken;
+	}
+
+	/** A key that a keyboard or an input connection makes, into the window of the view's root. */
+	public static boolean dispatchKeyFromIme(View view, KeyEvent event) {
+		return dispatchPostIme(view.getRootView(), event);
+	}
+
+	private static boolean dispatchPostIme(View root, KeyEvent event) {
+		if (leavesTouchModeAndConsumes(root, event))
+			return true;
+		Window.Callback callback = callbackOf(root);
+		if (callback != null ? callback.dispatchKeyEvent(event) : root.dispatchKeyEvent(event))
+			return true;
+		return event.getAction() == KeyEvent.ACTION_DOWN && moveFocus(root, event);
+	}
+
+	/* What Android's InputDispatcher does with a key nobody took: the character map's fallback follows
+	 * each of its events, from its DOWN to its UP. */
+	private static boolean fallBack(View root, KeyEvent event, boolean handled) {
+		Set<Integer> falling_back = root.getContext().atl_process_app().keys_falling_back;
+		int code = event.getKeyCode();
+		if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
+			falling_back.remove(code);
+		boolean first = event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0 && !handled && (event.getFlags() & KeyEvent.FLAG_FALLBACK) == 0;
+		if (!first && !falling_back.contains(code))
+			return false;
+		KeyCharacterMap.FallbackAction action = event.getKeyCharacterMap().getFallbackAction(code, event.getMetaState());
+		if (action == null)
+			return false;
+		falling_back.add(code);
+		if (event.getAction() == KeyEvent.ACTION_UP)
+			falling_back.remove(code);
+		KeyEvent fallback = KeyEvent.obtain(event.getDownTime(), event.getEventTime(), event.getAction(), action.keyCode, event.getRepeatCount(), action.metaState,
+		    event.getDeviceId(), event.getScanCode(), event.getFlags() | KeyEvent.FLAG_FALLBACK, event.getSource(), null);
+		action.recycle();
+		return dispatch(root, fallback);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project: performFocusNavigation */
+	private static boolean moveFocus(View root, KeyEvent event) {
+		int direction = focusDirection(event);
+		if (direction == 0)
+			return false;
+		View focused = root.findFocus();
+		if (focused == null)
+			return root.restoreDefaultFocus();
+		View next = focused.focusSearch(direction);
+		if (next != null && next != focused) {
+			Rect from = new Rect();
+			focused.getFocusedRect(from);
+			if (root instanceof ViewGroup) {
+				((ViewGroup)root).offsetDescendantRectToMyCoords(focused, from);
+				((ViewGroup)root).offsetRectIntoDescendantCoords(next, from);
+			}
+			return next.requestFocus(direction, from);
 		}
 		return false;
 	}
 
-	private static boolean isTypingKey(KeyEvent keyEvent) {
-		return keyEvent.getUnicodeChar() > 0;
-	}
-
-	private static boolean performFocusNavigation(KeyEvent event, View root) {
-		int direction = 0;
+	private static int focusDirection(KeyEvent event) {
+		if (event.getKeyCode() == KeyEvent.KEYCODE_TAB && event.hasModifiers(KeyEvent.META_SHIFT_ON))
+			return View.FOCUS_BACKWARD;
+		if (!event.hasNoModifiers())
+			return 0;
 		switch (event.getKeyCode()) {
 			case KeyEvent.KEYCODE_DPAD_LEFT:
-				if (event.hasNoModifiers()) {
-					direction = View.FOCUS_LEFT;
-				}
-				break;
+				return View.FOCUS_LEFT;
 			case KeyEvent.KEYCODE_DPAD_RIGHT:
-				if (event.hasNoModifiers()) {
-					direction = View.FOCUS_RIGHT;
-				}
-				break;
+				return View.FOCUS_RIGHT;
 			case KeyEvent.KEYCODE_DPAD_UP:
-				if (event.hasNoModifiers()) {
-					direction = View.FOCUS_UP;
-				}
-				break;
+				return View.FOCUS_UP;
 			case KeyEvent.KEYCODE_DPAD_DOWN:
-				if (event.hasNoModifiers()) {
-					direction = View.FOCUS_DOWN;
-				}
-				break;
+				return View.FOCUS_DOWN;
 			case KeyEvent.KEYCODE_TAB:
-				if (event.hasNoModifiers()) {
-					direction = View.FOCUS_FORWARD;
-				} else if (event.hasModifiers(KeyEvent.META_SHIFT_ON)) {
-					direction = View.FOCUS_BACKWARD;
-				}
-				break;
+				return View.FOCUS_FORWARD;
+			default:
+				return 0;
 		}
-		if (direction != 0) {
-			View focused = root.findFocus();
-			if (focused != null) {
-				View v = focused.focusSearch(direction);
-				if (v != null && v != focused) {
-					// do the math the get the interesting rect
-					// of previous focused into the coord system of
-					// newly focused view
-					Rect rect = new Rect();
-					focused.getFocusedRect(rect);
-					if (root instanceof ViewGroup) {
-						((ViewGroup)root).offsetDescendantRectToMyCoords(focused, rect);
-						((ViewGroup)root).offsetRectIntoDescendantCoords(v, rect);
-					}
-					if (v.requestFocus(direction, rect)) {
-						return true;
-					}
-				}
-			} else {
-				if (root.restoreDefaultFocus()) {
-					return true;
-				}
-			}
-		}
-		return false;
 	}
 }

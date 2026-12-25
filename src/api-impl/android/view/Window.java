@@ -1,30 +1,56 @@
 /*
+ * SPDX-License-Identifier: MIT
+ *
  * Portions Copyright (C) 2006 The Android Open Source Project, from
- * core/java/com/android/internal/policy/PhoneWindow.java, core/java/android/view/Window.java,
- * core/java/com/android/internal/policy/DecorView.java, core/java/android/view/ViewRootImpl.java and
- * services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
- * at android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md.
+ * core/java/android/view/Window.java, core/java/android/view/ViewRootImpl.java and
+ * core/java/com/android/internal/policy/PhoneWindow.java at android-security-10.0.0_r75, Apache
+ * License 2.0; see doc/AOSP.md.
  */
+
 package android.view;
 
-import android.R;
+import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.content.res.TypedArray;
+import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.PixelFormat;
+import android.graphics.Point;
 import android.graphics.Rect;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.os.Binder;
+import android.os.Build;
 import android.os.Handler;
 import android.transition.Transition;
 import android.util.AndroidRuntimeException;
 import android.util.DisplayMetrics;
+import android.util.Log;
 import android.util.TypedValue;
+import android.view.WindowInsets.Type;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
 import android.widget.Toolbar;
+
+import com.android.internal.R;
+
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
+import static android.view.WindowManager.LayoutParams.*;
+
+/**
+ * An activity's, a dialog's or an added view's window: AOSP's Window, PhoneWindow and DecorView, and the
+ * window's part of ViewRootImpl. An activity's fills the app's toolkit window. The others are in the
+ * registry of src/shared/windows.c, which orders, places and shows them.
+ */
 public class Window {
+	private static final String TAG = "Window";
+
 	public static final int FEATURE_OPTIONS_PANEL = 0;
 	public static final int FEATURE_NO_TITLE = 1;
 	public static final int FEATURE_PROGRESS = 2;
@@ -40,1109 +66,1306 @@ public class Window {
 	public static final int FEATURE_CONTENT_TRANSITIONS = 12;
 	public static final int FEATURE_ACTIVITY_TRANSITIONS = 13;
 	public static final int FEATURE_MAX = FEATURE_ACTIVITY_TRANSITIONS;
-	protected static final int DEFAULT_FEATURES = (1 << FEATURE_OPTIONS_PANEL) | (1 << FEATURE_CONTEXT_MENU);
-	private static final int CUSTOM_TITLE_COMPATIBLE_FEATURES = DEFAULT_FEATURES | (1 << FEATURE_CUSTOM_TITLE)
-	        | (1 << FEATURE_CONTENT_TRANSITIONS) | (1 << FEATURE_ACTIVITY_TRANSITIONS) | (1 << FEATURE_ACTION_MODE_OVERLAY);
-	private int features;
-	private boolean content_set; // PhoneWindow's mContentParentExplicitlySet
-	private CharSequence title;
 
-	public ViewTreeObserver view_tree_observer = null;
-	// AOSP keeps one per ViewRootImpl: key tracking (Back on its up) and long presses
+	@Deprecated
+	protected static final int DEFAULT_FEATURES = 1 << FEATURE_OPTIONS_PANEL | 1 << FEATURE_CONTEXT_MENU;
+
+	public static final int ID_ANDROID_CONTENT = R.id.content;
+
+	private static final int CUSTOM_TITLE_COMPATIBLE_FEATURES = DEFAULT_FEATURES | 1 << FEATURE_CUSTOM_TITLE | 1 << FEATURE_CONTENT_TRANSITIONS
+	    | 1 << FEATURE_ACTIVITY_TRANSITIONS | 1 << FEATURE_ACTION_MODE_OVERLAY;
+
+	// src/shared reads these three by name, and writes native_window
+	private Context context;
+	private final Window.Callback creator;
+	private ViewGroup decorView; // null for a view that WindowManager.addView got
+
+	/** The app's toolkit window (struct ui_window *). */
+	public long native_window;
+
+	final Token token = new Token(this);
 	final KeyEvent.DispatcherState key_dispatcher_state = new KeyEvent.DispatcherState();
-	private WindowManager.LayoutParams params = new WindowManager.LayoutParams();
+	/** Made by the first attach of the root. */
+	public ViewTreeObserver view_tree_observer;
+	/** The last insets the root got. */
+	WindowInsets rootInsets = new WindowInsets();
 
-	public static interface Callback {
-		public void onContentChanged();
+	/** What the window shows: the decor, or the view that WindowManager.addView got. */
+	private final View root;
+	private final Handler handler;
+	private final WindowManager.LayoutParams attributes = new WindowManager.LayoutParams();
+	private Window.Callback callback;
 
-		public abstract boolean onCreatePanelMenu(int featureId, Menu menu);
+	private Activity owner;
+	private Window panel_parent;
+	private long subwindow; // struct atl_subwindow *, 0 for an activity's window; guarded by token
+	private boolean visible, was_visible;
 
-		public View onCreatePanelView(int featureId);
+	private boolean theme_read, reading_theme, content_set;
+	private int features;
+	private int forced_flags;
+	private boolean background_set, dim_set, soft_input_set, status_color_set, navigation_color_set;
+	private int status_color = Color.BLACK, navigation_color = Color.BLACK;
+	private final TypedValue min_width_major = new TypedValue(), min_width_minor = new TypedValue();
+	private CharSequence title;
+	private WindowManager window_manager;
+	private Toolbar action_bar;
+	private boolean close_on_touch_outside, close_on_touch_outside_set;
+	private Transition enter_transition, shared_enter_transition, shared_exit_transition, shared_reenter_transition;
 
-		public boolean onPreparePanel(int featureId, View view, Menu menu);
+	private final InsetsController insets_controller = new InsetsController(this);
+	private boolean fits_system_windows = true;
+	private int system_ui, dispatched_system_ui;
+	private Rect background_padding = new Rect();
+	private boolean system_ui_posted, insets_posted, insets_forced, layout_posted;
 
-		public boolean onMenuItemSelected(int featureId, MenuItem item);
+	private int keep_screen_on_views;
+	private final List<View> exclusion_views = new ArrayList<>();
+	private int[] exclusion_rects = {};
 
-		public void onPanelClosed(int featureId, Menu menu);
+	private final Rect frame = new Rect();
+	private int adjust; // SOFT_INPUT_ADJUST_*, unspecified until the first layout or show resolves it
+	private int wanted_adjust; // what adjust becomes
+	private boolean adjust_changed; // since the last layout
+	private boolean adjust_by_views; // unspecified at the first layout: as AOSP, views decide again even after a setSoftInputMode
+	private int pan;
+	private boolean soft_input_pending;
 
-		public boolean onMenuOpened(int featureId, Menu menu);
-
-		public boolean dispatchKeyEvent(KeyEvent event);
-
-		public boolean dispatchTouchEvent(MotionEvent event);
+	/** creator: the Activity or the Dialog that makes its window. */
+	public Window(Context context, Window.Callback creator) {
+		this.context = context;
+		this.creator = creator;
+		callback = creator;
+		if (creator instanceof Activity)
+			owner = (Activity)creator;
+		handler = new Handler(context.getMainLooper());
+		features = getDefaultFeatures(context);
+		decorView = new FrameLayout(context);
+		decorView.setId(ID_ANDROID_CONTENT);
+		decorView.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+		root = decorView;
+		root.decor_window = this;
+		root.assignParent(new RootParent(root));
 	}
 
-	public static interface OnFrameMetricsAvailableListener {}
+	private Window(Context context, View view, WindowManager.LayoutParams params) {
+		this.context = context;
+		creator = null;
+		handler = new Handler(context.getMainLooper());
+		attributes.copyFrom(params);
+		theme_read = true;
+		root = view;
+	}
 
-	public long native_window;
-	private ViewGroup decorView;
-	private View root; // the view the window shows: its decor, or a WindowManager.addView window's view
-	private boolean added; // a WindowManager.addView window
+	@Override
+	protected void finalize() throws Throwable {
+		try {
+			atlFreeSubwindow();
+		} finally {
+			super.finalize();
+		}
+	}
 
-	/** @hide AOSP's window token (View.getWindowToken): it stands for this Window */
-	public static final class Token extends android.os.Binder {
+	/** Stands for the window where AOSP has a window token. */
+	public static final class Token extends Binder {
 		final Window window;
 
-		Token(Window window) {
+		private Token(Window window) {
 			this.window = window;
 		}
 	}
-	final Token token = new Token(this);
-	private final InsetsController insets_controller = new InsetsController(this);
 
-	// the status bar as PhoneWindow.generateLayout sets it up: the theme's values, read once by
-	// getDecorView, setContentView or the show, unless the app set them first
-	private boolean bars_styled;
-	private int forced_flags;
-	private int status_bar_color = 0xFF000000;
-	private boolean status_bar_color_forced;
-	private boolean light_status_bar;
-	private boolean light_status_bar_forced;
-	private boolean light_by_controller;
-
-	private Window.Callback callback;
-	private final Window.Callback creator; // the Activity or Dialog that made it: setCallback leaves it
-	private Context context;
-
-	public Window(Context context, Window.Callback callback) {
-		this.callback = callback;
-		this.creator = callback;
-		this.context = context;
-		features = getDefaultFeatures(context);
-		decorView = new FrameLayout(context);
-		decorView.setId(android.R.id.content);
-		decorView.decor_window = this;
-		root = decorView;
-	}
-
-	// WindowManagerImpl.addView's: the view is the root, the theme sets nothing, the params all
-	private Window(Context context, View view, WindowManager.LayoutParams params) {
-		this(context, (Callback)null);
-		root = view;
-		view.decor_window = this;
-		added = true;
-		bars_styled = true;
-		this.params = params;
+	boolean isActivity() {
+		return creator instanceof Activity;
 	}
 
 	public void set_native_window(long native_window) {
 		this.native_window = native_window;
-	}
-
-	/* A window over the activities (a Dialog's, or WindowManager.addView's), in windows.c's
-	 * registry: it shows while its owner, an activity (AOSP's token), shows and the window is shown;
-	 * owner null: the app's own (TYPE_APPLICATION_OVERLAY, TYPE_TOAST). A sub-panel (PopupWindow)
-	 * is attached to a parent window and goes with it. Its root view is what the ui slot lays out
-	 * and draws; an alert has none, the ui slot shows it itself. */
-	private long subwindow;
-	private boolean window_visible;
-	private Object owner;
-	private Window panel_parent; // a sub-panel's window: a Dialog's, a popup's or an activity's
-
-	private native long nativeAddSubwindow(Object owner, long parent, View root);
-	private native void nativeSetSubwindowRoot(long subwindow, long decor, long chrome);
-	private native boolean nativeShowSubwindow(long subwindow);
-	private native boolean nativeHideSubwindow(long subwindow, boolean remove);
-	private static native void nativeFreeSubwindow(long subwindow);
-	private static native Window nativeKeyWindow(Context context);
-
-	/** @hide its root and alert come with each show (atlSetSubwindowRoot) */
-	public void atlAddSubwindow(Object owner) {
-		this.owner = owner;
-		subwindow = nativeAddSubwindow(owner, panel_parent != null ? panel_parent.subwindow : 0, root); // an activity's: 0
 		if (view_tree_observer != null)
-			view_tree_observer.atlWindowAdded(native_window);
-		layoutChanged();
-		frameChanged(); // what the theme asked before, kept for the show
-	}
-
-	/** @hide before a show: whether the decor is drawn, and an AlertDialog's alert (its ui-slot
-	 * dialog, else 0) drawn around it or alone */
-	public void atlSetSubwindowRoot(boolean root, long chrome) {
-		nativeSetSubwindowRoot(subwindow, root ? this.root.widget : 0, chrome);
-	}
-
-	/** @hide false: no live token (BadTokenException) */
-	public boolean atlShowSubwindow() {
-		return nativeShowSubwindow(subwindow);
-	}
-
-	/** @hide a dismiss; false: the window went with its activity (WindowLeaked) */
-	public boolean atlRemoveSubwindow() {
-		return nativeHideSubwindow(subwindow, true);
-	}
-
-	/** @hide Dialog.hide: the window stays added */
-	public void atlHideSubwindow() {
-		nativeHideSubwindow(subwindow, false);
-	}
-
-	/** @hide from finalize: any thread */
-	public void atlFreeSubwindow() {
-		if (subwindow != 0)
-			nativeFreeSubwindow(subwindow);
-		subwindow = 0;
-	}
-
-	/** @hide the window keys go to: the topmost shown focusable window over the activities, or null */
-	public static Window atlKeyWindow(Context context) {
-		return nativeKeyWindow(context);
-	}
-
-	/** @hide whether windows.c shows it */
-	public boolean atlVisible() {
-		return window_visible;
-	}
-
-	// its tree's passes count: an activity's always, one over the activities while shown
-	boolean atlDrawn() {
-		return subwindow == 0 || window_visible;
-	}
-
-	// windows.c (sub-windows) and activity.c (an activity's): shown or hidden with its token
-	private void atlSetVisible(boolean visible) {
-		if (window_visible == visible)
-			return;
-		window_visible = visible;
-		if (visible && subwindow != 0)
-			requestInsets();
-		if (root.isAttachedToWindow())
-			root.dispatchWindowVisibilityChanged(visible ? View.VISIBLE : View.GONE);
-		if (window_visible != visible) // a listener changed it meanwhile
-			return;
-		if (creator instanceof android.app.Dialog)
-			((android.app.Dialog)creator).atlWindowVisible(visible);
-		if (visible && soft_input_pending) {
-			soft_input_pending = false;
-			atlSoftInputState(true);
-		}
-	}
-
-	private boolean soft_input_pending; // a Dialog's show: the window's soft input state applies as it shows
-
-	/** @hide Dialog.show: the window shows going forward (AOSP's show sets the forward bit around its addView) */
-	public void atlSoftInputPending(boolean pending) {
-		soft_input_pending = pending;
-	}
-
-	/* Copyright (C) The Android Open Source Project: InputMethodManagerService's
-	 * startInputOrWindowGainedFocusInternalLocked, the switch on the soft input state when the window
-	 * gains the focus, in a post after the window reached the ui backend. The keyboard shows for a
-	 * focused text editor only: AOSP shows one without an editor below target SDK 28. */
-	/** @hide */
-	public void atlSoftInputState(final boolean forward) {
-		// AOSP applies it before input reaches the window: a show asked for meanwhile keeps its keyboard (:=bug-tracker::ATL-190=:)
-		final int requests = android.view.inputmethod.InputMethodManager.atlOf(context).atlShowRequests();
-		new Handler(context.getMainLooper()).post(new Runnable() {
-			@Override
-			public void run() {
-				if (window_visible)
-					applySoftInputState(forward, requests);
-			}
-		});
-	}
-
-	private void applySoftInputState(boolean forward, int requests) {
-		// the focused window's: the activity's only while no window over it takes the focus
-		Window key = nativeKeyWindow(context);
-		if (subwindow == 0 ? key != null : key != this)
-			return;
-		android.view.inputmethod.InputMethodManager imm = android.view.inputmethod.InputMethodManager.atlOf(context);
-		View focus = root.findFocus();
-		boolean editor = focus != null && focus.onCheckIsTextEditor();
-		boolean may_hide = imm.atlShowRequests() == requests;
-		switch (params.softInputMode & WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE) {
-		case WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED:
-			// AOSP's doAutoShow: the resolved adjust, or a large screen
-			boolean auto_show = resolvedAdjust() == WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-			                    || context.getResources().getConfiguration().isLayoutSizeAtLeast(android.content.res.Configuration.SCREENLAYOUT_SIZE_LARGE);
-			if (!editor || !auto_show) {
-				if (WindowManager.LayoutParams.mayUseInputMethod(params.flags) && may_hide)
-					imm.hideSoftInputFromWindow(token, 0);
-			} else if (forward) {
-				imm.showSoftInput(focus, 0);
-			}
-			break;
-		case WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE:
-			if (forward && editor)
-				imm.showSoftInput(focus, 0);
-			break;
-		case WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE:
-			if (editor)
-				imm.showSoftInput(focus, 0);
-			break;
-		case WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN:
-			if (forward && may_hide)
-				imm.hideSoftInputFromWindow(token, 0);
-			break;
-		case WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN:
-			if (may_hide)
-				imm.hideSoftInputFromWindow(token, 0);
-			break;
-		}
-	}
-
-	/* windows.c, after a night change: AOSP's ViewRootImpl hands its view tree the configuration of
-	 * its Resources, one of each added window. An activity that doesn't handle uiMode keeps its
-	 * configuration, and so do its windows. */
-	private void atlConfigurationChanged() {
-		if (owner instanceof android.app.Activity && !context.get_atl_loaded_app().atlHandlesUiMode((android.app.Activity)owner))
-			return;
-		root.dispatchConfigurationChanged(new Configuration(context.getResources().getConfiguration()));
-	}
-
-	// windows.c: its activity finished while it showed
-	private void atlLeaked(Object owner) {
-		android.util.Log.e("WindowManager", "android.view.WindowLeaked: Activity " + owner.getClass().getName() + " has leaked window " + root + " that was originally added here");
-	}
-
-	// a sub-window's place in its app's window, from windows_place; none for an activity's
-	private int frame_left, frame_top, frame_width, frame_height;
-
-	// inside a layout pass: insets clipped by the frame follow in a post
-	private void atlSetFrame(int left, int top, int width, int height) {
-		if (frame_left == left && frame_top == top && frame_width == width && frame_height == height)
-			return;
-		frame_left = left;
-		frame_top = top;
-		frame_width = width;
-		frame_height = height;
-		if (subwindow != 0)
-			requestInsets(false);
-	}
-
-	int atlFrameLeft() {
-		return frame_left;
-	}
-
-	int atlFrameTop() {
-		return frame_top;
-	}
-
-	/* Copyright (C) 2006 The Android Open Source Project: closing on a touch outside */
-	private boolean mCloseOnTouchOutside = false;
-	private boolean mSetCloseOnTouchOutside = false;
-
-	public void setCloseOnTouchOutside(boolean close) {
-		mCloseOnTouchOutside = close;
-		mSetCloseOnTouchOutside = true;
-	}
-
-	public void setCloseOnTouchOutsideIfNotSet(boolean close) {
-		if (!mSetCloseOnTouchOutside) {
-			mCloseOnTouchOutside = close;
-			mSetCloseOnTouchOutside = true;
-		}
-	}
-
-	public boolean shouldCloseOnTouch(Context context, MotionEvent event) {
-		final boolean isOutside = event.getAction() == MotionEvent.ACTION_UP && isOutOfBounds(context, event)
-		                          || event.getAction() == MotionEvent.ACTION_OUTSIDE;
-		return mCloseOnTouchOutside && isOutside;
-	}
-
-	private boolean isOutOfBounds(Context context, MotionEvent event) {
-		final int x = (int)event.getX();
-		final int y = (int)event.getY();
-		final int slop = ViewConfiguration.get(context).getScaledWindowTouchSlop();
-		return (x < -slop) || (y < -slop) || (x > (root.getWidth() + slop)) || (y > (root.getHeight() + slop));
-	}
-
-	public void addFlags(int flags) {
-		setFlags(flags, flags);
-	}
-
-	public void setFlags(int flags, int mask) {
-		forced_flags |= mask;
-		params.flags = (params.flags & ~mask) | (flags & mask);
-		frameChanged();
-		layoutChanged();
-	}
-
-	public void clearFlags(int flags) {
-		setFlags(0, flags);
-	}
-
-	public final Callback getCallback() {
-		return this.callback;
-	}
-
-	/** @hide the Activity or Dialog that made this window; getCallback is whatever the app set since */
-	Callback atlCreator() {
-		return creator;
-	}
-	public void setCallback(Window.Callback callback) {
-		this.callback = callback;
-	}
-
-	// the theme's background goes on once, as PhoneWindow's installDecor: a background the app or
-	// AlertDialog took off later stays off
-	public void setContentView(View view) {
-		if (!content_set && decorView.getBackground() == null) {
-			TypedArray ta = context.obtainStyledAttributes(new int[] {R.attr.windowBackground});
-			if (ta.hasValue(0))
-				setBackgroundDrawable(ta.getDrawable(0));
-			ta.recycle();
-		}
-		styleBars();
-		decorView.removeAllViews();
-		decorView.addView(view);
-		content_set = true;
-	}
-
-	public View getDecorView() {
-		styleBars();
-		return decorView;
-	}
-
-	View atlDecor() {
-		return root;
-	}
-
-	public boolean superDispatchKeyEvent(KeyEvent event) {
-		return decorView.dispatchKeyEvent(event);
-	}
-
-	public boolean superDispatchTouchEvent(MotionEvent event) {
-		return decorView.dispatchTouchEvent(event);
-	}
-
-	public View getCurrentFocus() {
-		return decorView.findFocus();
-	}
-
-	public void takeInputQueue(InputQueue.Callback callback) {
-		take_input_queue(native_window, callback, new InputQueue());
-	}
-
-	/* Copyright (C) 2006 The Android Open Source Project: Window's and PhoneWindow's feature bits */
-	public boolean requestFeature(int featureId) {
-		if (content_set)
-			throw new AndroidRuntimeException("requestFeature() must be called before adding content");
-		final int newFeatures = features | (1 << featureId);
-		if ((newFeatures & (1 << FEATURE_CUSTOM_TITLE)) != 0 && (newFeatures & ~CUSTOM_TITLE_COMPATIBLE_FEATURES) != 0)
-			throw new AndroidRuntimeException("You cannot combine custom titles with other title features");
-		if ((features & (1 << FEATURE_NO_TITLE)) != 0 && featureId == FEATURE_ACTION_BAR)
-			return false; // Ignore. No title dominates.
-		if ((features & (1 << FEATURE_ACTION_BAR)) != 0 && featureId == FEATURE_NO_TITLE)
-			removeFeature(FEATURE_ACTION_BAR); // No title dominates.
-		if ((features & (1 << FEATURE_ACTION_BAR)) != 0 && featureId == FEATURE_SWIPE_TO_DISMISS)
-			throw new AndroidRuntimeException("You cannot combine swipe dismissal and the action bar.");
-		if ((features & (1 << FEATURE_SWIPE_TO_DISMISS)) != 0 && featureId == FEATURE_ACTION_BAR)
-			throw new AndroidRuntimeException("You cannot combine swipe dismissal and the action bar.");
-		features |= 1 << featureId;
-		return (features & (1 << featureId)) != 0;
-	}
-
-	protected void removeFeature(int featureId) {
-		features &= ~(1 << featureId);
-	}
-
-	protected final int getFeatures() {
-		return features;
-	}
-
-	/* Copyright (C) 2006 The Android Open Source Project */
-	public static int getDefaultFeatures(Context context) {
-		int features = 0;
-		final android.content.res.Resources res = context.getResources();
-		if (res.getBoolean(com.android.internal.R.bool.config_defaultWindowFeatureOptionsPanel))
-			features |= 1 << FEATURE_OPTIONS_PANEL;
-		if (res.getBoolean(com.android.internal.R.bool.config_defaultWindowFeatureContextMenu))
-			features |= 1 << FEATURE_CONTEXT_MENU;
-		return features;
-	}
-
-	public View findViewById(int id) {
-		if (id == com.android.internal.R.id.action_bar)
-			return new Toolbar(context);
-		return decorView.findViewById(id);
-	}
-
-	public View peekDecorView() {
-		return null;
-	}
-
-	public WindowManager.LayoutParams getAttributes() {
-		return params;
-	}
-
-	public void setBackgroundDrawable(Drawable drawable) {
-		// HACK: disable transparent background for WhatsApp dialogs
-		// For some unknown reason, the language picker in WhatsApp doesn't render the BottomSheet background currently.
-		// a dialog's background is its own: only an activity's clears the app window's
-		if (subwindow == 0 && !"com.whatsapp".equals(context.getPackageName()))
-			clear_background(native_window);
-		decorView.setBackgroundDrawable(drawable);
-		// DecorView's: the window's padding is its background's, none without one
-		if (drawable == null || !drawable.getPadding(new Rect()))
-			decorView.setPadding(0, 0, 0, 0);
-		frameChanged();
-	}
-
-	public void setAttributes(WindowManager.LayoutParams params) {
-		this.params = params;
-		frameChanged();
-		layoutChanged();
-	}
-
-	public void takeSurface(SurfaceHolder.Callback2 callback) {}
-
-	public void setStatusBarColor(int color) {
-		status_bar_color_forced = true;
-		status_bar_color = color;
-		frameChanged();
-	}
-
-	public void setNavigationBarColor(int color) {}
-
-	public void setFormat(int format) {}
-
-	public void setLayout(int width, int height) {
-		params.width = width;
-		params.height = height;
-		layoutChanged();
-	}
-
-	// a sub-window's, once it is one; an activity's window fills the app's
-	private void layoutChanged() {
-		if (subwindow != 0)
-			set_layout(subwindow, params.type, params.flags, params.gravity, params.x, params.y, params.width, params.height, minWidth(), params.dimAmount);
-	}
-
-	private final TypedValue min_width_major = new TypedValue(), min_width_minor = new TypedValue();
-
-	/* Copyright (C) 2006 The Android Open Source Project: DecorView.onMeasure's least width of a
-	 * floating window, which the window's layout applies to WRAP_CONTENT */
-	private int minWidth() {
-		DisplayMetrics metrics = context.getResources().getDisplayMetrics();
-		TypedValue tv = metrics.widthPixels < metrics.heightPixels ? min_width_minor : min_width_major;
-		if (tv.type == TypedValue.TYPE_DIMENSION)
-			return (int)tv.getDimension(metrics);
-		if (tv.type == TypedValue.TYPE_FRACTION)
-			return (int)tv.getFraction(metrics.widthPixels, metrics.widthPixels);
-		return 0;
-	}
-
-	private WindowManagerImpl window_manager;
-
-	// an Activity's: windows it adds take its token (AOSP's Window.setWindowManager)
-	public WindowManager getWindowManager() {
-		if (window_manager == null)
-			window_manager = new WindowManagerImpl(context, this);
-		return window_manager;
-	}
-
-	/* Copyright (C) 2006 The Android Open Source Project: Window.adjustLayoutParamsForSubWindow,
-	 * the token a window added through this one's WindowManager takes */
-	void adjustLayoutParamsForSubWindow(WindowManager.LayoutParams wp) {
-		if (wp.type >= WindowManager.LayoutParams.FIRST_SUB_WINDOW && wp.type <= WindowManager.LayoutParams.LAST_SUB_WINDOW) {
-			if (wp.token == null)
-				wp.token = token;
-		} else if (wp.type >= WindowManager.LayoutParams.FIRST_SYSTEM_WINDOW && wp.type <= WindowManager.LayoutParams.LAST_SYSTEM_WINDOW) {
-			// system windows take no token
-		} else if (wp.token == null) {
-			wp.token = token;
-		}
-	}
-
-	/** @hide WindowManagerImpl.addView: view becomes the root of a window, with AOSP's token rules
-	 * (WindowManagerService.addWindow) */
-	static void atlAddView(Context context, View view, WindowManager.LayoutParams params) {
-		Window token_window = params.token instanceof Token ? ((Token)params.token).window : null;
-		Object owner = null;
-		Window parent = null;
-		if (params.type >= WindowManager.LayoutParams.FIRST_SUB_WINDOW && params.type <= WindowManager.LayoutParams.LAST_SUB_WINDOW) {
-			if (token_window == null) // a parent that went: nativeShowSubwindow's
-				throw new WindowManager.BadTokenException("Unable to add window -- token " + params.token + " is not valid; is your activity running?");
-			parent = token_window;
-			owner = token_window.subwindow != 0 ? token_window.owner : token_window.creator;
-		} else if (params.type < WindowManager.LayoutParams.FIRST_SYSTEM_WINDOW) {
-			if (token_window == null || !(token_window.creator instanceof android.app.Activity))
-				throw new WindowManager.BadTokenException("Unable to add window -- token " + params.token + " is not valid; is your activity running?");
-			owner = token_window.creator;
-		}
-		Window window = new Added(context, view, params);
-		window.panel_parent = parent;
-		window.atlAddSubwindow(owner);
-		view.parent = new WindowViewParent();
-		view.setLayoutParams(params);
-		view.dispatchAttachedToWindow();
-		window.nativeSetSubwindowRoot(window.subwindow, view.widget, 0);
-		if (!window.atlShowSubwindow()) {
-			view.dispatchDetachedFromWindow();
-			window.atlRemoveView();
-			throw new WindowManager.BadTokenException("Unable to add window -- token " + params.token + " is not valid; is your activity running?");
-		}
-	}
-
-	// only an added window has a finalizer: a Dialog frees its own
-	private static final class Added extends Window {
-		Added(Context context, View view, WindowManager.LayoutParams params) {
-			super(context, view, params);
-		}
-
-		@Override
-		protected void finalize() throws Throwable {
-			try {
-				atlFreeSubwindow();
-			} finally {
-				super.finalize();
-			}
-		}
-	}
-
-	/** @hide the Window of a view added through WindowManagerImpl, else null */
-	static Window atlAddedWindow(View view) {
-		Window window = view.decor_window;
-		return window != null && window.added && window.root == view ? window : null;
-	}
-
-	/** @hide WindowManagerImpl.updateViewLayout */
-	void atlUpdateLayout(WindowManager.LayoutParams params) {
-		root.setLayoutParams(params);
-		setAttributes(params);
-	}
-
-	/** @hide WindowManagerImpl.removeView */
-	void atlRemoveView() {
-		if (root.isAttachedToWindow())
-			root.dispatchDetachedFromWindow();
-		if (view_tree_observer != null) // this window shows no more: its passes' observations go
-			view_tree_observer.atlWindowRemoved();
-		nativeHideSubwindow(subwindow, true);
-		root.decor_window = null;
-		root.parent = null;
-	}
-
-	/* An added view's parent, AOSP's ViewRootImpl in this: added views have one (PopupWindow removes
-	 * only those), the windows.c pass lays them out, focus stays in their tree. */
-	private static final class WindowViewParent implements ViewParent {
-		public ViewParent getParent() {
-			return null;
-		}
-
-		public boolean isLayoutRequested() {
-			return false;
-		}
-
-		public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {}
-
-		public boolean onStartNestedScroll(View child, View target, int nestedScrollAxes) {
-			return false;
-		}
-
-		public boolean onNestedPreFling(View target, float velocityX, float velocityY) {
-			return false;
-		}
-
-		public boolean onNestedFling(View target, float velocityX, float velocityY, boolean consumed) {
-			return false;
-		}
-
-		public void onNestedScrollAccepted(View child, View target, int nestedScrollAxes) {}
-
-		public void onNestedPreScroll(View target, int dx, int dy, int[] consumed) {}
-
-		public void onNestedScroll(View target, int dxConsumed, int dyConsumed, int dxUnconsumed, int dyUnconsumed) {}
-
-		public void onStopNestedScroll(View target) {}
-
-		public void onDescendantInvalidated(View child, View target) {}
-
-		public void requestLayout() {}
-
-		public void requestChildFocus(View child, View focused) {}
-
-		public void clearChildFocus(View child) {}
-
-		public View focusSearch(View v, int direction) {
-			return null;
-		}
-
-		public void focusableViewAvailable(View v) {}
-
-		public boolean requestChildRectangleOnScreen(View child, Rect rectangle, boolean immediate) {
-			return false;
-		}
-	}
-
-	/** @hide the window a sub-panel is attached to, else null: View.getApplicationWindowToken */
-	Window atlPanelParent() {
-		return panel_parent;
-	}
-
-	/* Copyright (C) 2006 The Android Open Source Project: Window.setSoftInputMode */
-	private boolean has_soft_input_mode;
-
-	public void setSoftInputMode(int mode) {
-		if (mode != WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED) {
-			params.softInputMode = mode;
-			has_soft_input_mode = true;
-		} else {
-			has_soft_input_mode = false;
-		}
-		requestInsets();
-	}
-
-	public int getNavigationBarColor() {
-		return 0xFF888888; // gray
-	}
-
-	public void setBackgroundDrawableResource(int resId) {
-		setBackgroundDrawable(context.getDrawable(resId));
-	}
-
-	public int getStatusBarColor() {
-		return status_bar_color;
-	}
-
-	// by_controller: setSystemBarsAppearance, which takes over from the decor's system UI flags
-	void setLightStatusBar(boolean light, boolean by_controller) {
-		if (light_by_controller && !by_controller)
-			return;
-		light_by_controller |= by_controller;
-		light_status_bar_forced = true;
-		light_status_bar = light;
-		frameChanged();
-	}
-
-	boolean isLightStatusBar() {
-		return light_status_bar;
-	}
-
-	WindowInsets rootInsets = new WindowInsets();
-	private boolean insets_requested, insets_forced;
-	private int[] insets_px;
-
-	// activity.c and windows.c call it when the window is shown and when the host's insets change
-	private void dispatchInsets() {
-		dispatchInsets(true);
-	}
-
-	// unforced: only when they changed, as a frame move would loop a layout pass otherwise
-	private void dispatchInsets(boolean forced) {
-		insets_requested = false;
-		insets_forced = false;
-		sendSoftInput(resolvedAdjust(), soft_pan); // the activity's insets are clipped to its resized room
-		// system gestures, mandatory system gestures, navigation bars, status bars, IME: l t r b
-		int[] px = get_insets(subwindow, frame_left, frame_top, frame_width, frame_height);
-		if (!forced && Arrays.equals(px, insets_px)) {
-			updatePan();
-			return;
-		}
-		insets_px = px;
-		Insets ime = Insets.of(px[16], px[17], px[18], px[19]);
-		WindowInsets.Builder insets = new WindowInsets.Builder()
-		                                  .setInsets(WindowInsets.Type.systemGestures(), Insets.of(px[0], px[1], px[2], px[3]))
-		                                  .setInsets(WindowInsets.Type.mandatorySystemGestures(), Insets.of(px[4], px[5], px[6], px[7]))
-		                                  .setInsets(WindowInsets.Type.ime(), ime)
-		                                  .setVisible(WindowInsets.Type.ime(), !ime.equals(Insets.NONE));
-		bars_hidden = 0;
-		bar(insets, WindowInsets.Type.navigationBars(), Insets.of(px[8], px[9], px[10], px[11]), barsHideNavigation());
-		bar(insets, WindowInsets.Type.statusBars(), Insets.of(px[12], px[13], px[14], px[15]), barsFullscreen());
-		rootInsets = insets.build();
-		root.dispatchApplyWindowInsets(rootInsets);
-		root.requestLayout();
-		updatePan();
-	}
-
-	private int bars_hidden; // as the last insets took them: 1 the status bar, 2 the navigation bar
-
-	// a hidden bar takes no room, but keeps its maximum (getInsetsIgnoringVisibility)
-	private void bar(WindowInsets.Builder insets, int type, Insets value, boolean hidden) {
-		insets.setInsets(type, hidden ? Insets.NONE : value).setInsetsIgnoringVisibility(type, value).setVisible(type, !hidden);
-		if (hidden)
-			bars_hidden |= type == WindowInsets.Type.statusBars() ? 1 : 2;
-	}
-
-	private int soft_adjust, soft_pan; // as last sent
-
-	/* Copyright (C) 2006 The Android Open Source Project: ViewRootImpl.performTraversals' resize
-	 * mode; unspecified resizes while a scroll container shows */
-	private int resolvedAdjust() {
-		int adjust = params.softInputMode & WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST;
-		if (adjust != WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED)
-			return adjust;
-		return hasShownScrollContainer(root) ? WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE : WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN;
-	}
-
-	private static boolean hasShownScrollContainer(View view) {
-		if (view.getVisibility() != View.VISIBLE)
-			return false;
-		if (view.isScrollContainer())
-			return true;
-		if (view instanceof ViewGroup) {
-			ViewGroup group = (ViewGroup)view;
-			for (int i = 0; i < group.getChildCount(); i++) {
-				if (hasShownScrollContainer(group.getChildAt(i)))
-					return true;
-			}
-		}
-		return false;
-	}
-
-	// a change lays the window out again in its new room, or moved
-	private void sendSoftInput(int adjust, int pan) {
-		if (adjust == soft_adjust && pan == soft_pan)
-			return;
-		soft_adjust = adjust;
-		soft_pan = pan;
-		set_soft_input(subwindow, adjust, pan);
-		root.requestLayout();
-	}
-
-	/* Copyright (C) 2006 The Android Open Source Project: ViewRootImpl.scrollToRectOrFocus, for the
-	 * focused view only: the pan that shows it above the keyboard, none when it can't fit */
-	private void updatePan() {
-		int ime = insets_px != null ? insets_px[19] : 0;
-		int pan = 0;
-		if (ime > 0 && soft_adjust == WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN) {
-			pan = soft_pan;
-			View focus = root.findFocus();
-			if (focus != null) {
-				int[] location = new int[2];
-				focus.atlLocationInRoot(location);
-				int top = location[1], bottom = top + focus.getHeight();
-				int visible = root.getHeight() - ime;
-				if (bottom - top <= visible)
-					pan = top < 0 ? top : bottom > visible ? bottom - visible : 0;
-			}
-		}
-		sendSoftInput(soft_adjust, pan);
-	}
-
-	/** @hide AOSP's mCurScrollY: how far the keyboard's pan moved the root up */
-	int atlPan() {
-		return soft_pan;
-	}
-
-	// the root's layout pass ended: its views have their frames
-	void atlLaidOut() {
-		updateExclusion();
-		updatePan();
-		if (subwindow == 0 && soft_adjust == WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-			requestInsets(false); // clipped to the room it now has
-	}
-
-	// a view in it took the focus
-	void atlFocusMoved() {
-		updatePan();
-	}
-
-	void requestInsets() {
-		requestInsets(true);
-	}
-
-	private void requestInsets(boolean forced) {
-		insets_forced |= forced;
-		if (insets_requested)
-			return;
-		insets_requested = true;
-		new Handler(context.getMainLooper()).post(new Runnable() {
-			@Override
-			public void run() {
-				if (window_visible) // a window that isn't shown gets its insets with the show
-					dispatchInsets(insets_forced);
-				else
-					insets_requested = false;
-			}
-		});
-	}
-
-	private final ArrayList<View> exclusion_views = new ArrayList<View>();
-	private int[] exclusion_rects = new int[0]; // px in the window, left top right bottom per rect
-
-	// an attached view in this window has gesture exclusion rects, or no longer
-	void exclusionViewChanged(View view, boolean excludes) {
-		exclusion_views.remove(view);
-		if (excludes)
-			exclusion_views.add(view);
-		updateExclusion();
-	}
-
-	private static boolean shown(View view) {
-		for (View v = view; v != null; v = v.parent instanceof View ? (View)v.parent : null) {
-			if (v.getVisibility() != View.VISIBLE)
-				return false;
-		}
-		return true;
-	}
-
-	// after each layout pass and each scroll; a translation moves views at the next layout pass
-	void updateExclusion() {
-		ArrayList<View> views = new ArrayList<View>();
-		int count = 0;
-		for (View view : exclusion_views) {
-			if (shown(view)) {
-				views.add(view);
-				count += view.getSystemGestureExclusionRects().size();
-			}
-		}
-		int[] rects = new int[count * 4];
-		int i = 0;
-		int[] location = new int[2];
-		for (View view : views) {
-			view.getLocationInWindow(location);
-			for (Rect rect : view.getSystemGestureExclusionRects()) {
-				rects[i++] = location[0] + rect.left;
-				rects[i++] = location[1] + rect.top;
-				rects[i++] = location[0] + rect.right;
-				rects[i++] = location[1] + rect.bottom;
-			}
-		}
-		if (Arrays.equals(rects, exclusion_rects))
-			return;
-		exclusion_rects = rects;
-		if (bars_styled) // else the show sends them, with the frame
-			set_exclusion_rects(subwindow, rects);
-	}
-
-	private int views_keeping_screen_on;
-	void viewKeepsScreenOn(boolean keeps) {
-		views_keeping_screen_on += keeps ? 1 : -1;
-		frameChanged();
-	}
-
-	// a view's setSystemUiVisibility; its views hear of a change, in a post as AOSP's
-	private int view_system_ui;
-	void setViewSystemUi(int flags) {
-		if (view_system_ui == flags)
-			return;
-		view_system_ui = flags;
-		frameChanged();
-		new Handler(context.getMainLooper()).post(new Runnable() {
-			@Override
-			public void run() {
-				root.dispatchSystemUiVisibilityChanged(view_system_ui);
-			}
-		});
-	}
-
-	/** @hide View.getWindowSystemUiVisibility */
-	int atlSystemUi() {
-		return view_system_ui;
-	}
-
-	// InsetsController's: the bar types it hides, and how they come back
-	private int controller_hidden;
-	private int bars_behavior;
-	void setControllerHidden(int types, boolean hidden) {
-		controller_hidden = hidden ? controller_hidden | types : controller_hidden & ~types;
-		frameChanged();
-	}
-
-	void setBarsBehavior(int behavior) {
-		bars_behavior = behavior;
-		frameChanged();
-	}
-
-	int getBarsBehavior() {
-		return bars_behavior;
-	}
-
-	private boolean decor_fits = true;
-
-	public void setDecorFitsSystemWindows(boolean fits) {
-		decor_fits = fits;
-		frameChanged();
-	}
-
-	private boolean barsFullscreen() {
-		return (view_system_ui & View.SYSTEM_UI_FLAG_FULLSCREEN) != 0 || (params.flags & WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0
-		    || (controller_hidden & WindowInsets.Type.statusBars()) != 0;
-	}
-
-	private boolean barsHideNavigation() {
-		return (view_system_ui & View.SYSTEM_UI_FLAG_HIDE_NAVIGATION) != 0 || (controller_hidden & WindowInsets.Type.navigationBars()) != 0;
-	}
-
-	/* The window runs under the status bar: a layout-fullscreen window, unless its cutout mode keeps
-	 * it off the notch; or one without the status bar whose cutout mode takes the notch (no cutout
-	 * inset yet: :=general-todo::ATL-69=:). FLAG_LAYOUT_IN_SCREEN doesn't count: AOSP sets it on every
-	 * non-floating window, whose decor insets its content. */
-	private boolean coversTop() {
-		boolean layout_fullscreen = (view_system_ui & View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN) != 0
-		                            || (params.flags & WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS) != 0 || !decor_fits;
-		int cutout = params.layoutInDisplayCutoutMode;
-		boolean takes_notch = cutout == WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES || cutout == 3 /*ALWAYS*/;
-		return layout_fullscreen && cutout != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER || barsFullscreen() && takes_notch;
-	}
-
-	private void styleBars() {
-		if (bars_styled)
-			return;
-		bars_styled = true;
-		TypedArray a = context.obtainStyledAttributes(com.android.internal.R.styleable.Window);
-		if (!status_bar_color_forced)
-			status_bar_color = a.getColor(com.android.internal.R.styleable.Window_statusBarColor, 0xFF000000);
-		if (!a.getBoolean(com.android.internal.R.styleable.Window_windowIsFloating, false)
-		    && context.get_atl_loaded_app().effective_sdk_compat >= 21
-		    && a.getBoolean(com.android.internal.R.styleable.Window_windowDrawsSystemBarBackgrounds, false))
-			params.flags |= WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS & ~forced_flags;
-		if (!light_status_bar_forced)
-			light_status_bar = a.getBoolean(com.android.internal.R.styleable.Window_windowLightStatusBar, false);
-		if (a.getBoolean(com.android.internal.R.styleable.Window_windowFullscreen, false))
-			params.flags |= WindowManager.LayoutParams.FLAG_FULLSCREEN & ~forced_flags;
-		if (!has_soft_input_mode) // PhoneWindow.generateLayout's
-			params.softInputMode = a.getInt(com.android.internal.R.styleable.Window_windowSoftInputMode, params.softInputMode);
-		/* Copyright (C) 2006 The Android Open Source Project: PhoneWindow.generateLayout's floating
-		 * window, dim and minimum width */
-		boolean floating = a.getBoolean(com.android.internal.R.styleable.Window_windowIsFloating, false);
-		int layout_flags = (WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR) & ~forced_flags;
-		if (floating) {
-			params.width = WindowManager.LayoutParams.WRAP_CONTENT;
-			params.height = WindowManager.LayoutParams.WRAP_CONTENT;
-			params.flags &= ~layout_flags;
-		} else { // the window is laid out in the whole screen, its decor insets its content
-			params.flags |= layout_flags;
-		}
-		if (a.getBoolean(com.android.internal.R.styleable.Window_backgroundDimEnabled, floating)) {
-			if ((forced_flags & WindowManager.LayoutParams.FLAG_DIM_BEHIND) == 0)
-				params.flags |= WindowManager.LayoutParams.FLAG_DIM_BEHIND;
-			if (!dim_amount_set)
-				params.dimAmount = a.getFloat(com.android.internal.R.styleable.Window_backgroundDimAmount, 0.5f);
-		}
-		/* Copyright (C) 2006 The Android Open Source Project: PhoneWindow.generateLayout's features */
-		if (a.getBoolean(com.android.internal.R.styleable.Window_windowNoTitle, false))
-			requestFeature(FEATURE_NO_TITLE);
-		else if (a.getBoolean(com.android.internal.R.styleable.Window_windowActionBar, false))
-			requestFeature(FEATURE_ACTION_BAR); // Don't allow an action bar if there is no title.
-		if (a.getBoolean(com.android.internal.R.styleable.Window_windowActionBarOverlay, false))
-			requestFeature(FEATURE_ACTION_BAR_OVERLAY);
-		if (a.getBoolean(com.android.internal.R.styleable.Window_windowActionModeOverlay, false))
-			requestFeature(FEATURE_ACTION_MODE_OVERLAY);
-		a.getValue(com.android.internal.R.styleable.Window_windowMinWidthMajor, min_width_major);
-		a.getValue(com.android.internal.R.styleable.Window_windowMinWidthMinor, min_width_minor);
-		for (TypedValue min : new TypedValue[] {min_width_major, min_width_minor}) {
-			if (min.type == TypedValue.TYPE_REFERENCE && min.resourceId != 0) // @dimen/dialog_min_width_*
-				context.getResources().getValue(min.resourceId, min, true);
-		}
-		a.recycle();
-		layoutChanged();
-	}
-
-	// activity.c calls it when the activity is shown
-	private void updateFrame() {
-		styleBars();
-		boolean immersive = (view_system_ui & (View.SYSTEM_UI_FLAG_IMMERSIVE | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)) != 0
-		                    || controller_hidden != 0 && bars_behavior != WindowInsetsController.BEHAVIOR_SHOW_BARS_BY_TOUCH;
-		set_frame(subwindow, (params.flags & WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS) != 0, status_bar_color, light_status_bar,
-		          barsFullscreen(), coversTop(), barsHideNavigation(), immersive, backgroundColor());
-		if (bars_hidden != (barsFullscreen() ? 1 : 0) + (barsHideNavigation() ? 2 : 0))
-			requestInsets(); // a hidden bar's insets are its maximum only
-		set_keep_screen_on(subwindow, views_keeping_screen_on > 0 || (params.flags & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0);
-		set_screen_brightness(subwindow, params.screenBrightness);
-		set_exclusion_rects(subwindow, exclusion_rects);
-		set_soft_input(subwindow, soft_adjust, soft_pan);
-		set_title(title != null ? title.toString() : context.getPackageName());
-	}
-
-	// before styleBars the activity's show publishes the frame
-	private void frameChanged() {
-		if (bars_styled)
-			updateFrame();
+			view_tree_observer.atlSetWindow(native_window);
 	}
 
 	public Context getContext() {
 		return context;
 	}
 
-	public boolean hasFeature(int featureId) {
-		return (features & (1 << featureId)) != 0;
+	public final Window.Callback getCallback() {
+		return callback;
+	}
+
+	public void setCallback(Window.Callback callback) {
+		this.callback = callback;
+	}
+
+	public WindowManager getWindowManager() {
+		if (window_manager == null)
+			window_manager = new WindowManagerImpl(context, this);
+		return window_manager;
+	}
+
+	public View getDecorView() {
+		readTheme();
+		return root;
+	}
+
+	/** Returns null until the theme is read, as AOSP's until it makes the decor. */
+	public View peekDecorView() {
+		return theme_read ? root : null;
+	}
+
+	public void setContentView(View view) {
+		readTheme();
+		decorView.removeAllViews();
+		ViewGroup.LayoutParams params = view.getLayoutParams();
+		if (params == null)
+			params = new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+		decorView.addView(view, params);
+		content_set = true;
+		requestInsets();
+	}
+
+	public View findViewById(int id) {
+		View view = getDecorView().findViewById(id);
+		if (view != null || id != R.id.action_bar)
+			return view;
+		// ActionBar has no view here; callers cast this one without a check
+		if (action_bar == null)
+			action_bar = new Toolbar(context);
+		return action_bar;
+	}
+
+	public View getCurrentFocus() {
+		return root.findFocus();
+	}
+
+	public boolean superDispatchKeyEvent(KeyEvent event) {
+		return root.dispatchKeyEvent(event);
+	}
+
+	public boolean superDispatchTouchEvent(MotionEvent event) {
+		return root.dispatchTouchEvent(event);
 	}
 
 	public void setTitle(CharSequence title) {
 		this.title = title;
-		frameChanged();
+		if (isActivity())
+			set_title(title != null ? title.toString() : "");
 	}
 
-	public Transition getSharedElementEnterTransition() {
-		return new Transition();
+	/* Copyright (C) 2006 The Android Open Source Project: getDefaultFeatures to removeFeature */
+	public static int getDefaultFeatures(Context context) {
+		int features = 0;
+		if (context.getResources().getBoolean(R.bool.config_defaultWindowFeatureOptionsPanel))
+			features |= 1 << FEATURE_OPTIONS_PANEL;
+		if (context.getResources().getBoolean(R.bool.config_defaultWindowFeatureContextMenu))
+			features |= 1 << FEATURE_CONTEXT_MENU;
+		return features;
 	}
 
-	public void setSharedElementExitTransition(Transition transition) {}
-
-	public void setSharedElementReenterTransition(Transition transition) {}
-
-	public void setSharedElementReturnTransition(Transition transition) {}
-
-	public Transition getSharedElementExitTransition() {
-		return new Transition();
+	protected final int getFeatures() {
+		return features;
 	}
 
-	public Transition getSharedElementReenterTransition() {
-		return new Transition();
+	public boolean hasFeature(int feature) {
+		return (features & 1 << feature) != 0;
 	}
 
-	public void setReturnTransition(Transition transition) {}
+	public boolean requestFeature(int featureId) {
+		if (content_set)
+			throw new AndroidRuntimeException("requestFeature() must be called before adding content");
+		int newFeatures = features | 1 << featureId;
+		if ((newFeatures & 1 << FEATURE_CUSTOM_TITLE) != 0 && (newFeatures & ~CUSTOM_TITLE_COMPATIBLE_FEATURES) != 0)
+			throw new AndroidRuntimeException("You cannot combine custom titles with other title features");
+		if (hasFeature(FEATURE_NO_TITLE) && featureId == FEATURE_ACTION_BAR)
+			return false; // Ignore. No title dominates.
+		if (hasFeature(FEATURE_ACTION_BAR) && featureId == FEATURE_NO_TITLE)
+			removeFeature(FEATURE_ACTION_BAR);
+		if (hasFeature(FEATURE_ACTION_BAR) && featureId == FEATURE_SWIPE_TO_DISMISS || hasFeature(FEATURE_SWIPE_TO_DISMISS) && featureId == FEATURE_ACTION_BAR)
+			throw new AndroidRuntimeException("You cannot combine swipe dismissal and the action bar.");
+		if (featureId == FEATURE_INDETERMINATE_PROGRESS && context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_WATCH))
+			throw new AndroidRuntimeException("You cannot use indeterminate progress on a watch.");
+		features |= 1 << featureId;
+		return true;
+	}
 
-	public void setEnterTransition(Transition transition) {}
+	protected void removeFeature(int featureId) {
+		features &= ~(1 << featureId);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project: PhoneWindow.generateLayout without its frame
+	 * layouts; what the app set before is kept */
+	private void readTheme() {
+		if (theme_read)
+			return;
+		theme_read = reading_theme = true;
+		TypedArray a = context.obtainStyledAttributes(R.styleable.Window);
+		boolean floating = a.getBoolean(R.styleable.Window_windowIsFloating, false);
+		if (floating) {
+			attributes.width = attributes.height = WRAP_CONTENT;
+			themeFlag(FLAG_LAYOUT_IN_SCREEN | FLAG_LAYOUT_INSET_DECOR, false);
+		} else {
+			themeFlag(FLAG_LAYOUT_IN_SCREEN | FLAG_LAYOUT_INSET_DECOR, true);
+		}
+
+		if (a.getBoolean(R.styleable.Window_windowNoTitle, false))
+			requestFeature(FEATURE_NO_TITLE);
+		else if (a.getBoolean(R.styleable.Window_windowActionBar, false))
+			requestFeature(FEATURE_ACTION_BAR);
+		if (a.getBoolean(R.styleable.Window_windowActionBarOverlay, false))
+			requestFeature(FEATURE_ACTION_BAR_OVERLAY);
+		if (a.getBoolean(R.styleable.Window_windowActionModeOverlay, false))
+			requestFeature(FEATURE_ACTION_MODE_OVERLAY);
+		if (a.getBoolean(R.styleable.Window_windowContentTransitions, false))
+			requestFeature(FEATURE_CONTENT_TRANSITIONS);
+		if (a.getBoolean(R.styleable.Window_windowActivityTransitions, false))
+			requestFeature(FEATURE_ACTIVITY_TRANSITIONS);
+
+		if (a.getBoolean(R.styleable.Window_windowFullscreen, false))
+			themeFlag(FLAG_FULLSCREEN, true);
+		if (a.getBoolean(R.styleable.Window_windowTranslucentStatus, false))
+			themeFlag(FLAG_TRANSLUCENT_STATUS, true);
+		if (a.getBoolean(R.styleable.Window_windowTranslucentNavigation, false))
+			themeFlag(FLAG_TRANSLUCENT_NAVIGATION, true);
+		if (a.getBoolean(R.styleable.Window_windowShowWallpaper, false))
+			themeFlag(FLAG_SHOW_WALLPAPER, true);
+		int target = context.getApplicationInfo().targetSdkVersion;
+		if (a.getBoolean(R.styleable.Window_windowEnableSplitTouch, target >= Build.VERSION_CODES.HONEYCOMB))
+			themeFlag(FLAG_SPLIT_TOUCH, true);
+		if (!floating && target >= Build.VERSION_CODES.LOLLIPOP && a.getBoolean(R.styleable.Window_windowDrawsSystemBarBackgrounds, false))
+			themeFlag(FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS, true);
+
+		a.getValue(R.styleable.Window_windowMinWidthMajor, min_width_major);
+		a.getValue(R.styleable.Window_windowMinWidthMinor, min_width_minor);
+		if (!status_color_set)
+			status_color = a.getColor(R.styleable.Window_statusBarColor, Color.BLACK);
+		if (!navigation_color_set)
+			navigation_color = a.getColor(R.styleable.Window_navigationBarColor, Color.BLACK);
+		if (a.getBoolean(R.styleable.Window_windowLightStatusBar, false))
+			root.setSystemUiVisibility(root.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+		if (a.getBoolean(R.styleable.Window_windowLightNavigationBar, false))
+			root.setSystemUiVisibility(root.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+		if (attributes.layoutInDisplayCutoutMode == LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT)
+			attributes.layoutInDisplayCutoutMode = a.getInt(R.styleable.Window_windowLayoutInDisplayCutoutMode, LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT);
+		if (target >= Build.VERSION_CODES.HONEYCOMB && a.getBoolean(R.styleable.Window_windowCloseOnTouchOutside, false))
+			setCloseOnTouchOutsideIfNotSet(true);
+		if (!soft_input_set)
+			attributes.softInputMode = a.getInt(R.styleable.Window_windowSoftInputMode, attributes.softInputMode);
+		if (a.getBoolean(R.styleable.Window_backgroundDimEnabled, floating)) {
+			themeFlag(FLAG_DIM_BEHIND, true);
+			if (!dim_set)
+				attributes.dimAmount = a.getFloat(R.styleable.Window_backgroundDimAmount, 0.5f);
+		}
+		if (attributes.windowAnimations == 0)
+			attributes.windowAnimations = a.getResourceId(R.styleable.Window_windowAnimationStyle, 0);
+		if (!background_set && a.hasValue(R.styleable.Window_windowBackground))
+			setRootBackground(a.getDrawable(R.styleable.Window_windowBackground));
+		a.recycle();
+		reading_theme = false;
+		attributesChanged();
+	}
+
+	private void themeFlag(int flags, boolean set) {
+		flags &= ~forced_flags;
+		attributes.flags = set ? attributes.flags | flags : attributes.flags & ~flags;
+	}
+
+	public void setBackgroundDrawable(Drawable drawable) {
+		background_set = true;
+		setRootBackground(drawable);
+		sendFrame();
+	}
+
+	public void setBackgroundDrawableResource(int resId) {
+		setBackgroundDrawable(resId != 0 ? context.getDrawable(resId) : null);
+	}
+
+	// The background's padding goes with it. The root is also the app's content view: any other padding is the app's.
+	private void setRootBackground(Drawable drawable) {
+		boolean relative = root.isPaddingRelative();
+		int start = relative ? root.getPaddingStart() : root.getPaddingLeft(), top = root.getPaddingTop();
+		int end = relative ? root.getPaddingEnd() : root.getPaddingRight(), bottom = root.getPaddingBottom();
+		root.setBackground(drawable); // takes the drawable's padding, zeros too
+		Rect padding = new Rect();
+		if (drawable == null || !drawable.getPadding(padding))
+			padding.setEmpty();
+		if (!padding.equals(background_padding))
+			root.setPadding(padding.left, padding.top, padding.right, padding.bottom);
+		else if (relative)
+			root.setPaddingRelative(start, top, end, bottom);
+		else
+			root.setPadding(start, top, end, bottom);
+		background_padding = padding;
+		if (isActivity() && native_window != 0)
+			clear_background(native_window);
+	}
+
+	/** Returns the live object: a change to it counts from the next setAttributes on. */
+	public WindowManager.LayoutParams getAttributes() {
+		return attributes;
+	}
+
+	public void setAttributes(WindowManager.LayoutParams params) {
+		attributes.copyFrom(params);
+		attributesChanged();
+	}
+
+	public void addFlags(int flags) {
+		setFlags(flags, flags);
+	}
+
+	public void clearFlags(int flags) {
+		setFlags(0, flags);
+	}
+
+	public void setFlags(int flags, int mask) {
+		attributes.flags = attributes.flags & ~mask | flags & mask;
+		forced_flags |= mask;
+		attributesChanged();
+	}
+
+	public void setLayout(int width, int height) {
+		attributes.width = width;
+		attributes.height = height;
+		attributesChanged();
+	}
 
 	public void setGravity(int gravity) {
-		params.gravity = gravity;
-		layoutChanged();
+		attributes.gravity = gravity;
+		attributesChanged();
 	}
-
-	public WindowInsetsController getInsetsController() {
-		return insets_controller;
-	}
-
-	public void setStatusBarContrastEnforced(boolean enforced) {}
-
-	public void setNavigationBarContrastEnforced(boolean enforced) {}
-
-	public void setSharedElementEnterTransition(Transition transition) {}
-
-	public Transition getEnterTransition() {
-		return null;
-	}
-
-	public void setWindowAnimations(int resId) {}
-
-	private boolean dim_amount_set;
 
 	public void setType(int type) {
-		params.type = type;
-		layoutChanged();
+		attributes.type = type;
+		attributesChanged();
 	}
 
-	public void setDimAmount(float dimAmount) {
-		params.dimAmount = dimAmount;
-		dim_amount_set = true;
-		layoutChanged();
+	public void setFormat(int format) {
+		attributes.format = format != PixelFormat.UNKNOWN ? format : PixelFormat.OPAQUE;
+		attributesChanged();
 	}
 
-	// the records ui backends' next frame (ui_window_frame), at the traversal's place in AOSP's frame
-	private static void atlPostFrame(final long window) {
-		Choreographer.getInstance().postCallback(Choreographer.CALLBACK_TRAVERSAL, new Runnable() {
-			public void run() {
-				atlFrame(window);
-			}
-		}, null);
+	public void setDimAmount(float amount) {
+		attributes.dimAmount = amount;
+		dim_set = true;
+		attributesChanged();
 	}
 
-	private static native void atlFrame(long window);
+	public void setSoftInputMode(int mode) {
+		soft_input_set = mode != SOFT_INPUT_STATE_UNSPECIFIED;
+		if (soft_input_set)
+			attributes.softInputMode = mode;
+		attributesChanged();
+	}
 
-	private native void set_title(String title);
-	public native void take_input_queue(long native_window, InputQueue.Callback callback, InputQueue queue);
-	private native void set_layout(long subwindow, int type, int flags, int gravity, int x, int y, int width, int height, int min_width, float dim_amount);
-	private native void clear_background(long native_window);
-	private native void set_frame(long subwindow, boolean has_color, int color, boolean light, boolean fullscreen, boolean cover_top, boolean hide_navigation, boolean immersive, int background);
+	/** Kept in the attributes; windows aren't animated. */
+	public void setWindowAnimations(int resId) {
+		attributes.windowAnimations = resId;
+	}
 
-	// what shows where the root doesn't reach (a keyboard's rounded corners): its background's color, else the theme's
+	/* Copyright (C) 2006 The Android Open Source Project */
+	void adjustLayoutParams(WindowManager.LayoutParams params) {
+		boolean system = params.type >= FIRST_SYSTEM_WINDOW && params.type <= LAST_SYSTEM_WINDOW;
+		if (params.token == null && !system)
+			params.token = token;
+		if (params.packageName == null)
+			params.packageName = context.getPackageName();
+	}
+
+	// what the host and the registry take of the attributes
+	private void attributesChanged() {
+		if (reading_theme)
+			return;
+		int mode = attributes.softInputMode & SOFT_INPUT_MASK_ADJUST;
+		if (mode != SOFT_INPUT_ADJUST_UNSPECIFIED)
+			setAdjust(mode);
+		insets_controller.setFlags(system_ui, attributes.flags);
+		sendLayout();
+		sendState();
+		if (visible)
+			postInsets(false);
+	}
+
+	private boolean joined() {
+		return isActivity() || subwindow != 0;
+	}
+
+	private void sendLayout() {
+		if (subwindow != 0)
+			set_layout(subwindow, attributes.type, attributes.flags, attributes.gravity, attributes.x, attributes.y, attributes.width, attributes.height,
+			    minWidth(), attributes.dimAmount);
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project: DecorView.onMeasure's */
+	private int minWidth() {
+		DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+		TypedValue value = metrics.widthPixels < metrics.heightPixels ? min_width_minor : min_width_major;
+		if (value.type == TypedValue.TYPE_DIMENSION)
+			return (int)value.getDimension(metrics);
+		if (value.type == TypedValue.TYPE_FRACTION)
+			return (int)value.getFraction(metrics.widthPixels, metrics.widthPixels);
+		return 0;
+	}
+
+	private void sendState() {
+		if (!joined())
+			return;
+		sendFrame();
+		sendKeepScreenOn();
+		set_screen_brightness(subwindow, attributes.screenBrightness);
+		set_soft_input(subwindow, adjust, pan);
+	}
+
+	private void sendKeepScreenOn() {
+		if (joined())
+			set_keep_screen_on(subwindow, keep_screen_on_views > 0 || (attributes.flags & FLAG_KEEP_SCREEN_ON) != 0);
+	}
+
+	void barsChanged() {
+		sendFrame();
+		if (visible)
+			postInsets(false);
+	}
+
+	private void sendFrame() {
+		if (!joined() || reading_theme)
+			return;
+		boolean fullscreen = insets_controller.hides(Type.statusBars());
+		int cutout = attributes.layoutInDisplayCutoutMode;
+		boolean under_status_bar = !fits_system_windows || (attributes.flags & FLAG_LAYOUT_NO_LIMITS) != 0 || (system_ui & View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN) != 0;
+		// 3: LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS, which API 30 added
+		boolean cover_top = under_status_bar ? cutout != LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+		    : fullscreen && (cutout == LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES || cutout == 3);
+		set_frame(subwindow, (attributes.flags & FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS) != 0, status_color, insets_controller.lightStatusBar(), fullscreen, cover_top,
+		    insets_controller.hides(Type.navigationBars()), insets_controller.immersive(), backgroundColor());
+	}
+
 	private int backgroundColor() {
 		Drawable background = root.getBackground();
-		if (background instanceof android.graphics.drawable.ColorDrawable)
-			return ((android.graphics.drawable.ColorDrawable)background).getColor();
-		TypedArray a = context.obtainStyledAttributes(new int[] {android.R.attr.colorBackground});
+		if (background instanceof ColorDrawable)
+			return ((ColorDrawable)background).getColor();
+		TypedArray a = context.obtainStyledAttributes(new int[] {R.attr.colorBackground});
 		int color = a.getColor(0, 0);
 		a.recycle();
 		return color;
 	}
-	private native void set_keep_screen_on(long subwindow, boolean keep);
-	private native void set_exclusion_rects(long subwindow, int[] rects);
+
+	public int getStatusBarColor() {
+		return status_color;
+	}
+
+	public void setStatusBarColor(int color) {
+		status_color = color;
+		status_color_set = true;
+		sendFrame();
+	}
+
+	public int getNavigationBarColor() {
+		return navigation_color;
+	}
+
+	/** Kept only: the host's navigation bar has no color. */
+	public void setNavigationBarColor(int color) {
+		navigation_color = color;
+		navigation_color_set = true;
+	}
+
+	/** Does nothing: the host draws no scrim behind its bars. */
+	public void setStatusBarContrastEnforced(boolean ensureContrast) {}
+
+	/** Does nothing: the host draws no scrim behind its bars. */
+	public void setNavigationBarContrastEnforced(boolean enforceContrast) {}
+
+	public void setDecorFitsSystemWindows(boolean decorFitsSystemWindows) {
+		if (fits_system_windows == decorFitsSystemWindows)
+			return;
+		fits_system_windows = decorFitsSystemWindows;
+		sendFrame();
+		requestInsets();
+	}
+
+	public WindowInsetsController getInsetsController() {
+		readTheme();
+		return insets_controller;
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project: View.performCollectViewAttributes */
+	private static int collectSystemUi(View view) {
+		if (view.getVisibility() != View.VISIBLE)
+			return 0;
+		int flags = view.getSystemUiVisibility();
+		if (view instanceof ViewGroup) {
+			ViewGroup group = (ViewGroup)view;
+			for (int i = 0; i < group.getChildCount(); i++)
+				flags |= collectSystemUi(group.getChildAt(i));
+		}
+		return flags;
+	}
+
+	/** A view changed its own flags; the window has every shown view's together. */
+	void setViewSystemUi(int flags) {
+		if (!updateSystemUi() || reading_theme || system_ui_posted)
+			return;
+		system_ui_posted = true;
+		handler.post(new Runnable() {
+			@Override
+			public void run() {
+				system_ui_posted = false;
+				if (system_ui == dispatched_system_ui)
+					return;
+				dispatched_system_ui = system_ui;
+				root.dispatchSystemUiVisibilityChanged(system_ui);
+			}
+		});
+	}
+
+	private boolean updateSystemUi() {
+		int flags = collectSystemUi(root);
+		if (flags == system_ui)
+			return false;
+		system_ui = flags;
+		insets_controller.setFlags(system_ui, attributes.flags);
+		barsChanged();
+		return true;
+	}
+
+	int atlSystemUi() {
+		return system_ui;
+	}
+
+	/** Sends the insets again in a post, which later requests join. */
+	void requestInsets() {
+		postInsets(true);
+	}
+
+	private void postInsets(boolean force) {
+		insets_forced |= force;
+		if (insets_posted)
+			return;
+		insets_posted = true;
+		handler.post(new Runnable() {
+			@Override
+			public void run() {
+				insets_posted = false;
+				if (visible) // else its next show dispatches them
+					dispatchInsets(insets_forced);
+			}
+		});
+	}
+
+	private void dispatchInsets() {
+		dispatchInsets(true);
+	}
+
+	/** force: also when they are what the root got last. */
+	private void dispatchInsets(boolean force) {
+		WindowInsets insets = readInsets();
+		if (!force && insets.equals(rootInsets))
+			return;
+		rootInsets = insets;
+		insets_forced = false; // cleared first: a view may ask again meanwhile
+		root.dispatchApplyWindowInsets(insets);
+		root.requestLayout();
+		updatePan();
+	}
+
+	private WindowInsets readInsets() {
+		int[] px = joined() ? get_insets(subwindow, frame.left, frame.top, frame.width(), frame.height()) : new int[20];
+		Insets gestures = insetsAt(px, 0), mandatory = insetsAt(px, 4), navigation = insetsAt(px, 8), status = insetsAt(px, 12), ime = insetsAt(px, 16);
+		boolean hides_status = insets_controller.hides(Type.statusBars()), hides_navigation = insets_controller.hides(Type.navigationBars());
+		return new WindowInsets.Builder()
+		    .setInsets(Type.systemGestures(), gestures)
+		    .setInsetsIgnoringVisibility(Type.systemGestures(), gestures)
+		    .setInsets(Type.mandatorySystemGestures(), mandatory)
+		    .setInsetsIgnoringVisibility(Type.mandatorySystemGestures(), mandatory)
+		    .setInsets(Type.navigationBars(), hides_navigation ? Insets.NONE : navigation)
+		    .setInsetsIgnoringVisibility(Type.navigationBars(), navigation)
+		    .setVisible(Type.navigationBars(), !hides_navigation)
+		    .setInsets(Type.statusBars(), hides_status ? Insets.NONE : status)
+		    .setInsetsIgnoringVisibility(Type.statusBars(), status)
+		    .setVisible(Type.statusBars(), !hides_status)
+		    .setInsets(Type.ime(), ime)
+		    .setVisible(Type.ime(), !ime.equals(Insets.NONE))
+		    .build();
+	}
+
+	private static Insets insetsAt(int[] px, int i) {
+		return Insets.of(px[i], px[i + 1], px[i + 2], px[i + 3]);
+	}
+
+	/** An activity's window comes to the front: the host takes its state. */
+	private void updateFrame() {
+		readTheme();
+		updateSystemUi();
+		set_title(title != null ? title.toString() : "");
+		sendState();
+		sendExclusion(true);
+	}
+
+	private static void atlPostFrame(final long nativeWindow) {
+		Choreographer.getInstance().postCallback(Choreographer.CALLBACK_TRAVERSAL, new Runnable() {
+			@Override
+			public void run() {
+				atlFrame(nativeWindow);
+			}
+		}, null);
+	}
+
+	private void atlSetFrame(int left, int top, int width, int height) {
+		if (frame.left == left && frame.top == top && frame.width() == width && frame.height() == height)
+			return;
+		frame.set(left, top, left + width, top + height);
+		postInsets(false);
+	}
+
+	/** The window's place on the screen, px; 0 for an activity's. */
+	int atlFrameLeft() {
+		return frame.left;
+	}
+
+	int atlFrameTop() {
+		return frame.top;
+	}
+
+	private void atlSetVisible(boolean visible) {
+		if (this.visible == visible)
+			return;
+		this.visible = visible;
+		if (visible && !isActivity())
+			dispatchInsets();
+		else if (visible)
+			postInsets(false); // what onResume changed
+		if (visible && !was_visible && view_tree_observer != null) {
+			was_visible = true;
+			view_tree_observer.dispatchOnWindowAttachedChange(true);
+		}
+		root.dispatchWindowVisibilityChanged(visible ? View.VISIBLE : View.GONE);
+		if (this.visible != visible) // a view changed it meanwhile
+			return;
+		if (creator instanceof Dialog)
+			((Dialog)creator).atlWindowVisible(visible);
+		if (visible && this.visible && soft_input_pending) {
+			soft_input_pending = false;
+			atlSoftInputState(true);
+		}
+	}
+
+	public boolean atlVisible() {
+		return visible;
+	}
+
+	/** The window takes part in the toolkit window's passes. */
+	boolean atlDrawn() {
+		return isActivity() || visible;
+	}
+
+	private void atlLeaked(Object owner) {
+		String message = "Activity " + owner.getClass().getName() + " has leaked window " + root;
+		Log.e(TAG, message, new AndroidRuntimeException(message));
+		if (creator == null)
+			detachView();
+	}
+
+	private void atlConfigurationChanged() {
+		if (owner == null || context.atl_process_app().atlHandlesUiMode(owner))
+			root.dispatchConfigurationChanged(new Configuration(context.getResources().getConfiguration()));
+	}
+
+	/** Joins the registry, hidden; owner: the Activity it belongs to, or null. */
+	public void atlAddSubwindow(Object owner) {
+		this.owner = (Activity)owner;
+		subwindow = nativeAddSubwindow(owner, panel_parent != null ? panel_parent.subwindow : 0, root);
+		if (view_tree_observer != null)
+			view_tree_observer.atlSetWindow(native_window);
+		attributesChanged();
+	}
+
+	/** At a show. hasRoot: the root is drawn; chrome: the ui slot's alert around it or alone, 0 for none. */
+	public void atlSetSubwindowRoot(boolean hasRoot, long chrome) {
+		nativeSetSubwindowRoot(subwindow, hasRoot ? root.widget : 0, chrome);
+	}
+
+	/** Returns false when the window needs the token of a live activity or window and has none. */
+	public boolean atlShowSubwindow() {
+		readTheme();
+		updateSystemUi();
+		if (view_tree_observer != null)
+			view_tree_observer.atlSetWindow(native_window);
+		return nativeShowSubwindow(subwindow);
+	}
+
+	/** The window stays in the registry. */
+	public void atlHideSubwindow() {
+		nativeHideSubwindow(subwindow, false);
+	}
+
+	/** Returns false when its activity's end has removed it already. */
+	public boolean atlRemoveSubwindow() {
+		boolean removed = nativeHideSubwindow(subwindow, true);
+		windowDetached();
+		return removed;
+	}
+
+	private void windowDetached() {
+		if (was_visible && view_tree_observer != null)
+			view_tree_observer.dispatchOnWindowAttachedChange(false);
+		was_visible = false;
+		// ends the toolkit's observations until the next show
+		if (view_tree_observer != null)
+			view_tree_observer.atlSetWindow(0);
+	}
+
+	/** From a finalizer: any thread, and more than once. */
+	public void atlFreeSubwindow() {
+		long freed;
+		synchronized (token) {
+			freed = subwindow;
+			subwindow = 0;
+		}
+		if (freed != 0)
+			nativeFreeSubwindow(freed);
+	}
+
+	/** Returns the topmost shown window over the activities that can have the focus, or null. */
+	public static Window atlKeyWindow(Context context) {
+		return nativeKeyWindow(context);
+	}
+
+	/** The window that this popup is attached to, or null. */
+	Window atlPanelParent() {
+		return panel_parent;
+	}
+
+	/** WindowManager.addView, with checked parameters whose token is set. */
+	static void atlAddView(Context context, View view, WindowManager.LayoutParams params) {
+		Window window = new Window(context, view, params);
+		Window parent = params.token instanceof Token ? ((Token)params.token).window : null;
+		if (parent != null && params.type < FIRST_SYSTEM_WINDOW) {
+			window.owner = parent.owner;
+			if (params.type >= FIRST_SUB_WINDOW)
+				window.panel_parent = parent;
+		}
+		view.setLayoutParams(params);
+		view.assignParent(new RootParent(view));
+		view.decor_window = window;
+		window.atlAddSubwindow(window.owner);
+		view.dispatchAttachedToWindow();
+		window.atlSetSubwindowRoot(true, 0);
+		window.soft_input_pending = true;
+		if (!window.atlShowSubwindow()) {
+			window.detachView();
+			throw new WindowManager.BadTokenException("Unable to add window -- token " + params.token + " is not valid; is your activity running?");
+		}
+	}
+
+	/** WindowManager.removeView. */
+	void atlRemoveView() {
+		if (creator != null)
+			throw new IllegalArgumentException("View=" + root + " belongs to " + creator);
+		windowDetached();
+		detachView();
+		visible = false; // the detach has told the views
+		nativeHideSubwindow(subwindow, true);
+	}
+
+	private void detachView() {
+		root.dispatchDetachedFromWindow();
+		root.decor_window = null;
+		root.assignParent(null);
+		if (view_tree_observer != null)
+			view_tree_observer.atlSetWindow(0);
+	}
+
+	/** A view began to ask for the screen to stay on, or ended it. */
+	void viewKeepsScreenOn(boolean keep) {
+		keep_screen_on_views += keep ? 1 : -1;
+		sendKeepScreenOn();
+	}
+
+	void exclusionViewChanged(View view, boolean excludes) {
+		exclusion_views.remove(view);
+		if (excludes)
+			exclusion_views.add(view);
+		sendExclusion(false);
+	}
+
+	/** The view began or ceased to be shown, itself or with a parent. */
+	void viewVisibilityChanged(View view) {
+		if (!view.getSystemGestureExclusionRects().isEmpty())
+			sendExclusion(false);
+		// one that is only added decides nothing, as on Android
+		if (view.isScrollContainer() && wanted_adjust != SOFT_INPUT_ADJUST_UNSPECIFIED && root.mAttachInfo != null && root.mAttachInfo.mViewVisibilityChanged)
+			resolveAdjust();
+	}
+
+	/** After a layout or a scroll. */
+	void updateExclusion() {
+		if (!exclusion_views.isEmpty())
+			sendExclusion(false);
+	}
+
+	/* Copyright (C) 2019 The Android Open Source Project: GestureExclusionTracker's update of a view */
+	private void sendExclusion(boolean force) {
+		if (!joined())
+			return;
+		List<Rect> rects = new ArrayList<>();
+		for (View view : exclusion_views) {
+			if (!view.isShown())
+				continue;
+			for (Rect local : view.getSystemGestureExclusionRects()) {
+				Rect rect = new Rect(local);
+				ViewParent parent = view.getParent();
+				if (parent instanceof ViewGroup ? parent.getChildVisibleRect(view, rect, null) : rect.intersect(0, 0, view.getWidth(), view.getHeight()))
+					rects.add(rect);
+			}
+		}
+		int[] px = new int[rects.size() * 4];
+		for (int i = 0; i < rects.size(); i++) {
+			Rect rect = rects.get(i);
+			px[i * 4] = rect.left;
+			px[i * 4 + 1] = rect.top - pan;
+			px[i * 4 + 2] = rect.right;
+			px[i * 4 + 3] = rect.bottom - pan;
+		}
+		if (!force && Arrays.equals(px, exclusion_rects))
+			return;
+		exclusion_rects = px;
+		set_exclusion_rects(subwindow, px);
+	}
+
+	/** The root was laid out. */
+	void atlLaidOut() {
+		adjust_changed = false;
+		if (root.mAttachInfo != null && (wanted_adjust == SOFT_INPUT_ADJUST_UNSPECIFIED || root.mAttachInfo.mViewVisibilityChanged)) {
+			root.mAttachInfo.mViewVisibilityChanged = false;
+			resolveAdjust();
+		}
+		updatePan();
+		updateExclusion();
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project: ViewRootImpl.performTraversals' */
+	private void resolveAdjust() {
+		if (wanted_adjust == SOFT_INPUT_ADJUST_UNSPECIFIED)
+			adjust_by_views = true;
+		if (!adjust_by_views)
+			return;
+		int mode = SOFT_INPUT_ADJUST_PAN;
+		if (root.mAttachInfo != null) {
+			for (View view : root.mAttachInfo.mScrollContainers) {
+				if (view.isShown())
+					mode = SOFT_INPUT_ADJUST_RESIZE;
+			}
+		}
+		setAdjust(mode);
+	}
+
+	// posted for a shown window: a layout that runs already has the other mode's size, and a listener's requestLayout is lost in it
+	private void setAdjust(int mode) {
+		if (mode == wanted_adjust)
+			return;
+		wanted_adjust = mode;
+		if (!visible) {
+			takeAdjust();
+			return;
+		}
+		handler.post(new Runnable() {
+			@Override
+			public void run() {
+				takeAdjust();
+			}
+		});
+	}
+
+	private void takeAdjust() {
+		if (adjust == wanted_adjust)
+			return;
+		adjust = wanted_adjust;
+		adjust_changed = true;
+		if (adjust != SOFT_INPUT_ADJUST_PAN)
+			pan = 0;
+		sendSoftInput();
+		if (visible) {
+			dispatchInsets(false);
+			root.requestLayout();
+		}
+	}
+
+	// the host takes both in the next layout pass
+	private void sendSoftInput() {
+		if (!joined())
+			return;
+		set_soft_input(subwindow, adjust, pan);
+		if (layout_posted)
+			return;
+		layout_posted = true;
+		handler.post(new Runnable() {
+			@Override
+			public void run() {
+				layout_posted = false;
+				root.requestLayout();
+			}
+		});
+	}
+
+	/** A view took the focus. */
+	void atlFocusMoved() {
+		updatePan();
+	}
+
+	/** How far the keyboard moved the root up, px. */
+	int atlPan() {
+		return pan;
+	}
+
+	private void updatePan() {
+		if (adjust_changed) // the root still has the other mode's height
+			return;
+		int wanted = wantedPan();
+		if (wanted == pan)
+			return;
+		pan = wanted;
+		sendSoftInput();
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project: ViewRootImpl.scrollToRectOrFocus for the
+	 * bottom edge: the focused view stays above the keyboard */
+	private int wantedPan() {
+		int keyboard = rootInsets.getInsets(Type.ime()).bottom;
+		if (adjust != SOFT_INPUT_ADJUST_PAN || keyboard <= rootInsets.getInsets(Type.navigationBars()).bottom)
+			return 0;
+		View focus = root.findFocus();
+		if (focus == null)
+			return pan;
+		Rect shown = new Rect(), focused = new Rect();
+		if (!focus.getGlobalVisibleRect(shown, null))
+			return pan;
+		focus.getFocusedRect(focused);
+		if (root instanceof ViewGroup)
+			((ViewGroup)root).offsetDescendantRectToMyCoords(focus, focused);
+		int room = root.getHeight() - keyboard;
+		if (!focused.intersect(shown) || focused.height() > room)
+			return pan;
+		return Math.max(focused.bottom - room, 0);
+	}
+
+	/** The next show applies the soft input state, as on entering the window. */
+	public void atlSoftInputPending(boolean pending) {
+		soft_input_pending = pending;
+	}
+
+	/** The window got the keys; forward: the user came to it, not back to it. */
+	public void atlSoftInputState(final boolean forward) {
+		final InputMethodManager manager = InputMethodManager.atlOf(context);
+		final int requests = manager.atlShowRequests();
+		handler.post(new Runnable() {
+			@Override
+			public void run() {
+				if (hasKeys())
+					applySoftInputState(manager, forward, manager.atlShowRequests() != requests);
+			}
+		});
+	}
+
+	private boolean hasKeys() {
+		Window key = atlKeyWindow(context);
+		return key != null ? key == this : isActivity() && owner.hasWindowFocus();
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project: the switch in InputMethodManagerService's
+	 * startInputOrWindowGainedFocusInternalLocked with its doAutoShow; asked: the app asked for the keyboard meanwhile */
+	private void applySoftInputState(InputMethodManager manager, boolean forward, boolean asked) {
+		View focus = root.findFocus();
+		boolean editor = focus != null && focus.onCheckIsTextEditor();
+		if (wanted_adjust == SOFT_INPUT_ADJUST_UNSPECIFIED)
+			resolveAdjust();
+		boolean auto_show = wanted_adjust == SOFT_INPUT_ADJUST_RESIZE || context.getResources().getConfiguration().isLayoutSizeAtLeast(Configuration.SCREENLAYOUT_SIZE_LARGE);
+		switch (attributes.softInputMode & SOFT_INPUT_MASK_STATE) {
+			case SOFT_INPUT_STATE_UNSPECIFIED:
+				if (!editor || !auto_show) {
+					if (mayUseInputMethod(attributes.flags) && !asked)
+						manager.hideSoftInputFromWindow(token, InputMethodManager.HIDE_NOT_ALWAYS);
+				} else if (forward) {
+					manager.showSoftInput(focus, InputMethodManager.SHOW_IMPLICIT);
+				}
+				break;
+			case SOFT_INPUT_STATE_HIDDEN:
+				if (forward && !asked)
+					manager.hideSoftInputFromWindow(token, 0);
+				break;
+			case SOFT_INPUT_STATE_ALWAYS_HIDDEN:
+				if (!asked)
+					manager.hideSoftInputFromWindow(token, 0);
+				break;
+			case SOFT_INPUT_STATE_VISIBLE:
+				if (forward && editor)
+					manager.showSoftInput(focus, InputMethodManager.SHOW_IMPLICIT);
+				break;
+			case SOFT_INPUT_STATE_ALWAYS_VISIBLE:
+				if (editor)
+					manager.showSoftInput(focus, InputMethodManager.SHOW_IMPLICIT);
+				break;
+		}
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public void setCloseOnTouchOutside(boolean close) {
+		close_on_touch_outside = close;
+		close_on_touch_outside_set = true;
+	}
+
+	/** @hide */
+	public void setCloseOnTouchOutsideIfNotSet(boolean close) {
+		if (!close_on_touch_outside_set)
+			setCloseOnTouchOutside(close);
+	}
+
+	/** @hide the event is in the decor's coordinates */
+	public boolean shouldCloseOnTouch(Context context, MotionEvent event) {
+		boolean outside = event.getAction() == MotionEvent.ACTION_UP && isOutOfBounds(context, event) || event.getAction() == MotionEvent.ACTION_OUTSIDE;
+		return close_on_touch_outside && peekDecorView() != null && outside;
+	}
+
+	private boolean isOutOfBounds(Context context, MotionEvent event) {
+		int x = (int)event.getX(), y = (int)event.getY();
+		int slop = ViewConfiguration.get(context).getScaledWindowTouchSlop();
+		return x < -slop || y < -slop || x > root.getWidth() + slop || y > root.getHeight() + slop;
+	}
+
+	/** The window's touches and keys go to the queue, which the callback gets after onCreate. */
+	public void takeInputQueue(InputQueue.Callback callback) {
+		take_input_queue(native_window, callback, new InputQueue());
+	}
+
+	/** Throws: no surface stands for a whole window. */
+	public void takeSurface(SurfaceHolder.Callback2 callback) {
+		if (callback != null)
+			throw new UnsupportedOperationException("a window's surface can't be taken");
+	}
+
+	// kept only: windows aren't animated
+
+	public Transition getEnterTransition() {
+		return enter_transition;
+	}
+
+	public void setEnterTransition(Transition transition) {
+		enter_transition = transition;
+	}
+
+	public void setReturnTransition(Transition transition) {}
+
+	public Transition getSharedElementEnterTransition() {
+		return shared_enter_transition;
+	}
+
+	public void setSharedElementEnterTransition(Transition transition) {
+		shared_enter_transition = transition;
+	}
+
+	public Transition getSharedElementExitTransition() {
+		return shared_exit_transition;
+	}
+
+	public void setSharedElementExitTransition(Transition transition) {
+		shared_exit_transition = transition;
+	}
+
+	public Transition getSharedElementReenterTransition() {
+		return shared_reenter_transition != null ? shared_reenter_transition : shared_exit_transition;
+	}
+
+	public void setSharedElementReenterTransition(Transition transition) {
+		shared_reenter_transition = transition;
+	}
+
+	public void setSharedElementReturnTransition(Transition transition) {}
+
+	// a subwindow of 0 is the activity's window, which counts while it is the shown one
+
+	private static native void atlFrame(long nativeWindow);
+	private native void clear_background(long nativeWindow);
+	private native void set_title(String title);
+	public native void take_input_queue(long nativeWindow, InputQueue.Callback callback, InputQueue queue);
 	private native int[] get_insets(long subwindow, int left, int top, int width, int height);
-	private native void set_soft_input(long subwindow, int adjust, int pan);
+	private native void set_exclusion_rects(long subwindow, int[] rects);
+	private native void set_frame(long subwindow, boolean hasColor, int color, boolean light, boolean fullscreen, boolean coverTop, boolean hideNavigation,
+	                              boolean immersive, int background);
+	private native void set_keep_screen_on(long subwindow, boolean keep);
 	private native void set_screen_brightness(long subwindow, float brightness);
+	private native void set_soft_input(long subwindow, int adjust, int pan);
+
+	private native long nativeAddSubwindow(Object owner, long parent, View root);
+	private static native void nativeFreeSubwindow(long subwindow);
+	private native void nativeSetSubwindowRoot(long subwindow, long root, long chrome);
+	private native boolean nativeShowSubwindow(long subwindow);
+	private native boolean nativeHideSubwindow(long subwindow, boolean remove);
+	private static native Window nativeKeyWindow(Context context);
+	private native void set_layout(long subwindow, int type, int flags, int gravity, int x, int y, int width, int height, int minWidth, float dimAmount);
+
+	/** An added view's parent, where AOSP has its ViewRootImpl: apps read a non-null parent as "added". */
+	private static final class RootParent implements ViewParent {
+		private final View root;
+
+		RootParent(View root) {
+			this.root = root;
+		}
+
+		@Override
+		public ViewParent getParent() {
+			return null;
+		}
+
+		// the root's own request has reached the toolkit
+		@Override
+		public void requestLayout() {}
+
+		@Override
+		public boolean isLayoutRequested() {
+			return root.isLayoutRequested();
+		}
+
+		@Override
+		public boolean getChildVisibleRect(View child, Rect r, Point offset) {
+			return r.intersect(0, 0, root.getWidth(), root.getHeight());
+		}
+
+		@Override
+		public View focusSearch(View focused, int direction) {
+			return root instanceof ViewGroup ? FocusFinder.getInstance().findNextFocus((ViewGroup)root, focused, direction) : null;
+		}
+
+		@Override
+		public void focusableViewAvailable(View view) {
+			if (!root.hasFocus()) {
+				if (!root.isInTouchMode())
+					view.requestFocus();
+				return;
+			}
+			// a group that prefers its children's focus gives its own up
+			View focused = root.findFocus();
+			if (focused instanceof ViewGroup && ((ViewGroup)focused).getDescendantFocusability() == ViewGroup.FOCUS_AFTER_DESCENDANTS
+			    && isDescendant(view, focused))
+				view.requestFocus();
+		}
+
+		private static boolean isDescendant(View view, View ancestor) {
+			for (ViewParent parent = view.getParent(); parent != null; parent = parent.getParent()) {
+				if (parent == ancestor)
+					return true;
+			}
+			return false;
+		}
+
+		@Override
+		public ViewParent invalidateChildInParent(int[] location, Rect r) {
+			return null;
+		}
+
+		@Override
+		public boolean requestChildRectangleOnScreen(View child, Rect rectangle, boolean immediate) {
+			return false;
+		}
+
+		@Override
+		public boolean canResolveLayoutDirection() {
+			return true;
+		}
+
+		@Override
+		public boolean isLayoutDirectionResolved() {
+			return true;
+		}
+
+		@Override
+		public int getLayoutDirection() {
+			return View.LAYOUT_DIRECTION_RESOLVED_DEFAULT;
+		}
+
+		@Override
+		public boolean canResolveTextDirection() {
+			return true;
+		}
+
+		@Override
+		public boolean isTextDirectionResolved() {
+			return true;
+		}
+
+		@Override
+		public int getTextDirection() {
+			return View.TEXT_DIRECTION_RESOLVED_DEFAULT;
+		}
+
+		@Override
+		public boolean canResolveTextAlignment() {
+			return true;
+		}
+
+		@Override
+		public boolean isTextAlignmentResolved() {
+			return true;
+		}
+
+		@Override
+		public int getTextAlignment() {
+			return View.TEXT_ALIGNMENT_RESOLVED_DEFAULT;
+		}
+
+		@Override
+		public boolean onStartNestedScroll(View child, View target, int nestedScrollAxes) {
+			return false;
+		}
+
+		@Override
+		public boolean onNestedFling(View target, float velocityX, float velocityY, boolean consumed) {
+			return false;
+		}
+
+		@Override
+		public boolean onNestedPreFling(View target, float velocityX, float velocityY) {
+			return false;
+		}
+
+		@Override
+		public void invalidateChild(View child, Rect r) {}
+		@Override
+		public void requestChildFocus(View child, View focused) {}
+		@Override
+		public void clearChildFocus(View child) {}
+		@Override
+		public void bringChildToFront(View child) {}
+		@Override
+		public void childDrawableStateChanged(View child) {}
+		@Override
+		public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {}
+		@Override
+		public void childHasTransientStateChanged(View child, boolean hasTransientState) {}
+		@Override
+		public void requestFitSystemWindows() {}
+		@Override
+		public void onNestedScrollAccepted(View child, View target, int nestedScrollAxes) {}
+		@Override
+		public void onStopNestedScroll(View target) {}
+		@Override
+		public void onNestedScroll(View target, int dxConsumed, int dyConsumed, int dxUnconsumed, int dyUnconsumed) {}
+		@Override
+		public void onNestedPreScroll(View target, int dx, int dy, int[] consumed) {}
+	}
+
+	/* Copyright (C) 2006 The Android Open Source Project */
+	public interface Callback {
+		boolean dispatchKeyEvent(KeyEvent event);
+		boolean dispatchTouchEvent(MotionEvent event);
+		View onCreatePanelView(int featureId);
+		boolean onCreatePanelMenu(int featureId, Menu menu);
+		boolean onPreparePanel(int featureId, View view, Menu menu);
+		boolean onMenuOpened(int featureId, Menu menu);
+		boolean onMenuItemSelected(int featureId, MenuItem item);
+		void onContentChanged();
+		void onPanelClosed(int featureId, Menu menu);
+	}
+
+	/** Never called: windows report no frame metrics. */
+	public interface OnFrameMetricsAvailableListener {
+	}
 }

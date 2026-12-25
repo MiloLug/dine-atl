@@ -1,5 +1,9 @@
+/* SPDX-License-Identifier: MIT
+ * Portions Copyright (C) 2015 The Android Open Source Project, from frameworks/base
+ * core/java/com/android/internal/widget/ButtonBarLayout.java at android-security-10.0.0_r75,
+ * Apache License 2.0; see doc/AOSP.md.
+ */
 #include <gtk/gtk.h>
-#include <stdlib.h>
 
 #include "src/shared/alert.h"
 #include "src/shared/test_hooks.h"
@@ -9,373 +13,562 @@
 
 #include "gtk_ui.h"
 
-/* A plain alert is a GtkWindow over the app window; a panel is a box in the app window's overlay
- * around its window's root (window.c). Java decides when it closes: close-request and a tap outside
- * become cancel results. ATL_DIALOG_ANSWERS answers the alert as it is when the answer comes. */
+/* An alert's struct ui_window is a GtkWindow, which a plain alert shows in; a panel alert's stays
+ * hidden, and window.c puts its AlertView under the root. */
 
-extern GtkWidget *window; // the gtk host's app window
+#define PANEL_MARGIN 16 // around the panel, px
+#define ALERT_WIDTH  420
+#define ALERT_HEIGHT 560 // a plain alert's rows scroll beyond it
+#define SIDE         24  // beside the texts
+#define TOP          20
+#define GAP          12
+#define EDGE         8 // around the buttons
+#define BUTTON_COUNT 3
 
-struct dialog_state {
+#define SCRIPT_RETRY_MS 5
+
+struct dialog {
+	GtkWindow *window; // a ref
 	struct atl_app *app;
 	struct atl_ref *ref;
-	GtkWindow *dialog;
+	struct ui_alert alert; // as shown, with the changes since
+	struct _AlertView *view; // a ref; NULL before the first show
 	bool shown;
-	bool answer_posted; // a listener's dismiss() and show() would post a second one
-	struct ui_alert alert; // the shown one
-	GtkEventController *touch_outside; // on the app window while set
-	GtkWidget *buttons[3];             // the shown alert's, as in ui_alert; hidden without a label
-	GtkListBox *items;
-	// a panel's: the box, its parts above and below the root, its rows' checks
-	GtkWidget *panel, *header, *footer;
-	GtkScrolledWindow *scroller; // the message or the rows, scrolling when the window can't hold them
-	GtkWidget *scrolled;         // the scroller's message or rows
-	GtkWidget **checks;
-	GtkWidget *progress;
-	enum ui_alert_progress progress_style;
+	bool cancel_on_touch_outside;
+	GtkEventController *outside; // on the app's window while a plain alert shows
+	bool script_posted;   // until it answered or gave up, retries included
+	guint script_retry;   // the source of its next try, or 0
+	int64_t script_since; // its first try, 0 before it
 };
 
-static struct dialog_state *get_state(struct ui_window *dialog)
+/* The alert's parts, laid out here: ui_dialog_chrome measures them inside a layout pass, where no
+ * widget property may change. */
+G_DECLARE_FINAL_TYPE(AlertView, alert_view, ATL, ALERT_VIEW, GtkWidget)
+
+struct _AlertView {
+	GtkWidget parent_instance;
+	struct dialog *dialog; // NULL once freed
+	GtkWidget *title, *scroller, *body, *spinner, *bar; // body: the message or the rows, in the scroller
+	GtkWidget *buttons[BUTTON_COUNT];
+	GtkWidget *radio_group; // a member nobody sees: a single choice may have no row checked
+	int cap;                // the panel's header at most
+};
+
+G_DEFINE_FINAL_TYPE(AlertView, alert_view, GTK_TYPE_WIDGET)
+
+static int height_at(GtkWidget *widget, int width)
 {
-	return g_object_get_data(G_OBJECT(dialog), "atl-dialog");
+	int min_width, height;
+	gtk_widget_measure(widget, GTK_ORIENTATION_HORIZONTAL, -1, &min_width, NULL, NULL, NULL);
+	gtk_widget_measure(widget, GTK_ORIENTATION_VERTICAL, MAX(width, min_width), NULL, &height, NULL, NULL);
+	return height;
 }
 
-static void post_answer(struct dialog_state *state);
-
-static void result(struct dialog_state *state, int which)
+static int width_of(GtkWidget *widget)
 {
-	if (atl_upcall_dialog_result(state->ref, which) && state->shown)
-		post_answer(state);
+	int width;
+	gtk_widget_measure(widget, GTK_ORIENTATION_HORIZONTAL, -1, NULL, &width, NULL, NULL);
+	return width;
 }
 
-static gboolean on_close_request(GtkWindow *dialog, struct dialog_state *state)
+static void place(GtkWidget *widget, int x, int y, int width, int height)
 {
-	result(state, UI_DIALOG_CANCEL);
+	gtk_widget_size_allocate(widget, &(GtkAllocation){x, y, width, height}, -1);
+}
+
+static bool shows(GtkWidget *widget)
+{
+	return widget && gtk_widget_get_visible(widget);
+}
+
+/* The title, then the message or the rows, then the progress; the middle one scrolls in what cap
+ * leaves. Returns the height; apply: places them too. */
+static int lay_header(AlertView *view, int width, int cap, bool apply)
+{
+	int inner = MAX(width - 2 * SIDE, 0), y = 0;
+	if (view->title) {
+		int height = height_at(view->title, inner);
+		y = TOP;
+		if (apply)
+			place(view->title, SIDE, y, inner, height);
+		y += height;
+	}
+	GtkWidget *progress = shows(view->bar) ? view->bar : shows(view->spinner) ? view->spinner : NULL;
+	int progress_height = progress ? height_at(progress, inner) : 0;
+	if (view->scroller) {
+		bool rows = GTK_IS_LIST_BOX(view->body);
+		int side = rows ? 0 : SIDE, room = rows ? width : inner;
+		y += y || rows ? GAP : TOP;
+		int height = height_at(view->body, room);
+		int left = cap - y - GAP - (progress ? GAP + progress_height : 0);
+		height = CLAMP(left, 0, height);
+		gtk_widget_measure(view->scroller, GTK_ORIENTATION_VERTICAL, room, NULL, NULL, NULL, NULL);
+		if (apply)
+			place(view->scroller, side, y, room, height);
+		y += height;
+	}
+	if (progress) {
+		y += y ? GAP : TOP;
+		if (apply)
+			place(progress, SIDE, y, inner, progress_height);
+		y += progress_height;
+	}
+	return y + GAP;
+}
+
+/* Copyright (C) 2015 The Android Open Source Project: ButtonBarLayout's order, neutral, negative,
+ * positive to the right, or from the bottom when they don't fit side by side */
+static int lay_footer(AlertView *view, int width, int top, bool apply)
+{
+	int row = 0, height = 0, count = 0;
+	for (int i = 0; i < BUTTON_COUNT; i++) {
+		if (!shows(view->buttons[i]))
+			continue;
+		row += width_of(view->buttons[i]) + EDGE;
+		height = MAX(height, height_at(view->buttons[i], -1));
+		count++;
+	}
+	if (!count)
+		return GAP;
+	bool stacked = row + EDGE > width;
+	int x = width - EDGE, y = top + EDGE;
+	for (int i = 0; i < BUTTON_COUNT && apply; i++) {
+		GtkWidget *button = view->buttons[i];
+		if (!shows(button))
+			continue;
+		if (stacked) {
+			place(button, EDGE, y, MAX(width - 2 * EDGE, 0), height);
+			y += height + EDGE;
+		} else {
+			int button_width = width_of(button);
+			x -= button_width;
+			place(button, x, y, button_width, height);
+			x -= EDGE;
+		}
+	}
+	return (stacked ? count : 1) * (height + EDGE) + EDGE;
+}
+
+static bool is_panel(AlertView *view)
+{
+	return view->dialog && view->dialog->alert.panel;
+}
+
+static GtkSizeRequestMode alert_view_get_request_mode(GtkWidget *widget)
+{
+	return GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
+}
+
+static void alert_view_measure(GtkWidget *widget, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline)
+{
+	AlertView *view = ATL_ALERT_VIEW(widget);
+	if (is_panel(view)) // ui_dialog_chrome gives its size
+		*minimum = *natural = 0;
+	else if (orientation == GTK_ORIENTATION_HORIZONTAL)
+		*minimum = *natural = ALERT_WIDTH;
+	else
+		*minimum = *natural = MIN(lay_header(view, ALERT_WIDTH, ALERT_HEIGHT, false) + lay_footer(view, ALERT_WIDTH, 0, false), ALERT_HEIGHT);
+}
+
+static void alert_view_size_allocate(GtkWidget *widget, int width, int height, int baseline)
+{
+	AlertView *view = ATL_ALERT_VIEW(widget);
+	int footer = lay_footer(view, width, 0, false);
+	lay_header(view, width, is_panel(view) ? view->cap : height - footer, true);
+	lay_footer(view, width, height - footer, true);
+}
+
+static void clear_parts(AlertView *view)
+{
+	g_clear_pointer(&view->title, gtk_widget_unparent);
+	g_clear_pointer(&view->scroller, gtk_widget_unparent);
+	view->body = NULL;
+	g_clear_pointer(&view->spinner, gtk_widget_unparent);
+	g_clear_pointer(&view->bar, gtk_widget_unparent);
+	for (int i = 0; i < BUTTON_COUNT; i++)
+		g_clear_pointer(&view->buttons[i], gtk_widget_unparent);
+	g_clear_object(&view->radio_group);
+}
+
+static void alert_view_dispose(GObject *object)
+{
+	clear_parts(ATL_ALERT_VIEW(object));
+	G_OBJECT_CLASS(alert_view_parent_class)->dispose(object);
+}
+
+static void alert_view_class_init(AlertViewClass *class)
+{
+	G_OBJECT_CLASS(class)->dispose = alert_view_dispose;
+	GTK_WIDGET_CLASS(class)->get_request_mode = alert_view_get_request_mode;
+	GTK_WIDGET_CLASS(class)->measure = alert_view_measure;
+	GTK_WIDGET_CLASS(class)->size_allocate = alert_view_size_allocate;
+}
+
+static void alert_view_init(AlertView *view) {}
+
+/* Answers: each one goes to Java, which decides whether the alert closes */
+
+static struct dialog *dialog_of(struct ui_window *window)
+{
+	return g_object_get_data(G_OBJECT(window), "atl-dialog");
+}
+
+static void ask_script(struct dialog *dialog);
+
+static void answer(struct dialog *dialog, int which)
+{
+	if (atl_upcall_dialog_result(dialog->ref, which))
+		ask_script(dialog);
+}
+
+static void on_button(GtkButton *button, AlertView *view)
+{
+	for (int i = 0; i < BUTTON_COUNT; i++) {
+		if (view->buttons[i] == GTK_WIDGET(button) && view->dialog) {
+			answer(view->dialog, -1 - i);
+			return;
+		}
+	}
+}
+
+static GtkCheckButton *row_check(GtkListBoxRow *row)
+{
+	GtkWidget *last = gtk_widget_get_last_child(gtk_list_box_row_get_child(row));
+	return GTK_IS_CHECK_BUTTON(last) ? GTK_CHECK_BUTTON(last) : NULL;
+}
+
+static void on_row(GtkListBox *list, GtkListBoxRow *row, AlertView *view)
+{
+	struct dialog *dialog = view->dialog;
+	if (!dialog)
+		return;
+	int index = gtk_list_box_row_get_index(row);
+	GtkCheckButton *check = row_check(row);
+	bool checked = atl_alert_tap_row(&dialog->alert, index);
+	if (check)
+		gtk_check_button_set_active(check, checked);
+	answer(dialog, index);
+}
+
+static gboolean on_close_request(GtkWindow *window, struct dialog *dialog)
+{
+	answer(dialog, UI_DIALOG_CANCEL);
 	return TRUE;
+}
+
+// Escape is Back's key, as KeyEvent's fallback for it
+static gboolean on_escape(GtkWidget *widget, GVariant *args, gpointer dialog)
+{
+	answer(dialog, UI_DIALOG_CANCEL);
+	return TRUE;
+}
+
+// an alert is modal: the views under it get no press
+static gboolean on_app_window_event(GtkEventControllerLegacy *controller, GdkEvent *event, struct dialog *dialog)
+{
+	GdkEventType type = gdk_event_get_event_type(event);
+	double x, y;
+	if ((type != GDK_BUTTON_PRESS && type != GDK_TOUCH_BEGIN)
+	    || !input_content_point(GTK_WINDOW(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(controller))), event, &x, &y))
+		return FALSE;
+	if (dialog->cancel_on_touch_outside)
+		answer(dialog, UI_DIALOG_CANCEL);
+	return TRUE;
+}
+
+static void run_script(void *data);
+
+static gboolean retry_script(gpointer data)
+{
+	struct dialog *dialog = data;
+	dialog->script_retry = 0;
+	run_script(dialog);
+	return G_SOURCE_REMOVE;
+}
+
+static void run_script(void *data)
+{
+	struct dialog *dialog = data;
+	if (dialog->shown && atl_dialog_answer_waits(&dialog->script_since)) {
+		// not a post: a Java dispatch that yielded runs at idle priority, after every post
+		dialog->script_retry = g_timeout_add(SCRIPT_RETRY_MS, retry_script, dialog);
+		return;
+	}
+	dialog->script_posted = false;
+	int which;
+	if (!dialog->shown || !atl_dialog_scripted(&dialog->alert, &which))
+		return;
+	AlertView *view = dialog->view;
+	if (which >= 0)
+		g_signal_emit_by_name(view->body, "row-activated", gtk_list_box_get_row_at_index(GTK_LIST_BOX(view->body), which));
+	else if (which != UI_DIALOG_CANCEL)
+		g_signal_emit_by_name(view->buttons[-1 - which], "clicked");
+	else
+		answer(dialog, which);
+}
+
+// a free is posted too, from the finalizer: it comes after a script posted before it
+static void ask_script(struct dialog *dialog)
+{
+	if (!dialog->shown || dialog->script_posted)
+		return;
+	dialog->script_since = 0;
+	dialog->script_posted = loop_main_post(atl_app_loop(dialog->app), run_script, dialog);
+}
+
+/* The parts, made anew at each show */
+
+static GtkWidget *add_part(AlertView *view, GtkWidget *part)
+{
+	gtk_widget_set_parent(part, GTK_WIDGET(view));
+	return part;
+}
+
+static GtkWidget *text_label(const char *text)
+{
+	GtkWidget *label = gtk_label_new(text);
+	gtk_label_set_wrap(GTK_LABEL(label), TRUE);
+	gtk_label_set_wrap_mode(GTK_LABEL(label), PANGO_WRAP_WORD_CHAR);
+	gtk_label_set_xalign(GTK_LABEL(label), 0);
+	gtk_label_set_yalign(GTK_LABEL(label), 0);
+	return label;
+}
+
+static GtkWidget *new_row(AlertView *view, const struct ui_alert *alert, int index)
+{
+	GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, GAP);
+	gtk_widget_set_margin_start(box, SIDE);
+	gtk_widget_set_margin_end(box, SIDE);
+	gtk_widget_set_margin_top(box, GAP);
+	gtk_widget_set_margin_bottom(box, GAP);
+	GtkWidget *label = text_label(alert->items[index] ?: "");
+	gtk_widget_set_hexpand(label, TRUE);
+	gtk_box_append(GTK_BOX(box), label);
+	if (alert->check != UI_ALERT_CHECK_NONE) {
+		GtkWidget *check = gtk_check_button_new();
+		if (alert->check == UI_ALERT_CHECK_SINGLE)
+			gtk_check_button_set_group(GTK_CHECK_BUTTON(check), GTK_CHECK_BUTTON(view->radio_group));
+		gtk_check_button_set_active(GTK_CHECK_BUTTON(check), alert->checked && alert->checked[index]);
+		gtk_widget_set_can_target(check, FALSE);
+		gtk_widget_set_focusable(check, FALSE);
+		gtk_box_append(GTK_BOX(box), check);
+	}
+	return box;
+}
+
+static void show_progress(AlertView *view)
+{
+	const struct ui_alert *alert = &view->dialog->alert;
+	if (!view->bar)
+		return;
+	bool spins = alert->progress == UI_ALERT_PROGRESS_SPINNER || alert->indeterminate;
+	gtk_widget_set_visible(view->spinner, spins);
+	gtk_spinner_set_spinning(GTK_SPINNER(view->spinner), spins);
+	gtk_widget_set_visible(view->bar, !spins);
+	gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(view->bar), alert->max > 0 ? CLAMP((double)alert->value / alert->max, 0, 1) : 0);
+}
+
+static void show_button(AlertView *view, int i)
+{
+	const struct ui_alert *alert = &view->dialog->alert;
+	gtk_button_set_label(GTK_BUTTON(view->buttons[i]), alert->buttons[i] ?: "");
+	gtk_widget_set_visible(view->buttons[i], alert->buttons[i] != NULL);
+	gtk_widget_set_sensitive(view->buttons[i], !alert->disabled[i]);
+	// the panel's class sets the text color of an insensitive button too
+	gtk_widget_set_opacity(view->buttons[i], alert->panel && alert->disabled[i] ? 0.4 : 1);
+}
+
+static void fill(AlertView *view)
+{
+	const struct ui_alert *alert = &view->dialog->alert;
+	const char *colors = alert->light ? "ATL-panel-light" : "ATL-panel-dark";
+	clear_parts(view);
+	if (alert->title) {
+		view->title = add_part(view, text_label(alert->title));
+		gtk_label_set_lines(GTK_LABEL(view->title), 2);
+		gtk_label_set_ellipsize(GTK_LABEL(view->title), PANGO_ELLIPSIZE_END);
+		gtk_widget_add_css_class(view->title, "ATL-panel-title");
+	}
+	if (alert->message) {
+		view->body = text_label(alert->message);
+	} else if (alert->items) {
+		view->body = gtk_list_box_new();
+		gtk_list_box_set_selection_mode(GTK_LIST_BOX(view->body), GTK_SELECTION_NONE);
+		if (alert->check == UI_ALERT_CHECK_SINGLE)
+			view->radio_group = g_object_ref_sink(gtk_check_button_new());
+		for (int i = 0; i < alert->n_items; i++)
+			gtk_list_box_append(GTK_LIST_BOX(view->body), new_row(view, alert, i));
+		g_signal_connect(view->body, "row-activated", G_CALLBACK(on_row), view);
+		if (alert->panel)
+			gtk_widget_add_css_class(view->body, colors);
+	}
+	if (view->body) {
+		view->scroller = add_part(view, gtk_scrolled_window_new());
+		gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(view->scroller), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+		gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(view->scroller), view->body);
+	}
+	if (alert->progress != UI_ALERT_PROGRESS_NONE) {
+		view->spinner = add_part(view, gtk_spinner_new());
+		view->bar = add_part(view, gtk_progress_bar_new());
+		show_progress(view);
+	}
+	// from the last on: GTK's focus chain is Android's order
+	for (int i = BUTTON_COUNT - 1; i >= 0; i--) {
+		view->buttons[i] = add_part(view, gtk_button_new());
+		gtk_widget_add_css_class(view->buttons[i], "flat");
+		if (alert->panel)
+			gtk_widget_add_css_class(view->buttons[i], colors);
+		g_signal_connect(view->buttons[i], "clicked", G_CALLBACK(on_button), view);
+		show_button(view, i);
+	}
+	gtk_widget_remove_css_class(GTK_WIDGET(view), "ATL-panel-light");
+	gtk_widget_remove_css_class(GTK_WIDGET(view), "ATL-panel-dark");
+	if (alert->panel) {
+		gtk_widget_add_css_class(GTK_WIDGET(view), "ATL-panel");
+		gtk_widget_add_css_class(GTK_WIDGET(view), colors);
+	}
+}
+
+static void drop_view(struct dialog *dialog)
+{
+	if (!dialog->view)
+		return;
+	dialog->view->dialog = NULL; // window.c may hold a panel longer
+	gtk_window_set_child(dialog->window, NULL);
+	g_clear_object(&dialog->view);
+}
+
+static void hide(struct dialog *dialog)
+{
+	dialog->shown = false;
+	if (dialog->script_retry) { // a next show asks anew
+		g_clear_handle_id(&dialog->script_retry, g_source_remove);
+		dialog->script_posted = false;
+	}
+	if (dialog->outside) {
+		GtkWidget *app_window = gtk_event_controller_get_widget(dialog->outside);
+		if (app_window)
+			gtk_widget_remove_controller(app_window, dialog->outside);
+		g_clear_object(&dialog->outside);
+	}
+	gtk_widget_set_visible(GTK_WIDGET(dialog->window), FALSE);
+}
+
+static void present(struct dialog *dialog)
+{
+	GtkWindow *app_window = GTK_WINDOW(atl_app_window(dialog->app));
+	if (!dialog->outside) {
+		dialog->outside = g_object_ref(gtk_event_controller_legacy_new());
+		gtk_event_controller_set_propagation_phase(dialog->outside, GTK_PHASE_CAPTURE);
+		g_signal_connect(dialog->outside, "event", G_CALLBACK(on_app_window_event), dialog);
+		// the newest controller of a widget is the first to get an event: ahead of input.c's
+		gtk_widget_add_controller(GTK_WIDGET(app_window), dialog->outside);
+	}
+	gtk_window_set_transient_for(dialog->window, app_window);
+	gtk_window_present(dialog->window);
 }
 
 struct ui_window *ui_dialog_new(struct atl_app *app, struct atl_ref *dialog_ref)
 {
-	GtkWidget *dialog = gtk_window_new();
-	gtk_window_set_transient_for(GTK_WINDOW(dialog), GTK_WINDOW(window));
-
-	struct dialog_state *state = g_new0(struct dialog_state, 1);
-	state->app = app;
-	state->ref = dialog_ref;
-	state->dialog = GTK_WINDOW(dialog);
-	g_object_set_data(G_OBJECT(dialog), "atl-dialog", state);
-
-	g_signal_connect(dialog, "close-request", G_CALLBACK(on_close_request), state);
-	input_attach_window(GTK_WINDOW(dialog));
-	return (struct ui_window *)dialog;
+	struct dialog *dialog = g_new0(struct dialog, 1);
+	dialog->app = app;
+	dialog->ref = dialog_ref;
+	dialog->window = g_object_ref(GTK_WINDOW(gtk_window_new()));
+	g_object_set_data(G_OBJECT(dialog->window), "atl-dialog", dialog);
+	gtk_window_set_resizable(dialog->window, FALSE);
+	// the alert has its title itself; a title bar that isn't there keeps GTK's frame and shadow
+	GtkWidget *no_bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+	gtk_widget_set_visible(no_bar, FALSE);
+	gtk_window_set_titlebar(dialog->window, no_bar);
+	g_signal_connect(dialog->window, "close-request", G_CALLBACK(on_close_request), dialog);
+	GtkEventController *shortcuts = gtk_shortcut_controller_new();
+	gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(shortcuts),
+		gtk_shortcut_new(gtk_keyval_trigger_new(GDK_KEY_Escape, 0), gtk_callback_action_new(on_escape, dialog, NULL)));
+	gtk_widget_add_controller(GTK_WIDGET(dialog->window), shortcuts);
+	return (struct ui_window *)dialog->window;
 }
 
-static void on_button_clicked(GtkButton *button, struct dialog_state *state)
+void ui_dialog_show(struct ui_window *window, const struct ui_alert *alert)
 {
-	result(state, GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button), "which")));
-}
-
-// a row's check moves, then Java hears it
-static void on_row_activated(GtkListBox *list, GtkListBoxRow *row, struct dialog_state *state)
-{
-	int index = gtk_list_box_row_get_index(row);
-	if (state->checks && index < state->alert.n_items)
-		gtk_check_button_set_active(GTK_CHECK_BUTTON(state->checks[index]), atl_alert_tap_row(&state->alert, index));
-	result(state, index);
-}
-
-static GtkWidget *rows_new(struct dialog_state *state, const struct ui_alert *alert)
-{
-	GtkWidget *list = gtk_list_box_new();
-	state->items = GTK_LIST_BOX(list);
-	gtk_list_box_set_activate_on_single_click(GTK_LIST_BOX(list), TRUE);
-	g_free(state->checks);
-	state->checks = alert->check != UI_ALERT_CHECK_NONE ? g_new0(GtkWidget *, alert->n_items ? alert->n_items : 1) : NULL;
-	for (int i = 0; i < alert->n_items; i++) {
-		if (alert->check == UI_ALERT_CHECK_NONE) {
-			gtk_list_box_append(GTK_LIST_BOX(list), gtk_label_new(alert->items[i]));
-			continue;
-		}
-		GtkWidget *check = state->checks[i] = gtk_check_button_new_with_label(alert->items[i]);
-		gtk_check_button_set_active(GTK_CHECK_BUTTON(check), alert->checked[i]);
-		gtk_widget_set_can_target(check, FALSE); // the row's activation moves it
-		if (alert->check == UI_ALERT_CHECK_SINGLE && i)
-			gtk_check_button_set_group(GTK_CHECK_BUTTON(check), GTK_CHECK_BUTTON(state->checks[0]));
-		gtk_list_box_append(GTK_LIST_BOX(list), check);
+	struct dialog *dialog = dialog_of(window);
+	if (dialog->view && dialog->alert.panel != alert->panel) {
+		hide(dialog);
+		drop_view(dialog);
 	}
-	g_signal_connect(list, "row-activated", G_CALLBACK(on_row_activated), state);
-	return list;
-}
-
-static GtkWidget *buttons_new(struct dialog_state *state, const struct ui_alert *alert)
-{
-	GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 1);
-	gtk_widget_set_halign(buttons, GTK_ALIGN_END);
-	for (int i = 2; i >= 0; i--) { // Android's order: neutral, negative, positive
-		GtkWidget *button = state->buttons[i] = gtk_button_new_with_label(alert->buttons[i] ?: "");
-		gtk_widget_set_visible(button, alert->buttons[i] != NULL);
-		gtk_widget_set_sensitive(button, !alert->disabled[i]);
-		g_object_set_data(G_OBJECT(button), "which", GINT_TO_POINTER(-1 - i));
-		g_signal_connect(button, "clicked", G_CALLBACK(on_button_clicked), state);
-		gtk_box_append(GTK_BOX(buttons), button);
-	}
-	return buttons;
-}
-
-static GtkWidget *alert_content(struct dialog_state *state, const struct ui_alert *alert)
-{
-	GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1);
-	if (alert->message) {
-		GtkWidget *label = gtk_label_new(alert->message);
-		gtk_label_set_wrap(GTK_LABEL(label), TRUE);
-		gtk_label_set_max_width_chars(GTK_LABEL(label), 50);
-		gtk_box_append(GTK_BOX(box), label);
-	}
-	state->items = NULL;
-	if (alert->items)
-		gtk_box_append(GTK_BOX(box), rows_new(state, alert));
-	gtk_box_append(GTK_BOX(box), buttons_new(state, alert));
-	return box;
-}
-
-#define PANEL_PADDING 16 // px around the panel's parts
-#define PANEL_WIDTH   400
-#define PANEL_MARGIN  24
-
-// an indeterminate bar spins: a pulse would move once
-static GtkWidget *progress_new(enum ui_alert_progress style, bool indeterminate)
-{
-	if (style == UI_ALERT_PROGRESS_BAR && !indeterminate)
-		return gtk_progress_bar_new();
-	GtkWidget *spinner = gtk_spinner_new();
-	gtk_spinner_start(GTK_SPINNER(spinner));
-	return spinner;
-}
-
-static void set_progress(struct dialog_state *state, int value, int max, bool indeterminate)
-{
-	bool spins = state->progress_style == UI_ALERT_PROGRESS_SPINNER || indeterminate;
-	if (spins != GTK_IS_SPINNER(state->progress)) {
-		GtkWidget *old = state->progress;
-		state->progress = progress_new(state->progress_style, indeterminate);
-		gtk_box_insert_child_after(GTK_BOX(state->header), state->progress, old);
-		gtk_box_remove(GTK_BOX(state->header), old);
-	}
-	if (!spins)
-		gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(state->progress), max > 0 ? (double)value / max : 0);
-}
-
-/* The panel: the title, the message or the rows, and the progress above the root, the buttons below
- * it; the root's wrapper lies over the space between (window.c places both). */
-static void panel_fill(struct dialog_state *state, const struct ui_alert *alert)
-{
-	if (!state->panel) {
-		state->panel = g_object_ref_sink(gtk_box_new(GTK_ORIENTATION_VERTICAL, 0));
-		gtk_widget_add_css_class(state->panel, "ATL-panel");
-		input_take_native(state->panel); // its buttons and rows are GTK's
-	}
-	// the Android theme's lightness, not the desktop's: the content draws in the theme's colors
-	gtk_widget_remove_css_class(state->panel, alert->light ? "ATL-panel-dark" : "ATL-panel-light");
-	gtk_widget_add_css_class(state->panel, alert->light ? "ATL-panel-light" : "ATL-panel-dark");
-	for (GtkWidget *child; (child = gtk_widget_get_first_child(state->panel));)
-		gtk_box_remove(GTK_BOX(state->panel), child);
-	GtkWidget *header = state->header = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-	gtk_widget_set_margin_start(header, PANEL_PADDING);
-	gtk_widget_set_margin_end(header, PANEL_PADDING);
-	gtk_widget_set_margin_top(header, PANEL_PADDING);
-	if (alert->title) {
-		GtkWidget *title = gtk_label_new(alert->title);
-		gtk_widget_add_css_class(title, "ATL-panel-title");
-		gtk_label_set_wrap(GTK_LABEL(title), TRUE);
-		gtk_label_set_lines(GTK_LABEL(title), 2); // AOSP's DialogTitle
-		gtk_label_set_ellipsize(GTK_LABEL(title), PANGO_ELLIPSIZE_END);
-		gtk_box_append(GTK_BOX(header), title);
-	}
-	state->items = NULL;
-	state->scroller = NULL;
-	state->scrolled = NULL;
-	if (alert->message) {
-		state->scrolled = gtk_label_new(alert->message);
-		gtk_label_set_wrap(GTK_LABEL(state->scrolled), TRUE);
-		gtk_label_set_xalign(GTK_LABEL(state->scrolled), 0);
-	} else if (alert->items) {
-		state->scrolled = rows_new(state, alert);
-	}
-	if (state->scrolled) {
-		GtkWidget *scroller = gtk_scrolled_window_new();
-		state->scroller = GTK_SCROLLED_WINDOW(scroller);
-		gtk_scrolled_window_set_policy(state->scroller, GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-		gtk_scrolled_window_set_propagate_natural_height(state->scroller, TRUE);
-		gtk_scrolled_window_set_child(state->scroller, state->scrolled);
-		gtk_box_append(GTK_BOX(header), scroller);
-	}
-	state->progress = NULL;
-	state->progress_style = alert->progress;
-	if (alert->progress != UI_ALERT_PROGRESS_NONE)
-		state->progress = progress_new(alert->progress, alert->indeterminate);
-	if (state->progress) {
-		gtk_box_append(GTK_BOX(header), state->progress);
-		set_progress(state, alert->value, alert->max, alert->indeterminate);
-	}
-	GtkWidget *middle = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-	gtk_widget_set_vexpand(middle, TRUE);
-	GtkWidget *footer = state->footer = buttons_new(state, alert);
-	gtk_widget_set_margin_start(footer, PANEL_PADDING);
-	gtk_widget_set_margin_end(footer, PANEL_PADDING);
-	gtk_widget_set_margin_bottom(footer, PANEL_PADDING);
-	gtk_box_append(GTK_BOX(state->panel), header);
-	gtk_box_append(GTK_BOX(state->panel), middle);
-	gtk_box_append(GTK_BOX(state->panel), footer);
-}
-
-GtkWidget *dialog_panel(struct ui_window *dialog)
-{
-	return get_state(dialog)->panel;
-}
-
-void ui_dialog_chrome(struct ui_window *dialog, int avail_width, int avail_height, struct ui_chrome *chrome)
-{
-	struct dialog_state *state = get_state(dialog);
-	int width = MIN(PANEL_WIDTH, avail_width - 2 * PANEL_MARGIN);
-	int header = 0, footer = 0, max_height = avail_height - 2 * PANEL_MARGIN;
-	if (state->panel) {
-		gtk_widget_measure(state->footer, GTK_ORIENTATION_VERTICAL, width, NULL, &footer, NULL, NULL);
-		gtk_widget_measure(state->header, GTK_ORIENTATION_VERTICAL, width, NULL, &header, NULL, NULL);
-		if (state->scroller) { // the message or the rows get what the title and the progress leave
-			int cap = atl_alert_header_cap(max_height - 2 * PANEL_PADDING, footer, state->alert.content);
-			int shown, full;
-			gtk_widget_measure(GTK_WIDGET(state->scroller), GTK_ORIENTATION_VERTICAL, width, NULL, &shown, NULL, NULL);
-			gtk_widget_measure(state->scrolled, GTK_ORIENTATION_VERTICAL, width - 2 * PANEL_PADDING, NULL, &full, NULL, NULL);
-			int rest = header - shown, fits = MIN(full, MAX(cap - rest, 0));
-			int max = fits < full ? fits : -1;
-			if (gtk_scrolled_window_get_max_content_height(state->scroller) != max) // a change queues a resize
-				gtk_scrolled_window_set_max_content_height(state->scroller, max);
-			header = rest + fits;
+	atl_alert_clear(&dialog->alert);
+	atl_alert_copy(&dialog->alert, alert);
+	if (!dialog->view) {
+		dialog->view = g_object_ref_sink(g_object_new(alert_view_get_type(), NULL));
+		dialog->view->dialog = dialog;
+		if (alert->panel) {
+			input_take_native(GTK_WIDGET(dialog->view));
+		} else {
+			GtkWidget *handle = gtk_window_handle_new();
+			gtk_window_handle_set_child(GTK_WINDOW_HANDLE(handle), GTK_WIDGET(dialog->view));
+			gtk_window_set_child(dialog->window, handle);
 		}
 	}
-	*chrome = (struct ui_chrome){
-		.width = width,
-		.max_height = max_height,
-		.left = PANEL_PADDING,
-		.top = header + PANEL_PADDING,
-		.right = PANEL_PADDING,
-		.bottom = footer + PANEL_PADDING,
-	};
+	fill(dialog->view);
+	dialog->shown = true;
+	if (!alert->panel)
+		present(dialog);
+	ask_script(dialog);
 }
 
-void ui_dialog_set_progress(struct ui_window *dialog, int value, int max, bool indeterminate)
+GtkWidget *dialog_panel(struct ui_window *window)
 {
-	struct dialog_state *state = get_state(dialog);
-	atl_alert_set_progress(&state->alert, value, max, indeterminate);
-	if (state->progress)
-		set_progress(state, value, max, indeterminate);
+	struct dialog *dialog = dialog_of(window);
+	return dialog->view && dialog->alert.panel ? GTK_WIDGET(dialog->view) : NULL;
 }
 
-static void give_answer(void *data)
+void ui_dialog_chrome(struct ui_window *window, int avail_width, int avail_height, struct ui_chrome *chrome)
 {
-	struct dialog_state *state = data;
-	state->answer_posted = false;
-	if (!state->shown || !state->buttons[0])
-		return;
-	int which;
-	if (!atl_dialog_scripted(&state->alert, &which))
-		return;
-	if (which == UI_DIALOG_CANCEL)
-		gtk_window_close(state->dialog);
-	else if (which < 0)
-		gtk_widget_activate(state->buttons[-1 - which]);
-	else
-		gtk_widget_activate(GTK_WIDGET(gtk_list_box_get_row_at_index(state->items, which)));
-}
-
-// after Dialog.show or the result's listener returned, as a tap would come
-static void post_answer(struct dialog_state *state)
-{
-	if (!state->answer_posted)
-		state->answer_posted = loop_main_post(atl_app_loop(state->app), give_answer, state);
-}
-
-void ui_dialog_show(struct ui_window *dialog, const struct ui_alert *alert)
-{
-	struct dialog_state *state = get_state(dialog);
-	atl_alert_clear(&state->alert);
-	atl_alert_copy(&state->alert, alert);
-	if (alert->panel) { // window.c shows it with its root
-		panel_fill(state, alert);
-		state->shown = true;
-		post_answer(state);
-		return;
+	AlertView *view = dialog_of(window)->view;
+	int width = MAX(MIN(avail_width - 2 * PANEL_MARGIN, ALERT_WIDTH), 0), max_height = MAX(avail_height - 2 * PANEL_MARGIN, 0);
+	int footer = lay_footer(view, width, 0, false);
+	int cap = atl_alert_header_cap(max_height, footer, view->dialog->alert.content);
+	if (cap != view->cap) {
+		view->cap = cap;
+		gtk_widget_queue_allocate(GTK_WIDGET(view));
 	}
-	if (alert->title)
-		gtk_window_set_title(GTK_WINDOW(dialog), alert->title);
-	gtk_window_set_child(GTK_WINDOW(dialog), alert_content(state, alert));
-	gtk_window_present(GTK_WINDOW(dialog));
-	state->shown = true;
-	post_answer(state);
+	*chrome = (struct ui_chrome){.width = width, .max_height = max_height, .top = lay_header(view, width, cap, false), .bottom = footer};
 }
 
-void ui_dialog_set_button(struct ui_window *dialog, int which, const char *label, bool enabled)
+void ui_dialog_set_progress(struct ui_window *window, int value, int max, bool indeterminate)
 {
-	atl_alert_set_button(&get_state(dialog)->alert, which, label, enabled);
-	GtkWidget *button = get_state(dialog)->buttons[-1 - which];
-	if (!button) // not shown yet
-		return;
-	gtk_button_set_label(GTK_BUTTON(button), label ?: "");
-	gtk_widget_set_visible(button, label != NULL);
-	gtk_widget_set_sensitive(button, enabled);
+	struct dialog *dialog = dialog_of(window);
+	atl_alert_set_progress(&dialog->alert, value, max, indeterminate);
+	if (dialog->view)
+		show_progress(dialog->view);
 }
 
-static void remove_touch_outside(struct dialog_state *state)
+void ui_dialog_set_button(struct ui_window *window, int which, const char *label, bool enabled)
 {
-	if (!state->touch_outside)
-		return;
-	gtk_widget_remove_controller(window, state->touch_outside);
-	state->touch_outside = NULL;
+	struct dialog *dialog = dialog_of(window);
+	atl_alert_set_button(&dialog->alert, which, label, enabled);
+	if (dialog->view)
+		show_button(dialog->view, -1 - which);
 }
 
-void ui_dialog_close(struct ui_window *dialog)
+void ui_dialog_set_cancel_on_touch_outside(struct ui_window *window, bool cancel)
 {
-	get_state(dialog)->shown = false;
-	remove_touch_outside(get_state(dialog));
-	// gtk_window_close would emit close-request, which is a cancel
-	gtk_widget_set_visible(GTK_WIDGET(dialog), FALSE);
+	dialog_of(window)->cancel_on_touch_outside = cancel;
 }
 
-void ui_dialog_free(struct ui_window *dialog)
+void ui_dialog_close(struct ui_window *window)
 {
-	struct dialog_state *state = get_state(dialog);
-	remove_touch_outside(state);
-	gtk_window_destroy(GTK_WINDOW(dialog)); // before state goes: its signal handlers get it
-	if (state->panel) {
-		input_return_native(state->panel);
-		g_object_unref(state->panel);
-	}
-
-	atl_ref_free(state->ref);
-	atl_alert_clear(&state->alert);
-	g_free(state->checks);
-	g_free(state);
+	hide(dialog_of(window));
 }
 
-static gboolean on_touch_outside(GtkEventControllerLegacy *controller, GdkEvent *event, struct ui_window *dialog)
+void ui_dialog_free(struct ui_window *window)
 {
-	GdkEventType event_type = gdk_event_get_event_type(event);
-	if ((event_type != GDK_BUTTON_PRESS && event_type != GDK_TOUCH_BEGIN) || !gtk_widget_get_visible(GTK_WIDGET(dialog)))
-		return FALSE;
-	result(get_state(dialog), UI_DIALOG_CANCEL);
-	return TRUE;
-}
-
-void ui_dialog_set_cancel_on_touch_outside(struct ui_window *dialog, bool cancel)
-{
-	struct dialog_state *state = get_state(dialog);
-	remove_touch_outside(state);
-	if (!cancel)
-		return;
-
-	GtkEventController *controller = GTK_EVENT_CONTROLLER(gtk_event_controller_legacy_new());
-	/* capture phase on the toplevel runs before the view tree's own touch controllers */
-	gtk_event_controller_set_propagation_phase(controller, GTK_PHASE_CAPTURE);
-	g_signal_connect(controller, "event", G_CALLBACK(on_touch_outside), dialog);
-	gtk_widget_add_controller(window, controller);
-	state->touch_outside = controller;
+	struct dialog *dialog = dialog_of(window);
+	hide(dialog);
+	drop_view(dialog);
+	g_signal_handlers_disconnect_by_data(dialog->window, dialog);
+	gtk_window_destroy(dialog->window);
+	g_object_unref(dialog->window);
+	atl_alert_clear(&dialog->alert);
+	atl_ref_free(dialog->ref);
+	g_free(dialog);
 }

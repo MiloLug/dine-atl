@@ -1,96 +1,257 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Portions Copyright (C) 2007 The Android Open Source Project, from
+ * core/java/android/view/inputmethod/InputMethodManager.java at android-security-10.0.0_r75, Apache License 2.0; see
+ * doc/AOSP.md.
+ */
+
 package android.view.inputmethod;
 
+import android.atl.ATLLoadedApp;
 import android.content.Context;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.ResultReceiver;
 import android.view.View;
 import android.widget.EditText;
+
 import java.util.ArrayList;
 import java.util.List;
 
-/* One keyboard per app (ATLLoadedApp.input_method): the EditText it types into follows Java's
- * focus between EditTexts while it shows; the toolkit's own focus changes come in through
- * atlToolkitFocus. As in AOSP, a show request stands until a hide whether or not the toolkit shows
- * a keyboard (gtk: none, a desktop has its own). */
-public class InputMethodManager {
+/**
+ * The keyboard of one app. The toolkit has the keyboard: an {@link EditText} talks to it itself, any other view with an
+ * {@link InputConnection} goes through this class's natives, which only gtk has.
+ */
+public final class InputMethodManager {
+	/* Copyright (C) 2007 The Android Open Source Project */
+	/** Flag for {@link #showSoftInput}: the user didn't ask for the keyboard. */
+	public static final int SHOW_IMPLICIT = 0x0001;
+	/** Flag for {@link #showSoftInput}: only an explicit hide closes the keyboard. */
+	public static final int SHOW_FORCED = 0x0002;
+	/** Flag for {@link #hideSoftInputFromWindow}: keep a keyboard that the user asked for. */
+	public static final int HIDE_IMPLICIT_ONLY = 0x0001;
+	/** Flag for {@link #hideSoftInputFromWindow}: keep a keyboard shown with {@link #SHOW_FORCED}. */
+	public static final int HIDE_NOT_ALWAYS = 0x0002;
+	/** Result: the keyboard was shown and stays. */
+	public static final int RESULT_UNCHANGED_SHOWN = 0;
+	/** Result: the keyboard was hidden and stays. */
+	public static final int RESULT_UNCHANGED_HIDDEN = 1;
+	/** Result: the keyboard is now shown. */
+	public static final int RESULT_SHOWN = 2;
+	/** Result: the keyboard is now hidden. */
+	public static final int RESULT_HIDDEN = 3;
 
-	private EditText served;
-	private boolean requested; // AOSP's mInputShown: answers hideSoftInputFromWindow and toggleSoftInput
-	private int show_requests; // showSoftInput and the toolkit's keyboard focus, for Window.atlSoftInputState
-	private boolean shown;     // the toolkit's keyboard is up: Back hides it first
+	// Settings reads it too: the default method is the first
+	private final ArrayList<InputMethodInfo> input_method_list = new ArrayList<>();
 
-	// gtk only: an IM context for a view with its own InputConnection, made on its first use
-	private long im_context;
-	private View activeView = null;
+	private EditText served;       // the field that is typed into
+	private View connected;        // or the view with a connection of its own
+	private boolean requested;     // a show request stands, whether or not the toolkit shows a keyboard for it
+	private boolean explicit;
+	private boolean forced;
+	private boolean keyboard_up;   // the toolkit shows a keyboard
+	private int show_requests;
 
-	/** @hide the keyboard of the app the context lives in */
+	// a view that leaves its window without losing Java's focus first, as in a closed one, lets go of the keyboard
+	private final View.OnAttachStateChangeListener detach = new View.OnAttachStateChangeListener() {
+		@Override
+		public void onViewAttachedToWindow(View view) {
+		}
+
+		@Override
+		public void onViewDetachedFromWindow(View view) {
+			if (view == served)
+				release(served);
+			else if (view == connected)
+				endRequest();
+		}
+	};
+
+	/** The connection stays referenced until {@link #native_disconnect}. */
+	private static native boolean native_connect(long widget, InputConnection connection, int input_type);
+
+	/** Asks for an on-screen keyboard for the connected view; returns whether the toolkit took the request. */
+	private static native boolean native_show();
+
+	/** Whether the toolkit took the request, at once or later. */
+	private static native boolean native_shown();
+
+	private static native void native_disconnect();
+
+	/** Returns the manager of the app that the context belongs to. */
 	public static InputMethodManager atlOf(Context context) {
 		return context.atl_process_app().input_method;
 	}
 
-	/** @hide */
+	private void serve(EditText field) {
+		if (connected != null)
+			disconnect();
+		if (served == field)
+			return;
+		if (served != null)
+			served.removeOnAttachStateChangeListener(detach);
+		served = field;
+		if (field != null)
+			field.addOnAttachStateChangeListener(detach);
+	}
+
+	private void disconnect() {
+		connected.removeOnAttachStateChangeListener(detach);
+		connected = null;
+		keyboard_up = false;
+		native_disconnect();
+	}
+
+	private void request(int flags) {
+		show_requests++;
+		requested = true;
+		if ((flags & SHOW_IMPLICIT) == 0)
+			explicit = true;
+		if ((flags & SHOW_FORCED) != 0)
+			explicit = forced = true;
+	}
+
+	private void endRequest() {
+		boolean stood = requested;
+		requested = explicit = forced = keyboard_up = false;
+		if (connected != null)
+			disconnect();
+		else if (stood && served != null)
+			served.atlSetKeyboard(false);
+	}
+
+	private void release(EditText field) {
+		if (served != field)
+			return;
+		endRequest();
+		serve(null);
+	}
+
+	/** Java's focus came to the field. */
+	public void atlFocusIn(EditText field) {
+		serve(field);
+		if (requested)
+			keyboard_up = field.atlSetKeyboard(true);
+	}
+
+	/** Java's focus left the field. The next one may be another field, so the keyboard waits for the change to end. */
+	public void atlFocusOut(final EditText field) {
+		if (served != field)
+			return;
+		new Handler(field.getContext().getMainLooper()).post(new Runnable() {
+			@Override
+			public void run() {
+				if (!field.isFocused())
+					release(field);
+			}
+		});
+	}
+
+	/** The toolkit's focus came to the field or left it; keyboard: the toolkit's keyboard came with it. */
+	public void atlToolkitFocus(EditText field, boolean focused, boolean keyboard) {
+		if (!focused) {
+			if (served == field && keyboard_up)
+				requested = explicit = forced = keyboard_up = false;
+			return;
+		}
+		if (!field.isFocused()) {
+			field.requestFocus();
+			if (!field.isFocused()) {
+				field.atlToolkitFocusRefused();
+				return;
+			}
+		}
+		serve(field);
+		if (keyboard) {
+			if (!requested)
+				request(SHOW_IMPLICIT);
+			keyboard_up = true;
+		}
+	}
+
+	/** Returns how many show requests there were: two equal readings had none between them. */
 	public int atlShowRequests() {
 		return show_requests;
 	}
 
-	private ArrayList<InputMethodInfo> input_method_list = new ArrayList<InputMethodInfo>();
-
-	public boolean hideSoftInputFromWindow(IBinder windowToken, int flags) {
-		boolean hid = requested;
-		hide();
-		if (activeView != null) {
-			nativeHideSoftInput(im_context);
-			activeView = null;
-			hid = true;
-		}
-		return hid;
+	/** Back: hides the keyboard if one is up, and returns whether one was. */
+	public boolean atlHideKeyboard() {
+		if (!keyboard_up && (connected == null || !native_shown()))
+			return false;
+		endRequest();
+		return true;
 	}
 
 	public boolean showSoftInput(View view, int flags) {
+		if (view == null)
+			return false;
 		if (view instanceof EditText) {
-			show_requests++;
-			served = (EditText)view;
-			requested = true;
-			shown = served.atlSetKeyboard(true);
+			EditText field = (EditText)view;
+			serve(field);
+			request(flags);
+			keyboard_up = field.atlSetKeyboard(true);
 			return true;
 		}
-		if (view == activeView) {
-			show_requests++;
-			return nativeShowSoftInput(im_context, view.widget, null, 0);
+		if (view != connected) {
+			EditorInfo info = new EditorInfo();
+			info.packageName = view.getContext().getPackageName();
+			info.fieldId = view.getId();
+			InputConnection connection = view.onCreateInputConnection(info);
+			if (connection == null)
+				return false;
+			boolean in_window = native_connect(view.widget, connection, info.inputType);
+			if (connected != null)
+				connected.removeOnAttachStateChangeListener(detach);
+			else if (requested && served != null)
+				served.atlSetKeyboard(false);
+			connected = null;
+			if (!in_window)
+				return false;
+			connected = view;
+			view.addOnAttachStateChangeListener(detach);
 		}
-		EditorInfo outAttrs = new EditorInfo();
-		InputConnection ic = view.onCreateInputConnection(outAttrs);
-		if (ic == null)
+		request(flags);
+		keyboard_up = native_show();
+		return keyboard_up;
+	}
+
+	public boolean showSoftInput(View view, int flags, ResultReceiver resultReceiver) {
+		boolean was = requested;
+		boolean shown = showSoftInput(view, flags);
+		if (resultReceiver != null && shown)
+			resultReceiver.send(was ? RESULT_UNCHANGED_SHOWN : RESULT_SHOWN, null);
+		return shown;
+	}
+
+	/** Ends the show request that stands; the token is AOSP's and says nothing here. */
+	public boolean hideSoftInputFromWindow(IBinder windowToken, int flags) {
+		if (!requested)
 			return false;
-		show_requests++;
-		if (im_context == 0)
-			im_context = nativeInit();
-		activeView = view;
-		return nativeShowSoftInput(im_context, view.widget, ic, outAttrs.inputType);
+		// InputMethodManagerService.hideCurrentInputLocked's two refusals
+		if ((flags & HIDE_IMPLICIT_ONLY) != 0 && explicit)
+			return false;
+		if ((flags & HIDE_NOT_ALWAYS) != 0 && forced)
+			return false;
+		endRequest();
+		return true;
+	}
+
+	public boolean hideSoftInputFromWindow(IBinder windowToken, int flags, ResultReceiver resultReceiver) {
+		boolean hidden = hideSoftInputFromWindow(windowToken, flags);
+		if (resultReceiver != null)
+			resultReceiver.send(hidden ? RESULT_HIDDEN : requested ? RESULT_UNCHANGED_SHOWN : RESULT_UNCHANGED_HIDDEN, null);
+		return hidden;
 	}
 
 	public void toggleSoftInput(int showFlags, int hideFlags) {
 		if (requested)
-			hide();
+			hideSoftInputFromWindow(null, hideFlags);
 		else if (served != null && served.isFocused())
 			showSoftInput(served, showFlags);
 	}
 
-	public boolean isFullscreenMode() { return false; }
-
-	public boolean isActive(View view) {
-		return (view == served && view.isFocused()) || activeView == view;
-	}
-
-	public boolean isActive() {
-		return (served != null && served.isFocused()) || activeView != null;
-	}
-
-	public List<InputMethodInfo> getEnabledInputMethodList() {
-		return input_method_list;
-	}
-
-	public List<InputMethodInfo> getInputMethodList() {
-		return input_method_list;
+	public void toggleSoftInputFromWindow(IBinder windowToken, int showFlags, int hideFlags) {
+		toggleSoftInput(showFlags, hideFlags);
 	}
 
 	public void restartInput(View view) {
@@ -98,71 +259,35 @@ public class InputMethodManager {
 			((EditText)view).atlSendConfig();
 	}
 
-	public void updateSelection(View view, int selStart, int selEnd, int candidatesStart, int candidatesEnd) {}
+	public boolean isActive(View view) {
+		return view != null && (view == connected || view == served && connected == null && served.isFocused());
+	}
+
+	public boolean isActive() {
+		return served != null || connected != null;
+	}
+
+	public boolean isAcceptingText() {
+		return isActive();
+	}
+
+	public boolean isFullscreenMode() {
+		return false;
+	}
+
+	public List<InputMethodInfo> getInputMethodList() {
+		return input_method_list;
+	}
+
+	public List<InputMethodInfo> getEnabledInputMethodList() {
+		return input_method_list;
+	}
 
 	public InputMethodSubtype getCurrentInputMethodSubtype() {
 		return new InputMethodSubtype();
 	}
 
-	// Back's: true when the toolkit's keyboard was up and now hides, which ends the request; Java's focus stays
-	public boolean atlHideKeyboard() {
-		if (!shown)
-			return false;
-		shown = false;
-		requested = false;
-		served.atlSetKeyboard(false);
-		return true;
+	/** Does nothing: no input method follows the selection. */
+	public void updateSelection(View view, int selStart, int selEnd, int candidatesStart, int candidatesEnd) {
 	}
-
-	private void hide() {
-		requested = false;
-		atlHideKeyboard();
-	}
-
-	// the focused field is the served one, as AOSP's View passes every focus gain to focusIn; the keyboard
-	// moves to it only while a request stands
-	public void atlFocusIn(EditText view) {
-		boolean moves = requested && served != view;
-		served = view;
-		if (moves)
-			shown = view.atlSetKeyboard(true);
-	}
-
-	// after the focus change: the keyboard hides unless another EditText took it
-	public void atlFocusOut(final EditText view) {
-		view.post(new Runnable() {
-			@Override
-			public void run() {
-				if (served == view && !view.isFocused())
-					hide();
-			}
-		});
-	}
-
-	/* the toolkit gave its input target to the field (keyboard: whether one shows, a request only
-	 * then: gtk's focus also follows Java's requestFocus) or took it away */
-	public void atlToolkitFocus(EditText view, boolean focused, boolean keyboard) {
-		if (focused) {
-			EditText wasServed = served;
-			boolean wasRequested = requested, wasShown = shown;
-			served = view;
-			requested |= keyboard;
-			shown = keyboard;
-			if (!view.isFocused() && !view.requestFocus()) { // Java refuses the focus: the toolkit's goes back, keyboard or not
-				served = wasServed;
-				requested = wasRequested;
-				shown = wasShown;
-				view.atlToolkitFocusRefused();
-			} else if (keyboard) {
-				show_requests++;
-			}
-		} else if (served == view && shown) { // gtk's focus follows Java's: atlFocusOut ends its request
-			requested = false;
-			shown = false;
-		}
-	}
-
-	private static native long nativeInit();
-	private native boolean nativeShowSoftInput(long im_context, long widget, InputConnection ic, int inputType);
-	private native void nativeHideSoftInput(long im_context);
 }

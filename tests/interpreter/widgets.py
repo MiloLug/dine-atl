@@ -44,11 +44,11 @@ def end(ctx) -> int:
 
 
 def exclusion(offset: int):
-    """"x" spans its 40 dp on both edges' strips; dp = px at the default density."""
+    """"x" spans the shown part of its 40 dp on both edges' strips; dp = px at the default density."""
     def line(ctx):
         x = ctx.trees["first"].find(text="x")
-        top = x.y + offset
-        return f"host: exclusion left {top}-{top + x.h} right {top}-{top + x.h}"
+        top, bottom = max(x.y + offset, ctx.trees["first"].find(cls=SCROLL).y), x.y + offset + x.h
+        return f"host: exclusion left {top}-{bottom} right {top}-{bottom}"
     return line
 
 

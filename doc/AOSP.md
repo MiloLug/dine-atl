@@ -142,24 +142,14 @@ name another project.
 | `net/ConnectivityManager.java` | `core/java/android/provider/Settings.java` | `isCallingPackageAllowedToPerformAppOpsProtectedOperation`'s `SecurityException` for `CHANGE_NETWORK_STATE` |
 | `net/ConnectivityManager.java` | `services/core/java/com/android/server/net/NetworkPolicyManagerService.java` | `getRestrictBackgroundByCaller`'s permission check |
 | `view/FocusFinder.java` | `core/java/android/view/FocusFinder.java` | the whole file; `@TestApi` commented out, `getContext()` for `mContext`, reformatted |
-| `view/accessibility/AccessibilityManager.java` | `core/java/android/view/accessibility/AccessibilityManager.java` | the `FLAG_CONTENT_*` constants, `getRecommendedTimeoutMillis`; both accessibility timeouts 0 |
 | `view/View.java` | `core/java/android/view/View.java` | most of the file, without documentation; left out are the members no ATL file uses (the public ones: :=general-todo::ATL-322=:), accessibility, autofill, display lists, scroll bars, drag and drop and `ViewRootImpl`; `isShowingLayoutBounds`, `setWindowInsetsAnimationCallback` and the view translation callbacks from `android-13.0.0_r84`; the per-target-SDK switches as API 29 constants; the toolkit node calls, attach, draw, transforms and window hooks are ATL's |
 | `view/ViewGroup.java` | `core/java/android/view/ViewGroup.java` | most of the file, without documentation; left out are the members no ATL file uses (the public ones: :=general-todo::ATL-322=:), accessibility, autofill, drag and drop, hover targets, layout animations and transient views; the children's toolkit nodes, attach recursion and `drawChild` are ATL's |
 | `view/ViewConfiguration.java` | `core/java/android/view/ViewConfiguration.java` | the whole file without documentation; one configuration per display density, with AOSP 10's values |
 | `../../backends/ui/records/ui.c` (under `src/`) | `core/java/android/view/ViewRootImpl.java` | `performTraversals`' order (layout, global layout observers, pre-draw observers, draw), the second layout round for a request made during the first, and the next frame for what is still requested, a request from the draw or an observer and a cancelled pre-draw (`traverse`) |
 | `../../backends/ui/records/ui.c` (under `src/`) | `core/java/android/view/View.java` | `updateDisplayListIfDirty`'s `computeScroll` before an invalidated view's draw (`draw_tree`) |
-| `view/ATLInput.java` | `core/java/android/view/ViewRootImpl.java` | touch mode (`enterTouchMode`, `leaveTouchMode`, `findAncestorToTakeFocusInTouchMode`, `checkForLeavingTouchModeAndConsume`, `isNavigationKey`, `isTypingKey`) and `performFocusNavigation` |
-| `view/MotionEvent.java` | `core/java/android/view/MotionEvent.java` | an AOSP copy; `split` written over ATL's pointer arrays after AOSP's |
-| `view/MotionEvent.java` | `frameworks/native`: `libs/input/Input.cpp` | `isTouchEvent`, after `MotionEvent::isTouchEvent` |
-| `view/WindowManager.java` | `core/java/android/view/WindowManager.java` | `LayoutParams`' public constants, fields with their defaults and constructors, `setTitle`, `getTitle`, `mayUseInputMethod`; no parcelling or `copyFrom` |
-| `view/Window.java` | `core/java/com/android/internal/policy/PhoneWindow.java` | `superDispatchKeyEvent`, `superDispatchTouchEvent`, `getCurrentFocus`; `generateLayout`'s floating window (WRAP_CONTENT), dim (`FLAG_DIM_BEHIND`, `backgroundDimAmount`) and `FLAG_LAYOUT_IN_SCREEN \| FLAG_LAYOUT_INSET_DECOR` of a non-floating one; `installDecor`'s window background, set once |
-| `view/Window.java` | `core/java/android/view/Window.java` | `shouldCloseOnTouch`, `isOutOfBounds`, `setCloseOnTouchOutside`, `setCloseOnTouchOutsideIfNotSet`, `adjustLayoutParamsForSubWindow`, `setSoftInputMode` |
-| `view/Window.java` | `core/java/android/view/ViewRootImpl.java` | `performTraversals`' resize mode for an unspecified soft input mode; `scrollToRectOrFocus` for the focused view, as the window's pan |
 | `widget/PopupWindow.java` | `core/java/android/widget/PopupWindow.java` | the whole file; no transitions, surface insets, private flags, keyboard shortcuts or accessibility window ids; left to right only |
 | `widget/Toast.java` | `core/java/android/widget/Toast.java` | the API, `makeText` with its message view, `setText`, TN's Looper rule and window parameters |
 | `widget/Toast.java` | `services/core/java/com/android/server/notification/NotificationManagerService.java` | the toast delays (`SHORT_DELAY`, `LONG_DELAY`) |
-| `view/Window.java` | `core/java/com/android/internal/policy/DecorView.java` | `onMeasure`'s least width of a floating window (`windowMinWidthMajor`/`Minor`), as `minWidth` for records' layout to apply; `setWindowBackground`'s padding from the background |
-| `view/Window.java` | `services/core/java/com/android/server/inputmethod/InputMethodManagerService.java` | `startInputOrWindowGainedFocusInternalLocked`'s switch on the soft input state, as `applySoftInputState`; `InputMethodUtils.isSoftInputModeStateVisibleAllowed`'s editor rule, for every target SDK |
 | `src/shared/windows.c` | `services/core/java/com/android/server/wm/DisplayPolicy.java` | `layoutWindowLw`'s parent and display frames of a window of a fullscreen task (`window_frames`), `offsetInputMethodWindowLw`'s cut of the content frame at the keyboard (`content_frame`) |
 | `app/AlertDialog.java` | `core/java/com/android/internal/app/AlertController.java` | `canTextInput` |
 | `src/shared/windows.c` | `core/java/android/view/Gravity.java` | `apply` on one axis, left to right, without `AXIS_CLIP`; `applyDisplay` on one axis |
@@ -219,7 +209,6 @@ name another project.
 | `text/style/` | `core/java/android/text/style/` | `CharacterStyle`, `MetricAffectingSpan`, `ForegroundColorSpan`, `BackgroundColorSpan`, `UnderlineSpan`, `StrikethroughSpan`, `ScaleXSpan`, `SuperscriptSpan`, `SubscriptSpan`, `StyleSpan`, `ClickableSpan`, `URLSpan`: their constructors, getters and `updateDrawState` / `updateMeasureState`, without parcelling; `AlignmentSpan`, `BulletSpan`, `QuoteSpan` without drawing |
 | `text/InputType.java` | `core/java/android/text/InputType.java` | the whole file |
 | `text/InputFilter.java` | `core/java/android/text/InputFilter.java` | the whole file; `AllCaps` upper-cases with `String.toUpperCase` (no ICU `CaseMap`) and keeps spans only when the length stays |
-| `view/inputmethod/EditorInfo.java` | `core/java/android/view/inputmethod/EditorInfo.java` | the `IME_*` constants, `implements InputType` |
 | `widget/TextView.java` | `core/java/android/widget/TextView.java` | written for ATL over a toolkit text node; from AOSP: attribute and text appearance reading (but a default style's appearance doesn't set `textAllCaps`: `ToggleButton` would upper-case where `Button`, which has no style here, doesn't), the `setText` overloads, `append` and the `ChangeWatcher`, the listeners and filters, `setHint`, `setTypeface`, the text colours, the compound drawable setters and callbacks, the line, pixel and single-line setters, `setGravity`'s normalisation, `setTextIsSelectable`, `getUrls`, `clearComposingText`, the movement method, input types and `onEditorAction`. Left out: AOSP's own text layout and drawing, `Editor` (selection handles, action modes, cursor, error popup), marquee, auto size, input filters on a plain view's text, spans for the transformation, saved state and accessibility |
 | `widget/TextView.java` | `core/java/android/widget/Editor.java` | `setError`'s stored error |
 | `text/method/KeyListener.java` | `core/java/android/text/method/KeyListener.java` | the whole file |
@@ -518,6 +507,73 @@ name another project.
 | `widget/EditText.java` | `core/java/android/view/inputmethod/BaseInputConnection.java` | the caret set before `Editable.replace` in `applyEdit` |
 | `widget/Spinner.java` | `core/java/android/widget/Spinner.java` at `android-security-10.0.0_r75` | the attributes, the adapter checks, the content's width, `layout` |
 | `widget/PopupMenu.java` | `core/java/com/android/internal/view/menu/MenuBuilder.java` at `android-17.0.0_r2` | the order of items, groups, `addIntentOptions`, `performIdentifierAction` |
+| `view/AbsSavedState.java` | `core/java/android/view/AbsSavedState.java` at `android-17.0.0_r2` | the whole file; the class loader constructor without `ClassLoaderCreator` |
+| `view/Choreographer.java` | `core/java/android/view/Choreographer.java` | the callback queues, frame callbacks and `doFrame`; one per looper thread, its pulse from the app's loop in place of `FrameDisplayEventReceiver`; no FPS divisor or SF instance |
+| `view/ContextThemeWrapper.java` | `core/java/android/view/ContextThemeWrapper.java` | the whole file; a wrapper with no theme of its own answers the base's |
+| `view/Display.java` | `core/java/android/view/Display.java` | the public API over the toolkit's display metrics; no `DisplayInfo`, layer stack, owner or access check |
+| `view/DisplayCutout.java` | `core/java/android/view/DisplayCutout.java` | the whole file; no parceling, proto dump or resource specs |
+| `view/GestureDetector.java` | `core/java/android/view/GestureDetector.java` | the whole file; no gesture classification or statistics |
+| `view/InputDevice.java` | `core/java/android/view/InputDevice.java` | the constants and the public API over ATL's devices; no parceling, vibrator or pointer type calls |
+| `view/KeyCharacterMap.java` | `core/java/android/view/KeyCharacterMap.java` | the public API and its rules; the map is `ATLKeyMap` |
+| `view/KeyEvent.java` | `core/java/android/view/KeyEvent.java` | the whole file; the names of the key codes in Java |
+| `view/Menu.java` | `core/java/android/view/Menu.java` at `android-17.0.0_r2` | the interface without the shortcut calls and `setGroupEnabled` |
+| `view/MenuInflater.java` | `core/java/android/view/MenuInflater.java` | the whole file; no action providers |
+| `view/MenuItem.java` | `core/java/android/view/MenuItem.java` at `android-17.0.0_r2` | the interface without shortcuts' getters, `getIntent`, `getMenuInfo`, `collapseActionView` and the action provider |
+| `view/MotionEvent.java` | `core/java/android/view/MotionEvent.java` | the whole file; the samples in `ATLMotionState` in place of native code (replaces both rows) |
+| `view/PointerIcon.java` | `core/java/android/view/PointerIcon.java` | the types and the bitmap icons; no parceling, system icon loading or large icons |
+| `view/ScaleGestureDetector.java` | `core/java/android/view/ScaleGestureDetector.java` | the whole file |
+| `view/ViewAnimationUtils.java` | `core/java/android/view/ViewAnimationUtils.java` at `android-17.0.0_r2` | the whole file |
+| `view/ViewParent.java` | `core/java/android/view/ViewParent.java` | the interface; without the calls ATL's views don't have |
+| `view/ViewPropertyAnimator.java` | `core/java/android/view/ViewPropertyAnimator.java` | the whole file; no hardware layers |
+| `view/ViewStub.java` | `core/java/android/view/ViewStub.java` | the whole file |
+| `view/ViewTreeObserver.java` | `core/java/android/view/ViewTreeObserver.java` | the whole file; no frame commit callbacks; the toolkit is asked to observe while a listener needs it |
+| `view/WindowInsets.java` | `core/java/android/view/WindowInsets.java` at `android-11.0.0_r48` | the whole file; `consumeSystemWindowInsets` and `consumeStableInsets` as at `android-security-10.0.0_r75` |
+| `view/WindowInsetsController.java` | `core/java/android/view/WindowInsetsController.java` at `android-11.0.0_r48` | the interface; no `isRequestedVisible` |
+| `view/WindowManager.java` | `core/java/android/view/WindowManager.java` | the interface and `LayoutParams`; no parceling, proto dump, color mode or keyboard shortcuts (replaces the old row) |
+| `view/accessibility/AccessibilityNodeInfo.java` | `core/java/android/view/accessibility/AccessibilityNodeInfo.java` | the constants and the node's own data; no source, children, window or service connection |
+| `view/accessibility/AccessibilityNodeProvider.java` | `core/java/android/view/accessibility/AccessibilityNodeProvider.java` at `android-17.0.0_r2` | the whole file |
+| `view/accessibility/CaptioningManager.java` | `core/java/android/view/accessibility/CaptioningManager.java` | the whole file; captioning is off, no settings observer or custom style |
+| `view/autofill/AutofillValue.java` | `core/java/android/view/autofill/AutofillValue.java` at `android-17.0.0_r2` | the whole file |
+| `view/inputmethod/BaseInputConnection.java` | `core/java/android/view/inputmethod/BaseInputConnection.java` | the whole file |
+| `view/inputmethod/EditorInfo.java` | `core/java/android/view/inputmethod/EditorInfo.java` | the whole file, trimmed (replaces the old row) |
+| `view/inputmethod/InputMethod.java` | `core/java/android/view/inputmethod/InputMethod.java` | the interface; without most of its abstract methods |
+| `view/inputmethod/InputMethodSubtype.java` | `core/java/android/view/inputmethod/InputMethodSubtype.java` | the whole file; no `sort` |
+| `view/translation/ViewTranslationCallback.java` | `core/java/android/view/translation/ViewTranslationCallback.java` at `android-17.0.0_r2` | the interface |
+| `webkit/CookieManager.java` | `core/java/android/webkit/CookieManager.java` at `android-17.0.0_r2` | the whole file |
+| `webkit/ServiceWorkerController.java` | `core/java/android/webkit/ServiceWorkerController.java` at `android-17.0.0_r2` | the whole file |
+| `webkit/WebChromeClient.java` | `core/java/android/webkit/WebChromeClient.java` at `android-17.0.0_r2` | the whole file |
+| `webkit/WebSettings.java` | `core/java/android/webkit/WebSettings.java` at `android-17.0.0_r2` | the whole file |
+| `webkit/WebStorage.java` | `core/java/android/webkit/WebStorage.java` at `android-17.0.0_r2` | the whole file |
+| `webkit/WebViewClient.java` | `core/java/android/webkit/WebViewClient.java` at `android-17.0.0_r2` | the whole file |
+| `net/http/SslCertificate.java` | `core/java/android/net/http/SslCertificate.java` | the whole file; no certificate view or digests |
+| `view/inputmethod/InputContentInfo.java` | `core/java/android/view/inputmethod/InputContentInfo.java` | the whole file; no parceling or URI token |
+| `webkit/GeolocationPermissions.java` | `core/java/android/webkit/GeolocationPermissions.java` at `android-17.0.0_r2` | the whole file |
+| `webkit/WebSyncManager.java` | `core/java/android/webkit/WebSyncManager.java` at `android-17.0.0_r2` | the whole file |
+| `view/` `InputEvent` | the same files in `core/java/android/view/` | the whole files |
+| `view/` `WindowInsetsAnimation`, `WindowInsetsAnimationControlListener`, `WindowInsetsAnimationController` | the same files in `core/java/android/view/` at `android-11.0.0_r48` | the whole files |
+| `view/inputmethod/` `ExtractedText`, `InputConnection`, `InputConnectionInspector`, `InputConnectionWrapper` | the same files in `core/java/android/view/inputmethod/` | the whole files |
+| `webkit/` `ClientCertRequest`, `ConsoleMessage`, `CookieSyncManager`, `HttpAuthHandler`, `JsPromptResult`, `JsResult`, `PermissionRequest`, `RenderProcessGoneDetail`, `SafeBrowsingResponse`, `ServiceWorkerWebSettings`, `SslErrorHandler`, `WebResourceError` | the same files in `core/java/android/webkit/` at `android-17.0.0_r2` | the whole files |
+| `net/http/` `SslError` | the same files in `core/java/android/net/http/` at `android-17.0.0_r2` | the whole files |
+| `util/` `LogPrinter` | the same files in `core/java/android/util/` | the whole files |
+| `../com/android/internal/inputmethod/` `SubtypeLocaleUtils` | the same files in `core/java/com/android/internal/inputmethod/` | the whole files |
+| `view/Window.java` | `core/java/android/view/Window.java` | the features (`getDefaultFeatures` to `removeFeature`), `adjustLayoutParamsForSubWindow`, `setCloseOnTouchOutside` with `shouldCloseOnTouch`, `Callback` |
+| `view/Window.java` | `core/java/com/android/internal/policy/PhoneWindow.java` | `generateLayout` without its frame layouts, as `readTheme` |
+| `view/Window.java` | `core/java/com/android/internal/policy/DecorView.java` | `onMeasure`'s least width of a floating window, as `minWidth` |
+| `view/Window.java` | `core/java/android/view/View.java`, `core/java/android/view/GestureExclusionTracker.java` | `performCollectViewAttributes`, as `collectSystemUi`; the tracker's update of a view, as `sendExclusion` |
+| `view/Window.java` | `core/java/android/view/ViewRootImpl.java` | `performTraversals`' resize mode for an unspecified soft input mode, as `resolveAdjust`; `scrollToRectOrFocus` for the bottom edge, as `wantedPan` |
+| `view/Window.java` | `services/core/java/com/android/server/inputmethod/InputMethodManagerService.java` | `startInputOrWindowGainedFocusInternalLocked`'s switch on the soft input state with `doAutoShow`, as `applySoftInputState` |
+| `view/ATLInput.java` | `core/java/android/view/ViewRootImpl.java` | touch mode (`enterTouchMode` to `leaveTouchMode`, `checkForLeavingTouchModeAndConsume` with its key sets) and `performFocusNavigation`, as `moveFocus` |
+| `view/InsetsController.java` | `core/java/android/view/ViewRootImpl.java`, `core/java/android/view/ViewRootInsetsControllerHost.java` at `android-11.0.0_r48` | `controlInsetsForCompatibility`, `adjustLayoutParamsForCompatibility`, as `setFlags` |
+| `view/Surface.java` | `core/java/android/view/Surface.java` | `OutOfResourcesException` |
+| `view/TextureView.java` | `core/java/android/view/TextureView.java` | `SurfaceTextureListener` |
+| `view/` `ViewOverlay`, `ViewGroupOverlay` | the same files in `core/java/android/view/` at `android-17.0.0_r2` | the public API |
+| `view/WindowManagerImpl.java` | `core/java/android/view/WindowManagerGlobal.java` | the checks of `addView`, `updateViewLayout`, `removeView` |
+| `view/accessibility/AccessibilityManager.java` | `core/java/android/view/accessibility/AccessibilityManager.java` | the constants and `getRecommendedTimeoutMillis` (replaces the old row) |
+| `view/autofill/AutofillManager.java` | `core/java/android/view/autofill/AutofillManager.java` | `AutofillCallback`, `AutofillClient` |
+| `view/inputmethod/InputMethodManager.java` | `core/java/android/view/inputmethod/InputMethodManager.java` | the flags and result constants |
+| `webkit/WebView.java` | `core/java/android/webkit/WebView.java` at `android-17.0.0_r2` | the `RENDERER_PRIORITY_*` constants and `RendererPriority` |
+| `../../backends/ui/gtk/dialog.c` (under `src/`) | `core/java/com/android/internal/widget/ButtonBarLayout.java` | the buttons' order, side by side or stacked |
+| `../../backends/ui/gtk/input.c` (under `src/`) | `data/keyboards/Generic.kl` | the key codes by kernel key code, those Android's `KeyEvent` and ATL share |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 

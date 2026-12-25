@@ -58,6 +58,11 @@ public class InputMethodTest extends android.test.InstrumentationTestCase {
 
 	// a view with no InputConnection (the default View) gets false, on every build
 	public void testShowSoftInputOnAPlainViewIsFalse() {
+		assertFalse(showSoftInputOn(true));
+		assertFalse("an app may pass getCurrentFocus() with nothing focused", showSoftInputOn(false));
+	}
+
+	private boolean showSoftInputOn(final boolean view) {
 		Intent intent = new Intent(getInstrumentation().getTargetContext(), TextActivity.class);
 		final TextActivity activity = (TextActivity)getInstrumentation().startActivitySync(intent);
 		final Object[] result = new Object[1];
@@ -65,13 +70,14 @@ public class InputMethodTest extends android.test.InstrumentationTestCase {
 			public void run() {
 				InputMethodManager imm = (InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE);
 				try {
-					result[0] = imm.showSoftInput(new android.view.View(activity), 0);
+					result[0] = imm.showSoftInput(view ? new android.view.View(activity) : null, 0);
 				} catch (Throwable t) {
 					result[0] = t;
 				}
 			}
 		});
-		assertEquals(Boolean.FALSE, result[0]);
+		assertTrue(String.valueOf(result[0]), result[0] instanceof Boolean);
+		return (Boolean)result[0];
 	}
 
 	// AOSP's View passes every focus gain to the keyboard: a focused field is the served one, and the app's

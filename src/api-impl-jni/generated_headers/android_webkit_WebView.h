@@ -553,6 +553,16 @@ extern "C" {
 #define android_webkit_WebView_ARRAY_INITIAL_CAPACITY 12L
 #undef android_webkit_WebView_ARRAY_CAPACITY_INCREMENT
 #define android_webkit_WebView_ARRAY_CAPACITY_INCREMENT 12L
+#undef android_webkit_WebView_RENDERER_PRIORITY_WAIVED
+#define android_webkit_WebView_RENDERER_PRIORITY_WAIVED 0L
+#undef android_webkit_WebView_RENDERER_PRIORITY_BOUND
+#define android_webkit_WebView_RENDERER_PRIORITY_BOUND 1L
+#undef android_webkit_WebView_RENDERER_PRIORITY_IMPORTANT
+#define android_webkit_WebView_RENDERER_PRIORITY_IMPORTANT 2L
+#undef android_webkit_WebView_LOAD_COMMITTED
+#define android_webkit_WebView_LOAD_COMMITTED 2L
+#undef android_webkit_WebView_LOAD_FINISHED
+#define android_webkit_WebView_LOAD_FINISHED 3L
 /*
  * Class:     android_webkit_WebView
  * Method:    native_constructor
@@ -563,19 +573,27 @@ JNIEXPORT jlong JNICALL Java_android_webkit_WebView_native_1constructor
 
 /*
  * Class:     android_webkit_WebView
- * Method:    native_loadDataWithBaseURL
- * Signature: (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
- */
-JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1loadDataWithBaseURL
-  (JNIEnv *, jobject, jlong, jstring, jstring, jstring, jstring);
-
-/*
- * Class:     android_webkit_WebView
  * Method:    native_loadUrl
  * Signature: (JLjava/lang/String;)V
  */
 JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1loadUrl
   (JNIEnv *, jobject, jlong, jstring);
+
+/*
+ * Class:     android_webkit_WebView
+ * Method:    native_loadBytes
+ * Signature: (J[BLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+ */
+JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1loadBytes
+  (JNIEnv *, jobject, jlong, jbyteArray, jstring, jstring, jstring);
+
+/*
+ * Class:     android_webkit_WebView
+ * Method:    native_stopLoading
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1stopLoading
+  (JNIEnv *, jobject, jlong);
 
 #ifdef __cplusplus
 }

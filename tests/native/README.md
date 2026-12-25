@@ -110,6 +110,10 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   picks (an answer posted to the asking app once; a second answer, one to nothing asked, one whose
   app ended or whose post failed gives back its tokens); source `tests/shell/picked_files_test.c`.
 
+- `ui-title-bar` (gtk): the title bar's text colour for the app's status bar colour over its window
+  background: the light flag for an opaque colour, else by what is seen, else the theme's; source
+  `tests/ui/title_bar_test.c`.
+
 - `media-none`: the media slot's `none` backend (a silent output that plays at its rate on the
   monotonic clock, holds while paused and after a stop's play-out, drops on a flush; no
   microphone; a player fails inside its open; sounds loaded with their upcall inside the load, voices ended at once; no speech; no

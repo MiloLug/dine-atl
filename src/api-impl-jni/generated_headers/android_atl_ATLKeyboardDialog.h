@@ -9,6 +9,12 @@ extern "C" {
 #endif
 #undef android_atl_ATLKeyboardDialog_RESULT_CANCEL
 #define android_atl_ATLKeyboardDialog_RESULT_CANCEL -2147483648L
+#undef android_atl_ATLKeyboardDialog_DISMISS
+#define android_atl_ATLKeyboardDialog_DISMISS 67L
+#undef android_atl_ATLKeyboardDialog_CANCEL
+#define android_atl_ATLKeyboardDialog_CANCEL 68L
+#undef android_atl_ATLKeyboardDialog_SHOW
+#define android_atl_ATLKeyboardDialog_SHOW 69L
 /*
  * Class:     android_atl_ATLKeyboardDialog
  * Method:    nativeInit

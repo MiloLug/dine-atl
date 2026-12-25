@@ -1,193 +1,114 @@
-#include <gio/gio.h>
-#include <glib.h>
+// SPDX-License-Identifier: MIT
 #include <gtk/gtk.h>
-#include <gtk4-layer-shell/gtk4-layer-shell.h>
-#include <jni.h>
 
-#include <stdio.h>
+#include <gtk4-layer-shell.h>
 
-#include "../defines.h"
-#include "../util.h"
-#include "jni_calls.h"
-#include "../generated_headers/android_atl_ATLKeyboardDialog.h"
+#include "src/api-impl-jni/defines.h"
+#include "src/api-impl-jni/generated_headers/android_atl_ATLKeyboardDialog.h"
 #include "src/backends/ui/gtk/gtk_ui.h"
-#include "src/shared/app.h"
-#include "src/slots/ui.h"
+#include "jni_calls.h"
 
-#define DEBUG(fmt, ...) android_log_printf(ANDROID_LOG_INFO, "ATLKeyboardDialog", "%s:%d: " fmt, __func__, __LINE__, ##__VA_ARGS__)
+#define OSK_NAME      "sm.puri.OSK0"
+#define OSK_PATH      "/sm/puri/OSK0"
+#define OSK_INTERFACE "sm.puri.OSK0"
 
-static GDBusNodeInfo *introspection_data = NULL;
-static GDBusConnection *dbus_connection = NULL;
-static gboolean visible = TRUE;
-static GtkWidget *osk_window = NULL;
+static const char osk_xml[] =
+	"<node>"
+	"<interface name='" OSK_INTERFACE "'>"
+	"<method name='SetVisible'><arg type='b' name='visible' direction='in'/></method>"
+	"<property name='Visible' type='b' access='read'/>"
+	"</interface>"
+	"</node>";
 
-static void emit_property_changed(GDBusConnection *connection)
+static GtkWindow *keyboard;
+static bool presented;      // Java's wish
+static bool visible = true; // the shell's and the input method's
+static GDBusConnection *session;
+
+static void update(void)
 {
-	GVariantBuilder builder;
-
-	g_variant_builder_init(&builder, G_VARIANT_TYPE_ARRAY);
-	g_variant_builder_add(&builder, "{sv}", "Visible", g_variant_new_boolean(visible));
-
-	g_dbus_connection_emit_signal(connection,
-	                              NULL,
-	                              "/sm/puri/OSK0",
-	                              "org.freedesktop.DBus.Properties",
-	                              "PropertiesChanged",
-	                              g_variant_new("(sa{sv}as)", "sm.puri.OSK0", &builder, NULL), NULL);
-
-	g_variant_builder_clear(&builder);
+	if (!keyboard)
+		return;
+	if (presented && visible)
+		gtk_window_present(keyboard);
+	else
+		gtk_widget_set_visible(GTK_WIDGET(keyboard), FALSE);
 }
 
-/* Used in IMS. */
+// src/api-impl-jni/android_inputmethodservice_InputMethodService.c calls it too
 void atlosk_set_visible(gboolean new_visible)
 {
+	if (visible == !!new_visible)
+		return;
 	visible = new_visible;
-
-	if (osk_window) {
-		gtk_widget_set_visible(osk_window, visible);
-		if (dbus_connection)
-			emit_property_changed(dbus_connection);
-	}
+	update();
+	if (!session)
+		return;
+	GVariantBuilder changed;
+	g_variant_builder_init(&changed, G_VARIANT_TYPE("a{sv}"));
+	g_variant_builder_add(&changed, "{sv}", "Visible", g_variant_new_boolean(visible));
+	g_dbus_connection_emit_signal(session, NULL, OSK_PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+	                              g_variant_new("(sa{sv}as)", OSK_INTERFACE, &changed, NULL), NULL);
 }
 
-static void handle_method_call(GDBusConnection *connection,
-                               const gchar *sender,
-                               const gchar *object_path,
-                               const gchar *interface_name,
-                               const gchar *method_name,
-                               GVariant *parameters,
-                               GDBusMethodInvocation *invocation,
-                               gpointer user_data)
+static void on_method(GDBusConnection *connection, const char *sender, const char *path, const char *interface, const char *method,
+                      GVariant *parameters, GDBusMethodInvocation *invocation, gpointer data)
 {
-	if (g_strcmp0(method_name, "SetVisible") == 0) {
-		gboolean new_visible;
-
-		g_variant_get(parameters, "(b)", &new_visible);
-		atlosk_set_visible(new_visible);
-		g_dbus_method_invocation_return_value(invocation, NULL);
-	}
+	gboolean wanted;
+	g_variant_get(parameters, "(b)", &wanted); // SetVisible is the only method GDBus lets through
+	atlosk_set_visible(wanted);
+	g_dbus_method_invocation_return_value(invocation, NULL);
 }
 
-static GVariant *handle_get_property(GDBusConnection *connection,
-                                     const gchar *sender,
-                                     const gchar *object_path,
-                                     const gchar *interface_name,
-                                     const gchar *property_name,
-                                     GError **error,
-                                     gpointer user_data)
+static GVariant *on_get_property(GDBusConnection *connection, const char *sender, const char *path, const char *interface, const char *property,
+                                 GError **error, gpointer data)
 {
-	if (g_strcmp0(property_name, "Visible") == 0) {
-		return g_variant_new_boolean(visible);
-	}
-
-	return NULL;
+	return g_variant_new_boolean(visible);
 }
 
-static const GDBusInterfaceVTable interface_vtable = {
-	handle_method_call,
-	handle_get_property,
-	NULL,
-};
-
-static void on_name_acquired(GDBusConnection *connection, const gchar *name, gpointer user_data)
+static void on_bus(GDBusConnection *connection, const char *name, gpointer data)
 {
-	DEBUG("Acquired D-Bus name: %s\n", name);
-	dbus_connection = connection;
-}
-
-static int connect_osk_dbus_iface(GtkWidget *dialog)
-{
-	GDBusConnection *connection;
-	GError *error = NULL;
-	guint registration_id;
-	guint owner_id;
-
-	owner_id = g_bus_own_name(G_BUS_TYPE_SESSION,
-	                          "sm.puri.OSK0",
-	                          G_BUS_NAME_OWNER_FLAGS_REPLACE,
-	                          NULL,
-	                          on_name_acquired,
-	                          NULL, NULL, NULL);
-
-	if (owner_id == 0) {
-		g_printerr("OSK: Error: Could not acquire D-Bus name\n");
-		return 1;
-	}
-
-	/* https://world.pages.gitlab.gnome.org/Phosh/phosh/phosh-dbus-sm.puri.OSK0.html */
-	const gchar introspection_xml[] =
-	    "<node>"
-	    "  <interface name='sm.puri.OSK0'>"
-	    "    <method name='SetVisible'>"
-	    "      <arg type='b' name='visible' direction='in'/>"
-	    "    </method>"
-	    "    <property name='Visible' type='b' access='read'/>"
-	    "  </interface>"
-	    "</node>";
-
-	introspection_data = g_dbus_node_info_new_for_xml(introspection_xml, &error);
-	if (!introspection_data) {
-		g_printerr("OSK: Failed to parse introspection XML: %s\n", error->message);
-		g_error_free(error);
-		return 1;
-	}
-
-	connection = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, &error);
-	if (!connection) {
-		g_printerr("OSK: Failed to connect to D-Bus: %s\n", error->message);
-		g_error_free(error);
-		return 1;
-	}
-
-	registration_id = g_dbus_connection_register_object(connection,
-	                                                    "/sm/puri/OSK0",
-	                                                    introspection_data->interfaces[0],
-	                                                    &interface_vtable,
-	                                                    NULL, NULL, &error);
-	if (!registration_id) {
-		g_printerr("OSK: Failed to register object: %s\n", error->message);
-		g_error_free(error);
-		return 1;
-	}
-
-	osk_window = dialog;
-
-	return 0;
+	static const GDBusInterfaceVTable vtable = {.method_call = on_method, .get_property = on_get_property};
+	GDBusNodeInfo *node = g_dbus_node_info_new_for_xml(osk_xml, NULL);
+	if (g_dbus_connection_register_object(connection, OSK_PATH, node->interfaces[0], &vtable, NULL, NULL, NULL))
+		session = g_object_ref(connection);
+	g_dbus_node_info_unref(node);
 }
 
 JNIEXPORT jlong JNICALL Java_android_atl_ATLKeyboardDialog_nativeInit(JNIEnv *env, jobject this)
 {
-	jobject java_window = jc_get_Dialog_window(env, this);
-	jobject decor = jc_get_Window_decorView(env, java_window);
-	GtkWidget *decor_widget = _PTR(jc_get_View_widget(env, decor));
+	jobject window = jc_get_Dialog_window(env, this);
+	jobject decor = jc_get_Window_decorView(env, window);
+	GtkWidget *root = gtk_widget_get_parent(GTK_WIDGET(_PTR(jc_get_View_widget(env, decor))));
 	(*env)->DeleteLocalRef(env, decor);
-	(*env)->DeleteLocalRef(env, java_window);
+	(*env)->DeleteLocalRef(env, window);
 
-	GtkWidget *dialog = gtk_window_new();
-	GtkWindow *window = GTK_WINDOW(dialog);
-	gtk_window_set_child(window, gtk_widget_get_parent(decor_widget)); // the decor's wrapper
-	input_attach_window(window);
-
-	gtk_layer_init_for_window(window);
-	gtk_layer_auto_exclusive_zone_enable(window);
-	gtk_layer_set_namespace(window, "osk");
-	gtk_layer_set_exclusive_zone(window, 200);
-
-	static const gboolean anchors[] = {TRUE, TRUE, FALSE, TRUE};
-	for (int i = 0; i < GTK_LAYER_SHELL_EDGE_ENTRY_NUMBER; i++)
-		gtk_layer_set_anchor(window, i, anchors[i]);
-
-	connect_osk_dbus_iface(dialog);
-
-	return _INTPTR(dialog);
+	keyboard = GTK_WINDOW(gtk_window_new());
+	gtk_window_set_child(keyboard, root);
+	input_attach_window(keyboard);
+	if (gtk_layer_is_supported()) {
+		gtk_layer_init_for_window(keyboard);
+		gtk_layer_set_namespace(keyboard, "osk");
+		gtk_layer_set_layer(keyboard, GTK_LAYER_SHELL_LAYER_TOP);
+		gtk_layer_set_anchor(keyboard, GTK_LAYER_SHELL_EDGE_LEFT, TRUE);
+		gtk_layer_set_anchor(keyboard, GTK_LAYER_SHELL_EDGE_RIGHT, TRUE);
+		gtk_layer_set_anchor(keyboard, GTK_LAYER_SHELL_EDGE_BOTTOM, TRUE);
+		gtk_layer_auto_exclusive_zone_enable(keyboard);
+	}
+	static guint name;
+	if (!name)
+		name = g_bus_own_name(G_BUS_TYPE_SESSION, OSK_NAME, G_BUS_NAME_OWNER_FLAGS_NONE, on_bus, NULL, NULL, NULL, NULL);
+	return _INTPTR(keyboard);
 }
 
 JNIEXPORT void JNICALL Java_android_atl_ATLKeyboardDialog_nativePresent(JNIEnv *env, jobject this, jlong window)
 {
-	gtk_window_present(GTK_WINDOW(_PTR(window)));
+	presented = true;
+	update();
 }
 
 JNIEXPORT void JNICALL Java_android_atl_ATLKeyboardDialog_nativeHide(JNIEnv *env, jobject this, jlong window)
 {
-	gtk_widget_set_visible(GTK_WIDGET(_PTR(window)), FALSE);
+	presented = false;
+	update();
 }

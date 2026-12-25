@@ -6955,6 +6955,8 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 		final Drawable fg = mForegroundInfo != null ? mForegroundInfo.mDrawable : null;
 		if (fg != null && isVisible != fg.isVisible())
 			fg.setVisible(isVisible, false);
+		if (mAttachInfo != null && mAttachInfo.mWindow != null)
+			mAttachInfo.mWindow.viewVisibilityChanged(this);
 	}
 
 	public ViewTreeObserver getViewTreeObserver() {

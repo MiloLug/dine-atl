@@ -39,8 +39,90 @@ extern "C" {
 #define android_view_Window_FEATURE_MAX 13L
 #undef android_view_Window_DEFAULT_FEATURES
 #define android_view_Window_DEFAULT_FEATURES 65L
+#undef android_view_Window_ID_ANDROID_CONTENT
+#define android_view_Window_ID_ANDROID_CONTENT 16908290L
 #undef android_view_Window_CUSTOM_TITLE_COMPATIBLE_FEATURES
 #define android_view_Window_CUSTOM_TITLE_COMPATIBLE_FEATURES 13505L
+/*
+ * Class:     android_view_Window
+ * Method:    atlFrame
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_view_Window_atlFrame
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_view_Window
+ * Method:    clear_background
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_view_Window_clear_1background
+  (JNIEnv *, jobject, jlong);
+
+/*
+ * Class:     android_view_Window
+ * Method:    set_title
+ * Signature: (Ljava/lang/String;)V
+ */
+JNIEXPORT void JNICALL Java_android_view_Window_set_1title
+  (JNIEnv *, jobject, jstring);
+
+/*
+ * Class:     android_view_Window
+ * Method:    take_input_queue
+ * Signature: (JLandroid/view/InputQueue/Callback;Landroid/view/InputQueue;)V
+ */
+JNIEXPORT void JNICALL Java_android_view_Window_take_1input_1queue
+  (JNIEnv *, jobject, jlong, jobject, jobject);
+
+/*
+ * Class:     android_view_Window
+ * Method:    get_insets
+ * Signature: (JIIII)[I
+ */
+JNIEXPORT jintArray JNICALL Java_android_view_Window_get_1insets
+  (JNIEnv *, jobject, jlong, jint, jint, jint, jint);
+
+/*
+ * Class:     android_view_Window
+ * Method:    set_exclusion_rects
+ * Signature: (J[I)V
+ */
+JNIEXPORT void JNICALL Java_android_view_Window_set_1exclusion_1rects
+  (JNIEnv *, jobject, jlong, jintArray);
+
+/*
+ * Class:     android_view_Window
+ * Method:    set_frame
+ * Signature: (JZIZZZZZI)V
+ */
+JNIEXPORT void JNICALL Java_android_view_Window_set_1frame
+  (JNIEnv *, jobject, jlong, jboolean, jint, jboolean, jboolean, jboolean, jboolean, jboolean, jint);
+
+/*
+ * Class:     android_view_Window
+ * Method:    set_keep_screen_on
+ * Signature: (JZ)V
+ */
+JNIEXPORT void JNICALL Java_android_view_Window_set_1keep_1screen_1on
+  (JNIEnv *, jobject, jlong, jboolean);
+
+/*
+ * Class:     android_view_Window
+ * Method:    set_screen_brightness
+ * Signature: (JF)V
+ */
+JNIEXPORT void JNICALL Java_android_view_Window_set_1screen_1brightness
+  (JNIEnv *, jobject, jlong, jfloat);
+
+/*
+ * Class:     android_view_Window
+ * Method:    set_soft_input
+ * Signature: (JII)V
+ */
+JNIEXPORT void JNICALL Java_android_view_Window_set_1soft_1input
+  (JNIEnv *, jobject, jlong, jint, jint);
+
 /*
  * Class:     android_view_Window
  * Method:    nativeAddSubwindow
@@ -48,6 +130,14 @@ extern "C" {
  */
 JNIEXPORT jlong JNICALL Java_android_view_Window_nativeAddSubwindow
   (JNIEnv *, jobject, jobject, jlong, jobject);
+
+/*
+ * Class:     android_view_Window
+ * Method:    nativeFreeSubwindow
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_android_view_Window_nativeFreeSubwindow
+  (JNIEnv *, jclass, jlong);
 
 /*
  * Class:     android_view_Window
@@ -75,14 +165,6 @@ JNIEXPORT jboolean JNICALL Java_android_view_Window_nativeHideSubwindow
 
 /*
  * Class:     android_view_Window
- * Method:    nativeFreeSubwindow
- * Signature: (J)V
- */
-JNIEXPORT void JNICALL Java_android_view_Window_nativeFreeSubwindow
-  (JNIEnv *, jclass, jlong);
-
-/*
- * Class:     android_view_Window
  * Method:    nativeKeyWindow
  * Signature: (Landroid/content/Context;)Landroid/view/Window;
  */
@@ -91,91 +173,11 @@ JNIEXPORT jobject JNICALL Java_android_view_Window_nativeKeyWindow
 
 /*
  * Class:     android_view_Window
- * Method:    atlFrame
- * Signature: (J)V
- */
-JNIEXPORT void JNICALL Java_android_view_Window_atlFrame
-  (JNIEnv *, jclass, jlong);
-
-/*
- * Class:     android_view_Window
- * Method:    set_title
- * Signature: (Ljava/lang/String;)V
- */
-JNIEXPORT void JNICALL Java_android_view_Window_set_1title
-  (JNIEnv *, jobject, jstring);
-
-/*
- * Class:     android_view_Window
- * Method:    take_input_queue
- * Signature: (JLandroid/view/InputQueue/Callback;Landroid/view/InputQueue;)V
- */
-JNIEXPORT void JNICALL Java_android_view_Window_take_1input_1queue
-  (JNIEnv *, jobject, jlong, jobject, jobject);
-
-/*
- * Class:     android_view_Window
  * Method:    set_layout
  * Signature: (JIIIIIIIIF)V
  */
 JNIEXPORT void JNICALL Java_android_view_Window_set_1layout
   (JNIEnv *, jobject, jlong, jint, jint, jint, jint, jint, jint, jint, jint, jfloat);
-
-/*
- * Class:     android_view_Window
- * Method:    clear_background
- * Signature: (J)V
- */
-JNIEXPORT void JNICALL Java_android_view_Window_clear_1background
-  (JNIEnv *, jobject, jlong);
-
-/*
- * Class:     android_view_Window
- * Method:    set_frame
- * Signature: (JZIZZZZZI)V
- */
-JNIEXPORT void JNICALL Java_android_view_Window_set_1frame
-  (JNIEnv *, jobject, jlong, jboolean, jint, jboolean, jboolean, jboolean, jboolean, jboolean, jint);
-
-/*
- * Class:     android_view_Window
- * Method:    set_keep_screen_on
- * Signature: (JZ)V
- */
-JNIEXPORT void JNICALL Java_android_view_Window_set_1keep_1screen_1on
-  (JNIEnv *, jobject, jlong, jboolean);
-
-/*
- * Class:     android_view_Window
- * Method:    set_exclusion_rects
- * Signature: (J[I)V
- */
-JNIEXPORT void JNICALL Java_android_view_Window_set_1exclusion_1rects
-  (JNIEnv *, jobject, jlong, jintArray);
-
-/*
- * Class:     android_view_Window
- * Method:    get_insets
- * Signature: (JIIII)[I
- */
-JNIEXPORT jintArray JNICALL Java_android_view_Window_get_1insets
-  (JNIEnv *, jobject, jlong, jint, jint, jint, jint);
-
-/*
- * Class:     android_view_Window
- * Method:    set_soft_input
- * Signature: (JII)V
- */
-JNIEXPORT void JNICALL Java_android_view_Window_set_1soft_1input
-  (JNIEnv *, jobject, jlong, jint, jint);
-
-/*
- * Class:     android_view_Window
- * Method:    set_screen_brightness
- * Signature: (JF)V
- */
-JNIEXPORT void JNICALL Java_android_view_Window_set_1screen_1brightness
-  (JNIEnv *, jobject, jlong, jfloat);
 
 #ifdef __cplusplus
 }

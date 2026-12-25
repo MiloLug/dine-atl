@@ -4,6 +4,10 @@
 #include <gtk/gtk.h>
 
 struct atl_app;
+struct atl_ref;
+struct ui_frame;
+struct ui_view;
+struct ui_view_traits;
 struct ui_window;
 
 extern struct atl_app *host_app; // the gtk host's one app (main.c)
@@ -15,11 +19,15 @@ void window_attach_stack(GtkWindow *window, GtkWidget *stack);
 /* The root wrapper a DOWN at x, y in the window's content goes to: a window over the activity, or
  * the shown activity's; NULL: none. */
 GtkWidget *window_touch_root(GtkWindow *window, double x, double y);
+/* The style of the title bar's "ATL-title-bar" class for a frame with a color; g_free it. */
+char *title_bar_css(const struct ui_frame *frame);
 /* toast.c: the toast's label back on top of the windows ui_window_set_roots added */
 void toast_raise(GtkOverlay *overlay);
 /* A DOWN (its first pointer in the window's content): ACTION_OUTSIDE to the windows above its root that watch. */
 struct atl_touch;
 void window_touch_outside(GtkWindow *window, const struct atl_touch *down);
+/* A node GTK measures and draws: inner, the handle, in a new wrapper (text.c). */
+struct ui_view *toolkit_node_new(GtkWidget *inner, struct atl_ref *view_ref, const struct ui_view_traits *traits);
 /* A text node's label, next to its compound drawables in a box; NULL on other handles. */
 GtkLabel *text_get_label(GtkWidget *handle);
 /* The box with a text node's label; handle: the node's handle holding it, NULL when it is the box. */
@@ -40,6 +48,8 @@ void input_return_native(GtkWidget *widget);
 /* A root wrapper left the window or stopped being shown: a gesture on it ends with a CANCEL, as
  * Android's does for a window that is removed or hidden. */
 void input_root_gone(GtkWidget *root);
+/* An event of the window in its content's space, px; false: outside it, as on the title bar. */
+bool input_content_point(GtkWindow *window, GdkEvent *event, double *x, double *y);
 /* One pointer's event, what on_pointer_event reads from a GdkEvent: sequence is its handle (NULL:
  * the mouse), x and y px in native's space. The gtk debug agent feeds it with made-up handles, as GTK 4
  * has no public GdkEvent constructor. True when the gesture is Java's (the first DOWN was taken). */

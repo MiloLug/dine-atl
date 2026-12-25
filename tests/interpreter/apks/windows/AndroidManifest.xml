@@ -23,6 +23,8 @@
 		<activity android:name=".PanScrollActivity" android:windowSoftInputMode="adjustPan"/>
 		<activity android:name=".ResizePlainActivity" android:windowSoftInputMode="adjustResize"/>
 		<activity android:name=".UnspecifiedPlainActivity"/>
+		<activity android:name=".ModesActivity"/>
+		<activity android:name=".DialogModesActivity"/>
 		<activity android:name=".PanTopActivity" android:windowSoftInputMode="adjustPan"/>
 		<activity android:name=".DialogPanActivity"/>
 		<activity android:name=".DialogResizeActivity"/>
