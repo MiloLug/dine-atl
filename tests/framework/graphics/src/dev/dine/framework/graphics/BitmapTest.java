@@ -7,6 +7,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Picture;
 import android.graphics.drawable.BitmapDrawable;
+import android.util.Base64;
 import android.util.DisplayMetrics;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
@@ -25,6 +26,17 @@ public class BitmapTest extends android.test.InstrumentationTestCase {
 		assertEquals(64, bitmap.getWidth());
 		assertEquals(64, bitmap.getHeight());
 		assertEquals(Bitmap.Config.ARGB_8888, bitmap.getConfig());
+	}
+
+	public void testDecodesWebP() {
+		byte[] webp = Base64.decode("UklGRiAAAABXRUJQVlA4TBMAAAAvAQAAEA8Q+z//D/yPChWI6H8AAA==", Base64.DEFAULT); // red, half transparent blue
+		Bitmap bitmap = BitmapFactory.decodeByteArray(webp, 0, webp.length);
+		assertNotNull(bitmap);
+		assertEquals(2, bitmap.getWidth());
+		assertEquals(1, bitmap.getHeight());
+		assertEquals(0xffff0000, bitmap.getPixel(0, 0));
+		assertEquals(0x800000ff, bitmap.getPixel(1, 0));
+		assertNull(BitmapFactory.decodeByteArray(webp, 0, webp.length / 2));
 	}
 
 	public void testCopyKeepsTheSize() {

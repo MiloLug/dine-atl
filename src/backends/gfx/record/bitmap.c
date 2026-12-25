@@ -1,19 +1,40 @@
 #include <png.h>
 #include <stdlib.h>
 #include <string.h>
+#include <webp/decode.h>
 
 #include "src/shared/pixels.h"
 #include "src/slots/gfx.h"
 
 #include "record.h"
 
-/* libpng reads PNGs, the only images decoded here, and writes them. */
+/* PNG and WebP are the only images decoded here; libpng writes PNGs. */
+
+static void premultiply(uint32_t *words, size_t count)
+{
+	for (size_t i = 0; i < count; i++)
+		words[i] = argb_premultiply(words[i]);
+}
+
+static uint32_t *decode_webp(const void *data, size_t size, int *width, int *height)
+{
+	if (!WebPGetInfo(data, size, width, height))
+		return NULL;
+	size_t count = (size_t)*width * *height;
+	uint32_t *words = malloc(count * sizeof(*words));
+	if (!words || !WebPDecodeBGRAInto(data, size, (uint8_t *)words, count * sizeof(*words), *width * sizeof(*words))) {
+		free(words);
+		return NULL;
+	}
+	premultiply(words, count);
+	return words;
+}
 
 uint32_t *gfx_image_decode(const void *data, size_t size, int *width, int *height)
 {
 	png_image image = {.version = PNG_IMAGE_VERSION};
 	if (!png_image_begin_read_from_memory(&image, data, size))
-		return NULL;
+		return decode_webp(data, size, width, height);
 	image.format = PNG_FORMAT_BGRA; // a little-endian ARGB word per pixel
 	uint32_t *words = malloc(PNG_IMAGE_SIZE(image));
 	if (!png_image_finish_read(&image, NULL, words, 0, NULL)) {
@@ -21,8 +42,7 @@ uint32_t *gfx_image_decode(const void *data, size_t size, int *width, int *heigh
 		png_image_free(&image);
 		return NULL;
 	}
-	for (size_t i = 0; i < (size_t)image.width * image.height; i++)
-		words[i] = argb_premultiply(words[i]);
+	premultiply(words, (size_t)image.width * image.height);
 	*width = image.width;
 	*height = image.height;
 	return words;

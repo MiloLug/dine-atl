@@ -366,7 +366,7 @@ else
     'src/backends/gfx/record/paint.c',
     'src/backends/gfx/record/painter.c',
     'src/backends/gfx/record/text.c',
-  ), [dependency('cairo'), graphene, dependency('libpng')]]}
+  ), [dependency('cairo'), graphene, dependency('libpng'), dependency('libwebp')]]}
 endif
 
 if host == 'cli'

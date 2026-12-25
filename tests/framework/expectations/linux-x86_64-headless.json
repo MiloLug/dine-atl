@@ -77,7 +77,7 @@
   },
   "dev.dine.framework.platform.ProviderContractsTest#testThumbnailIsUpright": {
     "expect": "fail",
-    "reason": "headless decodes only PNG"
+    "reason": "headless has no JPEG decoder"
   },
   "dev.dine.framework.text.TextViewTest#testSpanTakesPx": {
     "expect": "fail",

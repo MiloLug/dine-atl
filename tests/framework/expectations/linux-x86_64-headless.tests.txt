@@ -354,6 +354,7 @@ dev.dine.framework.graphics.BitmapTest#testCopyPixelsToBuffer
 dev.dine.framework.graphics.BitmapTest#testCreateBitmapFromASource
 dev.dine.framework.graphics.BitmapTest#testCreateBitmapFromColors
 dev.dine.framework.graphics.BitmapTest#testDecodesAPngResource
+dev.dine.framework.graphics.BitmapTest#testDecodesWebP
 dev.dine.framework.graphics.BitmapTest#testDensity
 dev.dine.framework.graphics.BitmapTest#testDrawableSeesNewPixels
 dev.dine.framework.graphics.BitmapTest#testDrawingAgainKeepsWhatWasDrawn
