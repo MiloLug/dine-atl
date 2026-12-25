@@ -1,6 +1,6 @@
 /*
  * Portions Copyright (C) 2006 The Android Open Source Project
- * Licensed under the Apache License, Version 2.0 (LICENSE-APACHE-2.0.txt).
+ * Licensed under the Apache License, Version 2.0 (licensing/LICENSE-APACHE-2.0.txt).
  *
  * The natives of EGLImpl, from core/jni/com_google_android_gles_jni_EGLImpl.cpp at android-17.0.0_r2.
  */

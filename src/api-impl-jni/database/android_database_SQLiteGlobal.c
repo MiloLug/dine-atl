@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2007 The Android Open Source Project, from frameworks/base
  * core/jni/android_database_SQLiteGlobal.cpp at android-17.0.0_r2, Apache License 2.0; see
- * doc/AOSP.md.
+ * licensing/AOSP.md.
  */
 #include <limits.h>
 #include <sqlite3.h>

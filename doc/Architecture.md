@@ -68,7 +68,7 @@ Every thread an app starts is in the app's thread group, and ART hands C the app
 ## Java
 
 `src/api-impl` is one jar for all builds. Most of it is AOSP's code, unmodified or with small changes;
-`AOSP.md` lists the fork's own ports; AOSP files that came with upstream carry AOSP's header. Code of our own
+[`licensing/AOSP.md`](../licensing/AOSP.md) lists the fork's own ports; AOSP files that came with upstream carry AOSP's header. Code of our own
 stands where AOSP's would talk to a system service.
 
 An app's class loader has the framework's as its parent, so a framework class always wins over a class of that

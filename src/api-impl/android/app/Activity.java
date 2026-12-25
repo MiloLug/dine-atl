@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2006 The Android Open Source Project, from
  * core/java/android/app/Activity.java and core/java/android/app/ActivityThread.java at
- * android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md.
+ * android-security-10.0.0_r75, Apache License 2.0; see licensing/AOSP.md.
  */
 package android.app;
 

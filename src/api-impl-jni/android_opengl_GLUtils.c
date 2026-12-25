@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2007 The Android Open Source Project, from
  * core/jni/android/opengl/util.cpp at android-17.0.0_r2,
- * Apache License 2.0; see doc/AOSP.md.
+ * Apache License 2.0; see licensing/AOSP.md.
  */
 #include <GLES3/gl3.h>
 #include <stdbool.h>

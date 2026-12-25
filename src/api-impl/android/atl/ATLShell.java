@@ -1,7 +1,7 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: MIT AND Apache-2.0 */
 /* Portions Copyright (C) 2015 The Android Open Source Project, from
  * packages/apps/Browser2's and packages/apps/DocumentsUI's AndroidManifest.xml and DocumentsUI's
- * src/com/android/documentsui/picker/ActionHandler.java and base/State.java at android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md. */
+ * src/com/android/documentsui/picker/ActionHandler.java and base/State.java at android-security-10.0.0_r75, Apache License 2.0; see licensing/AOSP.md. */
 package android.atl;
 
 import android.app.Activity;

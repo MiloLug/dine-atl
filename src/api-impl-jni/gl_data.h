@@ -1,6 +1,6 @@
 /*
  * Portions Copyright (C) 2009 The Android Open Source Project
- * Licensed under the Apache License, Version 2.0 (LICENSE-APACHE-2.0.txt).
+ * Licensed under the Apache License, Version 2.0 (licensing/LICENSE-APACHE-2.0.txt).
  *
  * The argument checks of core/jni/android_opengl_GLES20.cpp and
  * core/jni/com_google_android_gles_jni_GLImpl.cpp at android-17.0.0_r2.

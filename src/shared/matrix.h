@@ -1,6 +1,6 @@
 /* Portions Copyright 2006 and 2008 The Android Open Source Project, from Skia's
  * src/core/SkMatrix.cpp and SkMath.cpp at
- * android-security-10.0.0_r75, BSD 3-Clause License (LICENSE-SKIA.txt); see doc/AOSP.md. */
+ * android-security-10.0.0_r75, BSD 3-Clause License (licensing/LICENSE-SKIA.txt); see licensing/AOSP.md. */
 #ifndef SHARED_MATRIX_H
 #define SHARED_MATRIX_H
 

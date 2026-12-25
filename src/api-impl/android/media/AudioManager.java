@@ -3,7 +3,7 @@
  * media/java/android/media/AudioManager.java, media/java/android/media/AudioSystem.java,
  * services/core/java/com/android/server/audio/AudioService.java and
  * packages/SettingsProvider/src/com/android/providers/settings/DatabaseHelper.java at
- * android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md. The rest is ATL's.
+ * android-security-10.0.0_r75, Apache License 2.0; see licensing/AOSP.md. The rest is ours, MIT.
  */
 package android.media;
 

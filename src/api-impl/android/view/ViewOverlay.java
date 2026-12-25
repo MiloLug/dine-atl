@@ -1,7 +1,7 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: MIT AND Apache-2.0
  * Portions Copyright (C) 2013 The Android Open Source Project, from core/java/android/view/ViewOverlay.java at
- * android-17.0.0_r2, Apache License 2.0; see doc/AOSP.md.
+ * android-17.0.0_r2, Apache License 2.0; see licensing/AOSP.md.
  */
 
 package android.view;

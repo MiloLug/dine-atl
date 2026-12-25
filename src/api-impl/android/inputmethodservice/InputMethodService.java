@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2007 The Android Open Source Project, from
  * core/java/android/inputmethodservice/InputMethodService.java at android-17.0.0_r2, Apache License 2.0;
- * see doc/AOSP.md.
+ * see licensing/AOSP.md.
  */
 package android.inputmethodservice;
 

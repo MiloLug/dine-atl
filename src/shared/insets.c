@@ -1,6 +1,6 @@
 /* Portions Copyright (C) 2012 The Android Open Source Project, from
  * services/core/java/com/android/server/wm/DisplayContent.java at android-security-10.0.0_r75, Apache
- * License 2.0; see doc/AOSP.md. */
+ * License 2.0; see licensing/AOSP.md. */
 #include <math.h>
 #include <pthread.h>
 #include <stdlib.h>

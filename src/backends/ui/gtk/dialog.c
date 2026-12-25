@@ -1,7 +1,7 @@
-/* SPDX-License-Identifier: MIT
+/* SPDX-License-Identifier: MIT AND Apache-2.0
  * Portions Copyright (C) 2015 The Android Open Source Project, from frameworks/base
  * core/java/com/android/internal/widget/ButtonBarLayout.java at android-security-10.0.0_r75,
- * Apache License 2.0; see doc/AOSP.md.
+ * Apache License 2.0; see licensing/AOSP.md.
  */
 #include <gtk/gtk.h>
 

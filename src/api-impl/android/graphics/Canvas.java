@@ -1,5 +1,5 @@
 /* Portions Copyright (C) 2006 The Android Open Source Project, from graphics/java/android/graphics/Canvas.java
- * and BaseCanvas.java at android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md. */
+ * and BaseCanvas.java at android-security-10.0.0_r75, Apache License 2.0; see licensing/AOSP.md. */
 package android.graphics;
 
 import android.atl.ATLCanvas;

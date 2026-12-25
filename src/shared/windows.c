@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2006 The Android Open Source Project, from
  * core/java/android/view/Gravity.java and services/core/java/com/android/server/wm/DisplayPolicy.java
- * at android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md.
+ * at android-security-10.0.0_r75, Apache License 2.0; see licensing/AOSP.md.
  */
 #include <math.h>
 #include <stdio.h>

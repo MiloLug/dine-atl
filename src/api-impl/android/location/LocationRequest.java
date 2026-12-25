@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  * From location/java/android/location/LocationRequest.java at android-security-10.0.0_r75,
- * modified for ATL: the parcel leaves out the WorkSource, as ATL's WorkSource is no Parcelable;
+ * modified for ATL: the parcel leaves out the WorkSource;
  * no @RequiresPermission.
  */
 

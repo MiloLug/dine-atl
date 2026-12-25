@@ -1,6 +1,6 @@
 /* Portions Copyright (C) 2014 The Android Open Source Project, from
  * graphics/java/android/graphics/drawable/AnimatedStateListDrawable.java at android-17.0.0_r2, Apache License 2.0;
- * see doc/AOSP.md. */
+ * see licensing/AOSP.md. */
 
 package android.graphics.drawable;
 

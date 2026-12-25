@@ -2,7 +2,7 @@
  * Portions Copyright (C) 2007 The Android Open Source Project, from frameworks/base
  * services/core/java/com/android/server/LocationManagerService.java and
  * location/java/android/location/Location.java at android-security-10.0.0_r75, Apache License 2.0;
- * see doc/AOSP.md.
+ * see licensing/AOSP.md.
  */
 #include <math.h>
 #include <pthread.h>

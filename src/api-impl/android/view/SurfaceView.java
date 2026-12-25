@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2006 The Android Open Source Project, from
  * core/java/android/view/SurfaceView.java at android-4.4.4_r2,
- * Apache License 2.0; see doc/AOSP.md.
+ * Apache License 2.0; see licensing/AOSP.md.
  */
 package android.view;
 

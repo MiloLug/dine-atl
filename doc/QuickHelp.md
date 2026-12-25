@@ -13,7 +13,7 @@ release, also one newer than the API level that ATL reports.
 - A copied file keeps AOSP's header, which also names the AOSP file and its tag, and says whether it is
   modified.
 - A file with ported parts starts with a "Portions Copyright" notice for them.
-- Each port gets a row in [`AOSP.md`](AOSP.md), whose first paragraphs have the exact rules and the command
+- Each port gets a row in [`licensing/AOSP.md`](../licensing/AOSP.md), whose first paragraphs have the exact rules and the command
   that fetches a file at a tag.
 
 ## A new framework class

@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2010 The Android Open Source Project, from
  * native/android/native_activity.cpp at android-17.0.0_r2,
- * Apache License 2.0; see doc/AOSP.md.
+ * Apache License 2.0; see licensing/AOSP.md.
  */
 #include "native_activity_commands.h"
 

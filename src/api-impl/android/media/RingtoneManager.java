@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2007 The Android Open Source Project, from
  * media/java/android/media/RingtoneManager.java at android-security-10.0.0_r75, Apache License 2.0;
- * see doc/AOSP.md. The rest is ATL's.
+ * see licensing/AOSP.md. The rest is ours, MIT.
  */
 package android.media;
 

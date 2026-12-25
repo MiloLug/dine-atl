@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2006 The Android Open Source Project, from
  * core/java/android/widget/TextView.java at android-security-10.0.0_r75, Apache License 2.0;
- * see doc/AOSP.md.
+ * see licensing/AOSP.md.
  */
 package android.widget;
 

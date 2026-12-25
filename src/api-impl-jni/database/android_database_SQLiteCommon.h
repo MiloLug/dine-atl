@@ -1,6 +1,6 @@
 /*
  * Portions Copyright (C) 2007 The Android Open Source Project, from frameworks/base
- * core/jni/android_database_SQLiteCommon.h at android-17.0.0_r2, Apache License 2.0; see doc/AOSP.md.
+ * core/jni/android_database_SQLiteCommon.h at android-17.0.0_r2, Apache License 2.0; see licensing/AOSP.md.
  */
 #ifndef ANDROID_DATABASE_SQLITE_COMMON_H
 #define ANDROID_DATABASE_SQLITE_COMMON_H

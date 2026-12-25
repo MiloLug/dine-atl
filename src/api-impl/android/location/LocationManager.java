@@ -3,7 +3,7 @@
  * location/java/android/location/LocationManager.java,
  * services/core/java/com/android/server/LocationManagerService.java and
  * services/core/java/com/android/server/location/PassiveProvider.java at
- * android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md. The rest is ATL's.
+ * android-security-10.0.0_r75, Apache License 2.0; see licensing/AOSP.md. The rest is ours, MIT.
  */
 
 package android.location;

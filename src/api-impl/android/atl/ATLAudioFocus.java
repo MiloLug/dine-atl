@@ -1,10 +1,10 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: MIT AND Apache-2.0
  *
  * Portions Copyright (C) 2013 The Android Open Source Project, from
  * services/core/java/com/android/server/audio/FocusRequester.java, MediaFocusControl.java and
  * PlaybackActivityMonitor.java at
- * android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md.
+ * android-security-10.0.0_r75, Apache License 2.0; see licensing/AOSP.md.
  */
 package android.atl;
 

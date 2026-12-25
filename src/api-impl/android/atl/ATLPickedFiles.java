@@ -1,7 +1,7 @@
 /* Portions Copyright (C) 2013 The Android Open Source Project, from
  * core/java/android/provider/DocumentsProvider.java, core/java/android/content/ContentProvider.java and
  * services/core/java/com/android/server/uri/UriGrantsManagerService.java at android-security-10.0.0_r75,
- * Apache License 2.0; see doc/AOSP.md. */
+ * Apache License 2.0; see licensing/AOSP.md. */
 package android.atl;
 
 import android.content.ContentProvider;

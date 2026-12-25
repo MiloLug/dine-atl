@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2008 The Android Open Source Project, from
  * core/jni/android_media_AudioTrack.cpp at android-security-10.0.0_r75, Apache License 2.0; see
- * doc/AOSP.md.
+ * licensing/AOSP.md.
  */
 #include <stdint.h>
 #include <stdlib.h>

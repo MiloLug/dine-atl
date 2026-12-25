@@ -1,7 +1,7 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: MIT AND Apache-2.0 */
 /* Portions Copyright (C) 2006, 2008 and 2010 The Android Open Source Project, from frameworks/av
  * media/libmedia/mediaplayer.cpp, media/libmediaplayerservice/MediaPlayerService.cpp and
- * nuplayer/NuPlayerDriver.cpp at android-16.0.0_r4, Apache License 2.0; see doc/AOSP.md. */
+ * nuplayer/NuPlayerDriver.cpp at android-16.0.0_r4, Apache License 2.0; see licensing/AOSP.md. */
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>

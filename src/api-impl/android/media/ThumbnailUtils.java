@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2009 The Android Open Source Project, from
  * media/java/android/media/ThumbnailUtils.java
- * at android-17.0.0_r2, Apache License 2.0; see doc/AOSP.md.
+ * at android-17.0.0_r2, Apache License 2.0; see licensing/AOSP.md.
  */
 package android.media;
 

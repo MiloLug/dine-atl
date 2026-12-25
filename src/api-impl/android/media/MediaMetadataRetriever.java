@@ -2,7 +2,7 @@
  * Portions Copyright (C) 2008 The Android Open Source Project, from
  * media/java/android/media/MediaMetadataRetriever.java and
  * media/jni/android_media_MediaMetadataRetriever.cpp at android-16.0.0_r4, Apache License 2.0; see
- * doc/AOSP.md.
+ * licensing/AOSP.md.
  */
 package android.media;
 

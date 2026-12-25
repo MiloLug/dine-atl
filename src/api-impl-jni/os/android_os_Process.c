@@ -1,5 +1,5 @@
 /* Portions Copyright (C) 2006 The Android Open Source Project, from core/jni/android_util_Process.cpp at
- * android-17.0.0_r2, Apache License 2.0; see doc/AOSP.md. */
+ * android-17.0.0_r2, Apache License 2.0; see licensing/AOSP.md. */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>

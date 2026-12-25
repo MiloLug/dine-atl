@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  * From core/java/android/text/InputType.java at android-security-10.0.0_r75;
- * see doc/AOSP.md.
+ * see licensing/AOSP.md.
  */
 
 package android.text;

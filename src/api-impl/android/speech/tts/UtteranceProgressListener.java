@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2011 The Android Open Source Project, Apache License 2.0; see doc/AOSP.md.
+ * Copyright (C) 2011 The Android Open Source Project, Apache License 2.0; see licensing/AOSP.md.
  * From core/java/android/speech/tts/UtteranceProgressListener.java at android-11.0.0_r48, unmodified.
  */
 

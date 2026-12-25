@@ -1,7 +1,7 @@
 /* Portions Copyright (C) 2009 The Android Open Source Project, from
  * services/core/java/com/android/server/accounts/AccountManagerService.java, AccountAuthenticatorCache.java and
  * core/java/android/content/pm/RegisteredServicesCache.java at android-security-10.0.0_r75, Apache License 2.0;
- * see doc/AOSP.md. */
+ * see licensing/AOSP.md. */
 package android.atl;
 
 import android.accounts.Account;

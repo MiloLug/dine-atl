@@ -1,5 +1,5 @@
 /* Portions Copyright 2018 Google Inc., from Skia's src/opts/SkRasterPipeline_opts.h at
- * android-security-10.0.0_r75, BSD 3-Clause License (LICENSE-SKIA.txt); see doc/AOSP.md. */
+ * android-security-10.0.0_r75, BSD 3-Clause License (licensing/LICENSE-SKIA.txt); see licensing/AOSP.md. */
 #include <math.h>
 #include <stddef.h>
 #include <stdlib.h>

@@ -1,6 +1,6 @@
 /* Portions Copyright 2006 The Android Open Source Project, Copyright 2012 Google Inc., from
  * Skia's src/core/SkPath.cpp and SkRRect.cpp at android-security-10.0.0_r75, BSD
- * 3-Clause License (LICENSE-SKIA.txt); see doc/AOSP.md. */
+ * 3-Clause License (licensing/LICENSE-SKIA.txt); see licensing/AOSP.md. */
 #include <graphene.h>
 #include <math.h>
 #include <stdlib.h>

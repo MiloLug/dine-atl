@@ -1,7 +1,7 @@
 # AOSP code in this fork
 
 Code ported from AOSP, mostly its `platform/frameworks/base`, stays under AOSP's Apache License 2.0
-(`LICENSE-APACHE-2.0.txt`), next to ATL's GPLv3 (`LICENSE.txt`). This file lists what this fork
+(`LICENSE-APACHE-2.0.txt`), next to the fork's own MIT license (`../LICENSE`). This file lists what this fork
 ports and where it came from, for the notices a distribution must carry; `NOTICE-AOSP.txt` is the
 attribution notice of frameworks/base's NOTICE file that the license's section 4(d) asks a
 distribution to carry. Parts from Skia (`external/skia`) are under its BSD license, `LICENSE-SKIA.txt`.
@@ -124,7 +124,10 @@ name another project.
 | `location/Location.java` | `location/java/android/location/Location.java` | the whole file; no `Bundle.setDefusable` on the parcelled extras; `readBundle`'s `ReflectiveOperationException` rethrown as `BadParcelableException` |
 | `location/LocationListener.java` | `location/java/android/location/LocationListener.java` | the whole file; `onStatusChanged`, `onProviderEnabled` and `onProviderDisabled` are default methods that do nothing, as in API 30 |
 | `location/Criteria.java`, `location/LocationProvider.java` | the same files in `location/java/android/location/` | the whole files |
-| `location/LocationRequest.java` | `location/java/android/location/LocationRequest.java` | the whole file; the parcel leaves out the `WorkSource` (ATL's is no `Parcelable`); no `@RequiresPermission` |
+| `location/LocationRequest.java` | `location/java/android/location/LocationRequest.java` | the whole file; the parcel leaves out the `WorkSource`; no `@RequiresPermission` |
+| `os/WorkSource.java` | `core/java/android/os/WorkSource.java` at `android-17.0.0_r2` | the whole file; no proto dumps. AOSP's has no license header either |
+| `res/fonts.xml` (under the repo root) | `data/fonts/fonts.xml` at `android-6.0.0_r1` | the whole file, unchanged; AOSP's has no license header either |
+| `res/framework-res/` (under the repo root) | `core/res/` | AOSP's resources; the files changed or taken from another release have their own rows. `res/framework-res/NOTICE` is its notice |
 | `src/api-impl/com/android/internal/location/ProviderProperties.java` | `location/java/com/android/internal/location/ProviderProperties.java` | the whole file |
 | `util/TimeUtils.java` | `core/java/android/util/TimeUtils.java` | `formatDuration(long, StringBuilder)` only, with its helpers and constants |
 | `util/ReflectiveProperty.java` | `core/java/android/util/ReflectiveProperty.java` | the whole file |

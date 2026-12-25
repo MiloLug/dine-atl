@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2011 The Android Open Source Project, from frameworks/base
  * core/jni/android_database_SQLiteCommon.cpp at android-17.0.0_r2, Apache License 2.0; see
- * doc/AOSP.md.
+ * licensing/AOSP.md.
  */
 #define _GNU_SOURCE // asprintf
 #include <stdio.h>

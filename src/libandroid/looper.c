@@ -1,6 +1,6 @@
 /* Portions Copyright (C) 2010 The Android Open Source Project, from system/core/libutils/Looper.cpp
  * at android-15.0.0_r36 and native/android/looper.cpp at android-security-10.0.0_r75, Apache License
- * 2.0; see doc/AOSP.md. */
+ * 2.0; see licensing/AOSP.md. */
 
 #define _GNU_SOURCE // dup3
 

@@ -2,7 +2,7 @@
  * Portions Copyright (C) 2011 The Android Open Source Project, from frameworks/base
  * core/jni/android_database_SQLiteConnection.cpp at android-security-10.0.0_r75, and
  * Copyright (C) 2007 The Android Open Source Project, from platform/external/sqlite
- * android/sqlite3_android.cpp at android-17.0.0_r2, Apache License 2.0; see doc/AOSP.md.
+ * android/sqlite3_android.cpp at android-17.0.0_r2, Apache License 2.0; see licensing/AOSP.md.
  */
 #include <stdatomic.h>
 #include <stdint.h>

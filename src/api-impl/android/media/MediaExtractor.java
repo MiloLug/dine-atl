@@ -2,7 +2,7 @@
  * Portions Copyright (C) 2012 The Android Open Source Project, from
  * media/java/android/media/MediaExtractor.java, media/jni/android_media_MediaExtractor.cpp and
  * frameworks/av media/libstagefright/NuMediaExtractor.cpp at android-16.0.0_r4, Apache License 2.0;
- * see doc/AOSP.md.
+ * see licensing/AOSP.md.
  */
 package android.media;
 

@@ -1,7 +1,7 @@
 /* Portions Copyright (C) 2015 The Android Open Source Project, from
  * packages/apps/PackageInstaller/src/com/android/packageinstaller/permission/ui/GrantPermissionsActivity.java,
  * permission/model/AppPermissionGroup.java and res/values/strings.xml at android-security-10.0.0_r75, Apache
- * License 2.0; see doc/AOSP.md. */
+ * License 2.0; see licensing/AOSP.md. */
 package android.atl;
 
 import android.app.Activity;

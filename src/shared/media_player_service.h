@@ -1,6 +1,6 @@
 /* Portions Copyright (C) 2007 The Android Open Source Project, from frameworks/av
  * media/libmedia/include/media/mediaplayer.h and system/core libutils/binder/include/utils/Errors.h
- * at android-16.0.0_r4, Apache License 2.0; see doc/AOSP.md. */
+ * at android-16.0.0_r4, Apache License 2.0; see licensing/AOSP.md. */
 #ifndef SHARED_MEDIA_PLAYER_SERVICE_H
 #define SHARED_MEDIA_PLAYER_SERVICE_H
 

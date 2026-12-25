@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  * From core/java/android/text/method/NumberKeyListener.java at android-security-10.0.0_r75,
- * modified for ATL; see doc/AOSP.md.
+ * modified for ATL; see licensing/AOSP.md.
  */
 
 package android.text.method;

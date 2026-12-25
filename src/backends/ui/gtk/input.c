@@ -1,7 +1,7 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: MIT AND Apache-2.0
  * Portions Copyright (C) 2010 The Android Open Source Project, from
- * data/keyboards/Generic.kl at android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md.
+ * data/keyboards/Generic.kl at android-security-10.0.0_r75, Apache License 2.0; see licensing/AOSP.md.
  */
 #include <gtk/gtk.h>
 

@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2006 The Android Open Source Project, from
  * media/java/android/media/MediaPlayer.java, media/jni/android_media_MediaPlayer.cpp and frameworks/av
- * media/libmedia/mediaplayer.cpp at android-16.0.0_r4, Apache License 2.0; see doc/AOSP.md.
+ * media/libmedia/mediaplayer.cpp at android-16.0.0_r4, Apache License 2.0; see licensing/AOSP.md.
  */
 package android.media;
 

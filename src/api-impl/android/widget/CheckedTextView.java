@@ -1,5 +1,5 @@
 /* Portions Copyright (C) 2007 The Android Open Source Project, from core/java/android/widget/CheckedTextView.java
- * at android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md. */
+ * at android-security-10.0.0_r75, Apache License 2.0; see licensing/AOSP.md. */
 package android.widget;
 
 import android.content.Context;

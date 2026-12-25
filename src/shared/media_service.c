@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2008 The Android Open Source Project, from frameworks/av
  * media/libaudioclient/AudioTrack.cpp and AudioTrackShared.cpp at android-security-10.0.0_r75,
- * Apache License 2.0; see doc/AOSP.md.
+ * Apache License 2.0; see licensing/AOSP.md.
  */
 #include <pthread.h>
 #include <stdlib.h>

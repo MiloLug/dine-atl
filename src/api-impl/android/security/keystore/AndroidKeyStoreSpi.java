@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2012 The Android Open Source Project, from
  * keystore/java/android/security/keystore/AndroidKeyStoreSpi.java at
- * android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md.
+ * android-security-10.0.0_r75, Apache License 2.0; see licensing/AOSP.md.
  */
 package android.security.keystore;
 

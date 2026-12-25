@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2006 The Android Open Source Project, from
  * core/java/com/android/internal/os/IResultReceiver.aidl at android-17.0.0_r2 (its generated Stub and
- * Proxy), Apache License 2.0; see doc/AOSP.md.
+ * Proxy), Apache License 2.0; see licensing/AOSP.md.
  */
 package com.android.internal.os;
 

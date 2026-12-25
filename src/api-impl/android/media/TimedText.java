@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2011 The Android Open Source Project, from
  * media/java/android/media/TimedText.java at android-16.0.0_r4, Apache License 2.0; see
- * doc/AOSP.md.
+ * licensing/AOSP.md.
  */
 package android.media;
 

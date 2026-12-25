@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2008 The Android Open Source Project, from frameworks/base
  * services/core/java/com/android/server/location/GnssLocationProvider.java at
- * android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md.
+ * android-security-10.0.0_r75, Apache License 2.0; see licensing/AOSP.md.
  */
 #import <CoreLocation/CoreLocation.h>
 #include <pthread.h>

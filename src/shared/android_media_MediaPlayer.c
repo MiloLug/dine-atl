@@ -1,7 +1,7 @@
 /*
  * Portions Copyright (C) 2007 The Android Open Source Project, from frameworks/base
  * media/jni/android_media_MediaPlayer.cpp at android-16.0.0_r4, Apache License 2.0; see
- * doc/AOSP.md.
+ * licensing/AOSP.md.
  */
 #include <pthread.h>
 #include <stdio.h>

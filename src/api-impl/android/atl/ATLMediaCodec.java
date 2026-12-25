@@ -1,6 +1,6 @@
 /* Portions Copyright (C) 2018 The Android Open Source Project, from frameworks/av
  * media/codec2/components/opus/C2SoftOpusDec.cpp at android-17.0.0_r2, Apache License 2.0; see
- * doc/AOSP.md. */
+ * licensing/AOSP.md. */
 package android.atl;
 
 import java.nio.ByteBuffer;

@@ -2,7 +2,7 @@
  * Portions Copyright (C) 2006, 2008 and 2011 The Android Open Source Project, from
  * core/jni/android/graphics/NinePatch.cpp, libs/androidfw/ResourceTypes.cpp and
  * core/jni/android/graphics/NinePatchPeeker.cpp at android-security-10.0.0_r75, Apache License 2.0;
- * see doc/AOSP.md.
+ * see licensing/AOSP.md.
  */
 #include <stdlib.h>
 #include <string.h>

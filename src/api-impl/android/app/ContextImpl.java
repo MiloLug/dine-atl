@@ -1,6 +1,6 @@
 /* Portions Copyright (C) 2006 The Android Open Source Project, from core/java/android/app/ContextImpl.java
  * and core/java/android/app/Instrumentation.java at android-security-10.0.0_r75, Apache License 2.0; see
- * doc/AOSP.md. */
+ * licensing/AOSP.md. */
 package android.app;
 
 import android.app.job.JobScheduler;

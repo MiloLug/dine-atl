@@ -1,11 +1,11 @@
 /* Portions Copyright (C) 2006 The Android Open Source Project, from core/res/AndroidManifest.xml at
- * android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md. */
+ * android-security-10.0.0_r75, Apache License 2.0; see licensing/AOSP.md. */
 package android.content.pm;
 
 import java.util.HashMap;
 
 // AOSP's platform permissions and their base protection levels: the <permission>s of
-// core/res/AndroidManifest.xml at android-security-10.0.0_r75; doc/AOSP.md has the command that
+// core/res/AndroidManifest.xml at android-security-10.0.0_r75; licensing/AOSP.md has the command that
 // wrote TABLE. ATL's framework-res lacks some of them, so it can't answer.
 final class PlatformPermissions {
 	private PlatformPermissions() {}

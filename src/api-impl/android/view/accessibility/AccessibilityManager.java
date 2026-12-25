@@ -1,8 +1,8 @@
 /*
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: MIT AND Apache-2.0
  * Portions Copyright (C) 2009 The Android Open Source Project, from
  * core/java/android/view/accessibility/AccessibilityManager.java at android-security-10.0.0_r75, Apache License 2.0; see
- * doc/AOSP.md.
+ * licensing/AOSP.md.
  */
 
 package android.view.accessibility;

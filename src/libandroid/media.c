@@ -1,6 +1,6 @@
 /* Portions Copyright (C) 2014 The Android Open Source Project, from frameworks/av
  * media/ndk/include/media/NdkMedia{Error,Format,Codec,Extractor}.h at android-17.0.0_r2, Apache
- * License 2.0; see doc/AOSP.md. */
+ * License 2.0; see licensing/AOSP.md. */
 
 /* No codec is behind these: nothing makes an object, so NULL is all an app can pass
  * (:=general-todo::ATL-388=:). */

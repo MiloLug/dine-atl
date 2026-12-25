@@ -2,7 +2,7 @@
  * Portions Copyright (C) 2015 The Android Open Source Project, from
  * keystore/java/android/security/keystore/AndroidKeyStoreCipherSpiBase.java,
  * AndroidKeyStoreUnauthenticatedAESCipherSpi.java and AndroidKeyStoreAuthenticatedAESCipherSpi.java
- * at android-security-10.0.0_r75; the rest is ATL's.
+ * at android-security-10.0.0_r75; the rest is ours, MIT.
  */
 
 package android.security.keystore;
