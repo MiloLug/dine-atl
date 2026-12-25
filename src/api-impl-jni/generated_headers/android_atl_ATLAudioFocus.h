@@ -9,8 +9,6 @@ extern "C" {
 #endif
 #undef android_atl_ATLAudioFocus_MAX_STACK_SIZE
 #define android_atl_ATLAudioFocus_MAX_STACK_SIZE 100L
-#undef android_atl_ATLAudioFocus_DUCKING_IN_APP_SDK_LEVEL
-#define android_atl_ATLAudioFocus_DUCKING_IN_APP_SDK_LEVEL 25L
 #undef android_atl_ATLAudioFocus_DUCK_FACTOR
 #define android_atl_ATLAudioFocus_DUCK_FACTOR 0.2f
 #undef android_atl_ATLAudioFocus_HOST_BEGAN
@@ -25,12 +23,8 @@ extern "C" {
 #define android_atl_ATLAudioFocus_SESSION_TAKE 1L
 #undef android_atl_ATLAudioFocus_SESSION_DUCK
 #define android_atl_ATLAudioFocus_SESSION_DUCK 2L
-#undef android_atl_ATLAudioFocus_SESSION_UNSENT
-#define android_atl_ATLAudioFocus_SESSION_UNSENT -1L
-#undef android_atl_ATLAudioFocus_TAKE_TAKEN
-#define android_atl_ATLAudioFocus_TAKE_TAKEN 1L
-#undef android_atl_ATLAudioFocus_TAKE_NONE
-#define android_atl_ATLAudioFocus_TAKE_NONE 2L
+#undef android_atl_ATLAudioFocus_TAKEN
+#define android_atl_ATLAudioFocus_TAKEN 1L
 /*
  * Class:     android_atl_ATLAudioFocus
  * Method:    nativeJoin

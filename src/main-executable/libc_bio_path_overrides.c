@@ -1,135 +1,61 @@
-#include <stdbool.h>
-#include <stdio.h>
-#include <stdlib.h>
+/* SPDX-License-Identifier: MIT */
+#include <fontconfig/fontconfig.h>
+#include <pthread.h>
 #include <string.h>
 #include <unistd.h>
 
-#include <fontconfig/fontconfig.h>
-#include <glib.h>
+#include "src/backends/ui/gtk/gtk_ui.h"
+#include "src/shared/app.h"
 
-/* helpers */
-static bool starts_with(const char *string, const char *substring)
+#include "libc_bio_path_overrides.h"
+
+#define SYSTEM_FONTS "/system/fonts/"
+#define SHARED_STORAGE "/storage/emulated/0/"
+
+static FcFontSet *host_fonts; // read only once listed
+
+static void list_fonts(void)
 {
-	return !strncmp(string, substring, strlen(substring));
+	FcConfig *config = FcInitLoadConfigAndFonts(); // of its own: GTK's threads use the default one
+	FcPattern *any = FcPatternCreate();
+	FcObjectSet *file = FcObjectSetBuild(FC_FILE, NULL);
+	host_fonts = FcFontList(config, any, file);
+	FcObjectSetDestroy(file);
+	FcPatternDestroy(any);
+	FcConfigDestroy(config);
 }
 
-static bool ends_with(const char *str, const char *suffix)
+static const char *host_font(const char *name)
 {
-	if (!str || !suffix)
-		return 0;
-
-	size_t str_len = strlen(str);
-	size_t suffix_len = strlen(suffix);
-	if (suffix_len > str_len)
-		return 0;
-	return (strcmp(str + (str_len - suffix_len), suffix) == 0);
-}
-
-static bool file_exists(char *path)
-{
-	return (!access(path, F_OK));
-}
-
-/* use fontconfig to find a font */
-static char *get_font_path(char *filename)
-{
-	int ret;
-
-	/* just load the list once on first call to this function */
-	static FcFontSet *font_set = NULL;
-	if (!font_set) {
-		ret = FcInit();
-		if (!ret)
-			return NULL;
-
-		// match all fonts
-		FcPattern *pattern = FcPatternCreate();
-		if (!pattern)
-			return NULL;
-
-		FcObjectSet *object_set = FcObjectSetBuild(FC_FILE, NULL);
-		if (!object_set) {
-			FcPatternDestroy(pattern);
-			return NULL;
-		}
-
-		// Retrieve the list of fonts
-		font_set = FcFontList(NULL, pattern, object_set);
-		if (!font_set) {
-			FcObjectSetDestroy(object_set);
-			FcPatternDestroy(pattern);
-			return NULL;
-		}
+	static pthread_once_t once = PTHREAD_ONCE_INIT;
+	pthread_once(&once, list_fonts);
+	for (int i = 0; host_fonts && i < host_fonts->nfont; i++) {
+		FcChar8 *file;
+		if (FcPatternGetString(host_fonts->fonts[i], FC_FILE, 0, &file) != FcResultMatch)
+			continue;
+		const char *slash = strrchr((const char *)file, '/');
+		if (slash && !strcmp(slash + 1, name))
+			return (const char *)file;
 	}
-
-	for (int i = 0; i < font_set->nfont; i++) {
-		FcPattern *font = font_set->fonts[i];
-		FcChar8 *file = NULL;
-		if (FcPatternGetString(font, FC_FILE, 0, &file) == FcResultMatch && file) {
-			if (ends_with((char *)file, filename)) {
-				return (char *)file;
-			}
-		}
-	}
-
 	return NULL;
 }
 
-static char *fonts_overrides[] = {
-	"/etc/fonts.xml",
-	/* INSTALL_DATADIR will be something like /usr/local/share */
-	INSTALL_DATADIR "/atl/system/etc/fonts.xml",
-	/* Relative path when running from ./android_translation_layer/builddir */
-	"../res/fonts.xml",
-	NULL,
-};
-
-#include "../shared/app.h"
-
-extern struct atl_app *host_app;
-
-bool apply_path_overrides(char **path)
+bool libc_bio_path_override(char **path)
 {
-	bool free_path = false;
-
-	/* TODO: read the overrides from a config file */
-	/* TODO: compare with canonicalized path */
 	if (!strcmp(*path, "/system/etc/fonts.xml")) {
-		for (char **override = fonts_overrides; *override; override++) {
-			if (file_exists(*override)) {
-				*path = *override;
-				break;
-			}
-		}
+		static char system_list[] = "/etc/fonts.xml", installed[] = INSTALL_DATADIR "/atl/system/etc/fonts.xml", build_dir[] = "../res/fonts.xml";
+		*path = !access(system_list, R_OK) ? system_list : !access(installed, R_OK) ? installed : build_dir;
+		return false;
 	}
-
-	/* AOSP seems to put all the fonts in `/system/fonts`. On a standard Linux distro, the font
-	 * could be anywhere, so we need to get all the fonts fontconfig knows about and check
-	 * if the filename matches. */
-	if (starts_with(*path, "/system/fonts/")) {
-		char *font_filename = strchr(*path + 8, '/'); // after /fonts
-		char *new_path = get_font_path(font_filename);
-		if (new_path)
-			*path = new_path;
-		else
-			fprintf(stderr, "%s: !!! app trying to access a font at >%s<, but there is no >%s< in the fontconfig cache\n", __func__, *path, font_filename);
+	if (!strncmp(*path, SYSTEM_FONTS, strlen(SYSTEM_FONTS))) {
+		const char *font = host_font(*path + strlen(SYSTEM_FONTS));
+		if (font)
+			*path = (char *)font;
+		return false;
 	}
-
-	/* Some apps literally hardcode the external storage path (even with assumed userid=0). */
-	if (host_app && host_app->data_dir && starts_with(*path, "/storage/emulated/0/")) {
-		char *suffix = *path + sizeof("/storage/emulated/0");
-		char *new_path = g_strdup_printf("%s/%s", host_app->data_dir, suffix);
-
-		fprintf(stderr, "%s: !!! app trying to access >%s<, rewriting to >%s<\n", __func__, *path, new_path);
-
-		*path = new_path;
-		free_path = true;
+	if (!strncmp(*path, SHARED_STORAGE, strlen(SHARED_STORAGE)) && host_app && host_app->data_dir) {
+		*path = g_build_filename(host_app->data_dir, *path + strlen(SHARED_STORAGE), NULL);
+		return true;
 	}
-
-	if (starts_with(*path, "/system/") || starts_with(*path, "/data/")) {
-		fprintf(stderr, "%s: !!! app trying to access >%s<, which will certainly fail\n", __func__, *path);
-		fflush(stderr);
-	}
-
-	return free_path;
+	return false;
 }

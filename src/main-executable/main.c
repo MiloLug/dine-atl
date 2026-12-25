@@ -1,664 +1,683 @@
-// for dladdr
-#define _GNU_SOURCE
-
-#include <cairo-svg.h>
-#include <glib/gstdio.h>
+/* SPDX-License-Identifier: MIT */
+#include <errno.h>
 #include <gdk/wayland/gdkwayland.h>
 #include <gtk/gtk.h>
 #include <libportal/portal.h>
+#include <locale.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/prctl.h>
+#include <unistd.h>
 
-#include "../api-impl-jni/defines.h"
-#include "../api-impl-jni/util.h"
+#include "src/api-impl-jni/app/android_app_Activity.h"
+#include "src/api-impl-jni/content/android_content_Context.h"
+#include "src/api-impl-jni/defines.h"
+#include "src/api-impl-jni/util.h"
+#include "src/backends/gfx/gsk/text.h"
+#include "src/backends/host/gtk/host_gtk.h"
+#include "src/backends/ui/gtk/gtk_ui.h"
+#include "src/shared/app.h"
+#include "src/shared/host_linux.h"
+#include "src/shared/startup.h"
 #include "jni_calls.h"
-#include "../api-impl-jni/app/android_app_Activity.h"
-#include "../api-impl-jni/content/android_content_Context.h"
-#include "../shared/app.h"
-#include "../shared/host_linux.h"
-#include "../shared/startup.h"
-#include "../backends/gfx/gsk/text.h"
-#include "../backends/host/gtk/host_gtk.h"
-#include "../backends/ui/gtk/gtk_ui.h"
-#include "../slots/ui.h"
 
 #include "actions.h"
 #include "back_button.h"
 #include "libc_bio_path_overrides.h"
 
-#include <dlfcn.h>
-#include <errno.h>
-#include <libgen.h>
-#include <locale.h>
-#include <stdio.h>
-#include <sys/resource.h>
-#include <sys/stat.h>
+#define DEFAULT_ID    "com.example.demo_application"
+#define ENTRY_ICON_PX 256 // the portal takes a square icon of at most 512 px
 
-#ifndef DEFFILEMODE
-	#define DEFFILEMODE (S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IWOTH) /* 0666*/
-#endif
-
-#ifdef __x86_64__
-	#define NATIVE_ARCH "x86_64"
-#elifdef __i386__
-	#define NATIVE_ARCH "x86"
-#elifdef __aarch64__
-	#define NATIVE_ARCH "arm64-v8a"
-#elifdef __arm__
-	#define NATIVE_ARCH "armeabi-v7a"
-#else
-	#error unknown native architecture
-#endif
+void dl_parse_library_path(const char *path, char *delim);                   // bionic_translation's linker
+void libc_bio_set_apply_path_overrides_func(bool (*apply_overrides)(char **)); // bionic_translation's libc
+void remove_ongoing_notifications(void);                                     // android_app_NotificationManager.c
 
 GtkWidget *window;
-// the one app this process runs (libc_bio_path_overrides.c reads it too)
 struct atl_app *host_app;
 
-// standard Gtk Application stuff, more or less
+static struct {
+	char **apks;
+	char *activity, *instrumentation, *package, *uninstall, *uri;
+	int width, height;
+	gboolean install, install_internal, allow_fake_signature;
+	char **jvm_options, **extras;
+} options = {.width = ATL_WINDOW_WIDTH_DEFAULT, .height = ATL_WINDOW_HEIGHT_DEFAULT};
 
-gboolean app_exit(GtkWindow *self, JNIEnv *env) // TODO: do more cleanup?
+static JNIEnv *env; // NULL until the VM runs
+static int status;
+
+static gboolean set_uri(const char *name, const char *value, gpointer data, GError **error)
 {
-	activity_close_all(host_app);
-	return false;
+	g_free(options.uri);
+	options.uri = value && *value ? g_strdup(value) : NULL;
+	return TRUE;
 }
 
-void icon_override(GtkWidget *window, GList *icon_list)
-{
-	GdkSurface *window_surface = gtk_native_get_surface(GTK_NATIVE(window));
-	// set app icon as window icon; this is a noop on Wayland because there is currently no way to set a window icon on Wayland
-	gdk_toplevel_set_icon_list(GDK_TOPLEVEL(window_surface), icon_list);
-}
-
-/*
- * There is no way to get a nice clean callback for when the window is ready to be used for stuff
- * that requires non-zero dimensions, so we just check periodically
- */
-gboolean hacky_on_window_focus_changed_callback(JNIEnv *env)
-{
-	if (gtk_widget_get_width(window) != 0) {
-		activity_window_ready(host_app);
-#ifdef ATL_TEST_HOOKS
-		agent_start();
-#endif
-		return G_SOURCE_REMOVE;
-	}
-
-	return G_SOURCE_CONTINUE;
-}
-
-struct dynamic_launcher_callback_data {
-	char *desktop_file_id;
-	char *desktop_entry;
-};
-static void dynamic_launcher_ready_callback(GObject *portal, GAsyncResult *res, gpointer user_data)
-{
-	struct dynamic_launcher_callback_data *data = user_data;
-	GVariant *result = xdp_portal_dynamic_launcher_prepare_install_finish(XDP_PORTAL(portal), res, NULL);
-	if (!result) {
-		fprintf(stderr, "cancelled\n");
-		exit(0);
-	}
-	const char *token;
-	g_variant_lookup(result, "token", "s", &token);
-	GError *err = NULL;
-	xdp_portal_dynamic_launcher_install(XDP_PORTAL(portal), token, data->desktop_file_id, data->desktop_entry, &err);
-	g_free(data->desktop_file_id);
-	g_free(data->desktop_entry);
-	g_free(data);
-	if (err) {
-		fprintf(stderr, "failed to install dynamic launcher: %s\n", err->message);
-		exit(1);
-	}
-	// run update-desktop-database to add the new x-scheme-handler entries to ~/.local/share/applications/mimeinfo.cache
-	char *update_desktop_database = g_strdup_printf("update-desktop-database %s/applications", g_get_user_data_dir());
-	printf("running: `%s`\n", update_desktop_database);
-	system(update_desktop_database);
-	g_free(update_desktop_database);
-
-	exit(0);
-}
-
-static cairo_status_t cairo_write_func_gstring(void *closure, const unsigned char *data, unsigned int length)
-{
-	GString *str = closure;
-	g_string_append_len(str, (gchar *)data, length);
-	return CAIRO_STATUS_SUCCESS;
-}
-
-// this is exported by the shim bionic linker
-void dl_parse_library_path(const char *path, char *delim);
-
-struct jni_callback_data {
-	char *apk_main_activity_class;
-	char *apk_instrumentation_class;
-	uint32_t window_width;
-	uint32_t window_height;
-	gboolean install;
-	gboolean install_internal;
-	gboolean allow_fake_signature;
-	char *package;
-	char *uninstall;
-	char *prgname;
-	char **extra_jvm_options;
-	char **extra_string_keys;
+static const GOptionEntry entries[] = {
+	{"launch-activity", 'l', 0, G_OPTION_ARG_STRING, &options.activity, "Start this activity in place of the launcher's", "CLASS"},
+	{"instrument", 0, 0, G_OPTION_ARG_STRING, &options.instrumentation, "Run this Instrumentation in place of an activity", "CLASS"},
+	{"window-width", 'w', 0, G_OPTION_ARG_INT, &options.width, "The window's width", "WIDTH"},
+	{"window-height", 'h', 0, G_OPTION_ARG_INT, &options.height, "The window's height", "HEIGHT"},
+	{"install", 'i', 0, G_OPTION_ARG_NONE, &options.install, "Install the APKs with a desktop entry", NULL},
+	{"install-internal", 0, 0, G_OPTION_ARG_NONE, &options.install_internal, "Install the APKs without a desktop entry", NULL},
+	{"allow-fake-signature", 0, 0, G_OPTION_ARG_NONE, &options.allow_fake_signature, "With an install: grant the package's fake signature", NULL},
+	{"package", 0, 0, G_OPTION_ARG_STRING, &options.package, "Run this installed package", "PACKAGE"},
+	{"uninstall", 0, 0, G_OPTION_ARG_STRING, &options.uninstall, "Remove this package, its data and its desktop entry", "PACKAGE"},
+	{"extra-jvm-option", 'X', 0, G_OPTION_ARG_STRING_ARRAY, &options.jvm_options, "Pass this option to the VM", "OPTION"},
+	{"extra-string-key", 'e', 0, G_OPTION_ARG_STRING_ARRAY, &options.extras, "A string extra of the first activity's intent; \\= is a = in the key", "KEY=VALUE"},
+	{"uri", 'u', G_OPTION_FLAG_OPTIONAL_ARG, G_OPTION_ARG_CALLBACK, set_uri, "The URI to start the main activity with", "URI"},
+	{G_OPTION_REMAINING, 0, 0, G_OPTION_ARG_FILENAME_ARRAY, &options.apks, NULL, "APK..."},
+	{0},
 };
 
-static char *uri_option = NULL;
-
-static void parse_string_extras(JNIEnv *env, char **extra_string_keys, jobject intent)
+static const char *extra_separator(const char *extra)
 {
-	GError *error = NULL;
-	GRegex *regex = g_regex_new("(?<!\\\\)=", 0, 0, &error);
-	if (!regex) {
-		fprintf(stderr, "g_regex_new error: '%s'\n", error->message);
-		exit(1);
-	}
+	const char *at = extra;
+	while ((at = strchr(at, '=')) && at > extra && at[-1] == '\\')
+		at++;
+	return at;
+}
 
-	for (char **arg = extra_string_keys; *arg; arg++) {
-		gchar **keyval = g_regex_split_full(regex, *arg, -1, 0, 0, 2, NULL);
-		if (!keyval || !keyval[0] || !keyval[1]) {
-			fprintf(stderr, "extra string arg not in 'key=value' format: '%s'\n", *arg);
-			exit(1);
+// what is wrong with the command line; NULL: nothing
+static const char *usage_error(void)
+{
+	bool install = options.install || options.install_internal, apks = options.apks && options.apks[0];
+	if (options.package && (install || options.uninstall))
+		return "--package goes with no install or uninstall";
+	if (install && options.uninstall)
+		return "install or uninstall, not both";
+	if (options.package && apks)
+		return "--package goes with no APK path";
+	if (!options.package && !options.uninstall && !apks)
+		return "no APK path and no --package";
+	if (options.instrumentation && (options.activity || options.install))
+		return "--instrument goes with neither --launch-activity nor --install";
+	if (options.width <= 0 || options.height <= 0)
+		return "the window's size has to be positive";
+	for (char **extra = options.extras; extra && *extra; extra++) {
+		if (!extra_separator(*extra))
+			return "--extra-string-key takes KEY=VALUE";
+	}
+	return NULL;
+}
+
+static bool apks_readable(void)
+{
+	for (char **apk = options.apks; apk && *apk; apk++) {
+		if (!g_file_test(*apk, G_FILE_TEST_IS_REGULAR) || access(*apk, R_OK)) {
+			fprintf(stderr, "error: %s is no readable file\n", *apk);
+			return false;
 		}
-		jc_Intent_putExtraCharSequence(env, intent, _JSTRING(keyval[0]), _JSTRING(keyval[1]));
-		g_strfreev(keyval);
 	}
-	g_regex_unref(regex);
+	return true;
 }
 
-/* Drag and drop callback to simulate ACTION_SEND intents */
-static gboolean on_drop(GtkDropTarget *target, const GValue *value, double x, double y, gpointer user_data)
+static void start_vm(bool instrument)
 {
-	const char *data = g_value_get_string(value);
-	if (!data || !*data) {
-		return FALSE;
-	}
+	struct atl_paths paths;
+	atl_prepare(&paths, instrument);
+	const struct atl_window_config config = {options.width, options.height, ATL_DENSITY_DPI_DEFAULT, UI_DISPLAY_UNKNOWN};
+	env = atl_vm_start(&paths, options.jvm_options, &config);
+}
 
-	JNIEnv *env = get_jni_env();
-	(*env)->PushLocalFrame(env, 8); // GTK calls it from the base JNI frame
+static void prepare_app(void)
+{
+	struct atl_app *app = atl_app_new();
+	if (atl_app_prepare(env, app, options.apks, options.apks ? g_strv_length(options.apks) : 0, options.package) < 0)
+		atl_exit(env, 1);
+	host_app = app;
+	atl_app_take_attaches(env, app);
+}
+
+static GdkTexture *render(GdkPaintable *paintable, int width, int height)
+{
+	GtkSnapshot *snapshot = gtk_snapshot_new();
+	gdk_paintable_snapshot(paintable, snapshot, width, height);
+	GskRenderNode *node = gtk_snapshot_free_to_node(snapshot);
+	GskRenderer *renderer = gsk_cairo_renderer_new();
+	GdkTexture *texture = NULL;
+	if (node && gsk_renderer_realize(renderer, NULL, NULL)) {
+		texture = gsk_renderer_render_texture(renderer, node, &GRAPHENE_RECT_INIT(0, 0, width, height));
+		gsk_renderer_unrealize(renderer);
+	}
+	g_object_unref(renderer);
+	g_clear_pointer(&node, gsk_render_node_unref);
+	return texture;
+}
+
+// NULL: none that can be read; the app's own code may throw while it is made or drawn
+static GdkTexture *app_icon(jobject application)
+{
+	jstring path_string = jc_Application_get_app_icon_path(env, application);
+	char *path = clear_app_exception(env) ? NULL : jstring_to_utf8(env, path_string);
+	(*env)->DeleteLocalRef(env, path_string);
+	GdkTexture *icon = NULL;
+	if (path) {
+		extract_from_apk(host_app, path, "cache/atl-icon");
+		char *file = g_build_filename(host_app->data_dir, "cache/atl-icon", NULL);
+		icon = gdk_texture_new_from_filename(file, NULL);
+		g_free(file);
+		free(path);
+	}
+	if (icon)
+		return icon;
+	jc_set_VectorDrawable_direct_draw_override(env, JNI_TRUE); // no bitmap of the drawable's own size between
+	GdkPaintable *paintable = _PTR(jc_Application_get_app_icon_paintable(env, application));
+	if (!clear_app_exception(env) && paintable)
+		icon = render(paintable, ENTRY_ICON_PX, ENTRY_ICON_PX);
+	clear_app_exception(env);
+	jc_set_VectorDrawable_direct_draw_override(env, JNI_FALSE);
+	return icon;
+}
+
+static char *entry_path(const char *package)
+{
+	char *file = g_strconcat(package, ".desktop", NULL);
+	char *path = g_build_filename(g_get_user_data_dir(), "applications", file, NULL);
+	g_free(file);
+	return path;
+}
+
+static char *service_path(const char *package)
+{
+	char *file = g_strconcat(package, ".service", NULL);
+	char *path = g_build_filename(g_get_user_data_dir(), "dbus-1/services", file, NULL);
+	g_free(file);
+	return path;
+}
+
+static void append_argument(GString *command, const char *argument, bool field_codes)
+{
+	if (command->len)
+		g_string_append_c(command, ' ');
+	g_string_append_c(command, '"');
+	for (const char *c = argument; *c; c++) {
+		if (strchr("\"`$\\", *c))
+			g_string_append_c(command, '\\');
+		if (field_codes && *c == '%')
+			g_string_append_c(command, '%');
+		g_string_append_c(command, *c);
+	}
+	g_string_append_c(command, '"');
+}
+
+// for a desktop entry (its field codes start with a %) or a service file
+static char *run_command(const char *package, bool entry)
+{
+	static const char *const kept[] = {
+		"ATL_DISABLE_WINDOW_DECORATIONS", "ATL_FORCE_FULLSCREEN", "ATL_IS_AUTOMOTIVE", "ATL_IS_TELEVISION", "ATL_IS_WATCH", "ATL_UGLY_ENABLE_LOCATION",
+		"ATL_UGLY_ENABLE_MICROPHONE", "ATL_UGLY_ENABLE_WEBVIEW", "DINE_PREFIX", "LD_LIBRARY_PATH", "RUN_FROM_BUILDDIR",
+	};
+	char *env_program = g_find_program_in_path("env"); // dbus-daemon runs no name from PATH
+	GString *command = g_string_new(env_program);
+	g_free(env_program);
+	if (getenv("RUN_FROM_BUILDDIR")) {
+		char *here = g_get_current_dir();
+		append_argument(command, "-C", entry);
+		append_argument(command, here, entry);
+		g_free(here);
+	}
+	for (size_t i = 0; i < G_N_ELEMENTS(kept); i++) {
+		const char *value = getenv(kept[i]);
+		if (!value)
+			continue;
+		char *absolute = g_str_equal(kept[i], "DINE_PREFIX") && *value ? g_canonicalize_filename(value, NULL) : NULL;
+		char *assignment = g_strdup_printf("%s=%s", kept[i], absolute ?: value);
+		append_argument(command, assignment, entry);
+		g_free(assignment);
+		g_free(absolute);
+	}
+	char *executable = g_file_read_link("/proc/self/exe", NULL);
+	append_argument(command, executable, entry);
+	g_free(executable);
+	if (options.activity) {
+		append_argument(command, "-l", entry);
+		append_argument(command, options.activity, entry);
+	}
+	if (options.width != ATL_WINDOW_WIDTH_DEFAULT)
+		g_string_append_printf(command, " -w %d", options.width);
+	if (options.height != ATL_WINDOW_HEIGHT_DEFAULT)
+		g_string_append_printf(command, " -h %d", options.height);
+	g_string_append_printf(command, " --package %s", package);
+	if (entry)
+		g_string_append(command, " --uri %u");
+	return g_string_free(command, FALSE);
+}
+
+static bool write_service(const char *package)
+{
+	if (getenv("FLATPAK_ID") || !g_dbus_is_name(package))
+		return false;
+	GKeyFile *service = g_key_file_new();
+	char *command = run_command(package, false), *path = service_path(package), *dir = g_path_get_dirname(path);
+	g_key_file_set_string(service, "D-BUS Service", "Name", package);
+	g_key_file_set_string(service, "D-BUS Service", "Exec", command);
+	GError *error = NULL;
+	bool written = !g_mkdir_with_parents(dir, 0700) && g_key_file_save_to_file(service, path, &error);
+	if (!written)
+		fprintf(stderr, "warning: can't write %s: %s\n", path, error ? error->message : g_strerror(errno));
+	g_clear_error(&error);
+	g_free(dir);
+	g_free(path);
+	g_free(command);
+	g_key_file_unref(service);
+	return written;
+}
+
+static void remove_service(const char *package)
+{
+	char *path = service_path(package);
+	unlink(path);
+	g_free(path);
+}
+
+static void update_desktop_database(void)
+{
+	char *dir = g_build_filename(g_get_user_data_dir(), "applications", NULL);
+	char *argv[] = {"update-desktop-database", dir, NULL};
+	g_spawn_sync(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL, NULL, NULL); // not on every desktop
+	g_free(dir);
+}
+
+struct entry {
+	GApplication *application;
+	char *package, *mime_types;
+};
+
+static bool install_entry(XdpPortal *portal, const struct entry *entry, const char *token, GError **error)
+{
+	GKeyFile *file = g_key_file_new();
+	char *command = run_command(entry->package, true);
+	char *old_service = service_path(entry->package);
+	bool had_service = g_file_test(old_service, G_FILE_TEST_EXISTS), service = write_service(entry->package);
+	g_free(old_service);
+	g_key_file_set_string(file, G_KEY_FILE_DESKTOP_GROUP, G_KEY_FILE_DESKTOP_KEY_TYPE, G_KEY_FILE_DESKTOP_TYPE_APPLICATION);
+	g_key_file_set_string(file, G_KEY_FILE_DESKTOP_GROUP, G_KEY_FILE_DESKTOP_KEY_EXEC, command);
+	g_key_file_set_string(file, G_KEY_FILE_DESKTOP_GROUP, G_KEY_FILE_DESKTOP_KEY_STARTUP_WM_CLASS, entry->package);
+	g_key_file_set_boolean(file, G_KEY_FILE_DESKTOP_GROUP, G_KEY_FILE_DESKTOP_KEY_STARTUP_NOTIFY, TRUE);
+	g_key_file_set_value(file, G_KEY_FILE_DESKTOP_GROUP, "X-Purism-FormFactor", "Workstation;Mobile;");
+	if (entry->mime_types)
+		g_key_file_set_value(file, G_KEY_FILE_DESKTOP_GROUP, G_KEY_FILE_DESKTOP_KEY_MIME_TYPE, entry->mime_types);
+	if (service)
+		g_key_file_set_boolean(file, G_KEY_FILE_DESKTOP_GROUP, G_KEY_FILE_DESKTOP_KEY_DBUS_ACTIVATABLE, TRUE);
+	char *text = g_key_file_to_data(file, NULL, NULL), *id = g_strconcat(entry->package, ".desktop", NULL);
+	bool installed = xdp_portal_dynamic_launcher_install(portal, token, id, text, error);
+	if (installed)
+		update_desktop_database();
+	else if (service && !had_service) // an older entry needs it
+		remove_service(entry->package);
+	g_free(id);
+	g_free(text);
+	g_free(command);
+	g_key_file_unref(file);
+	return installed;
+}
+
+static void entry_answered(GObject *portal, GAsyncResult *result, gpointer data)
+{
+	struct entry *entry = data;
+	GError *error = NULL;
+	GVariant *answer = xdp_portal_dynamic_launcher_prepare_install_finish(XDP_PORTAL(portal), result, &error);
+	const char *token;
+	if (answer && !g_variant_lookup(answer, "token", "&s", &token))
+		g_set_error(&error, G_IO_ERROR, G_IO_ERROR_FAILED, "the portal gave no token");
+	else if (answer)
+		install_entry(XDP_PORTAL(portal), entry, token, &error);
+	if (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
+		printf("%s is installed without a desktop entry\n", entry->package);
+	} else if (error) {
+		fprintf(stderr, "error: can't make the desktop entry of %s: %s\n", entry->package, error->message);
+		status = 1;
+	}
+	g_clear_error(&error);
+	g_clear_pointer(&answer, g_variant_unref);
+	g_object_unref(portal);
+	g_application_release(entry->application);
+	g_free(entry->package);
+	g_free(entry->mime_types);
+	g_free(entry);
+}
+
+// ends the process if the call that gave string threw
+static char *take_string(jstring string)
+{
+	exit_on_exception(env);
+	char *utf8 = jstring_to_utf8(env, string), *copy = g_strdup(utf8);
+	free(utf8);
+	(*env)->DeleteLocalRef(env, string);
+	return copy;
+}
+
+static void install(GApplication *application)
+{
+	start_vm(false);
+	status = atl_install(env, options.apks, g_strv_length(options.apks), options.allow_fake_signature);
+	if (status)
+		return;
+	prepare_app();
+	(*env)->PushLocalFrame(env, 16);
+	jobject app = atl_app_application(env, host_app);
+	exit_on_exception(env);
+	struct entry *entry = g_new(struct entry, 1);
+	*entry = (struct entry){application, take_string(jc_Context_getPackageName(env, app)), take_string(jc_Application_get_supported_mime_types(env, app))};
+	char *label = take_string(jc_Application_get_app_label(env, app));
+	GdkTexture *texture = app_icon(app);
+	GdkTexture *icon = texture ? render(GDK_PAINTABLE(texture), ENTRY_ICON_PX, ENTRY_ICON_PX) : NULL;
+	(*env)->PopLocalFrame(env, NULL);
+	GError *error = NULL;
+	XdpPortal *portal = icon ? xdp_portal_initable_new(&error) : NULL;
+	if (!icon) {
+		fprintf(stderr, "error: can't draw the icon for the desktop entry of %s\n", entry->package);
+		status = 1;
+	} else if (!portal) {
+		fprintf(stderr, "error: can't make the desktop entry of %s: %s\n", entry->package, error->message);
+		g_error_free(error);
+		status = 1;
+	} else {
+		GBytes *png = gdk_texture_save_to_png_bytes(icon);
+		GIcon *bytes_icon = g_bytes_icon_new(png);
+		GVariant *serialized = g_icon_serialize(bytes_icon);
+		g_application_hold(application);
+		xdp_portal_dynamic_launcher_prepare_install(portal, NULL, label, serialized, XDP_LAUNCHER_APPLICATION, NULL, TRUE, FALSE, NULL,
+		                                            entry_answered, entry);
+		g_variant_unref(serialized);
+		g_object_unref(bytes_icon);
+		g_bytes_unref(png);
+	}
+	g_clear_object(&icon);
+	g_clear_object(&texture);
+	g_free(label);
+}
+
+static void remove_entry(const char *package)
+{
+	if (strchr(package, '/'))
+		return;
+	remove_service(package);
+	char *path = entry_path(package);
+	if (g_file_test(path, G_FILE_TEST_EXISTS)) {
+		XdpPortal *portal = xdp_portal_initable_new(NULL); // NULL: no session bus
+		char *id = g_strconcat(package, ".desktop", NULL);
+		if (!portal || !xdp_portal_dynamic_launcher_uninstall(portal, id, NULL)) // it knows only its own entries
+			unlink(path);
+		g_free(id);
+		g_clear_object(&portal);
+		update_desktop_database();
+	}
+	g_free(path);
+}
+
+static bool decorated(void)
+{
+	const char *disable = getenv("ATL_DISABLE_WINDOW_DECORATIONS");
+	if (disable)
+		return g_str_equal(disable, "0") || g_str_equal(disable, "false");
+	char *layout;
+	g_object_get(gtk_settings_get_default(), "gtk-decoration-layout", &layout, NULL);
+	bool buttons = !layout || strstr(layout, "close") || strstr(layout, "minimize") || strstr(layout, "maximize");
+	g_free(layout);
+	return buttons;
+}
+
+static void open_uri(const char *uri)
+{
+	(*env)->PushLocalFrame(env, 16);
+	jobject activity = atl_activity_create_main(env, host_app, options.activity, uri);
+	activity_start(env, host_app, activity);
+	(*env)->PopLocalFrame(env, NULL);
+}
+
+static gboolean dropped(GtkDropTarget *target, const GValue *value, double x, double y, gpointer data)
+{
+	const char *text = g_value_get_string(value);
+	if (!text || !host_app->running)
+		return FALSE;
+	(*env)->PushLocalFrame(env, 16);
 	jobject intent = jc_Intent_new(env);
 	jc_set_Intent_action(env, intent, _JSTRING("android.intent.action.SEND"));
-	jc_set_Intent_data(env, intent, jc_Uri_parse(env, _JSTRING(data)));
-
+	jc_set_Intent_data(env, intent, jc_Uri_parse(env, utf8_to_jstring(env, text)));
 	jobject activity = jc_Context_resolveActivityInternal(env, host_app->record, intent);
 	exit_on_exception(env);
-	gboolean resolved = activity != NULL;
-	if (resolved)
+	if (activity)
 		activity_start(env, host_app, activity);
-	else
-		fprintf(stderr, "failed to resolve activity to handle URI: %s\n", data);
 	(*env)->PopLocalFrame(env, NULL);
-	return resolved;
+	return activity != NULL;
 }
 
-static gboolean install_dbus_service_file(const char *package_name, const char *exec_cmd)
+static gboolean close_requested(GtkWindow *closing, gpointer data)
 {
-	if (g_getenv("FLATPAK_ID"))
+	static bool closed;
+	if (closed)
 		return FALSE;
-	const char *user_data_dir = g_get_user_data_dir();
-	char *service_dir = g_build_filename(user_data_dir, "dbus-1", "services", NULL);
-	if (g_mkdir_with_parents(service_dir, 0755)) {
-		fprintf(stderr, "could not create D-Bus service directory %s\n", service_dir);
-		g_free(service_dir);
-		return FALSE;
-	}
-	char *service_name = g_strdup_printf("%s.service", package_name);
-	char *service_path = g_build_filename(service_dir, service_name, NULL);
-	g_free(service_dir);
-	g_free(service_name);
-
-	GString *service_file = g_string_new("[D-BUS Service]\n");
-	g_string_append_printf(service_file, "Name=%s\n", package_name);
-	g_string_append_printf(service_file, "Exec=%s\n", exec_cmd);
-
-	GError *error = NULL;
-	if (!g_file_set_contents(service_path, service_file->str, -1, &error)) {
-		fprintf(stderr, "could not write D-Bus service file %s: %s\n", service_path, error->message);
-		g_error_free(error);
-		g_string_free(service_file, TRUE);
-		g_free(service_path);
-		return FALSE;
-	}
-	g_string_free(service_file, TRUE);
-	g_free(service_path);
-
-	return TRUE;
+	closed = true; // the last activity's end closes the window too
+	activity_close_all(host_app);
+	atl_app_end(host_app);
+	return FALSE;
 }
 
-static void remove_dbus_service_file(const char *package_name)
+static void make_window(GtkApplication *application)
 {
-	char *service_name = g_strdup_printf("%s.service", package_name);
-	char *service_path = g_build_filename(g_get_user_data_dir(), "dbus-1", "services", service_name, NULL);
-	g_unlink(service_path);
-	g_free(service_name);
-	g_free(service_path);
-}
-
-static JNIEnv *start_vm(struct atl_paths *paths, struct jni_callback_data *d)
-{
-	return atl_vm_start(paths, d->extra_jvm_options,
-	                    &(struct atl_window_config){d->window_width, d->window_height, ATL_DENSITY_DPI_DEFAULT, UI_DISPLAY_UNKNOWN});
-}
-
-// --uninstall: the registry's row, the app's files and data, its desktop entry and D-Bus service
-static void uninstall(struct jni_callback_data *d)
-{
-	struct atl_paths paths;
-	atl_prepare(&paths, false);
-	JNIEnv *env = start_vm(&paths, d);
-	int status = atl_uninstall(env, d->uninstall);
-	if (status == 0) {
-		remove_dbus_service_file(d->uninstall);
-		char *desktop_file_id = g_strdup_printf("%s.desktop", d->uninstall);
-		xdp_portal_dynamic_launcher_uninstall(xdp_portal_new(), desktop_file_id, NULL);
-		g_free(desktop_file_id);
-	}
-	atl_exit(env, status);
-}
-
-/* A run of apks (a path run: installed when the registry doesn't hold them yet) or of an installed
- * package. */
-static void start_app(GtkApplication *app, char **apks, int napks, const char *package, struct jni_callback_data *d)
-{
-	const char *package_name;
-	jobject activity_object;
-	jobject application_object;
-	struct atl_paths paths;
-
-	gsk_text_follow_gtk();
-	if (d->install_internal) {
-		atl_prepare(&paths, false);
-		JNIEnv *env = start_vm(&paths, d);
-		atl_exit(env, atl_install(env, apks, napks, d->allow_fake_signature));
-	}
-	atl_prepare(&paths, d->apk_instrumentation_class != NULL);
-	JNIEnv *env = start_vm(&paths, d);
-	// before the path run's own install, which grants no fake signature
-	if (d->install && d->allow_fake_signature && atl_install(env, apks, napks, true))
-		atl_exit(env, 1);
-	host_app = atl_app_new();
-	if (atl_app_prepare(env, host_app, apks, napks, package) < 0)
-		atl_exit(env, 1);
-	atl_app_take_attaches(env, host_app);
-
-	// apps extract libraries anywhere in their data dir, hence its /**; /lib again, or loading from it by libname fails
-	char *ld_path = getenv("BIONIC_LD_LIBRARY_PATH");
-	ld_path = (ld_path ? ld_path : "");
-	ld_path = g_strdup_printf("%s/lib:%s/**:%s", host_app->data_dir, host_app->data_dir, ld_path);
-	// calling directly into the shim bionic linker to whitelist the app's lib dir as containing bionic-linked libraries
-	dl_parse_library_path(ld_path, ":");
-	g_free(ld_path);
-
-	/* -- misc -- */
-
-	window = gtk_application_window_new(app);
-	GtkWidget *stack = gtk_stack_new();
-	gtk_stack_set_transition_type(GTK_STACK(stack), GTK_STACK_TRANSITION_TYPE_SLIDE_LEFT_RIGHT);
-	window_attach_stack(GTK_WINDOW(window), stack);
-
-	const char *disable_decoration_env = getenv("ATL_DISABLE_WINDOW_DECORATIONS");
-	gboolean decorated;
-	if (disable_decoration_env)
-		decorated = !strcmp(disable_decoration_env, "0") || !strcmp(disable_decoration_env, "false");
-	else { // by default only enable decorations if there are any action buttons to show in the title bar
-		char *decoration_layout;
-		g_object_get(G_OBJECT(gtk_settings_get_default()), "gtk-decoration-layout", &decoration_layout, NULL);
-		GString *gstring = g_string_new_take(decoration_layout);
-		g_string_replace(gstring, "appmenu", "", 0); // ignore appmenu button
-		g_string_replace(gstring, "menu", "", 0);    // ignore menu button
-		g_string_replace(gstring, ":", "", 0);       // ignore separation colon
-		decorated = gstring->len > 0;
-		g_string_free(gstring, TRUE);
-	}
-	gtk_window_set_decorated(GTK_WINDOW(window), decorated);
-
+	window = g_object_ref(gtk_application_window_new(application)); // Java's calls may follow its close
+	gtk_window_set_default_size(GTK_WINDOW(window), options.width, options.height);
+	GtkWidget *header = gtk_header_bar_new();
+	gtk_header_bar_pack_start(GTK_HEADER_BAR(header), back_button_new());
+	gtk_window_set_titlebar(GTK_WINDOW(window), header);
+	gtk_window_set_decorated(GTK_WINDOW(window), decorated());
 	if (getenv("ATL_FORCE_FULLSCREEN"))
 		gtk_window_fullscreen(GTK_WINDOW(window));
-
-	// Load default css stylesheet
-	GtkCssProvider *cssProvider = gtk_css_provider_new();
-	gtk_css_provider_load_from_resource(cssProvider, "/com/gitlab/android-translation-layer/android-translation-layer/default-stylesheet.css");
-	gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(cssProvider), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-
-	/* extract native libraries from apk*/
-	if (!getenv("ATL_SKIP_NATIVES_EXTRACTION"))
-		extract_from_apk(host_app, "lib/" NATIVE_ARCH "/", "lib/");
-
-	application_object = atl_app_create(env, host_app, (struct ui_window *)window);
-
-	if (d->apk_instrumentation_class) {
-		if (d->apk_main_activity_class) {
-			fprintf(stderr, "error: both --instrument and --launch-activity supplied, exiting\n");
-			exit(1);
-		}
-
-		jobject intent = NULL;
-
-		if (d->extra_string_keys) {
-			intent = jc_Intent_new(env);
-			parse_string_extras(env, d->extra_string_keys, intent);
-		}
-
-		jc_Instrumentation_create(env, host_app->record, _JSTRING(d->apk_instrumentation_class), intent);
-
-		exit_on_exception(env);
-	}
-
-	// construct main Activity
-	if (!d->apk_instrumentation_class) {
-		activity_object = atl_activity_create_main(env, host_app, d->apk_main_activity_class, (uri_option && *uri_option) ? uri_option : NULL);
-		if (uri_option)
-			g_free(uri_option);
-
-		if (d->extra_string_keys) {
-			jobject intent = jc_get_Activity_intent(env, activity_object);
-			parse_string_extras(env, d->extra_string_keys, intent);
-			(*env)->DeleteLocalRef(env, intent);
-			g_strfreev(d->extra_string_keys);
-		}
-	}
-	/* -- set the window title and app icon -- */
-
-	if (!d->apk_instrumentation_class) {
-		jstring package_name_jstr = jc_Context_getPackageName(env, application_object);
-		package_name = package_name_jstr ? _CSTRING(package_name_jstr) : NULL;
-		exit_on_exception(env);
-	}
-
-	jstring app_icon_path_jstr = jc_Application_get_app_icon_path(env, application_object);
-	const char *app_icon_path = app_icon_path_jstr ? _CSTRING(app_icon_path_jstr) : NULL;
-	exit_on_exception(env);
-
-	if (d->install) {
-		if (d->apk_instrumentation_class) {
-			fprintf(stderr, "error: --instrument supplied together with --install, exiting\n");
-			exit(1);
-		}
-
-		XdpPortal *portal = xdp_portal_new();
-
-		const char *app_label = _CSTRING(jc_Application_get_app_label(env, application_object));
-		exit_on_exception(env);
-
-		GVariant *icon_serialized = NULL;
-		{
-			if (app_icon_path) {
-				/* we can import the icon as-is */
-				extract_from_apk(host_app, app_icon_path, app_icon_path);
-				char *app_icon_path_full = g_strdup_printf("%s/%s", host_app->data_dir, app_icon_path);
-				GMappedFile *icon_file = g_mapped_file_new(app_icon_path_full, FALSE, NULL);
-				GBytes *icon_bytes = g_mapped_file_get_bytes(icon_file);
-				GIcon *icon = g_bytes_icon_new(icon_bytes);
-				icon_serialized = g_icon_serialize(icon);
-				g_object_unref(icon);
-				g_bytes_unref(icon_bytes);
-				g_mapped_file_unref(icon_file);
-				g_free(app_icon_path_full);
-			} else {
-				/* the icon is a generalized Drawable, let's render it into an SVG */
-				jc_set_VectorDrawable_direct_draw_override(env, true);
-				GdkPaintable *icon_paintable = _PTR(jc_Application_get_app_icon_paintable(env, application_object));
-				GString *svg_string = g_string_new("");
-				cairo_surface_t *svg_surface = cairo_svg_surface_create_for_stream(cairo_write_func_gstring, svg_string, 108, 108);
-				cairo_t *cr = cairo_create(svg_surface);
-				GdkSnapshot *snapshot = gtk_snapshot_new();
-				gdk_paintable_snapshot(icon_paintable, snapshot, 108, 108);
-				GskRenderNode *node = gtk_snapshot_to_node(snapshot);
-				gsk_render_node_draw(node, cr);
-				gsk_render_node_unref(node);
-				g_object_unref(snapshot);
-				cairo_destroy(cr);
-				cairo_surface_destroy(svg_surface);
-				GBytes *icon_bytes = g_string_free_to_bytes(svg_string);
-				GIcon *icon = g_bytes_icon_new(icon_bytes);
-				icon_serialized = g_icon_serialize(icon);
-				g_object_unref(icon);
-				g_bytes_unref(icon_bytes);
-			}
-		}
-
-		jstring supported_mime_types_jstr = jc_Application_get_supported_mime_types(env, application_object);
-		const char *supported_mime_types = supported_mime_types_jstr ? _CSTRING(supported_mime_types_jstr) : NULL;
-		exit_on_exception(env);
-
-		GString *exec_cmd = g_string_new("env ");
-		if (getenv("RUN_FROM_BUILDDIR")) {
-			printf("WARNING: RUN_FROM_BUILDDIR set and --install given: using current directory in desktop entry\n");
-			g_string_append_printf(exec_cmd, "-C %s ", g_get_current_dir());
-		}
-		char *envs[] = {"RUN_FROM_BUILDDIR", "LD_LIBRARY_PATH", "DINE_PREFIX", "ATL_UGLY_ENABLE_LOCATION", "ATL_UGLY_ENABLE_MICROPHONE", "ATL_UGLY_ENABLE_WEBVIEW", "ATL_DISABLE_WINDOW_DECORATIONS", "ATL_FORCE_FULLSCREEN", "ATL_IS_AUTOMOTIVE", "ATL_IS_TELEVISION", "ATL_IS_WATCH"};
-		for (int i = 0; i < ARRAY_SIZE(envs); i++) {
-			if (getenv(envs[i])) {
-				g_string_append_printf(exec_cmd, "%s=%s ", envs[i], getenv(envs[i]));
-			}
-		}
-		g_string_append_printf(exec_cmd, "%s ", d->prgname);
-		if (d->apk_main_activity_class)
-			g_string_append_printf(exec_cmd, "-l %s ", d->apk_main_activity_class);
-		if (d->window_width)
-			g_string_append_printf(exec_cmd, "-w %d ", d->window_width);
-		if (d->window_height)
-			g_string_append_printf(exec_cmd, "-h %d ", d->window_height);
-		g_string_append_printf(exec_cmd, "--package %s", package_name);
-
-		gboolean dbus_activatable = install_dbus_service_file(package_name, exec_cmd->str);
-
-		GString *desktop_entry = g_string_new("[Desktop Entry]\n"
-		                                      "Type=Application\n"
-		                                      "StartupNotify=true\n"
-		                                      "X-Purism-FormFactor=Workstation;Mobile;\n");
-		if (dbus_activatable)
-			g_string_append(desktop_entry, "DBusActivatable=true\n");
-		g_string_append_printf(desktop_entry, "Exec=%s --uri %%u\n", exec_cmd->str);
-		g_string_free(exec_cmd, TRUE);
-		if (supported_mime_types)
-			g_string_append_printf(desktop_entry, "MimeType=%s\n", supported_mime_types);
-		struct dynamic_launcher_callback_data *cb_data = g_new(struct dynamic_launcher_callback_data, 1);
-		cb_data->desktop_file_id = g_strdup_printf("%s.desktop", package_name);
-		cb_data->desktop_entry = g_string_free(desktop_entry, FALSE);
-		printf("installing %s\n\n%s\n", cb_data->desktop_file_id, cb_data->desktop_entry);
-		xdp_portal_dynamic_launcher_prepare_install(portal, NULL, app_label, icon_serialized, XDP_LAUNCHER_APPLICATION, NULL, TRUE, TRUE, NULL, dynamic_launcher_ready_callback, cb_data);
-		return;
-	}
-
-	if (!d->apk_instrumentation_class)
-		gtk_window_set_title(GTK_WINDOW(window), package_name);
-	gtk_window_set_default_size(GTK_WINDOW(window), d->window_width, d->window_height);
-	g_signal_connect(window, "close-request", G_CALLBACK(app_exit), env);
-
-	GtkWidget *header_bar = gtk_header_bar_new();
-	GtkWidget *back_button = back_button_new();
-
-	gtk_header_bar_pack_start(GTK_HEADER_BAR(header_bar), back_button);
-	gtk_window_set_titlebar(GTK_WINDOW(window), header_bar);
-	GtkDropTarget *drop_target = gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_COPY);
-	g_signal_connect(drop_target, "drop", G_CALLBACK(on_drop), NULL);
-	gtk_widget_add_controller(window, GTK_EVENT_CONTROLLER(drop_target));
-	gtk_window_present(GTK_WINDOW(window));
-
-	// set package name as application id for window icon on Wayland. Needs a {package_name}.desktop file defining the icon
-	const char *app_id = g_application_get_application_id(G_APPLICATION(app));
-	GdkToplevel *toplevel = GDK_TOPLEVEL(gtk_native_get_surface(GTK_NATIVE(window)));
-	if (GDK_IS_WAYLAND_TOPLEVEL(toplevel) && !d->apk_instrumentation_class && !strcmp(app_id, "com.example.demo_application")) {
-		gdk_wayland_toplevel_set_application_id(GDK_WAYLAND_TOPLEVEL(toplevel), package_name);
-	}
-
-	update_config_for_window(GTK_WINDOW(window));
-
-	if (!d->apk_instrumentation_class && app_icon_path) {
-		char *app_icon_path_full = malloc(strlen(host_app->data_dir) + 1 + strlen(app_icon_path) + 1); // +1 for /, +1 for NULL
-		sprintf(app_icon_path_full, "%s/%s", host_app->data_dir, app_icon_path);
-
-		extract_from_apk(host_app, app_icon_path, app_icon_path);
-
-		GError *error = NULL;
-		GList *icon_list = g_list_append(NULL, gdk_texture_new_from_filename(app_icon_path_full, &error));
-		if (error) {
-			fprintf(stderr, "gdk_texture_new_from_filename: %s\n", error->message);
-			g_clear_error(&error);
-		}
-		icon_override(window, icon_list);
-		/* if Gtk sets the icon list to NULL, override it again */
-		g_signal_connect_after(window, "realize", G_CALLBACK(icon_override), icon_list);
-	}
-
-	if (!d->apk_instrumentation_class) {
-		activity_start(env, host_app, activity_object);
-		(*env)->DeleteLocalRef(env, activity_object); // GTK runs this in the base JNI frame, which never pops
-	}
-	g_timeout_add(10, G_SOURCE_FUNC(hacky_on_window_focus_changed_callback), env);
-
-	jobject input_queue_callback = g_object_get_data(G_OBJECT(window), "input_queue_callback");
-	if (input_queue_callback) {
-		jobject input_queue = g_object_get_data(G_OBJECT(window), "input_queue");
-
-		jc_InputQueue_Callback_onInputQueueCreated(env, input_queue_callback, input_queue);
-		exit_on_exception(env);
-	}
-
-	if (strcmp(app_id, "com.example.demo_application")) {
-		// This would normally happen automatically, if the GApplication is not contructed with G_APPLICATION_NON_UNIQUE
-		g_dbus_connection_call(g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL),
-		                       "org.freedesktop.DBus",
-		                       "/org/freedesktop/DBus",
-		                       "org.freedesktop.DBus",
-		                       "RequestName",
-		                       g_variant_new("(su)", app_id, G_BUS_NAME_OWNER_FLAGS_NONE),
-		                       G_VARIANT_TYPE("(u)"),
-		                       0, -1, NULL, NULL, NULL);
-	}
+	window_attach_stack(GTK_WINDOW(window), gtk_stack_new());
+	g_signal_connect(window, "close-request", G_CALLBACK(close_requested), NULL);
+	GtkDropTarget *drop = gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_COPY);
+	g_signal_connect(drop, "drop", G_CALLBACK(dropped), NULL);
+	gtk_widget_add_controller(window, GTK_EVENT_CONTROLLER(drop));
 }
 
-static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *hint, struct jni_callback_data *d)
+static void present_window(GApplication *application, jobject app)
 {
-	if (window) { // this is not the first launch, but a DBus request to open an URI in the running app
-		fprintf(stderr, "opening uri over DBus %p\n", files[0]);
-		char *uri = g_file_get_uri(files[0]);
-		JNIEnv *env = get_jni_env();
-		fprintf(stderr, "opening uri over DBus: %s\n", uri);
-		(*env)->PushLocalFrame(env, 8); // GTK calls it from the base JNI frame
-		activity_start(env, host_app, atl_activity_create_main(env, host_app, d->apk_main_activity_class, uri));
-		(*env)->PopLocalFrame(env, NULL);
-		g_free(uri);
-		return;
+	GdkTexture *icon = app_icon(app);
+	gtk_window_present(GTK_WINDOW(window));
+	GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(window));
+	if (icon) {
+		GList icons = {.data = icon};
+		gdk_toplevel_set_icon_list(GDK_TOPLEVEL(surface), &icons);
+		g_object_unref(icon);
 	}
-	if (d->package || d->uninstall) {
-		fprintf(stderr, "error: --package and --uninstall take no apk\n");
+	if (GDK_IS_WAYLAND_TOPLEVEL(surface) && g_str_equal(g_application_get_application_id(application), DEFAULT_ID)) {
+		char *package = take_string(jc_Context_getPackageName(env, app));
+		gdk_wayland_toplevel_set_application_id(GDK_TOPLEVEL(surface), package);
+		g_free(package);
+	}
+	update_config_for_window(GTK_WINDOW(window));
+}
+
+static gboolean wait_for_layout(GtkWidget *widget, GdkFrameClock *clock, gpointer data)
+{
+	if (gtk_widget_get_width(widget) <= 0)
+		return G_SOURCE_CONTINUE;
+	activity_window_ready(host_app);
+#ifdef ATL_TEST_HOOKS
+	agent_start();
+#endif
+	return G_SOURCE_REMOVE;
+}
+
+static void set_library_path(void)
+{
+	// an app may unpack libraries anywhere below its data directory; the linker's "*" also matches "/"
+	GString *path = g_string_new(NULL);
+	g_string_printf(path, "%s/lib:%s/*", host_app->data_dir, host_app->data_dir);
+	const char *more = getenv("BIONIC_LD_LIBRARY_PATH");
+	if (more && *more)
+		g_string_append_printf(path, ":%s", more);
+	dl_parse_library_path(path->str, ":");
+	g_string_free(path, TRUE);
+}
+
+static void extract_libraries(void)
+{
+#if defined(__x86_64__)
+	extract_from_apk(host_app, "lib/x86_64/", "lib/");
+#elif defined(__i386__)
+	extract_from_apk(host_app, "lib/x86/", "lib/");
+#elif defined(__aarch64__)
+	extract_from_apk(host_app, "lib/arm64-v8a/", "lib/");
+#elif defined(__arm__)
+	extract_from_apk(host_app, "lib/armeabi-v7a/", "lib/");
+	extract_from_apk(host_app, "lib/armeabi/", "lib/"); // never over a file of the first
+#else
+#error "Android has no ABI for this machine"
+#endif
+}
+
+static void put_extras(jobject activity)
+{
+	jobject intent = jc_get_Activity_intent(env, activity);
+	for (char **extra = options.extras; extra && *extra; extra++) {
+		const char *separator = extra_separator(*extra);
+		char *escaped = g_strndup(*extra, separator - *extra);
+		char **parts = g_strsplit(escaped, "\\=", -1);
+		char *key = g_strjoinv("=", parts);
+		jstring key_string = utf8_to_jstring(env, key), value = utf8_to_jstring(env, separator + 1);
+		(*env)->DeleteLocalRef(env, jc_Intent_putExtraCharSequence(env, intent, key_string, value));
+		(*env)->DeleteLocalRef(env, value);
+		(*env)->DeleteLocalRef(env, key_string);
+		g_free(key);
+		g_strfreev(parts);
+		g_free(escaped);
+	}
+	(*env)->DeleteLocalRef(env, intent);
+}
+
+static void start_instrumentation(void)
+{
+	jc_Instrumentation_create(env, host_app->record, utf8_to_jstring(env, options.instrumentation), NULL);
+	if ((*env)->ExceptionCheck(env)) { // an Error: no runner thread would ever end the process
+		(*env)->ExceptionDescribe(env);
 		exit(1);
 	}
-	char **apks = g_new0(char *, nfiles + 1);
-	for (int i = 0; i < nfiles; i++) {
-		apks[i] = g_file_get_path(files[i]);
-		if (apks[i] == NULL) {
-			fprintf(stderr, "error: the specified file path (%s) doesn't seem to be valid\n", g_file_get_uri(files[i]));
-			exit(1);
-		}
-	}
-	start_app(app, apks, nfiles, NULL, d);
-	g_strfreev(apks);
 }
 
-static void activate(GtkApplication *app, struct jni_callback_data *d)
+static void start_main_activity(void)
 {
-	if (window) { // this is not the first launch, but a DBus activate request to the running app
+	jobject activity = atl_activity_create_main(env, host_app, options.activity, options.uri);
+	put_extras(activity);
+	activity_start(env, host_app, activity);
+	jobject callback = g_object_get_data(G_OBJECT(window), "input_queue_callback");
+	jobject queue = g_object_get_data(G_OBJECT(window), "input_queue");
+	if (callback && queue) {
+		jc_InputQueue_Callback_onInputQueueCreated(env, callback, queue);
+		exit_on_exception(env);
+	}
+}
+
+static void own_name(GApplication *application)
+{
+	const char *id = g_application_get_application_id(application);
+	GDBusConnection *bus = g_application_get_dbus_connection(application);
+	if (bus && !g_str_equal(id, DEFAULT_ID))
+		g_bus_own_name_on_connection(bus, id, G_BUS_NAME_OWNER_FLAGS_NONE, NULL, NULL, NULL, NULL);
+}
+
+static void run(GApplication *application)
+{
+	GtkCssProvider *style = gtk_css_provider_new();
+	gtk_css_provider_load_from_resource(style, "/dine/atl/stylesheet.css");
+	gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(style), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+	g_object_unref(style);
+	gsk_text_follow_gtk();
+	libc_bio_set_apply_path_overrides_func(libc_bio_path_override);
+
+	start_vm(options.instrumentation != NULL);
+	prepare_app();
+	if (!getenv("ATL_SKIP_NATIVES_EXTRACTION"))
+		extract_libraries();
+	set_library_path();
+
+	(*env)->PushLocalFrame(env, 16);
+	make_window(GTK_APPLICATION(application));
+	jobject app = atl_app_create(env, host_app, (struct ui_window *)window);
+	present_window(application, app);
+	if (options.instrumentation)
+		start_instrumentation();
+	else
+		start_main_activity();
+	(*env)->PopLocalFrame(env, NULL);
+	gtk_widget_add_tick_callback(window, wait_for_layout, NULL, NULL);
+	own_name(application);
+}
+
+static int handle_local_options(GApplication *application, GVariantDict *dict, gpointer data)
+{
+	const char *wrong = usage_error();
+	if (wrong) {
+		fprintf(stderr, "error: %s; see --help\n", wrong);
+		return 1;
+	}
+	if (!apks_readable())
+		return 1;
+	if (options.uninstall || (options.install_internal && !options.install))
+		gtk_init_check(); // before "startup" does it: the VM's start asks for the display's size
+	if (options.uninstall) {
+		start_vm(false);
+		int result = atl_uninstall(env, options.uninstall);
+		remove_entry(options.uninstall);
+		return result;
+	}
+	if (options.install_internal && !options.install) {
+		start_vm(false);
+		return atl_install(env, options.apks, g_strv_length(options.apks), options.allow_fake_signature);
+	}
+	const char *id = g_application_get_application_id(application);
+	if (options.package && g_str_equal(id, DEFAULT_ID) && g_application_id_is_valid(options.package))
+		g_application_set_application_id(application, options.package);
+	return -1;
+}
+
+static void activate(GApplication *application, gpointer data)
+{
+	if (window)
 		gtk_window_present(GTK_WINDOW(window));
-		return;
-	}
-	if (d->uninstall && !d->package && !d->install && !d->install_internal) {
-		uninstall(d);
-	} else if (d->package && !d->uninstall && !d->install && !d->install_internal) {
-		start_app(app, NULL, 0, d->package, d);
-		return;
-	}
-	fprintf(stderr, "error: usage: ./android-translation-layer [app.apk] [-l path/to/activity] | --package PACKAGE | --uninstall PACKAGE\n"
-	                "you can specify --help to see the list of options\n");
-	exit(1);
+	else if (options.install && !env)
+		install(application);
+	else if (!env)
+		run(application);
 }
 
-static gboolean option_uri_cb(const gchar *option_name, const gchar *value, gpointer data, GError **error)
+static void open_files(GApplication *application, GFile **files, int count, const char *hint, gpointer data)
 {
-	fprintf(stderr, "option_uri_cb: %s %s, %p, %p\n", option_name, value, data, error);
-	uri_option = g_strdup(value);
-	return TRUE;
+	if (!window || !host_app->running)
+		return;
+	for (int i = 0; i < count; i++) {
+		char *uri = g_file_get_uri(files[i]);
+		open_uri(uri);
+		g_free(uri);
+	}
+	gtk_window_present(GTK_WINDOW(window));
 }
-
-void init_cmd_parameters(GApplication *app, struct jni_callback_data *d)
-{
-	const GOptionEntry cmd_params[] = {
-		/* clang-format off */
-		/* long_name | short_name | flags | arg                 | arg_data                     | description                                                                                   | arg_desc */
-		{ "launch-activity",  'l', 0, G_OPTION_ARG_STRING,       &d->apk_main_activity_class,   "the fully qualifed name of the activity you wish to launch (usually the apk's main activity)", "ACTIVITY_NAME" },
-		{ "instrument",        0,  0, G_OPTION_ARG_STRING,       &d->apk_instrumentation_class, "the fully qualifed name of the instrumentation you wish to launch",                            "CLASS_NAME"    },
-		{ "window-width",     'w', 0, G_OPTION_ARG_INT,          &d->window_width,              "window width to launch with (some apps react poorly to runtime window size adjustments)",      "WIDTH"         },
-		{ "window-height",    'h', 0, G_OPTION_ARG_INT,          &d->window_height,             "window height to launch with (some apps react poorly to runtime window size adjustments)",     "HEIGHT"        },
-		{ "install",          'i', 0, G_OPTION_ARG_NONE,         &d->install,                   "install the given apk into the prefix with a .desktop file",                                    NULL            },
-		{ "install-internal",  0 , 0, G_OPTION_ARG_NONE,         &d->install_internal,          "install the given apk into the prefix without a desktop entry",                                NULL            },
-		{ "allow-fake-signature", 0, 0, G_OPTION_ARG_NONE,       &d->allow_fake_signature,      "with --install: grant the apk's FAKE_PACKAGE_SIGNATURE request",                               NULL            },
-		{ "package",           0 , 0, G_OPTION_ARG_STRING,       &d->package,                   "run an installed package (sets the app id)",                                                   "PACKAGE"       },
-		{ "uninstall",         0 , 0, G_OPTION_ARG_STRING,       &d->uninstall,                 "remove an installed package, its data and its desktop entry",                                  "PACKAGE"       },
-		{ "extra-jvm-option", 'X', 0, G_OPTION_ARG_STRING_ARRAY, &d->extra_jvm_options,         "pass an additional option directly to art (e.g -X \"-verbose:jni\")",                          "\"OPTION\""    },
-		{ "extra-string-key", 'e', 0, G_OPTION_ARG_STRING_ARRAY, &d->extra_string_keys,         "pass a string extra (-e key=value)",                                                           "\"KEY=VALUE\"" },
-		/* long_name | short_name | flags                     | arg                  | arg_data     | description                                                                              | arg_desc */
-		{ "uri",              'u', G_OPTION_FLAG_OPTIONAL_ARG, G_OPTION_ARG_CALLBACK, option_uri_cb, "open the given URI inside the application",                                               "URI"           },
-		{NULL}
-		/* clang-format on */
-	};
-
-	g_application_add_main_option_entries(G_APPLICATION(app), cmd_params);
-}
-
-void remove_ongoing_notifications();
-
-typedef bool(apply_path_overrides_func_type)(char **);
-void libc_bio_set_apply_path_overrides_func(apply_path_overrides_func_type *func);
 
 int main(int argc, char **argv)
 {
-	GtkApplication *app;
-	int status;
-
 	atl_linux_host_init();
+	setlocale(LC_ALL, ""); // GLib converts the options' values from the locale
+#ifdef ATL_TEST_HOOKS
+	if (getenv("ATL_DBG_AGENT")) // Yama lets only ancestors attach otherwise; the debug server's lldb is a sibling
+		prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY);
+#endif
+	GApplication *application = G_APPLICATION(gtk_application_new(DEFAULT_ID, G_APPLICATION_NON_UNIQUE | G_APPLICATION_HANDLES_OPEN | G_APPLICATION_CAN_OVERRIDE_APP_ID));
+	g_application_add_main_option_entries(application, entries);
+	g_application_set_option_context_parameter_string(application, "- runs an Android app");
+	g_signal_connect(application, "handle-local-options", G_CALLBACK(handle_local_options), NULL);
+	g_signal_connect(application, "activate", G_CALLBACK(activate), NULL);
+	g_signal_connect(application, "open", G_CALLBACK(open_files), NULL);
+	actions_add(application);
+	host_gtk_init(application);
 
-	libc_bio_set_apply_path_overrides_func(apply_path_overrides);
-
-	struct jni_callback_data *callback_data = malloc(sizeof(struct jni_callback_data));
-	callback_data->apk_main_activity_class = NULL;
-	callback_data->apk_instrumentation_class = NULL;
-	callback_data->window_width = ATL_WINDOW_WIDTH_DEFAULT;
-	callback_data->window_height = ATL_WINDOW_HEIGHT_DEFAULT;
-	callback_data->install = FALSE;
-	callback_data->install_internal = FALSE;
-	callback_data->allow_fake_signature = FALSE;
-	callback_data->package = NULL;
-	callback_data->uninstall = NULL;
-	callback_data->prgname = argv[0];
-	callback_data->extra_jvm_options = NULL;
-	callback_data->extra_string_keys = NULL;
-
-	// a run by package is that package's app, so its id must be known before GApplication registers
-	const char *app_id = "com.example.demo_application";
-	for (int i = 1; i < argc; i++) {
-		const char *package = !strcmp(argv[i], "--package") && i + 1 < argc ? argv[i + 1] : !strncmp(argv[i], "--package=", 10) ? argv[i] + 10 : NULL;
-		if (package && g_application_id_is_valid(package))
-			app_id = package;
-	}
-	app = gtk_application_new(app_id, G_APPLICATION_NON_UNIQUE | G_APPLICATION_HANDLES_OPEN | G_APPLICATION_CAN_OVERRIDE_APP_ID);
-
-	// cmdline related setup
-	init_cmd_parameters(G_APPLICATION(app), callback_data);
-	g_application_set_option_context_summary(G_APPLICATION(app), "a translation layer for running android applications natively on Linux");
-
-	g_signal_connect(app, "activate", G_CALLBACK(activate), callback_data);
-	host_gtk_init(G_APPLICATION(app));
-	g_signal_connect(app, "open", G_CALLBACK(open), callback_data);
-	g_action_map_add_action_entries(G_ACTION_MAP(app), action_entries, action_entries_count, &host_app);
-	status = g_application_run(G_APPLICATION(app), argc, argv);
+	int run_status = g_application_run(application, argc, argv);
+	if (!status)
+		status = run_status;
 	remove_ongoing_notifications();
-	g_object_unref(app);
-
-	if (jvm)
-		atl_exit(get_jni_env(), status);
-
+	if (env)
+		atl_exit(env, status);
 	return status;
 }
-
-/* TODO: recall what this is doing here */
-const char dl_loader[] __attribute__((section(".interp"))) = "/lib/ld-linux.so.2";

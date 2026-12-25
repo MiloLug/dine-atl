@@ -27,6 +27,16 @@ extern "C" {
 #define android_util_Log_LOG_ID_EVENTS 2L
 #undef android_util_Log_LOG_ID_SYSTEM
 #define android_util_Log_LOG_ID_SYSTEM 3L
+#undef android_util_Log_LOG_ID_CRASH
+#define android_util_Log_LOG_ID_CRASH 4L
+/*
+ * Class:     android_util_Log
+ * Method:    isLoggable
+ * Signature: (Ljava/lang/String;I)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_util_Log_isLoggable
+  (JNIEnv *, jclass, jstring, jint);
+
 /*
  * Class:     android_util_Log
  * Method:    println_native
@@ -37,11 +47,11 @@ JNIEXPORT jint JNICALL Java_android_util_Log_println_1native
 
 /*
  * Class:     android_util_Log
- * Method:    native_is_loggable
- * Signature: (ILjava/lang/String;)Z
+ * Method:    logger_entry_max_payload_native
+ * Signature: ()I
  */
-JNIEXPORT jboolean JNICALL Java_android_util_Log_native_1is_1loggable
-  (JNIEnv *, jclass, jint, jstring);
+JNIEXPORT jint JNICALL Java_android_util_Log_logger_1entry_1max_1payload_1native
+  (JNIEnv *, jclass);
 
 #ifdef __cplusplus
 }

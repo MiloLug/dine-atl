@@ -7,8 +7,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.provider.MediaStore;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 // The host's atl.picker on a test shell: the document actions resolve to it as DocumentsUI's
@@ -96,6 +100,26 @@ public class PickTest extends android.test.InstrumentationTestCase {
 		Thread.sleep(300);
 		assertEquals("one result", 1, caller.results.size());
 		assertNull("the app's own picker never started", Target.started);
+	}
+
+	private static Future<Boolean> queriesNothing(Context context) {
+		FutureTask<Boolean> query = new FutureTask<>(() -> context.getContentResolver().query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, null, null, null, null) == null);
+		new Thread(query, "media query").start();
+		return query;
+	}
+
+	// an app's queries for one screen follow each other: the person says no once
+	public void testACancelAnswersTheMediaQueriesAroundIt() throws Exception {
+		Future<Boolean> first = queriesNothing(context);
+		StringBuilder log = new StringBuilder();
+		waitFor("pick", () -> log.append(ATLTestHooks.shellLog()).toString().startsWith("pick "));
+		Future<Boolean> waiting = queriesNothing(context);
+		Thread.sleep(300);
+		assertTrue(ATLTestHooks.shellAnswerPick(new String[0]));
+		assertTrue(first.get(WAIT_MS, TimeUnit.MILLISECONDS));
+		assertTrue(waiting.get(WAIT_MS, TimeUnit.MILLISECONDS));
+		assertTrue(queriesNothing(context).get(WAIT_MS, TimeUnit.MILLISECONDS));
+		assertEquals("no second pick", "", ATLTestHooks.shellLog());
 	}
 
 	// an extra that isn't a String[] counts as absent; null types are left out

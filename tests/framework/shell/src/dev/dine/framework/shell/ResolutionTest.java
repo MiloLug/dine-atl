@@ -164,6 +164,18 @@ public class ResolutionTest extends android.test.InstrumentationTestCase {
 		assertEquals("links open mailto:a@dine.example\n", calls("links open mailto:a@dine.example\n"));
 	}
 
+	public void testASendToLinkCarriesTheExtras() throws Exception {
+		opens(false, "mailto", "sms");
+		start(new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:a@dine.example"))
+		          .putExtra(Intent.EXTRA_CC, new String[] {"b@dine.example"})
+		          .putExtra(Intent.EXTRA_SUBJECT, "a & b")
+		          .putExtra(Intent.EXTRA_TEXT, "text"));
+		String mail = "links open mailto:a@dine.example?cc=b%40dine.example&subject=a%20%26%20b&body=text\n";
+		assertEquals(mail, calls(mail));
+		start(new Intent(Intent.ACTION_SENDTO, Uri.parse("sms:123")).putExtra("sms_body", "hi"));
+		assertEquals("links open sms:123?body=hi\n", calls("links open sms:123?body=hi\n"));
+	}
+
 	// AOSP Browser2's typed filter
 	public void testTypedLinks() {
 		opens(false, "https");

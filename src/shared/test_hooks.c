@@ -1,25 +1,53 @@
-#include <errno.h>
+/* SPDX-License-Identifier: MIT */
 #include <pthread.h>
-#include <stdatomic.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <unistd.h>
 
 #include "src/slots/loop.h"
 #include "src/slots/ui.h"
 
 #include "app.h"
-#include "input.h"
 #include "test_hooks.h"
 #include "upcall.h"
 
-// per Android main thread: each app answers its dialogs from the list's start
-static __thread bool loaded, scripted;
-static __thread char *rest; // the answers not given yet
+#define BUSY_MS 1000
+#define WAIT_MS 5000
 
-static bool match(const struct ui_alert *alert, const char *answer, int *which)
+/* The thread's next answer, copied into answer; false when none is left. */
+static bool next_answer(char **answer)
+{
+	static _Thread_local const char *rest; // each app's main thread goes through the answers on its own
+	if (!rest)
+		rest = getenv("ATL_DIALOG_ANSWERS");
+	if (!rest || !*rest)
+		return false;
+	size_t length = strcspn(rest, ";");
+	*answer = strndup(rest, length);
+	if (!*answer)
+		abort();
+	rest += length;
+	if (*rest)
+		rest++;
+	return true;
+}
+
+static bool scripted(void)
+{
+	const char *answers = getenv("ATL_DIALOG_ANSWERS");
+	return answers && *answers;
+}
+
+static void no_match(const char *title, const char *answer)
+{
+	fflush(stdout);
+	fprintf(stderr, "dialog: no scripted answer for \"%s\" (next answer: %s)\n", title ? title : "", answer ? answer : "none");
+	exit(1);
+}
+
+static bool alert_match(const struct ui_alert *alert, const char *answer, int *which)
 {
 	if (!strcmp(answer, "!cancel")) {
 		*which = UI_DIALOG_CANCEL;
@@ -27,7 +55,7 @@ static bool match(const struct ui_alert *alert, const char *answer, int *which)
 	}
 	for (int i = 0; i < 3; i++) {
 		if (alert->buttons[i] && !alert->disabled[i] && !strcmp(alert->buttons[i], answer)) {
-			*which = -1 - i;
+			*which = -1 - i; // DialogInterface.BUTTON_POSITIVE, NEGATIVE, NEUTRAL
 			return true;
 		}
 	}
@@ -40,166 +68,169 @@ static bool match(const struct ui_alert *alert, const char *answer, int *which)
 	return false;
 }
 
-// the next answer, NULL at the end; scripted: whether there are answers at all
-static char *next_answer(void)
-{
-	if (!loaded) {
-		loaded = true;
-		const char *answers = getenv("ATL_DIALOG_ANSWERS");
-		scripted = answers != NULL;
-		rest = answers ? strdup(answers) : NULL;
-	}
-	return scripted && rest ? strsep(&rest, ";") : NULL;
-}
-
-// a test that waits for a click would hang until its timeout
-static void no_answer(const char *what, const char *title, const char *answer)
-{
-	fflush(stdout);
-	fprintf(stderr, "%s: no scripted answer for \"%s\" (next answer: %s)\n", what, title, answer ?: "none");
-	_exit(1);
-}
-
 bool atl_dialog_scripted(const struct ui_alert *alert, int *which)
 {
-	char *answer = next_answer();
-	if (!scripted)
+	if (!scripted())
 		return false;
-	if (answer && match(alert, answer, which))
+	char *answer = NULL;
+	if (!next_answer(&answer) || !alert_match(alert, answer, which))
+		no_match(alert->title, answer);
+	free(answer);
+	return true;
+}
+
+static bool menu_match(const struct ui_menu_item *items, int n, const char *answer, int *index)
+{
+	if (!strcmp(answer, "!cancel")) {
+		*index = UI_MENU_DISMISSED;
 		return true;
-	no_answer("dialog", alert->title ?: "", answer);
+	}
+	for (int i = 0; i < n; i++) {
+		if (items[i].enabled && !items[i].has_submenu && items[i].title && !strcmp(items[i].title, answer)) {
+			*index = i;
+			return true;
+		}
+	}
 	return false;
 }
 
 bool atl_menu_scripted(const struct ui_menu_item *items, int n, int *index)
 {
-	char *answer = next_answer();
-	if (!scripted)
+	if (!scripted())
 		return false;
-	if (answer && !strcmp(answer, "!cancel")) {
-		*index = UI_MENU_DISMISSED;
-		return true;
-	}
-	for (int i = 0; answer && i < n; i++) {
-		if (items[i].enabled && !items[i].has_submenu && !strcmp(items[i].title, answer)) {
-			*index = i;
-			return true;
-		}
-	}
-	no_answer("menu", n ? items[0].title : "", answer);
-	return false;
+	char *answer = NULL;
+	if (!next_answer(&answer) || !menu_match(items, n, answer, index))
+		no_match("menu", answer);
+	free(answer);
+	return true;
+}
+
+static bool dumps(void)
+{
+	return getenv("ATL_DUMP_VIEWTREE") != NULL;
+}
+
+static void print_line(const char *format, const char *value)
+{
+	flockfile(stdout);
+	printf(format, value);
+	fflush(stdout);
+	funlockfile(stdout);
+}
+
+// the whole dump in one write: other apps print meanwhile
+static void print_tree(struct ui_window *window)
+{
+	char *text = NULL;
+	size_t length = 0;
+	FILE *out = open_memstream(&text, &length);
+	if (!out)
+		abort();
+	ui_window_dump(window, out);
+	fclose(out);
+	flockfile(stdout);
+	fwrite(text, 1, length, stdout);
+	fflush(stdout);
+	funlockfile(stdout);
+	free(text);
 }
 
 void atl_test_window_ready(struct ui_window *window)
 {
-	if (getenv("ATL_DUMP_VIEWTREE")) {
-		flockfile(stdout); // whole, beside other apps' main threads
-		ui_window_dump(window, stdout);
-		funlockfile(stdout);
-	}
-}
-
-static void print_freed(const char *line)
-{
-	if (!getenv("ATL_DUMP_VIEWTREE"))
-		return;
-	puts(line);
-	fflush(stdout);
+	if (dumps())
+		print_tree(window);
 }
 
 void atl_test_dialog_freed(void)
 {
-	print_freed("dialogfreed:");
+	if (dumps())
+		print_line("%s\n", "dialogfreed:");
 }
 
 void atl_test_drawable_freed(const char *kind)
 {
-	char line[128];
-	snprintf(line, sizeof(line), "drawablefreed: %s", kind);
-	print_freed(line);
+	if (dumps())
+		print_line("drawablefreed: %s\n", kind);
 }
 
-#define DUMP_DUE_MS 1000  // how long due Java messages may hold the dump back
-#define DUMP_WAIT_MS 5000 // how long the caller waits for the print
-
-struct posted_dump {
-	struct atl_app *app;
-	int64_t deadline;
+struct dump {
 	pthread_mutex_t lock;
-	pthread_cond_t done;
-	bool printed;
-	const char *problem; // the post's, once printed
-	int refs; // the caller's and the posted one's: a caller that gave up leaves it to the post
+	pthread_cond_t done_cond;
+	bool done;
+	int refs; // the caller's, which may give up, and the posted run's
+	struct atl_app *app;
+	struct timespec posted;
+	const char *problem; // NULL: it printed the tree
 };
 
-static void dump_release(struct posted_dump *posted)
+static void dump_unref(struct dump *dump) // takes over the lock
 {
-	pthread_mutex_lock(&posted->lock);
-	bool last = --posted->refs == 0;
-	pthread_mutex_unlock(&posted->lock);
+	bool last = --dump->refs == 0;
+	pthread_mutex_unlock(&dump->lock);
 	if (!last)
 		return;
-	pthread_cond_destroy(&posted->done);
-	pthread_mutex_destroy(&posted->lock);
-	free(posted);
+	pthread_cond_destroy(&dump->done_cond);
+	pthread_mutex_destroy(&dump->lock);
+	free(dump);
 }
 
-// The dump waits for the Java messages already due: a host's input runs between two of them
-// (:=bug-tracker::ATL-189=:), so a dump right after a click's log line would show the press its posted unset clears.
-static void on_dump(void *data)
+static void dump_finish(struct dump *dump)
 {
-	struct posted_dump *posted = data;
-	struct atl_app *app = posted->app;
-	bool due = atl_upcall_looper_message_due(), late = atl_uptime_ms() >= posted->deadline;
-	if (due && !late && loop_main_post(app->loop, on_dump, posted))
-		return; // the next batch of posts comes after Java's dispatch
-	const char *problem = NULL;
-	if (!atomic_load(&app->running) || !app->window) {
-		problem = "no window";
-	} else {
-		flockfile(stdout); // whole, beside other apps' main threads
-		if (due && late)
-			printf("dump: busy: a Java message stayed due for %d ms\n", DUMP_DUE_MS);
-		ui_window_dump(app->window, stdout);
-		funlockfile(stdout);
+	pthread_mutex_lock(&dump->lock);
+	dump->done = true;
+	pthread_cond_signal(&dump->done_cond);
+	dump_unref(dump);
+}
+
+static void dump_run(void *data)
+{
+	struct dump *dump = data;
+	if (atl_upcall_looper_message_due()) {
+		struct timespec now;
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		int64_t waited_ms = (now.tv_sec - dump->posted.tv_sec) * INT64_C(1000) + (now.tv_nsec - dump->posted.tv_nsec) / 1000000;
+		if (waited_ms < BUSY_MS && loop_main_post(atl_app_loop(dump->app), dump_run, dump))
+			return;
+		print_line("dump: busy: %s\n", "a Java message stayed due for 1000 ms");
 	}
-	pthread_mutex_lock(&posted->lock);
-	posted->problem = problem;
-	posted->printed = true;
-	pthread_cond_signal(&posted->done);
-	pthread_mutex_unlock(&posted->lock);
-	dump_release(posted);
+	if (dump->app->window) {
+		print_tree(dump->app->window);
+	} else {
+		dump->problem = "no window";
+		print_line("dump: %s\n", dump->problem);
+	}
+	dump_finish(dump);
 }
 
 const char *atl_test_dump(struct atl_app *app)
 {
-	const char *problem = NULL;
-	if (!atomic_load(&app->running) || !app->window) {
-		problem = "no window";
-	} else {
-		struct posted_dump *posted = calloc(1, sizeof(*posted));
-		*posted = (struct posted_dump){.app = app, .deadline = atl_uptime_ms() + DUMP_DUE_MS, .refs = 2};
-		pthread_mutex_init(&posted->lock, NULL);
-		pthread_cond_init(&posted->done, NULL);
-		if (!loop_main_post(app->loop, on_dump, posted)) {
-			problem = "not posted";
-			posted->refs = 1;
-		} else {
-			// CLOCK_REALTIME: Darwin's condition variables take no other clock
-			struct timespec until;
-			clock_gettime(CLOCK_REALTIME, &until);
-			until.tv_sec += DUMP_WAIT_MS / 1000;
-			pthread_mutex_lock(&posted->lock);
-			while (!posted->printed && pthread_cond_timedwait(&posted->done, &posted->lock, &until) != ETIMEDOUT)
-				;
-			problem = posted->printed ? posted->problem : "timed out";
-			pthread_mutex_unlock(&posted->lock);
-		}
-		dump_release(posted);
+	struct dump *dump = calloc(1, sizeof(*dump));
+	if (!dump)
+		abort();
+	pthread_mutex_init(&dump->lock, NULL);
+	pthread_cond_init(&dump->done_cond, NULL);
+	dump->refs = 2;
+	dump->app = app;
+	clock_gettime(CLOCK_MONOTONIC, &dump->posted);
+	if (!loop_main_post(atl_app_loop(app), dump_run, dump)) {
+		print_line("dump: %s\n", "not posted");
+		dump->refs = 1;
+		pthread_mutex_lock(&dump->lock);
+		dump_unref(dump);
+		return "not posted";
 	}
-	if (problem) {
-		printf("dump: %s\n", problem);
-		fflush(stdout);
-	}
-	return problem;
+	struct timespec end;
+	clock_gettime(CLOCK_REALTIME, &end);
+	end.tv_sec += WAIT_MS / 1000;
+	pthread_mutex_lock(&dump->lock);
+	int error = 0;
+	while (!dump->done && !error)
+		error = pthread_cond_timedwait(&dump->done_cond, &dump->lock, &end);
+	bool done = dump->done;
+	const char *problem = dump->problem;
+	dump_unref(dump);
+	if (done)
+		return problem;
+	print_line("dump: %s\n", "timed out");
+	return "timed out";
 }

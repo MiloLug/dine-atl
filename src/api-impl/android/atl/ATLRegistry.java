@@ -1,58 +1,112 @@
+// SPDX-License-Identifier: MIT
 package android.atl;
 
+import android.content.ContentValues;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageCodec;
-import android.content.pm.PackageManager;
 import android.content.pm.PackageParser;
+import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteDatabaseLockedException;
+import android.os.SystemClock;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
-import android.util.DisplayMetrics;
-import android.util.Slog;
+import android.util.Log;
 import java.io.File;
 import java.io.FileDescriptor;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
- * The package registry: one SQLite database in the prefix that every app's PackageManager reads and
- * ATLInstaller writes; ATLAccountStore keeps its tables there too (notes/multi-app-support/design.md
- * "Registry"). A row holds a package's install settings and its parsed manifest as PackageCodec
- * bytes; paths are relative to the prefix.
+ * The installed packages of a prefix, in an SQLite database that every process on it shares. Only
+ * ATLInstaller writes packages. All paths in it are relative to the prefix, which may move.
  */
 public final class ATLRegistry {
 	private static final String TAG = "ATLRegistry";
-	static final int SCHEMA_VERSION = 1;
-	static final int FIRST_UID = 10000; // Android's FIRST_APPLICATION_UID
-	static final long STAGING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+	private static final int SCHEMA_VERSION = 1;
+	private static final int FIRST_UID = 10000;
+	private static final long LOCK_TIMEOUT_MS = 60_000;
+	private static final long STAGING_AGE_MS = 24 * 3600 * 1000L;
 
+	private static final String[] SCHEMA = {
+		"CREATE TABLE packages (name TEXT PRIMARY KEY NOT NULL, uid INTEGER NOT NULL UNIQUE, version_code INTEGER NOT NULL,"
+		    + " version_name TEXT, apks TEXT, generated INTEGER NOT NULL, fake_signature INTEGER NOT NULL, installer TEXT,"
+		    + " first_install_time INTEGER NOT NULL, last_update_time INTEGER NOT NULL, parse_version INTEGER NOT NULL,"
+		    + " parsed BLOB NOT NULL, generation INTEGER NOT NULL)",
+		"CREATE TABLE component_actions (pkg TEXT NOT NULL, kind TEXT NOT NULL, component TEXT NOT NULL, action TEXT NOT NULL)",
+		"CREATE INDEX component_actions_action ON component_actions (action)",
+		"CREATE INDEX component_actions_pkg ON component_actions (pkg)",
+		"CREATE TABLE authorities (pkg TEXT NOT NULL, authority TEXT NOT NULL)",
+		"CREATE INDEX authorities_authority ON authorities (authority)",
+	};
+	private static final String PERMISSIONS =
+	    "CREATE TABLE IF NOT EXISTS permissions (pkg TEXT NOT NULL, name TEXT NOT NULL, flags INTEGER NOT NULL, PRIMARY KEY (pkg, name))";
+
+	private static final String[] ROW_COLUMNS = {
+		"name", "uid", "version_code", "version_name", "apks", "generated", "fake_signature", "installer",
+		"first_install_time", "last_update_time", "generation"
+	};
+	private static final String[] ENTRY_COLUMNS = append(ROW_COLUMNS, "parse_version", "parsed");
+
+	private static ATLRegistry instance;
+
+	private final File prefix = ATLPaths.prefix_dir;
+	private final SQLiteDatabase db;
+	private final HashMap<String, Entry> entries = new HashMap<>(); // guarded by itself: the last one read of each package
+
+	private ATLRegistry() {
+		db = open(new File(prefix, "registry.sqlite"));
+		try {
+			create();
+			for (File dir : new File[] {file("apps"), file("data"), stagingDir(), trashDir()})
+				if (!dir.isDirectory() && !dir.mkdir() && !dir.isDirectory())
+					throw new IllegalStateException("can't make " + dir);
+			sweep();
+		} catch (RuntimeException | Error e) {
+			db.close();
+			throw e;
+		}
+	}
+
+	public static synchronized ATLRegistry get() {
+		if (instance == null)
+			instance = new ATLRegistry();
+		return instance;
+	}
+
+	/** One row of the packages table, as it was when read. */
 	public static final class Row {
 		public final String name;
 		public final int uid;
 		public final int versionCode;
 		public final String versionName;
-		/** prefix-relative, the base APK first; null for a generated row */
+		/** Relative to the prefix, the base first; null for a generated package. */
 		public final String[] apks;
 		public final boolean generated;
 		public final boolean fakeSignature;
 		public final String installer;
 		public final long firstInstallTime;
 		public final long lastUpdateTime;
+		/** New for each write of the row. */
 		public final long generation;
 
-		Row(Cursor c) {
+		// c has ROW_COLUMNS first
+		private Row(Cursor c) {
 			name = c.getString(0);
 			uid = c.getInt(1);
 			versionCode = c.getInt(2);
 			versionName = c.getString(3);
-			apks = c.isNull(4) ? null : c.getString(4).split(":");
+			String paths = c.getString(4);
+			apks = paths != null ? paths.split(":") : null;
 			generated = c.getInt(5) != 0;
 			fakeSignature = c.getInt(6) != 0;
 			installer = c.getString(7);
@@ -62,431 +116,430 @@ public final class ATLRegistry {
 		}
 	}
 
-	private static final String ROW_COLUMNS = "name, uid, version_code, version_name, apks, generated, fake_signature, " +
-	                                          "installer, first_install_time, last_update_time, generation";
+	/** A row and its parsed package. */
+	public static final class Entry {
+		public final Row row;
+		public final PackageParser.Package pkg;
 
-	private static ATLRegistry instance;
-
-	final File prefix;
-	final File apps;
-	final File data;
-	final File staging;
-	final File trash;
-	final SQLiteDatabase db;
-	private final HashMap<String, Decoded> decoded = new HashMap<>();
-
-	private static final class Decoded {
-		final long generation;
-		final PackageParser.Package pkg;
-
-		Decoded(long generation, PackageParser.Package pkg) {
-			this.generation = generation;
+		private Entry(Row row, PackageParser.Package pkg) {
+			this.row = row;
 			this.pkg = pkg;
 		}
 	}
 
-	public static synchronized ATLRegistry get() {
-		if (instance == null)
-			instance = new ATLRegistry(ATLPaths.prefix_dir);
-		return instance;
+	private static String[] append(String[] first, String... rest) {
+		String[] all = Arrays.copyOf(first, first.length + rest.length);
+		System.arraycopy(rest, 0, all, first.length, rest.length);
+		return all;
 	}
 
-	private ATLRegistry(File prefix) {
-		this.prefix = prefix;
-		apps = new File(prefix, "apps");
-		data = new File(prefix, "data");
-		staging = new File(apps, ".staging");
-		trash = new File(prefix, ".trash");
-		for (File dir : new File[] {apps, data, staging, trash})
-			dir.mkdirs();
-		// synchronous=FULL: a commit is on disk before the installer deletes the APK it replaced
-		db = SQLiteDatabase.openDatabase(new File(prefix, "registry.sqlite").getPath(),
-		                                 SQLiteDatabase.CREATE_IF_NECESSARY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING |
-		                                     SQLiteDatabase.NO_LOCALIZED_COLLATORS,
-		                                 "FULL");
-		db.beginTransactionNonExclusive();
+	private static void restrict(File file) {
 		try {
-			createSchema();
-			sweep();
+			try {
+				// SQLite gives its other files this one's mode
+				Os.close(Os.open(file.getPath(), OsConstants.O_CREAT | OsConstants.O_EXCL | OsConstants.O_RDWR, 0600));
+			} catch (ErrnoException e) {
+				if (e.errno != OsConstants.EEXIST)
+					throw e;
+				Os.chmod(file.getPath(), 0600);
+			}
+		} catch (ErrnoException e) {
+			throw new IllegalStateException("can't make " + file, e);
+		}
+	}
+
+	private static SQLiteDatabase open(File file) {
+		restrict(file);
+		long end = SystemClock.uptimeMillis() + LOCK_TIMEOUT_MS;
+		while (true) {
+			SQLiteDatabase db = null;
+			try {
+				db = SQLiteDatabase.openDatabase(file.getPath(), SQLiteDatabase.OPEN_READWRITE | SQLiteDatabase.CREATE_IF_NECESSARY
+				                                                    | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING, "FULL");
+				// the switch to WAL fails while another process has the new file open
+				if (isWal(db))
+					return db;
+				db.close();
+			} catch (SQLiteDatabaseLockedException e) {
+				if (db != null)
+					db.close();
+			}
+			if (SystemClock.uptimeMillis() > end)
+				throw new IllegalStateException(file + " stays locked");
+			SystemClock.sleep(20);
+		}
+	}
+
+	private static boolean isWal(SQLiteDatabase db) {
+		db.beginTransactionNonExclusive();
+		try (Cursor c = db.rawQuery("PRAGMA journal_mode", null)) {
+			return c.moveToFirst() && "wal".equalsIgnoreCase(c.getString(0));
+		} finally {
+			db.endTransaction();
+		}
+	}
+
+	/** Takes the write lock, which another process may hold for longer than SQLite waits; end it with endTransaction. */
+	void beginWrite() {
+		long end = SystemClock.uptimeMillis() + LOCK_TIMEOUT_MS;
+		while (true) {
+			try {
+				db.beginTransactionNonExclusive();
+				return;
+			} catch (SQLiteDatabaseLockedException e) {
+				if (SystemClock.uptimeMillis() > end)
+					throw e;
+			}
+		}
+	}
+
+	void write(Runnable change) {
+		beginWrite();
+		try {
+			change.run();
 			db.setTransactionSuccessful();
 		} finally {
 			db.endTransaction();
 		}
 	}
 
-	private void createSchema() {
-		db.execSQL("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value)");
-		db.execSQL("CREATE TABLE IF NOT EXISTS packages(name TEXT PRIMARY KEY, uid INTEGER NOT NULL UNIQUE, " +
-		           "version_code INTEGER NOT NULL, version_name TEXT, apks TEXT, generated INTEGER NOT NULL, " +
-		           "fake_signature INTEGER NOT NULL, installer TEXT, first_install_time INTEGER NOT NULL, " +
-		           "last_update_time INTEGER NOT NULL, parse_version INTEGER NOT NULL, parsed BLOB NOT NULL, " +
-		           "generation INTEGER NOT NULL)");
-		db.execSQL("CREATE TABLE IF NOT EXISTS component_actions(pkg TEXT NOT NULL, kind TEXT NOT NULL, " +
-		           "component TEXT NOT NULL, action TEXT NOT NULL)");
-		db.execSQL("CREATE INDEX IF NOT EXISTS component_actions_action ON component_actions(action)");
-		db.execSQL("CREATE INDEX IF NOT EXISTS component_actions_pkg ON component_actions(pkg)");
-		db.execSQL("CREATE TABLE IF NOT EXISTS authorities(pkg TEXT NOT NULL, authority TEXT NOT NULL)");
-		db.execSQL("CREATE INDEX IF NOT EXISTS authorities_authority ON authorities(authority)");
-		// runtime permission answers (ATLPermissions' flags); an older build of the same schema ignores it
-		db.execSQL("CREATE TABLE IF NOT EXISTS permissions(pkg TEXT NOT NULL, name TEXT NOT NULL, flags INTEGER NOT NULL, " +
-		           "PRIMARY KEY(pkg, name))");
-		Long version = meta("schema_version");
-		if (version == null) {
-			setMeta("schema_version", SCHEMA_VERSION);
-			setMeta("next_uid", FIRST_UID);
-			setMeta("next_serial", 1);
-			long now = System.currentTimeMillis();
-			for (String name : ATLGStub.PACKAGES)
-				putRow(ATLGStub.makePackage(name), nextUid(), null, true, false, null, now, now, nextSerial());
-		} else if (version != SCHEMA_VERSION) {
-			throw new IllegalStateException("registry schema " + version + ", this build reads " + SCHEMA_VERSION);
+	SQLiteDatabase database() {
+		return db;
+	}
+
+	boolean hasTable(String table) {
+		try (Cursor c = db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", new String[] {table})) {
+			return c.moveToFirst();
 		}
 	}
 
-	private Long meta(String key) {
+	private void create() {
+		if (!hasTable("meta") || !hasTable("permissions")) {
+			beginWrite();
+			try {
+				if (!hasTable("meta")) {
+					db.execSQL("CREATE TABLE meta (key TEXT PRIMARY KEY NOT NULL, value INTEGER NOT NULL)");
+					setMeta("schema_version", SCHEMA_VERSION);
+					setMeta("next_uid", FIRST_UID);
+					setMeta("next_serial", 1);
+					for (String statement : SCHEMA)
+						db.execSQL(statement);
+					for (String name : ATLGStub.PACKAGES)
+						insertGenerated(name, takeUid());
+				}
+				checkSchema();
+				db.execSQL(PERMISSIONS);
+				db.setTransactionSuccessful();
+			} finally {
+				db.endTransaction();
+			}
+		}
+		checkSchema();
+	}
+
+	private void checkSchema() {
+		long version = meta("schema_version");
+		if (version != SCHEMA_VERSION)
+			throw new IllegalStateException(db.getPath() + " has schema version " + version + ", not " + SCHEMA_VERSION);
+	}
+
+	private long meta(String key) {
 		try (Cursor c = db.rawQuery("SELECT value FROM meta WHERE key = ?", new String[] {key})) {
-			return c.moveToFirst() ? c.getLong(0) : null;
+			if (!c.moveToFirst())
+				throw new IllegalStateException(db.getPath() + " has no " + key);
+			return c.getLong(0);
 		}
 	}
 
 	private void setMeta(String key, long value) {
-		db.execSQL("INSERT OR REPLACE INTO meta(key, value) VALUES(?, ?)", new Object[] {key, value});
+		db.execSQL("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", new Object[] {key, value});
 	}
 
-	/** Inside a write transaction. */
-	int nextUid() {
-		long uid = meta("next_uid");
-		setMeta("next_uid", uid + 1);
-		return (int)uid;
+	// from here to authorities(): for a writer, inside beginWrite
+
+	private long take(String key) {
+		long value = meta(key);
+		setMeta(key, value + 1);
+		return value;
 	}
 
-	/** Inside a write transaction: unique across rows and writes, so it names version dirs and generations. */
-	long nextSerial() {
-		long serial = meta("next_serial");
-		setMeta("next_serial", serial + 1);
-		return serial;
+	int takeUid() {
+		return (int)take("next_uid");
 	}
 
-	/** Inside a write transaction. apks: prefix-relative, ':'-joined, base first. */
-	void putRow(PackageParser.Package pkg, int uid, String apks, boolean generated, boolean fakeSignature,
-	            String installer, long firstInstallTime, long lastUpdateTime, long generation) {
-		String name = pkg.packageName;
-		db.execSQL("INSERT OR REPLACE INTO packages(" + ROW_COLUMNS + ", parse_version, parsed) " +
-		               "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		           new Object[] {name, uid, pkg.mVersionCode, pkg.mVersionName, apks, generated ? 1 : 0,
-		                         fakeSignature ? 1 : 0, installer, firstInstallTime, lastUpdateTime, generation,
-		                         PackageCodec.PARSE_VERSION, PackageCodec.marshall(pkg)});
-		deleteIndex(name);
-		addActions(name, "activity", pkg.activities);
-		addActions(name, "receiver", pkg.receivers);
-		addActions(name, "service", pkg.services);
-		addActions(name, "provider", pkg.providers);
-		for (PackageParser.Provider provider : pkg.providers) {
-			if (provider.info.authority == null)
-				continue;
-			for (String authority : provider.info.authority.split(";"))
-				db.execSQL("INSERT INTO authorities(pkg, authority) VALUES(?, ?)", new Object[] {name, authority});
-		}
+	long takeSerial() {
+		return take("next_serial");
 	}
 
-	/** Inside a write transaction. */
-	void deleteRow(String name) {
-		db.execSQL("DELETE FROM packages WHERE name = ?", new Object[] {name});
-		deleteIndex(name);
+	void insertGenerated(String name, int uid) {
+		long now = System.currentTimeMillis();
+		insert(ATLGStub.parse(name), uid, null, false, null, now, now, takeSerial());
 	}
 
-	/** Inside a write transaction; flags 0 deletes the row. */
-	void putPermissionFlags(String pkg, String name, int flags) {
-		if (flags == 0)
-			db.execSQL("DELETE FROM permissions WHERE pkg = ? AND name = ?", new Object[] {pkg, name});
-		else
-			db.execSQL("INSERT OR REPLACE INTO permissions(pkg, name, flags) VALUES(?, ?, ?)", new Object[] {pkg, name, flags});
+	/** apks is null for a generated package. Replaces the package's row and what is found by it. */
+	void insert(PackageParser.Package pkg, int uid, String[] apks, boolean fakeSignature, String installer, long firstInstallTime,
+	            long lastUpdateTime, long generation) {
+		ContentValues values = new ContentValues();
+		values.put("name", pkg.packageName);
+		values.put("uid", uid);
+		values.put("version_code", pkg.mVersionCode);
+		values.put("version_name", pkg.mVersionName);
+		values.put("apks", apks != null ? String.join(":", apks) : null);
+		values.put("generated", apks == null ? 1 : 0);
+		values.put("fake_signature", fakeSignature ? 1 : 0);
+		values.put("installer", installer);
+		values.put("first_install_time", firstInstallTime);
+		values.put("last_update_time", lastUpdateTime);
+		values.put("generation", generation);
+		putParsed(values, pkg);
+		db.replaceOrThrow("packages", null, values);
+		deleteLookups(pkg.packageName);
+		insertLookups(pkg);
 	}
 
-	/** Inside a write transaction. */
-	void deletePermissions(String pkg) {
-		db.execSQL("DELETE FROM permissions WHERE pkg = ?", new Object[] {pkg});
+	private static void putParsed(ContentValues values, PackageParser.Package pkg) {
+		values.put("parse_version", PackageCodec.PARSE_VERSION);
+		values.put("parsed", PackageCodec.marshall(pkg));
 	}
 
-	/** Temporary (:=general-todo::DINE-18=:): inside a write transaction, every package's. */
-	void deleteAllPermissions() {
-		db.execSQL("DELETE FROM permissions");
+	void delete(String name) {
+		db.delete("packages", "name = ?", new String[] {name});
+		deleteLookups(name);
 	}
 
-	private void deleteIndex(String name) {
-		db.execSQL("DELETE FROM component_actions WHERE pkg = ?", new Object[] {name});
-		db.execSQL("DELETE FROM authorities WHERE pkg = ?", new Object[] {name});
+	private void deleteLookups(String name) {
+		db.delete("component_actions", "pkg = ?", new String[] {name});
+		db.delete("authorities", "pkg = ?", new String[] {name});
 	}
 
-	private void addActions(String name, String kind, List<? extends PackageParser.Component<? extends PackageParser.IntentInfo>> components) {
+	private void insertLookups(PackageParser.Package pkg) {
+		insertActions(pkg.packageName, "activity", pkg.activities);
+		insertActions(pkg.packageName, "receiver", pkg.receivers);
+		insertActions(pkg.packageName, "service", pkg.services);
+		insertActions(pkg.packageName, "provider", pkg.providers);
+		for (String authority : authorities(pkg))
+			db.execSQL("INSERT INTO authorities (pkg, authority) VALUES (?, ?)", new Object[] {pkg.packageName, authority});
+	}
+
+	private void insertActions(String name, String kind, List<? extends PackageParser.Component<? extends PackageParser.IntentInfo>> components) {
 		for (PackageParser.Component<? extends PackageParser.IntentInfo> component : components) {
-			for (PackageParser.IntentInfo intent : component.intents) {
-				for (int i = 0; i < intent.countActions(); i++)
-					db.execSQL("INSERT INTO component_actions(pkg, kind, component, action) VALUES(?, ?, ?, ?)",
-					           new Object[] {name, kind, component.className, intent.getAction(i)});
-			}
+			Set<String> actions = new TreeSet<>();
+			for (PackageParser.IntentInfo filter : component.intents)
+				for (int i = 0; i < filter.countActions(); i++)
+					actions.add(filter.getAction(i));
+			for (String action : actions)
+				db.execSQL("INSERT INTO component_actions (pkg, kind, component, action) VALUES (?, ?, ?, ?)",
+				           new Object[] {name, kind, component.className, action});
 		}
 	}
 
-	public synchronized Row row(String name) {
-		try (Cursor c = db.rawQuery("SELECT " + ROW_COLUMNS + " FROM packages WHERE name = ?", new String[] {name})) {
-			return c.moveToFirst() ? new Row(c) : null;
+	static Set<String> authorities(PackageParser.Package pkg) {
+		Set<String> authorities = new TreeSet<>();
+		for (PackageParser.Provider provider : pkg.providers) {
+			ProviderInfo info = provider.info;
+			if (info.authority != null)
+				for (String authority : info.authority.split(";"))
+					if (!authority.isEmpty())
+						authorities.add(authority);
 		}
+		return authorities;
 	}
 
-	public synchronized List<Row> rows() {
-		return rowsWhere("1", new String[0]);
-	}
-
-	public synchronized List<Row> rowsForUid(int uid) {
-		return rowsWhere("uid = ?", new String[] {Integer.toString(uid)});
-	}
-
-	private List<Row> rowsWhere(String where, String[] args) {
+	private List<Row> rows(String where, String... args) {
 		List<Row> rows = new ArrayList<>();
-		try (Cursor c = db.rawQuery("SELECT " + ROW_COLUMNS + " FROM packages WHERE " + where + " ORDER BY name", args)) {
+		try (Cursor c = db.query("packages", ROW_COLUMNS, where, args, null, null, "name")) {
 			while (c.moveToNext())
 				rows.add(new Row(c));
 		}
 		return rows;
 	}
 
-	/** The installed row whose stored APKs are byte for byte these files, or null. */
-	public synchronized Row rowHolding(File[] apks) {
-		for (Row row : rowsWhere("generated = 0", new String[0])) {
-			if (row.apks.length != apks.length)
-				continue;
-			boolean same = true;
-			for (int i = 0; same && i < apks.length; i++)
-				same = ATLInstaller.sameFile(file(row.apks[i]), apks[i]);
-			if (same)
+	public List<Row> rows() {
+		return rows(null);
+	}
+
+	public List<Row> rowsForUid(int uid) {
+		return rows("uid = ?", String.valueOf(uid));
+	}
+
+	public Row row(String name) {
+		if (name == null)
+			return null;
+		List<Row> rows = rows("name = ?", name);
+		return rows.isEmpty() ? null : rows.get(0);
+	}
+
+	/** The package whose APKs have the same bytes as apks, base first; null for none. */
+	public Row rowHolding(File[] apks) {
+		for (Row row : rows())
+			if (!row.generated && holds(row, apks))
 				return row;
-		}
 		return null;
 	}
 
-	/** Packages with a component of this kind (activity, receiver, service, provider) that has a filter for action. */
-	public synchronized Set<String> packagesWithAction(String kind, String action) {
-		Set<String> names = new HashSet<>();
-		try (Cursor c = db.rawQuery("SELECT DISTINCT pkg FROM component_actions WHERE kind = ? AND action = ?",
-		                            new String[] {kind, action})) {
+	private boolean holds(Row row, File[] apks) {
+		if (row.apks.length != apks.length)
+			return false;
+		for (int i = 0; i < apks.length; i++)
+			if (file(row.apks[i]).length() != apks[i].length())
+				return false;
+		for (int i = 0; i < apks.length; i++)
+			if (!ATLInstaller.sameBytes(file(row.apks[i]).getPath(), apks[i].getPath()))
+				return false;
+		return true;
+	}
+
+	public PackageParser.Package pkg(String name) {
+		Entry entry = entry(name);
+		return entry != null ? entry.pkg : null;
+	}
+
+	public Entry entry(String name) {
+		Row row = row(name);
+		return row != null ? entry(row) : null;
+	}
+
+	/** The row's package, or the current row with its own when row was replaced meanwhile; null when it is gone. */
+	public Entry entry(Row row) {
+		synchronized (entries) {
+			Entry known = entries.get(row.name);
+			if (known != null && known.row.generation == row.generation)
+				return known;
+		}
+		Entry read = read(row.name);
+		while (read == null) {
+			if (row(row.name) == null)
+				return null;
+			PackageParser.Package pkg = parseAgain(row.name);
+			if (pkg == null)
+				return null;
+			read = read(row.name);
+		}
+		synchronized (entries) {
+			Entry known = entries.get(row.name);
+			if (known != null && known.row.generation >= read.row.generation)
+				return known;
+			entries.put(row.name, read);
+			return read;
+		}
+	}
+
+	void forget(String name) {
+		synchronized (entries) {
+			entries.remove(name);
+		}
+	}
+
+	// null for no row, and for one that another PARSE_VERSION wrote
+	private Entry read(String name) {
+		Row row;
+		byte[] parsed;
+		try (Cursor c = db.query("packages", ENTRY_COLUMNS, "name = ?", new String[] {name}, null, null, null)) {
+			if (!c.moveToFirst() || c.getInt(ROW_COLUMNS.length) != PackageCodec.PARSE_VERSION)
+				return null;
+			row = new Row(c);
+			parsed = c.getBlob(ROW_COLUMNS.length + 1);
+		}
+		PackageParser.Package pkg = PackageCodec.unmarshall(parsed);
+		ApplicationInfo info = pkg.applicationInfo;
+		info.uid = row.uid;
+		info.dataDir = dataDir(row.name).getPath();
+		if (row.generated) {
+			info.sourceDir = ATLPaths.gstub_jar.getPath();
+		} else {
+			info.sourceDir = file(row.apks[0]).getPath();
+			info.nativeLibraryDir = new File(info.dataDir, "lib").getPath();
+			if (row.apks.length > 1) {
+				info.splitSourceDirs = new String[row.apks.length - 1];
+				for (int i = 1; i < row.apks.length; i++)
+					info.splitSourceDirs[i - 1] = file(row.apks[i]).getPath();
+				info.splitPublicSourceDirs = info.splitSourceDirs.clone();
+			}
+		}
+		info.publicSourceDir = info.sourceDir;
+		pkg.mPath = pkg.mScanPath = info.sourceDir;
+		return new Entry(row, pkg);
+	}
+
+	// null when it can't be parsed; a row that another process replaced meanwhile stays
+	private PackageParser.Package parseAgain(String name) {
+		Row row = row(name);
+		if (row == null)
+			return null;
+		PackageParser.Package pkg;
+		try {
+			pkg = row.generated ? ATLGStub.parse(name) : ATLInstaller.parse(file(row.apks[0]));
+		} catch (IOException | IllegalArgumentException e) {
+			Log.e(TAG, "can't parse " + name + " again", e);
+			return null;
+		}
+		beginWrite();
+		try {
+			ContentValues values = new ContentValues();
+			values.put("generation", takeSerial());
+			putParsed(values, pkg);
+			if (db.update("packages", values, "name = ? AND generation = ?", new String[] {name, String.valueOf(row.generation)}) == 1) {
+				deleteLookups(name);
+				insertLookups(pkg);
+				db.setTransactionSuccessful();
+			}
+		} finally {
+			db.endTransaction();
+		}
+		return pkg;
+	}
+
+	/** The packages with a component of kind (activity, receiver, service, provider) that has a filter for action. */
+	public Set<String> packagesWithAction(String kind, String action) {
+		Set<String> names = new TreeSet<>();
+		try (Cursor c = db.rawQuery("SELECT DISTINCT pkg FROM component_actions WHERE action = ? AND kind = ?", new String[] {action, kind})) {
 			while (c.moveToNext())
 				names.add(c.getString(0));
 		}
 		return names;
 	}
 
-	/** The package other than exceptPkg that holds the authority, or null. */
-	String authorityHolder(String authority, String exceptPkg) {
-		try (Cursor c = db.rawQuery("SELECT pkg FROM authorities WHERE authority = ? AND pkg <> ?", new String[] {authority, exceptPkg})) {
+	/** Null for none. */
+	public String packageForAuthority(String authority) {
+		if (authority == null)
+			return null;
+		try (Cursor c = db.rawQuery("SELECT pkg FROM authorities WHERE authority = ?", new String[] {authority})) {
 			return c.moveToFirst() ? c.getString(0) : null;
 		}
 	}
 
-	/** The package's stored permission flags by permission name; read them through ATLPermissions. */
-	public synchronized Map<String, Integer> permissionFlags(String pkg) {
+	/** The stored answers by permission; ATLPermissions knows what they mean. */
+	public Map<String, Integer> permissionFlags(String name) {
 		Map<String, Integer> flags = new HashMap<>();
-		try (Cursor c = db.rawQuery("SELECT name, flags FROM permissions WHERE pkg = ?", new String[] {pkg})) {
+		try (Cursor c = db.rawQuery("SELECT name, flags FROM permissions WHERE pkg = ?", new String[] {name})) {
 			while (c.moveToNext())
 				flags.put(c.getString(0), c.getInt(1));
 		}
 		return flags;
 	}
 
-	public synchronized String packageForAuthority(String authority) {
-		try (Cursor c = db.rawQuery("SELECT pkg FROM authorities WHERE authority = ?", new String[] {authority})) {
-			return c.moveToFirst() ? c.getString(0) : null;
-		}
-	}
-
-	/** A row and its parsed package, read together, so that its fields and the package agree. */
-	public static final class Entry {
-		public final Row row;
-		/** with this prefix's paths and the row's uid */
-		public final PackageParser.Package pkg;
-
-		Entry(Row row, PackageParser.Package pkg) {
-			this.row = row;
-			this.pkg = pkg;
-		}
-	}
-
-	/** null when the package isn't installed */
-	public synchronized Entry entry(String name) {
-		Row row = row(name);
-		return row == null ? null : entry(row);
-	}
-
-	public synchronized PackageParser.Package pkg(String name) {
-		Entry entry = entry(name);
-		return entry == null ? null : entry.pkg;
-	}
-
-	/**
-	 * A row read earlier may have been replaced or removed since, here or by another process: then
-	 * the entry is the package's current row, or null when the package is gone. A generation this
-	 * process decoded before comes back from its cache as it was, removed or not.
-	 */
-	public synchronized Entry entry(Row row) {
-		Decoded cached = decoded.get(row.name);
-		if (cached != null && cached.generation == row.generation)
-			return new Entry(row, cached.pkg);
-		PackageParser.Package pkg;
-		try (Cursor c = db.rawQuery("SELECT parse_version, parsed FROM packages WHERE name = ? AND generation = ?",
-		                            new String[] {row.name, Long.toString(row.generation)})) {
-			if (!c.moveToFirst())
-				return current(row);
-			pkg = c.getInt(0) == PackageCodec.PARSE_VERSION ? PackageCodec.unmarshall(c.getBlob(1)) : null;
-		}
-		if (pkg == null) {
-			try {
-				pkg = reparse(row);
-			} catch (IOException e) {
-				// another process replaced or removed the row, and its APK, after the read above
-				if (generationGone(row))
-					return current(row);
-				throw new IllegalStateException("can't parse " + row.name + " again", e);
-			}
-		}
-		fillPaths(pkg, row);
-		decoded.put(row.name, new Decoded(row.generation, pkg));
-		return new Entry(row, pkg);
-	}
-
-	private Entry current(Row stale) {
-		Row row = row(stale.name);
-		return row == null ? null : entry(row);
-	}
-
-	private boolean generationGone(Row row) {
-		Row now = row(row.name);
-		return now == null || now.generation != row.generation;
-	}
-
-	// a row written by a build with another PackageCodec format
-	private PackageParser.Package reparse(Row row) throws IOException {
-		PackageParser.Package pkg = row.generated ? ATLGStub.makePackage(row.name) : parse(file(row.apks[0]));
-		// another process may have replaced the row meanwhile: then its write wins
-		db.execSQL("UPDATE packages SET parse_version = ?, parsed = ? WHERE name = ? AND generation = ?",
-		           new Object[] {PackageCodec.PARSE_VERSION, PackageCodec.marshall(pkg), row.name, row.generation});
-		Slog.i(TAG, "parsed " + row.name + " again for parse version " + PackageCodec.PARSE_VERSION);
-		return pkg;
-	}
-
-	private void fillPaths(PackageParser.Package pkg, Row row) {
-		ApplicationInfo info = pkg.applicationInfo;
-		info.uid = row.uid;
-		if (row.generated) {
-			info.sourceDir = info.publicSourceDir = ATLPaths.gstub_jar.getPath();
-		} else {
-			info.sourceDir = info.publicSourceDir = file(row.apks[0]).getPath();
-			String[] splits = new String[row.apks.length - 1];
-			for (int i = 1; i < row.apks.length; i++)
-				splits[i - 1] = file(row.apks[i]).getPath();
-			info.splitSourceDirs = info.splitPublicSourceDirs = splits;
-		}
-		info.dataDir = dataDir(row.name).getPath();
-		info.nativeLibraryDir = new File(dataDir(row.name), "lib").getPath();
-	}
-
-	public File file(String prefixRelative) {
-		return new File(prefix, prefixRelative);
+	/** The file at a path relative to the prefix. */
+	public File file(String path) {
+		return new File(prefix, path);
 	}
 
 	public File dataDir(String name) {
-		return new File(data, name);
+		return file("data/" + name);
 	}
 
-	/** Parses the manifest and reads the v1 certificates; an unsigned APK keeps null signatures. */
-	static PackageParser.Package parse(File apk) throws IOException {
-		PackageParser parser = new PackageParser(apk.getPath());
-		DisplayMetrics metrics = new DisplayMetrics();
-		metrics.setToDefaults();
-		PackageParser.Package pkg = parser.parsePackage(apk, apk.getPath(), metrics, 0);
-		if (pkg == null || parser.getParseError() != PackageManager.INSTALL_SUCCEEDED)
-			throw new IOException("can't parse " + apk + " (error " + parser.getParseError() + ")");
-		parser.collectCertificates(pkg, 0);
-		return pkg;
+	File packageDir(String name) {
+		return file("apps/" + name);
 	}
 
-	/**
-	 * Inside a write transaction, so it never races an install or an uninstall: puts back a trash dir
-	 * that holds its row's files (an uninstall that never committed), then removes other trash,
-	 * version dirs no row names and staging dirs older than a day (younger ones may be live sessions).
-	 */
-	private void sweep() {
-		for (String entry : list(trash)) {
-			File dir = new File(trash, entry);
-			String name = entry.substring(0, Math.max(entry.lastIndexOf('-'), 0));
-			Row row = name.isEmpty() ? null : row(name);
-			if (row != null && !row.generated &&
-			    ((!new File(apps, name).exists() && new File(dir, "apps/" + new File(row.apks[0]).getParentFile().getName()).isDirectory()) ||
-			     (!dataDir(name).exists() && new File(dir, "data").exists())))
-				putBack(dir, new File(apps, name), dataDir(name));
-			else
-				deleteTree(dir);
-		}
-		Set<String> referenced = new HashSet<>();
-		for (Row row : rowsWhere("generated = 0", new String[0]))
-			for (String apk : row.apks)
-				referenced.add(new File(apk).getParent());
-		for (String name : list(apps)) {
-			if (name.startsWith("."))
-				continue;
-			File pkgDir = new File(apps, name);
-			for (String version : list(pkgDir))
-				if (!referenced.contains("apps/" + name + "/" + version))
-					deleteTree(new File(pkgDir, version));
-			if (list(pkgDir).length == 0)
-				pkgDir.delete();
-		}
-		long now = System.currentTimeMillis();
-		for (String name : list(staging)) {
-			File dir = new File(staging, name);
-			if (now - dir.lastModified() > STAGING_MAX_AGE_MS)
-				deleteTree(dir);
-		}
+	File stagingDir() {
+		return file("apps/.staging");
 	}
 
-	/**
-	 * An uninstall's trash dir back in place: its apps and data where none is. A move that fails
-	 * keeps the dir for the next registry open; else it goes.
-	 */
-	static void putBack(File trashDir, File apps, File data) {
-		boolean back = back(new File(trashDir, "apps"), apps) & back(new File(trashDir, "data"), data);
-		if (back)
-			deleteTree(trashDir);
+	File trashDir() {
+		return file(".trash");
 	}
 
-	private static boolean back(File moved, File to) {
-		if (!moved.exists() || to.exists() || moved.renameTo(to))
-			return true;
-		Slog.w(TAG, "can't move " + moved + " back");
-		return false;
-	}
-
-	static String[] list(File dir) {
-		String[] names = dir.list();
-		return names == null ? new String[0] : names;
-	}
-
-	static void deleteTree(File file) {
-		if (file.isDirectory() && !isSymlink(file))
-			for (String name : list(file))
-				deleteTree(new File(file, name));
-		if (!file.delete() && file.exists())
-			Slog.w(TAG, "can't delete " + file);
-	}
-
-	private static boolean isSymlink(File file) {
-		try {
-			return OsConstants.S_ISLNK(Os.lstat(file.getPath()).st_mode);
-		} catch (ErrnoException e) {
-			return false;
-		}
-	}
-
-	/** A file or a dir. */
+	/** Of a file or a directory. */
 	public static void fsync(File file) throws IOException {
 		try {
 			FileDescriptor fd = Os.open(file.getPath(), OsConstants.O_RDONLY, 0);
@@ -496,7 +549,72 @@ public final class ATLRegistry {
 				Os.close(fd);
 			}
 		} catch (ErrnoException e) {
-			throw new IOException("fsync " + file, e);
+			throw new IOException("can't sync " + file, e);
 		}
+	}
+
+	private static File[] list(File dir) {
+		File[] files = dir.listFiles();
+		return files != null ? files : new File[0];
+	}
+
+	private Set<File> versionDirs() {
+		Set<File> dirs = new HashSet<>();
+		for (Row row : rows("generated = 0"))
+			dirs.add(file(row.apks[0]).getParentFile());
+		return dirs;
+	}
+
+	private List<File> strayVersions() {
+		Set<File> named = versionDirs();
+		List<File> strays = new ArrayList<>();
+		for (File dir : list(file("apps")))
+			if (!dir.getName().startsWith("."))
+				for (File version : list(dir))
+					if (!named.contains(version))
+						strays.add(version);
+		return strays;
+	}
+
+	/* What killed processes left. Every move into or out of apps/ and data/ holds the write lock until its
+	 * commit, so under the lock, and only there, a stray file belongs to nobody. */
+	private void sweep() {
+		long old = System.currentTimeMillis() - STAGING_AGE_MS;
+		for (File staged : list(stagingDir()))
+			if (staged.lastModified() < old)
+				ATLInstaller.deleteDir(staged);
+		if (list(trashDir()).length > 0 || !strayVersions().isEmpty()) {
+			beginWrite();
+			try {
+				for (File trash : list(trashDir()))
+					if (restore(trash))
+						ATLInstaller.deleteDir(trash);
+				for (File version : strayVersions())
+					ATLInstaller.deleteDir(version);
+			} finally {
+				db.endTransaction();
+			}
+		}
+	}
+
+	// an uninstall that ended before its commit; false when what it holds has to stay
+	private boolean restore(File trash) {
+		int dash = trash.getName().lastIndexOf('-');
+		String name = dash > 0 ? trash.getName().substring(0, dash) : null;
+		Row row = row(name);
+		return row == null || row.generated || putBack(trash, name);
+	}
+
+	/** Moves what trash holds of the package into the places that are free; false when a move failed. */
+	boolean putBack(File trash, String name) {
+		boolean apps = move(new File(trash, "apps"), packageDir(name));
+		return move(new File(trash, "data"), dataDir(name)) && apps;
+	}
+
+	private static boolean move(File from, File to) {
+		if (to.exists() || !from.exists() || from.renameTo(to))
+			return true;
+		Log.e(TAG, "can't move " + from + " back");
+		return false;
 	}
 }

@@ -1,8 +1,9 @@
+/* SPDX-License-Identifier: MIT */
+#include <errno.h>
 #include <fcntl.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <unistd.h>
 
 #include "defines.h"
@@ -10,50 +11,49 @@
 
 #include "generated_headers/android_atl_ATLInstaller.h"
 
-#define CHUNK (64 * 1024)
+#define CHUNK (1 << 16)
 
-static bool same_chunks(int a, int b, char *buf_a, char *buf_b)
+// up to CHUNK bytes, fewer only at the end; -1: an error
+static ssize_t read_chunk(int fd, char *out)
 {
-	for (;;) {
-		ssize_t n = read(a, buf_a, CHUNK);
+	size_t have = 0;
+	while (have < CHUNK) {
+		ssize_t n = read(fd, out + have, CHUNK - have);
+		if (n < 0 && errno == EINTR)
+			continue;
 		if (n < 0)
-			return false;
+			return -1;
 		if (n == 0)
-			return read(b, buf_b, 1) == 0;
-		ssize_t got = 0;
-		while (got < n) {
-			ssize_t m = read(b, buf_b + got, n - got);
-			if (m <= 0)
-				return false;
-			got += m;
-		}
-		if (memcmp(buf_a, buf_b, n))
-			return false;
+			break;
+		have += n;
 	}
+	return have;
 }
 
-static bool same_contents(int a, int b)
+static bool same_bytes(int fd, int other_fd)
 {
-	char *buf = malloc(2 * CHUNK);
-	bool same = buf && same_chunks(a, b, buf, buf + CHUNK);
-	free(buf);
-	return same;
+	char *chunks = malloc(2 * CHUNK);
+	if (!chunks)
+		return false;
+	ssize_t n, other_n;
+	do {
+		n = read_chunk(fd, chunks);
+		other_n = read_chunk(other_fd, chunks + CHUNK);
+	} while (n > 0 && n == other_n && !memcmp(chunks, chunks + CHUNK, n));
+	free(chunks);
+	return n == 0 && other_n == 0;
 }
 
-// in C: a byte loop under -Xint would take seconds for an APK of a few MB
-JNIEXPORT jboolean JNICALL Java_android_atl_ATLInstaller_native_1same_1file(JNIEnv *env, jclass this, jstring path_a, jstring path_b)
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLInstaller_sameBytes(JNIEnv *env, jclass class, jstring path_jstr, jstring other_jstr)
 {
-	const char *a_path = _CSTRING(path_a);
-	const char *b_path = _CSTRING(path_b);
-	int a = open(a_path, O_RDONLY | O_CLOEXEC);
-	int b = open(b_path, O_RDONLY | O_CLOEXEC);
-	struct stat sa, sb;
-	bool same = a >= 0 && b >= 0 && !fstat(a, &sa) && !fstat(b, &sb) && sa.st_size == sb.st_size && same_contents(a, b);
-	if (a >= 0)
-		close(a);
-	if (b >= 0)
-		close(b);
-	(*env)->ReleaseStringUTFChars(env, path_a, a_path);
-	(*env)->ReleaseStringUTFChars(env, path_b, b_path);
+	char *path = jstring_to_utf8(env, path_jstr), *other = jstring_to_utf8(env, other_jstr);
+	int fd = open(path, O_RDONLY | O_CLOEXEC), other_fd = open(other, O_RDONLY | O_CLOEXEC);
+	bool same = fd >= 0 && other_fd >= 0 && same_bytes(fd, other_fd);
+	if (fd >= 0)
+		close(fd);
+	if (other_fd >= 0)
+		close(other_fd);
+	free(path);
+	free(other);
 	return same;
 }

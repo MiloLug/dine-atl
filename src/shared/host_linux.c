@@ -1,48 +1,68 @@
+/* SPDX-License-Identifier: MIT */
+#include <inttypes.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/resource.h>
-
-#include "src/api-impl-jni/defines.h"
+#include <unistd.h>
 
 #include "host_linux.h"
 
-void init__r_debug();
+#define MAIN_STACK_SIZE (8 * 1024 * 1024)
 
-/*
- * The main thread's stack is initialized to 128KiB by Linux.
- * When the stack grows below the allocated mapping, the kernel
- * automagically maps in more memory (as long as there is no existing
- * mapping in the way).
- * However, ART puts in a guard page of it's own in order to catch stack
- * overflows (and if they happen in Java code, it handles them gracefully).
- * When ART uses pthread_getattr_np to get the main thread's stack size,
- * glibc reports RLIMIT_STACK (minus TLS and stuff), while musl reports
- * the current stack size. Therefore on musl we have to pre-grow the stack
- * to make the kernel actually grow the mapping before ART puts in it's guard
- * page and makes further growth impossible.
- */
-static void pregrow_stack()
+void init__r_debug(void); // src/main-executable/bionic_compat.c
+
+// the end of the main thread's stack; 0: unknown
+static uintptr_t stack_top(void)
 {
-	/* set RLIMIT_STACK to 8 MiB, which should fit both our 6 MiB stack and whatever
-	 * the libc stores above the top of stack */
-	setrlimit(RLIMIT_STACK, &(struct rlimit){8 * MiB, 8 * MiB});
-	/* accessing the first element of this array will grow the stack down 6MiB */
-	volatile uint8_t dummy[6 * MiB];
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wuninitialized"
-	/* noop, but should generate an access because volatile */
-	dummy[0] = dummy[0];
-#pragma GCC diagnostic pop
+	FILE *maps = fopen("/proc/self/maps", "re");
+	if (!maps)
+		return 0;
+	char line[512];
+	uintptr_t top = 0;
+	while (!top && fgets(line, sizeof(line), maps)) {
+		uintptr_t start, end;
+		if (strstr(line, "[stack]") && sscanf(line, "%" SCNxPTR "-%" SCNxPTR, &start, &end) == 2)
+			top = end;
+	}
+	fclose(maps);
+	return top;
+}
+
+/* The kernel grows the stack down to a touched address below it. The stack pointer goes there first:
+ * some kernels and valgrind refuse an access far below it. */
+static void __attribute__((noinline)) touch_down_to(uintptr_t lowest)
+{
+	uintptr_t here = (uintptr_t)__builtin_frame_address(0);
+	if (here <= lowest)
+		return;
+	volatile char *room = __builtin_alloca(here - lowest);
+	room[0] = 0;
+}
+
+/* glibc reports the main thread's stack by the soft limit, musl by the part that is mapped: both are
+ * set to Android's size. */
+static void set_up_main_stack(void)
+{
+	struct rlimit limit;
+	if (getrlimit(RLIMIT_STACK, &limit))
+		return;
+	limit.rlim_cur = MAIN_STACK_SIZE;
+	if (limit.rlim_max != RLIM_INFINITY && limit.rlim_max < MAIN_STACK_SIZE)
+		limit.rlim_cur = limit.rlim_max;
+	if (setrlimit(RLIMIT_STACK, &limit)) {
+		perror("warning: can't set the main thread's stack size");
+		return;
+	}
+	uintptr_t top = stack_top();
+	if (top)
+		touch_down_to(top - limit.rlim_cur + 2 * sysconf(_SC_PAGESIZE));
 }
 
 void atl_linux_host_init(void)
 {
-	pregrow_stack();
-
-	/* this has to be done in the main executable */
+	set_up_main_stack();
 	init__r_debug();
-
-	// locale on android is always either C or C.UTF-8, and some apps might unbeknownst to them depend on that
-	// for correct functionality
 	setenv("LC_ALL", "C.UTF-8", 1);
 }

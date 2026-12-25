@@ -424,7 +424,9 @@ public final class ContextImpl extends Context {
 		}
 		Intent started = new Intent(intent).setComponent(new ComponentName(resolved.packageName, resolved.name));
 		String className = resolved.targetActivity != null ? resolved.targetActivity : resolved.name;
+		Activity.nativeStartPosted(context, true);
 		new Handler(context.getMainLooper()).post(() -> {
+			Activity.nativeStartPosted(context, false);
 			try {
 				if (caller == null && (started.getFlags() & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0) {
 					Class<? extends Activity> target = app.loadClass(className).asSubclass(Activity.class);

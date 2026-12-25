@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package android.atl;
 
 import android.content.pm.PackageInstaller;
@@ -5,459 +6,436 @@ import android.content.pm.PackageManager;
 import android.content.pm.PackageParser;
 import android.content.pm.Signature;
 import android.os.Process;
-import android.util.Slog;
+import android.util.DisplayMetrics;
+import android.util.Log;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.KeyStoreException;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Map;
-import java.util.function.BooleanSupplier;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
-/**
- * Every install and uninstall: the CLI's, a run by APK path, and an app's (PackageInstaller sessions,
- * ACTION_INSTALL_PACKAGE). It is the only writer of the registry's packages; ATLAccountStore keeps
- * accounts in the same database.
- */
+/** Every install and uninstall, and the lookup of the app that a host starts. */
 public final class ATLInstaller {
 	private static final String TAG = "ATLInstaller";
+
+	/** A package that asks for it and is granted it is shown to apps with the signature its meta-data names. */
 	public static final String FAKE_SIGNATURE_PERMISSION = "android.permission.FAKE_PACKAGE_SIGNATURE";
-	private static int stagings;
+	private static final String FAKE_SIGNATURE_KEY = "fake-signature";
+
+	private static final AtomicInteger stagings = new AtomicInteger();
 
 	private ATLInstaller() {}
 
-	/** APKs in a staging dir, the base one parsed; nothing is in the registry yet. */
+	/** APKs copied into a staging directory, parsed, and not installed yet. */
 	public static final class Staged {
-		final File dir;
-		final String[] files; // in dir, the base first
 		public final PackageParser.Package pkg;
+		private final File dir;
+		private final String[] names;
 
-		Staged(File dir, String[] files, PackageParser.Package pkg) {
+		private Staged(File dir, String[] names, PackageParser.Package pkg) {
 			this.dir = dir;
-			this.files = files;
+			this.names = names;
 			this.pkg = pkg;
 		}
 
-		/** The hex signature the package asks to be reported with, or null. */
+		/** What the package asks to be shown with, or null. */
 		public String fakeSignature() {
 			return ATLInstaller.fakeSignature(pkg);
 		}
 	}
 
 	public static final class Result {
-		public final int status; // PackageInstaller.STATUS_*
-		public final String packageName;
+		/** PackageInstaller.STATUS_*. */
+		public final int status;
+		/** PackageManager.INSTALL_*, for EXTRA_INSTALL_RESULT. */
+		public final int legacyStatus;
 		public final String message;
-		public final int legacyStatus; // PackageManager.INSTALL_*, for EXTRA_INSTALL_RESULT
+		public final String packageName;
 		public final int uid;
+		/** Whether the package had a row before, a generated one too. */
 		public final boolean replaced;
 
-		Result(int status, String packageName, String message, int uid, boolean replaced) {
-			this(status, legacyStatus(status), packageName, message, uid, replaced);
-		}
-
-		private Result(int status, int legacyStatus, String packageName, String message, int uid, boolean replaced) {
+		private Result(int status, int legacyStatus, String message, String packageName, int uid, boolean replaced) {
 			this.status = status;
 			this.legacyStatus = legacyStatus;
-			this.packageName = packageName;
 			this.message = message;
+			this.packageName = packageName;
 			this.uid = uid;
 			this.replaced = replaced;
 		}
 
-		static Result failure(int status, String packageName, String message) {
-			return new Result(status, packageName, message, -1, false);
+		private static Result success(String packageName, int uid, boolean replaced) {
+			return new Result(PackageInstaller.STATUS_SUCCESS, PackageManager.INSTALL_SUCCEEDED, null, packageName, uid, replaced);
 		}
 
-		static Result failure(int status, int legacyStatus, String packageName, String message) {
-			return new Result(status, legacyStatus, packageName, message, -1, false);
+		private static Result failure(int status, int legacyStatus, String packageName, String message) {
+			return new Result(status, legacyStatus, message, packageName, -1, false);
 		}
 
-		// the default per status; a failure with a more precise code passes its own
-		private static int legacyStatus(int status) {
-			switch (status) {
-				case PackageInstaller.STATUS_SUCCESS:
-					return PackageManager.INSTALL_SUCCEEDED;
-				case PackageInstaller.STATUS_FAILURE_CONFLICT:
-					return PackageManager.INSTALL_FAILED_UPDATE_INCOMPATIBLE;
-				case PackageInstaller.STATUS_FAILURE_INCOMPATIBLE:
-					return PackageManager.INSTALL_FAILED_VERSION_DOWNGRADE;
-				default:
-					return PackageManager.INSTALL_FAILED_INTERNAL_ERROR;
-			}
+		private static Result failure(String packageName, Throwable cause) {
+			Log.e(TAG, "failed on " + packageName, cause);
+			return failure(PackageInstaller.STATUS_FAILURE, PackageManager.INSTALL_FAILED_INTERNAL_ERROR, packageName, cause.toString());
 		}
 	}
 
-	/** The hex signature a package asks to be reported with, or null; a value that isn't hex is no request. */
-	public static String fakeSignature(PackageParser.Package pkg) {
-		if (!pkg.requestedPermissions.contains(FAKE_SIGNATURE_PERMISSION) || pkg.mAppMetaData == null)
-			return null;
-		String hex = pkg.mAppMetaData.getString("fake-signature");
-		try {
-			return hex != null && new Signature(hex).toByteArray().length > 0 ? hex : null;
-		} catch (RuntimeException e) {
-			Slog.w(TAG, pkg.packageName + "'s fake-signature isn't hex: ignored");
-			return null;
+	// ends a commit with a status of its own
+	private static final class Refused extends Exception {
+		final Result result;
+
+		Refused(int status, int legacyStatus, String packageName, String message) {
+			super(message);
+			result = Result.failure(status, legacyStatus, packageName, message);
 		}
 	}
 
-	public static synchronized File newStagingDir() throws IOException {
-		File staging = ATLRegistry.get().staging;
-		for (;;) {
-			File dir = new File(staging, Process.myPid() + "-" + (++stagings));
-			if (dir.mkdir())
-				return dir;
-			if (!dir.exists())
-				throw new IOException("can't create " + dir);
-		}
-	}
+	/** False when either can't be read. */
+	static native boolean sameBytes(String path, String otherPath);
 
-	/** The file a package's i-th APK is stored as, the base first; no name an app chose reaches the ':'-joined paths. */
+	/** The name an installed package's i-th APK has on disk, 0 being the base. */
 	public static String storedName(int i) {
 		return i == 0 ? "base.apk" : "split" + i + ".apk";
 	}
 
-	/** Copies the APKs (the base first) into a new staging dir and parses the base. */
-	public static Staged stage(File... apks) throws IOException {
-		File dir = newStagingDir();
-		try {
-			String[] files = new String[apks.length];
-			for (int i = 0; i < apks.length; i++) {
-				files[i] = storedName(i);
-				try (InputStream in = new FileInputStream(apks[i])) {
-					copy(in, new File(dir, files[i]));
-				}
-			}
-			return stageDir(dir, files);
-		} catch (IOException | RuntimeException e) {
-			ATLRegistry.deleteTree(dir);
-			throw e;
+	public static File newStagingDir() throws IOException {
+		while (true) {
+			File dir = new File(ATLRegistry.get().stagingDir(), Process.myPid() + "-" + stagings.incrementAndGet());
+			if (dir.mkdir())
+				return dir;
+			if (!dir.exists()) // else a killed process with this pid left it
+				throw new IOException("can't make " + dir);
 		}
 	}
 
-	/** files: the APKs already written into dir under their stored names (synced), the base first. */
-	public static Staged stageDir(File dir, String[] files) throws IOException {
-		return new Staged(dir, files, ATLRegistry.parse(new File(dir, files[0])));
-	}
-
-	/** Writes the stream to file and syncs it. */
+	/** Copies in to a new file and syncs it; closes in. */
 	public static void copy(InputStream in, File file) throws IOException {
-		try (FileOutputStream out = new FileOutputStream(file)) {
-			byte[] buffer = new byte[64 * 1024];
-			for (int n; (n = in.read(buffer)) > 0;)
+		try (InputStream source = in; FileOutputStream out = new FileOutputStream(file)) {
+			byte[] buffer = new byte[1 << 16];
+			for (int n; (n = source.read(buffer)) >= 0;)
 				out.write(buffer, 0, n);
 			out.getFD().sync();
 		}
 	}
 
-	public static void abandon(Staged staged) {
-		ATLRegistry.deleteTree(staged.dir);
-	}
-
-	/** A staging dir that never got staged. */
+	/** Deletes what it can of the tree; follows no link. */
 	public static void deleteDir(File dir) {
-		ATLRegistry.deleteTree(dir);
+		try {
+			Files.walkFileTree(dir.toPath(), new SimpleFileVisitor<Path>() {
+				private FileVisitResult delete(Path path) {
+					path.toFile().delete();
+					return FileVisitResult.CONTINUE;
+				}
+
+				@Override
+				public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+					return delete(file);
+				}
+
+				@Override
+				public FileVisitResult visitFileFailed(Path file, IOException e) {
+					return delete(file);
+				}
+
+				@Override
+				public FileVisitResult postVisitDirectory(Path visited, IOException e) {
+					return delete(visited);
+				}
+			});
+		} catch (IOException e) {
+			Log.w(TAG, "can't delete " + dir, e);
+		}
 	}
 
-	/**
-	 * Moves the staged APKs into apps/<pkg>/ and writes the row in one transaction, then deletes the
-	 * replaced version. Every install refuses a provider authority another package holds; an
-	 * app-started one also keeps Android's rules: the same signer, no downgrade. A failure takes
-	 * away the APKs, wherever they are by then.
-	 */
-	public static Result commit(Staged staged, boolean appStarted, boolean allowFakeSignature, String installer) {
-		ATLRegistry registry = ATLRegistry.get();
+	/** The APK's manifest and certificates; an unsigned APK has no signatures. */
+	static PackageParser.Package parse(File apk) throws IOException {
+		DisplayMetrics metrics = new DisplayMetrics();
+		metrics.setToDefaults();
+		PackageParser parser = new PackageParser(apk.getPath());
+		PackageParser.Package pkg = parser.parsePackage(apk, apk.getPath(), metrics, 0);
+		if (pkg == null)
+			throw new IOException(apk.getName() + " is no valid APK (" + parser.getParseError() + ")");
+		parser.collectCertificates(pkg, 0);
+		return pkg;
+	}
+
+	/** Copies the APKs, the base first. */
+	public static Staged stage(File... apks) throws IOException {
+		File dir = newStagingDir();
+		String[] names = new String[apks.length];
+		try {
+			for (int i = 0; i < apks.length; i++) {
+				names[i] = storedName(i);
+				copy(new FileInputStream(apks[i]), new File(dir, names[i]));
+			}
+			ATLRegistry.fsync(dir);
+		} catch (IOException | RuntimeException e) {
+			deleteDir(dir);
+			throw e;
+		}
+		return stageDir(dir, names);
+	}
+
+	/** Takes dir, whose synced files names are the APKs, the base first. */
+	public static Staged stageDir(File dir, String[] names) throws IOException {
+		try {
+			PackageParser.Package pkg = parse(new File(dir, names[0]));
+			// each is a directory beside the packages' own, or the platform's
+			if (pkg.packageName.startsWith(".") || pkg.packageName.equals("android"))
+				throw new IOException("the package name " + pkg.packageName + " isn't allowed");
+			return new Staged(dir, names.clone(), pkg);
+		} catch (IOException | RuntimeException e) {
+			deleteDir(dir);
+			throw e;
+		}
+	}
+
+	public static void abandon(Staged staged) {
+		deleteDir(staged.dir);
+	}
+
+	/** The hex certificate that pkg asks to be shown with; null when it doesn't ask or names none. */
+	public static String fakeSignature(PackageParser.Package pkg) {
+		if (!pkg.requestedPermissions.contains(FAKE_SIGNATURE_PERMISSION) || pkg.mAppMetaData == null)
+			return null;
+		String hex = pkg.mAppMetaData.getString(FAKE_SIGNATURE_KEY);
+		return hex != null && !hex.isEmpty() && hex.length() % 2 == 0 && hex.matches("[0-9a-fA-F]+") ? hex : null;
+	}
+
+	/** Compares sets; two unsigned packages match. */
+	public static boolean sameSigners(Signature[] a, Signature[] b) {
+		return new HashSet<>(Arrays.asList(a != null ? a : new Signature[0])).equals(
+		    new HashSet<>(Arrays.asList(b != null ? b : new Signature[0])));
+	}
+
+	/** Installs staged, whose files are gone afterwards. byApp: an app asked, so Android's rules for an update hold. */
+	public static Result commit(Staged staged, boolean byApp, boolean allowFakeSignature, String installer) {
 		PackageParser.Package pkg = staged.pkg;
 		String name = pkg.packageName;
-		// decoded before the write lock: a row in an older format is parsed again, which takes seconds under -Xint
-		ATLRegistry.Entry before;
-		try {
-			before = appStarted ? registry.entry(name) : null;
-		} catch (RuntimeException e) {
-			abandon(staged);
-			return Result.failure(PackageInstaller.STATUS_FAILURE, name, "can't read the installed package: " + e);
-		}
+		ATLRegistry registry = ATLRegistry.get();
+		File versionDir = null, newData = null;
+		String[] apks = new String[staged.names.length];
 		ATLRegistry.Row old = null;
-		File versionDir = null; // the APKs' dir once they moved
-		long serial = -1;
-		Result result = null;
-		synchronized (registry) {
-			registry.db.beginTransactionNonExclusive();
+		int uid = 0;
+		try {
+			registry.entry(name); // parsed before the lock is taken
+			registry.beginWrite();
 			try {
 				old = registry.row(name);
-				result = refusal(registry, staged, old, before, appStarted);
-				if (result == null) {
-					serial = registry.nextSerial();
-					File pkgDir = new File(registry.apps, name);
-					pkgDir.mkdirs();
-					File dir = new File(pkgDir, pkg.mVersionCode + "-" + serial);
-					if (staged.dir.renameTo(dir)) {
-						versionDir = dir;
-						ATLRegistry.fsync(pkgDir);
-						StringBuilder apks = new StringBuilder();
-						for (String file : staged.files)
-							apks.append(apks.length() == 0 ? "" : ":").append("apps/" + name + "/" + dir.getName() + "/" + file);
-						int uid = old != null ? old.uid : registry.nextUid();
-						long now = System.currentTimeMillis();
-						boolean fakeSignature = allowFakeSignature && staged.fakeSignature() != null;
-						registry.putRow(pkg, uid, apks.toString(), false, fakeSignature, installer,
-						                old != null && !old.generated ? old.firstInstallTime : now, now, serial);
-						new File(registry.dataDir(name), "lib").mkdirs();
-						if (old == null || old.generated) {
-							registry.deletePermissions(name);
-							ATLAccountStore.deletePackage(registry, name);
-							clearKeys(name);
-						}
-						registry.db.setTransactionSuccessful();
-						result = new Result(PackageInstaller.STATUS_SUCCESS, name, null, uid, old != null);
-					} else {
-						result = Result.failure(PackageInstaller.STATUS_FAILURE_STORAGE, name, "can't move the APK to " + dir);
-					}
-				}
-			} catch (IOException e) {
-				result = Result.failure(PackageInstaller.STATUS_FAILURE_STORAGE, name, e.toString());
-			} catch (RuntimeException e) {
-				result = Result.failure(PackageInstaller.STATUS_FAILURE, name, e.toString());
+				boolean update = old != null && !old.generated;
+				checkAuthorities(registry, pkg);
+				if (byApp && update)
+					checkUpdate(registry.entry(old), pkg);
+				uid = old != null ? old.uid : registry.takeUid();
+				File packageDir = registry.packageDir(name);
+				makeDir(packageDir);
+				long serial;
+				File target;
+				do { // a process killed before its commit leaves a directory and gives its serial back
+					serial = registry.takeSerial();
+					target = new File(packageDir, pkg.mVersionCode + "-" + serial);
+				} while (target.exists());
+				if (!staged.dir.renameTo(target))
+					throw new IOException("can't move the APKs into " + packageDir);
+				versionDir = target;
+				ATLRegistry.fsync(packageDir);
+				ATLRegistry.fsync(packageDir.getParentFile());
+				File data = registry.dataDir(name);
+				if (!data.exists())
+					newData = data;
+				makeDir(data);
+				makeDir(new File(data, "lib"));
+
+				if (!update)
+					removeState(registry, name);
+				for (int i = 0; i < apks.length; i++)
+					apks[i] = "apps/" + name + "/" + versionDir.getName() + "/" + staged.names[i];
+				long now = System.currentTimeMillis();
+				registry.insert(pkg, uid, apks, allowFakeSignature && staged.fakeSignature() != null, installer,
+				                update ? old.firstInstallTime : now, now, serial);
+				if (!update)
+					clearKeys(name);
+				registry.database().setTransactionSuccessful();
+			} catch (Refused | IOException | RuntimeException e) { // under the lock: later the places may be another process's
+				if (versionDir != null)
+					deleteDir(versionDir);
+				if (newData != null)
+					deleteDir(newData);
+				versionDir = newData = null;
+				throw e;
 			} finally {
-				// before the lock goes: after a rollback another process may take the same serial
-				boolean failed = result == null || result.status != PackageInstaller.STATUS_SUCCESS;
-				if (failed)
-					ATLRegistry.deleteTree(versionDir != null ? versionDir : staged.dir);
-				long written = serial;
-				Result ended = end(registry, result, () -> {
-					ATLRegistry.Row now = registry.row(name);
-					return now != null && now.generation == written;
-				});
-				if (!failed && ended.status != PackageInstaller.STATUS_SUCCESS)
-					ATLRegistry.deleteTree(versionDir);
-				result = ended;
+				registry.database().endTransaction();
 			}
-			if (result.status != PackageInstaller.STATUS_SUCCESS)
-				return result;
+		} catch (Refused | IOException | RuntimeException e) {
+			if (versionDir == null)
+				deleteDir(staged.dir);
+			final File version = versionDir, data = newData;
+			if (versionDir == null || !commitStored(registry, name, row -> row != null && !row.generated && row.apks[0].equals(apks[0]), row -> {
+				    deleteDir(version);
+				    if (data != null && (row == null || row.generated)) // else another process installed it meanwhile
+					    deleteDir(data);
+			    }))
+				return e instanceof Refused ? ((Refused)e).result : Result.failure(name, e);
 		}
+		registry.forget(name);
 		if (old != null && !old.generated)
-			ATLRegistry.deleteTree(registry.file(old.apks[0]).getParentFile());
-		Slog.i(TAG, "installed " + name + " " + pkg.mVersionName + " (" + pkg.mVersionCode + ") uid " + result.uid);
-		return result;
+			deleteDir(registry.file(old.apks[0]).getParentFile());
+		return Result.success(name, uid, old != null);
 	}
 
-	// on a new install or one over a generated stub too: the host's store outlives a wiped prefix. A failed clear only logs
+	/* After a commit that threw: whether the row shows its change. Else undo gets the row, both under the lock. With a
+	 * database that can't be read the files stay for the registry's sweep. */
+	private static boolean commitStored(ATLRegistry registry, String name, Predicate<ATLRegistry.Row> changed, Consumer<ATLRegistry.Row> undo) {
+		try {
+			registry.beginWrite();
+			try {
+				ATLRegistry.Row row = registry.row(name);
+				if (changed.test(row))
+					return true;
+				undo.accept(row);
+			} finally {
+				registry.database().endTransaction();
+			}
+		} catch (RuntimeException e) {
+			Log.e(TAG, "can't tell whether the change of " + name + " is stored", e);
+		}
+		return false;
+	}
+
 	private static void clearKeys(String name) {
 		try {
 			ATLKeystore.clear(name);
-		} catch (KeyStoreException | RuntimeException e) {
-			Slog.w(TAG, "keys of " + name + " not cleared", e);
+		} catch (KeyStoreException e) { // as on a desktop with no Secret Service
+			Log.e(TAG, "can't delete the keys of " + name, e);
 		}
 	}
 
-	/** Stores runtime permission flags (ATLPermissions'), one transaction for all. */
-	static void setPermissionFlags(String pkg, Map<String, Integer> flags) {
-		ATLRegistry registry = ATLRegistry.get();
-		synchronized (registry) {
-			registry.db.beginTransactionNonExclusive();
-			try {
-				for (Map.Entry<String, Integer> flag : flags.entrySet())
-					registry.putPermissionFlags(pkg, flag.getKey(), flag.getValue());
-				registry.db.setTransactionSuccessful();
-			} finally {
-				registry.db.endTransaction();
-			}
+	private static void makeDir(File dir) throws IOException {
+		if (!dir.isDirectory() && !dir.mkdir())
+			throw new IOException("can't make " + dir);
+	}
+
+	private static void checkAuthorities(ATLRegistry registry, PackageParser.Package pkg) throws Refused {
+		for (String authority : ATLRegistry.authorities(pkg)) {
+			String holder = registry.packageForAuthority(authority);
+			if (holder != null && !holder.equals(pkg.packageName))
+				throw new Refused(PackageInstaller.STATUS_FAILURE_CONFLICT, PackageManager.INSTALL_FAILED_CONFLICTING_PROVIDER,
+				                  pkg.packageName, "the provider authority " + authority + " is held by " + holder);
 		}
 	}
 
-	/** Deletes the package's runtime permission answers. */
-	static void clearPermissions(String pkg) {
-		ATLRegistry registry = ATLRegistry.get();
-		synchronized (registry) {
-			registry.db.beginTransactionNonExclusive();
-			try {
-				registry.deletePermissions(pkg);
-				registry.db.setTransactionSuccessful();
-			} finally {
-				registry.db.endTransaction();
-			}
-		}
+	private static void checkUpdate(ATLRegistry.Entry old, PackageParser.Package pkg) throws Refused {
+		if (old == null || !sameSigners(old.pkg.mSignatures, pkg.mSignatures))
+			throw new Refused(PackageInstaller.STATUS_FAILURE_CONFLICT, PackageManager.INSTALL_FAILED_UPDATE_INCOMPATIBLE,
+			                  pkg.packageName, "the installed package has other signers");
+		if (pkg.mVersionCode < old.row.versionCode)
+			throw new Refused(PackageInstaller.STATUS_FAILURE_INCOMPATIBLE, PackageManager.INSTALL_FAILED_VERSION_DOWNGRADE,
+			                  pkg.packageName, "version " + pkg.mVersionCode + " is lower than the installed " + old.row.versionCode);
 	}
 
-	/** Temporary (:=general-todo::DINE-18=:): deletes every package's runtime permission answers. */
-	static void resetPermissions() {
-		ATLRegistry registry = ATLRegistry.get();
-		synchronized (registry) {
-			registry.db.beginTransactionNonExclusive();
-			try {
-				registry.deleteAllPermissions();
-				registry.db.setTransactionSuccessful();
-			} finally {
-				registry.db.endTransaction();
-			}
-		}
+	// what a package of the same name left, in the caller's transaction
+	private static void removeState(ATLRegistry registry, String name) {
+		registry.database().delete("permissions", "pkg = ?", new String[] {name});
+		ATLAccountStore.removePackage(registry, name);
 	}
 
-	/** Under the write lock: why Android refuses this install, or null. */
-	private static Result refusal(ATLRegistry registry, Staged staged, ATLRegistry.Row old, ATLRegistry.Entry before, boolean appStarted) {
-		PackageParser.Package pkg = staged.pkg;
-		String name = pkg.packageName;
-		if (appStarted && old != null && !old.generated) {
-			// the lock holds the row: entry(old) is old's own package
-			PackageParser.Package installed = before != null && before.row.generation == old.generation ? before.pkg : registry.entry(old).pkg;
-			if (!sameSigners(installed.mSignatures, pkg.mSignatures))
-				return Result.failure(PackageInstaller.STATUS_FAILURE_CONFLICT, name, "signatures differ from the installed package's");
-			if (pkg.mVersionCode < old.versionCode)
-				return Result.failure(PackageInstaller.STATUS_FAILURE_INCOMPATIBLE, name,
-				                      "version " + pkg.mVersionCode + " is older than the installed " + old.versionCode);
-		}
-		// one package per authority; an update keeps its own
-		for (PackageParser.Provider provider : pkg.providers) {
-			if (provider.info.authority == null)
-				continue;
-			for (String authority : provider.info.authority.split(";")) {
-				String holder = registry.authorityHolder(authority, name);
-				if (holder != null)
-					return Result.failure(PackageInstaller.STATUS_FAILURE_CONFLICT, PackageManager.INSTALL_FAILED_CONFLICTING_PROVIDER,
-					                      name, "provider authority " + authority + " is held by " + holder);
-			}
-		}
-		return null;
-	}
-
-	/**
-	 * Ends the write transaction; result is null when an Error is on its way. A throw from the commit
-	 * doesn't say whether it landed: landed reads the row.
-	 */
-	private static Result end(ATLRegistry registry, Result result, BooleanSupplier landed) {
-		try {
-			registry.db.endTransaction();
-			return result;
-		} catch (RuntimeException e) {
-			if (result == null || result.status != PackageInstaller.STATUS_SUCCESS || landed.getAsBoolean())
-				return result;
-			return Result.failure(PackageInstaller.STATUS_FAILURE, result.packageName, "the commit failed: " + e);
-		}
-	}
-
-	/** Android's rule: the same set of signing certificates; unsigned matches only unsigned. */
-	public static boolean sameSigners(Signature[] a, Signature[] b) {
-		HashSet<Signature> sa = new HashSet<>(a == null ? Arrays.<Signature>asList() : Arrays.asList(a));
-		HashSet<Signature> sb = new HashSet<>(b == null ? Arrays.<Signature>asList() : Arrays.asList(b));
-		return sa.equals(sb);
-	}
-
-	/**
-	 * Removes the row, the APKs and the app's data. Its dirs move to the trash inside the transaction,
-	 * so a concurrent install of the same package never loses its files; a failure moves them back,
-	 * and so does the registry's sweep after a kill before the commit. A Play Services name gets its
-	 * generated row back.
-	 */
 	public static Result uninstall(String name) {
 		ATLRegistry registry = ATLRegistry.get();
-		File apps = new File(registry.apps, name);
-		File data = registry.dataDir(name);
-		Runnable accountNotices = ATLAccounts.uninstallNotices(name);
+		ATLAccounts.Removal removal = ATLAccounts.Removal.of(name);
 		File trash = null;
-		long serial = -1;
-		Result result = null;
-		synchronized (registry) {
-			registry.db.beginTransactionNonExclusive();
+		int uid = 0;
+		try {
+			registry.beginWrite();
 			try {
-				ATLRegistry.Row old = registry.row(name);
-				if (old == null) {
-					result = Result.failure(PackageInstaller.STATUS_FAILURE, name, "not installed");
-				} else if (old.generated) {
-					result = Result.failure(PackageInstaller.STATUS_FAILURE_BLOCKED, name, "a preinstalled package");
-				} else {
-					serial = registry.nextSerial();
-					File dir = new File(registry.trash, name + "-" + serial);
-					if (dir.mkdir()) {
-						trash = dir;
-						result = toTrash(apps, data, trash, name);
-						if (result == null) {
-							registry.deleteRow(name);
-							registry.deletePermissions(name);
-							ATLAccountStore.deletePackage(registry, name);
-							if (ATLGStub.PACKAGES.contains(name)) {
-								long now = System.currentTimeMillis();
-								registry.putRow(ATLGStub.makePackage(name), old.uid, null, true, false, null, now, now, serial);
-							}
-							registry.db.setTransactionSuccessful();
-							result = new Result(PackageInstaller.STATUS_SUCCESS, name, null, old.uid, false);
-						}
-					} else {
-						result = Result.failure(PackageInstaller.STATUS_FAILURE_STORAGE, name, "can't create " + dir);
-					}
-				}
-			} catch (RuntimeException e) {
-				result = Result.failure(PackageInstaller.STATUS_FAILURE, name, e.toString());
+				ATLRegistry.Row row = registry.row(name);
+				if (row == null)
+					throw new Refused(PackageInstaller.STATUS_FAILURE, PackageManager.DELETE_FAILED_INTERNAL_ERROR, name, "not installed");
+				if (row.generated)
+					throw new Refused(PackageInstaller.STATUS_FAILURE_BLOCKED, PackageManager.DELETE_FAILED_INTERNAL_ERROR, name,
+					                  "a part of the system");
+				uid = row.uid;
+				File dir = new File(registry.trashDir(), name + "-" + registry.takeSerial());
+				makeDir(dir);
+				trash = dir;
+				moveInto(trash, registry.packageDir(name), "apps");
+				moveInto(trash, registry.dataDir(name), "data");
+				ATLRegistry.fsync(trash);
+				ATLRegistry.fsync(registry.packageDir(name).getParentFile());
+				ATLRegistry.fsync(registry.dataDir(name).getParentFile());
+				registry.delete(name);
+				removeState(registry, name);
+				if (ATLGStub.PACKAGES.contains(name))
+					registry.insertGenerated(name, uid);
+				registry.database().setTransactionSuccessful();
+			} catch (IOException | RuntimeException e) { // under the lock, as in commit
+				if (trash != null && registry.putBack(trash, name))
+					deleteDir(trash);
+				trash = null;
+				throw e;
 			} finally {
-				// before the lock goes: after a rollback another process may install the package
-				boolean failed = result == null || result.status != PackageInstaller.STATUS_SUCCESS;
-				if (failed && trash != null)
-					ATLRegistry.putBack(trash, apps, data);
-				long written = serial;
-				Result ended = end(registry, result, () -> {
-					ATLRegistry.Row now = registry.row(name);
-					return now == null || (now.generated && now.generation == written);
-				});
-				if (!failed && ended.status != PackageInstaller.STATUS_SUCCESS)
-					ATLRegistry.putBack(trash, apps, data);
-				result = ended;
+				registry.database().endTransaction();
 			}
-			if (result.status != PackageInstaller.STATUS_SUCCESS)
-				return result;
+		} catch (Refused e) {
+			return e.result;
+		} catch (IOException | RuntimeException e) {
+			final File moved = trash;
+			if (trash == null || !commitStored(registry, name, row -> row == null || row.generated, row -> {
+				    if (registry.putBack(moved, name))
+					    deleteDir(moved);
+			    }))
+				return Result.failure(name, e);
 		}
-		ATLRegistry.deleteTree(trash);
+		registry.forget(name);
 		clearKeys(name);
-		accountNotices.run();
-		Slog.i(TAG, "uninstalled " + name);
-		return result;
+		deleteDir(trash);
+		if (removal != null)
+			removal.announce();
+		return Result.success(name, uid, true);
 	}
 
-	// on a failure the caller moves back what moved (ATLRegistry.putBack)
-	private static Result toTrash(File apps, File data, File trash, String name) {
-		if (apps.exists() && !apps.renameTo(new File(trash, "apps")))
-			return Result.failure(PackageInstaller.STATUS_FAILURE_STORAGE, name, "can't move " + apps + " to the trash");
-		if (data.exists() && !data.renameTo(new File(trash, "data")))
-			return Result.failure(PackageInstaller.STATUS_FAILURE_STORAGE, name, "can't move " + data + " to the trash");
-		return null;
+	private static void moveInto(File trash, File dir, String as) throws IOException {
+		if (dir.exists() && !dir.renameTo(new File(trash, as)))
+			throw new IOException("can't move " + dir);
 	}
 
-	/**
-	 * A host's start of its app, after VM start: a run by package looks the row up; a run by APK path
-	 * installs the APKs (with no prompt) unless a row already holds these exact files. Returns the
-	 * row's app, which native_app (struct atl_app) runs from here on; a package runs once per VM.
-	 */
-	public static ATLLoadedApp prepareApp(String[] apks, String packageName, long native_app) throws IOException {
+	/** ATLPermissions' answers; flags 0 forgets one. */
+	static void setPermissionFlags(String name, Map<String, Integer> flags) {
+		ATLPermissions.takeReset();
 		ATLRegistry registry = ATLRegistry.get();
-		ATLRegistry.Row row;
-		if (packageName != null) {
-			row = registry.row(packageName);
-		} else {
-			File[] files = files(apks);
-			row = registry.rowHolding(files);
-			if (row == null) {
-				Result result = commit(stage(files), false, false, null);
-				if (result.status != PackageInstaller.STATUS_SUCCESS)
-					throw new IOException("can't install " + apks[0] + ": " + result.message);
-				row = registry.row(result.packageName);
+		registry.beginWrite();
+		try {
+			for (Map.Entry<String, Integer> flag : flags.entrySet()) {
+				if (flag.getValue() == 0)
+					registry.database().delete("permissions", "pkg = ? AND name = ?", new String[] {name, flag.getKey()});
+				else
+					registry.database().execSQL("INSERT OR REPLACE INTO permissions (pkg, name, flags) VALUES (?, ?, ?)",
+					                            new Object[] {name, flag.getKey(), flag.getValue()});
 			}
+			registry.database().setTransactionSuccessful();
+		} finally {
+			registry.database().endTransaction();
 		}
-		ATLRegistry.Entry entry = row != null ? registry.entry(row) : null;
-		if (entry == null || entry.row.generated)
-			throw new IllegalArgumentException((packageName != null ? packageName : apks[0]) + " is not installed");
-		PackageParser.Package pkg = entry.pkg;
-		ATLLoadedApp app = ATLLoadedAppManager.getAppFromPackageName(pkg.packageName);
-		synchronized (app) {
-			if (app.native_app != 0)
-				throw new IllegalStateException(pkg.packageName + " already runs in this process");
-			app.native_app = native_app;
-		}
-		return app;
 	}
 
-	static boolean sameFile(File a, File b) {
-		return native_same_file(a.getPath(), b.getPath());
+	static void clearPermissions(String name) {
+		ATLRegistry registry = ATLRegistry.get();
+		registry.write(() -> registry.database().delete("permissions", "pkg = ?", new String[] {name}));
+	}
+
+	/** Temporary (:=general-todo::DINE-18=:): forgets every package's answers. */
+	static void resetPermissions() {
+		ATLRegistry registry = ATLRegistry.get();
+		registry.write(() -> registry.database().delete("permissions", null, null));
 	}
 
 	private static File[] files(String[] paths) {
@@ -467,27 +445,56 @@ public final class ATLInstaller {
 		return files;
 	}
 
-	private static native boolean native_same_file(String a, String b);
+	/** The app a host runs: the package, or the one in the APKs, installed first when it isn't. native_app is the host's handle. */
+	public static ATLLoadedApp prepareApp(String[] apks, String packageName, long native_app) throws IOException {
+		ATLRegistry registry = ATLRegistry.get();
+		String name = packageName;
+		if (name != null) {
+			ATLRegistry.Row row = registry.row(name);
+			if (row == null || row.generated)
+				throw new IllegalArgumentException("the package " + name + " isn't installed");
+		} else {
+			File[] files = files(apks);
+			ATLRegistry.Row row = registry.rowHolding(files);
+			if (row != null) {
+				name = row.name;
+			} else {
+				Result result = commit(stage(files), false, false, null);
+				if (result.status != PackageInstaller.STATUS_SUCCESS)
+					throw new IOException("can't install " + result.packageName + ": " + result.message);
+				name = result.packageName;
+			}
+		}
+		ATLLoadedApp app = ATLLoadedAppManager.getAppFromPackageName(name);
+		if (app == null)
+			throw new IOException("can't load " + name);
+		synchronized (app) {
+			if (app.native_app != 0)
+				throw new IllegalStateException(name + " runs already");
+			app.native_app = native_app;
+		}
+		return app;
+	}
 
-	/** The hosts' --install: the APKs are one package, the base first. Exit status for the process. */
+	/** The --install of a host: prints a line, answers the exit status. */
 	public static int cliInstall(String[] apks, boolean allowFakeSignature) {
-		// install runs once per version: the same bytes again change nothing, unless to grant the fake signature
-		ATLRegistry.Row held = ATLRegistry.get().rowHolding(files(apks));
-		ATLRegistry.Entry heldEntry = held != null ? ATLRegistry.get().entry(held) : null;
-		if (heldEntry != null && (!allowFakeSignature || held.fakeSignature || fakeSignature(heldEntry.pkg) == null)) {
-			System.out.println("Success: " + held.name + " uid " + held.uid + " (already installed)");
+		File[] files = files(apks);
+		ATLRegistry registry = ATLRegistry.get();
+		ATLRegistry.Row row = registry.rowHolding(files);
+		if (row != null && !(allowFakeSignature && !row.fakeSignature && fakeSignature(registry.pkg(row.name)) != null)) {
+			System.out.println("Success: " + row.name + " uid " + row.uid + " (already installed)");
 			return 0;
 		}
 		Result result;
 		try {
-			result = commit(stage(files(apks)), false, allowFakeSignature, null);
+			result = commit(stage(files), false, allowFakeSignature, null);
 		} catch (IOException e) {
-			result = Result.failure(PackageInstaller.STATUS_FAILURE_INVALID, null, e.getMessage());
+			result = Result.failure(PackageInstaller.STATUS_FAILURE_INVALID, PackageManager.INSTALL_FAILED_INVALID_APK, apks[0], e.getMessage());
 		}
 		return report(result);
 	}
 
-	/** The hosts' --uninstall. Exit status for the process. */
+	/** As cliInstall, for --uninstall. */
 	public static int cliUninstall(String name) {
 		return report(uninstall(name));
 	}

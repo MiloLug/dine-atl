@@ -5,9 +5,9 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.TextView;
 
-// F: each tap on "next" starts an X that finishes in its next callback: onCreate, onStart, onResume
+// F: each tap on "next" starts an X that finishes at the next of AT, then a Y in each of its orders
 public class FinishRootActivity extends LoggingActivity {
-	private static final String[] AT = {"create", "start", "resume"};
+	private static final String[] AT = {"create", "start", "resume", "recreate", "attach", "destroy"};
 	private int next;
 
 	public FinishRootActivity() {
@@ -20,7 +20,10 @@ public class FinishRootActivity extends LoggingActivity {
 		((TextView)content).setText("next");
 		content.setOnClickListener(new View.OnClickListener() {
 			public void onClick(View v) {
-				startActivity(new Intent(FinishRootActivity.this, FinishingActivity.class).putExtra("at", AT[next++]));
+				if (next < AT.length)
+					startActivity(new Intent(FinishRootActivity.this, FinishingActivity.class).putExtra("at", AT[next++]));
+				else
+					startActivity(new Intent(FinishRootActivity.this, HopActivity.class).putExtra("finish_first", next++ > AT.length));
 			}
 		});
 	}

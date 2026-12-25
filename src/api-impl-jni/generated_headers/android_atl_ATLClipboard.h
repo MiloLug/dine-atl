@@ -7,12 +7,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#undef android_atl_ATLClipboard_KIND_TEXT
-#define android_atl_ATLClipboard_KIND_TEXT 1L
-#undef android_atl_ATLClipboard_KIND_HTML
-#define android_atl_ATLClipboard_KIND_HTML 2L
-#undef android_atl_ATLClipboard_KIND_URI
-#define android_atl_ATLClipboard_KIND_URI 4L
 /*
  * Class:     android_atl_ATLClipboard
  * Method:    nativeCount
@@ -24,9 +18,9 @@ JNIEXPORT jlong JNICALL Java_android_atl_ATLClipboard_nativeCount
 /*
  * Class:     android_atl_ATLClipboard
  * Method:    nativeKinds
- * Signature: ()I
+ * Signature: ()[Z
  */
-JNIEXPORT jint JNICALL Java_android_atl_ATLClipboard_nativeKinds
+JNIEXPORT jbooleanArray JNICALL Java_android_atl_ATLClipboard_nativeKinds
   (JNIEnv *, jclass);
 
 /*
@@ -44,14 +38,6 @@ JNIEXPORT jobjectArray JNICALL Java_android_atl_ATLClipboard_nativeRead
  */
 JNIEXPORT jlong JNICALL Java_android_atl_ATLClipboard_nativeWrite
   (JNIEnv *, jclass, jstring, jstring, jstring);
-
-/*
- * Class:     android_atl_ATLClipboard
- * Method:    nativeChanged
- * Signature: ()V
- */
-JNIEXPORT void JNICALL Java_android_atl_ATLClipboard_nativeChanged
-  (JNIEnv *, jclass);
 
 /*
  * Class:     android_atl_ATLClipboard

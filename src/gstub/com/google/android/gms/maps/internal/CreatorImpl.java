@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 package com.google.android.gms.maps.internal;
 
 import android.os.Binder;
@@ -5,8 +6,8 @@ import android.os.IBinder;
 import android.os.IInterface;
 import android.os.Parcel;
 
+/** What Google's maps library loads from Play Services: there are no maps. */
 public class CreatorImpl implements IBinder {
-
 	@Override
 	public String getInterfaceDescriptor() {
 		return "com.google.android.gms.maps.internal.ICreator";
@@ -14,45 +15,37 @@ public class CreatorImpl implements IBinder {
 
 	@Override
 	public IInterface queryLocalInterface(String descriptor) {
-		System.out.println("gms.maps CreatorImpl.queryLocalInterface(" + descriptor + ")");
-		return null;
+		return null; // the caller's proxy goes through transact
 	}
 
-	// Would normally be compiled from AIDL. Implemented manually for now to not depend on an AIDL compiler
 	@Override
 	public boolean transact(int code, Parcel data, Parcel reply, int flags) {
-		System.out.println("gms.maps CreatorImpl.transact(" + code + ")");
+		if (reply == null) // a one-way call
+			return true;
 		switch (code) {
-			case 3: // newMapViewDelegate
+			case 3: // a map view
 				reply.writeNoException();
 				reply.writeStrongBinder(null);
 				break;
-			case 4: // newCameraUpdateFactoryDelegate
+			case 4: // the camera update factory
 				reply.writeNoException();
-				reply.writeStrongBinder(new Binder());
+				reply.writeStrongBinder(new Binder("com.google.android.gms.maps.internal.ICameraUpdateFactoryDelegate"));
 				break;
-			case 5: // newBitmapDescriptorFactoryDelegate
+			case 5: // the bitmap descriptor factory
 				reply.writeNoException();
-				reply.writeStrongBinder(new Binder());
+				reply.writeStrongBinder(new Binder("com.google.android.gms.maps.model.internal.IBitmapDescriptorFactoryDelegate"));
 				break;
-			case 6: // initV2
+			case 6: // these three return nothing
+			case 10:
+			case 12:
 				reply.writeNoException();
 				break;
-			case 9: // getRenderType
+			case 9: // the renderer's type
 				reply.writeNoException();
 				reply.writeInt(0);
 				break;
-			case 10: // logInitialization
-				reply.writeNoException();
-				break;
-			case 12: // unknown
-				reply.writeNoException();
-				break;
 			default:
-				try {
-					reply.writeException(new UnsupportedOperationException("not implemented"));
-				} catch (Exception e) {
-				}
+				reply.writeException(new UnsupportedOperationException("ICreator transaction " + code));
 		}
 		reply.setDataPosition(0);
 		return true;

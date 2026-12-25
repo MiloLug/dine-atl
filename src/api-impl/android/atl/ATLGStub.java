@@ -1,58 +1,65 @@
+// SPDX-License-Identifier: MIT
 package android.atl;
 
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageParser;
-import android.content.res.Configuration;
-import android.content.res.Resources;
+import android.os.Build;
+import android.os.Bundle;
 import dalvik.system.PathClassLoader;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 /**
- * The Play Services stand-ins: preinstalled registry rows (ATLRegistry) whose code is gstub.jar.
- * An installed package of the same name (microG) replaces its row.
+ * The preinstalled stand-ins for Google's packages. They have no APK: their code is gstub.jar, their
+ * resources are the system's. Versions are those microG reports.
  */
 final class ATLGStub {
-	static final List<String> PACKAGES = Arrays.asList(
-	    "com.google.android.gms", "com.google.android.gsf", "com.android.vending");
+	private static final String GMS = "com.google.android.gms";
+	private static final String GSF = "com.google.android.gsf";
+	private static final String STORE = "com.android.vending";
 
-	// These values were extracted from MicroG.
-	private static final String GMS_VERSION = "25.09.32";
-	private static final String VENDING_VERSION = "40.2.26";
-	private static final int GMS_VERSION_CODE = 250932030;
-	private static final int VENDING_VERSION_CODE = 84022630;
-	private static final int GOOGLE_PLAY_SERVICES_VERSION_INT = 12451000;
+	/** In the order a new registry adds them, GMS on the first uid. */
+	static final List<String> PACKAGES = Collections.unmodifiableList(Arrays.asList(GMS, GSF, STORE));
 
-	private static PathClassLoader classLoader;
+	private ATLGStub() {}
 
-	static PackageParser.Package makePackage(String packageName) {
-		PackageParser.Package pkg = new PackageParser.Package(packageName);
-		pkg.applicationInfo.metaData.putInt(
-		    "com.google.android.gms.version",
-		    GOOGLE_PLAY_SERVICES_VERSION_INT);
-		pkg.applicationInfo.sourceDir = ATLPaths.gstub_jar.getPath();
-		ATLSigHelper.addGMSSignatures(pkg);
-		pkg.applicationInfo.flags = ApplicationInfo.FLAG_SYSTEM;
-		switch (packageName) {
-			case "com.google.android.gms":
-				pkg.mVersionName = GMS_VERSION;
-				pkg.mVersionCode = GMS_VERSION_CODE;
-				break;
-			case "com.android.vending":
-				pkg.mVersionName = VENDING_VERSION;
-				pkg.mVersionCode = VENDING_VERSION_CODE;
-				break;
-			case "com.google.android.gsf":
-				break;
-			default:
-				throw new IllegalArgumentException("Invalid package name: " + packageName);
-		}
-		return pkg;
+	private static final class Loader {
+		static final ClassLoader SHARED = new PathClassLoader(ATLPaths.gstub_jar.getPath(), ATLGStub.class.getClassLoader());
 	}
 
-	static synchronized ATLLoadedApp load(PackageParser.Package pkg) {
-		if (classLoader == null)
-			classLoader = new PathClassLoader(ATLPaths.gstub_jar.getPath(), null, ATLGStub.class.getClassLoader());
-		return new ATLLoadedApp(Resources.getSystem(), classLoader, pkg, new Configuration(android.content.Context.sys_config));
+	static ClassLoader classLoader() {
+		return Loader.SHARED;
+	}
+
+	/** As PackageParser would give it, without paths and uid. */
+	static PackageParser.Package parse(String name) {
+		switch (name) {
+			case GMS:
+				PackageParser.Package gms = make(name, "Google Play services", 250932030, "25.09.32");
+				gms.mAppMetaData = new Bundle();
+				gms.mAppMetaData.putInt("com.google.android.gms.version", 12451000);
+				gms.applicationInfo.metaData = gms.mAppMetaData;
+				return gms;
+			case GSF:
+				return make(name, "Google Services Framework", Build.VERSION.SDK_INT, Build.VERSION.RELEASE);
+			case STORE:
+				return make(name, "Google Play Store", 84022630, "40.2.26");
+			default:
+				throw new IllegalArgumentException(name + " isn't preinstalled");
+		}
+	}
+
+	private static PackageParser.Package make(String name, String label, int versionCode, String versionName) {
+		PackageParser.Package pkg = new PackageParser.Package(name);
+		pkg.mVersionCode = versionCode;
+		pkg.mVersionName = versionName;
+		ApplicationInfo info = pkg.applicationInfo;
+		info.processName = name;
+		info.nonLocalizedLabel = label;
+		info.flags = ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_HAS_CODE;
+		info.minSdkVersion = info.targetSdkVersion = Build.VERSION.SDK_INT;
+		ATLSigHelper.addGMSSignatures(pkg);
+		return pkg;
 	}
 }

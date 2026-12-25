@@ -20,6 +20,7 @@ android.app.Activity
   field finishing
   field soft_forward
   field destroyed
+  field recreating
   field intent
 android.app.Application
   get_app_icon_path
@@ -83,7 +84,9 @@ android.atl.GVariantBuilderParcel
 android.atl.GVariantIterParcel
   new
 # android.content
+android.content.ActivityNotFoundException
 android.content.ComponentName
+  field mPackage
   field mClass
 android.content.Context
   getPackageName

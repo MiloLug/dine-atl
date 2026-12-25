@@ -1,30 +1,26 @@
+/* SPDX-License-Identifier: MIT */
 #include <glib.h>
+#include <stdlib.h>
 
+#include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_atl_GVariantBuilderParcel.h"
+#include "src/api-impl-jni/util.h"
 
-JNIEXPORT void JNICALL Java_android_atl_GVariantBuilderParcel_native_1writeByte(JNIEnv *env, jclass clazz, jlong builder_ptr, jbyte value)
+JNIEXPORT void JNICALL Java_android_atl_GVariantBuilderParcel_native_1writeByte(JNIEnv *env, jclass class, jlong builder, jbyte value)
 {
-	GVariantBuilder *builder = (GVariantBuilder *)builder_ptr;
-	if (builder)
-		g_variant_builder_add(builder, "y", value);
+	g_variant_builder_add(_PTR(builder), "y", (guchar)value);
 }
 
-JNIEXPORT void JNICALL Java_android_atl_GVariantBuilderParcel_native_1writeInt(JNIEnv *env, jclass clazz, jlong builder_ptr, jint value)
+JNIEXPORT void JNICALL Java_android_atl_GVariantBuilderParcel_native_1writeInt(JNIEnv *env, jclass class, jlong builder, jint value)
 {
-	GVariantBuilder *builder = (GVariantBuilder *)builder_ptr;
-	if (builder)
-		g_variant_builder_add(builder, "i", value);
+	g_variant_builder_add(_PTR(builder), "i", value);
 }
 
-JNIEXPORT void JNICALL Java_android_atl_GVariantBuilderParcel_native_1writeString(JNIEnv *env, jclass clazz, jlong builder_ptr, jstring value_jstr)
+JNIEXPORT void JNICALL Java_android_atl_GVariantBuilderParcel_native_1writeString(JNIEnv *env, jclass class, jlong builder, jstring value)
 {
-	GVariantBuilder *builder = (GVariantBuilder *)builder_ptr;
-	if (builder) {
-		g_variant_builder_add(builder, "b", !!value_jstr);
-		if (value_jstr) {
-			const char *value = (*env)->GetStringUTFChars(env, value_jstr, NULL);
-			g_variant_builder_add(builder, "s", value);
-			(*env)->ReleaseStringUTFChars(env, value_jstr, value);
-		}
-	}
+	char *utf8 = jstring_to_utf8(env, value);
+	g_variant_builder_add(_PTR(builder), "b", utf8 != NULL);
+	if (utf8)
+		g_variant_builder_add(_PTR(builder), "s", utf8);
+	free(utf8);
 }

@@ -1,23 +1,17 @@
-/*
- * Portions Copyright (C) 2009 The Android Open Source Project, from
- * services/core/java/com/android/server/accounts/AccountManagerService.java and
- * AccountAuthenticatorCache.java at android-security-10.0.0_r75; the rest is ATL's.
- */
-
+/* Portions Copyright (C) 2009 The Android Open Source Project, from
+ * services/core/java/com/android/server/accounts/AccountManagerService.java, AccountAuthenticatorCache.java and
+ * core/java/android/content/pm/RegisteredServicesCache.java at android-security-10.0.0_r75, Apache License 2.0;
+ * see doc/AOSP.md. */
 package android.atl;
 
-import android.Manifest;
 import android.accounts.Account;
 import android.accounts.AccountManager;
 import android.accounts.AuthenticatorDescription;
 import android.accounts.IAccountManagerResponse;
 import android.content.Intent;
-import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
-import android.content.pm.ServiceInfo;
+import android.content.pm.PackageParser;
 import android.content.res.AssetManager;
-import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.content.res.TypedArray;
 import android.content.res.XmlResourceParser;
@@ -26,648 +20,703 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
-import android.util.DisplayMetrics;
 import android.util.Log;
-import android.util.Xml;
+import com.android.internal.R;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
 
-/**
- * @hide The account service as one app calls it: AOSP's AccountManagerService for its one user,
- * over ATLAccountStore. The caller is always the app this was made for. Authenticators are read
- * from the manifests, for who owns a type, but never run (:=general-todo::ATL-341=:).
- */
+/** AOSP's account service as one app sees it. No authenticator ever runs. */
 public final class ATLAccounts {
-	private static final String TAG = "AccountManagerService";
+	private static final String TAG = "ATLAccounts";
+	private static final String AUTHENTICATOR = AccountManager.ACTION_AUTHENTICATOR_INTENT;
 	private static final int MAX_LENGTH = 200;
-	private static final int MAX_OTHER_ACCOUNTS = 100;
-
-	/** What an installed package's authenticator service declares. */
-	private static final class Authenticator {
-		final AuthenticatorDescription description;
-		final int uid;
-
-		Authenticator(AuthenticatorDescription description, int uid) {
-			this.description = description;
-			this.uid = uid;
-		}
-	}
-
-	private static final class Declared {
-		final String sourceDir; // a new one at each install, so it names the package's generation
-		final AuthenticatorDescription description; // null: the XML declares none
-
-		Declared(String sourceDir, AuthenticatorDescription description) {
-			this.sourceDir = sourceDir;
-			this.description = description;
-		}
-	}
-
-	// by package and class
-	private static final Map<String, Declared> declared = new ConcurrentHashMap<>();
+	private static final int MAX_OTHERS = 100;
 
 	private final ATLLoadedApp app;
-	// a type (null: all) each time a listener for it was added; under itself
-	private final ArrayList<String> listened_types = new ArrayList<>();
+	private final HashMap<String, Integer> listeners = new HashMap<>(); // guarded by itself: by type, null being all
 
 	ATLAccounts(ATLLoadedApp app) {
 		this.app = app;
+	}
+
+	/** What one installed package declares. */
+	private static final class Declared {
+		final ATLRegistry.Entry entry;
+		final List<AuthenticatorDescription> types;
+
+		Declared(ATLRegistry.Entry entry, List<AuthenticatorDescription> types) {
+			this.entry = entry;
+			this.types = types;
+		}
+	}
+
+	private static final class Authenticator {
+		final ATLRegistry.Entry entry;
+		final AuthenticatorDescription type;
+
+		Authenticator(ATLRegistry.Entry entry, AuthenticatorDescription type) {
+			this.entry = entry;
+			this.type = type;
+		}
+	}
+
+	private static final HashMap<String, Declared> declared = new HashMap<>(); // guarded by itself
+
+	private static List<AuthenticatorDescription> declaredBy(ATLRegistry.Entry entry) {
+		synchronized (declared) {
+			Declared known = declared.get(entry.row.name);
+			if (known != null && known.entry.row.generation == entry.row.generation)
+				return known.types;
+			List<AuthenticatorDescription> types = new ArrayList<>();
+			for (PackageParser.Service service : entry.pkg.services) {
+				boolean matches = false;
+				for (PackageParser.ServiceIntentInfo filter : service.intents)
+					matches |= filter.hasAction(AUTHENTICATOR);
+				if (!matches)
+					continue;
+				try {
+					AuthenticatorDescription type = parse(entry.pkg, service);
+					if (type != null)
+						types.add(type);
+				} catch (XmlPullParserException | IOException | Resources.NotFoundException e) {
+					Log.w(TAG, "Unable to load service info " + service.className, e);
+				}
+			}
+			declared.put(entry.row.name, new Declared(entry, types));
+			return types;
+		}
+	}
+
+	/* Copyright (C) 2009 The Android Open Source Project: RegisteredServicesCache.parseServiceInfo. */
+	private static AuthenticatorDescription parse(PackageParser.Package pkg, PackageParser.Service service) throws XmlPullParserException, IOException {
+		int id = service.metaData != null ? service.metaData.getInt(AccountManager.AUTHENTICATOR_META_DATA_NAME) : 0;
+		if (id == 0)
+			throw new XmlPullParserException("No " + AccountManager.AUTHENTICATOR_META_DATA_NAME + " meta-data");
+		// not the app's own: that would load the app
+		AssetManager assets = new AssetManager(ATLLoadedApp.classPath(pkg.applicationInfo), null);
+		try {
+			Resources resources = new Resources(assets, null, null);
+			try (XmlResourceParser parser = resources.getXml(id)) {
+				int event;
+				while ((event = parser.next()) != XmlPullParser.END_DOCUMENT && event != XmlPullParser.START_TAG) {
+				}
+				if (!AccountManager.AUTHENTICATOR_ATTRIBUTES_NAME.equals(parser.getName()))
+					throw new XmlPullParserException("Meta-data does not start with " + AccountManager.AUTHENTICATOR_ATTRIBUTES_NAME + " tag");
+				return description(resources.obtainAttributes(parser, R.styleable.AccountAuthenticator), pkg.packageName);
+			}
+		} finally {
+			assets.close();
+		}
+	}
+
+	/* Copyright (C) 2009 The Android Open Source Project: AccountAuthenticatorCache.parseServiceAttributes. */
+	private static AuthenticatorDescription description(TypedArray sa, String packageName) {
+		try {
+			String accountType = sa.getString(R.styleable.AccountAuthenticator_accountType);
+			if (TextUtils.isEmpty(accountType))
+				return null;
+			return new AuthenticatorDescription(accountType, packageName, sa.getResourceId(R.styleable.AccountAuthenticator_label, 0),
+			                                    sa.getResourceId(R.styleable.AccountAuthenticator_icon, 0),
+			                                    sa.getResourceId(R.styleable.AccountAuthenticator_smallIcon, 0),
+			                                    sa.getResourceId(R.styleable.AccountAuthenticator_accountPreferences, 0),
+			                                    sa.getBoolean(R.styleable.AccountAuthenticator_customTokens, false));
+		} finally {
+			sa.recycle();
+		}
+	}
+
+	/** By type. The package that has accounts of the type holds it, and only while it declares it; else the lowest uid. */
+	private static Map<String, Authenticator> authenticators() {
+		ATLRegistry registry = ATLRegistry.get();
+		List<ATLRegistry.Entry> packages = new ArrayList<>();
+		for (String name : registry.packagesWithAction("service", AUTHENTICATOR)) {
+			ATLRegistry.Entry entry = registry.entry(name);
+			if (entry != null && !entry.row.generated)
+				packages.add(entry);
+		}
+		packages.sort(Comparator.comparingInt(entry -> entry.row.uid));
+		Map<String, String> owners = ATLAccountStore.get().owners();
+		Map<String, Authenticator> authenticators = new LinkedHashMap<>();
+		for (ATLRegistry.Entry entry : packages) {
+			for (AuthenticatorDescription type : declaredBy(entry)) {
+				String owner = owners.get(type.type);
+				if (owner == null || owner.equals(entry.row.name))
+					authenticators.putIfAbsent(type.type, new Authenticator(entry, type));
+			}
+		}
+		return authenticators;
+	}
+
+	private static boolean manages(ATLRegistry.Entry entry, Authenticator authenticator) {
+		if (entry == null || authenticator == null)
+			return false;
+		if (entry.row.uid == authenticator.entry.row.uid)
+			return true;
+		return entry.pkg.mSignatures != null && entry.pkg.mSignatures.length > 0 &&
+		       ATLInstaller.sameSigners(entry.pkg.mSignatures, authenticator.entry.pkg.mSignatures);
 	}
 
 	private int uid() {
 		return app.pkg.applicationInfo.uid;
 	}
 
-	private List<Authenticator> authenticators() {
-		List<Authenticator> authenticators = new ArrayList<>();
-		Intent intent = new Intent(AccountManager.ACTION_AUTHENTICATOR_INTENT);
-		for (ResolveInfo info : app.getPackageManager().queryIntentServices(intent, PackageManager.GET_META_DATA)) {
-			ServiceInfo service = info.serviceInfo;
-			String key = service.packageName + "/" + service.name, sourceDir = service.applicationInfo.sourceDir;
-			Declared known = declared.get(key);
-			if (known == null || !known.sourceDir.equals(sourceDir)) {
-				try {
-					known = new Declared(sourceDir, parse(service));
-				} catch (XmlPullParserException | IOException | RuntimeException e) {
-					// also an update's old APK, gone since the query: the next call reads the new one
-					Log.w(TAG, "can't read the account authenticator " + key, e);
-					continue;
-				}
-				declared.put(key, known);
-			}
-			if (known.description != null)
-				authenticators.add(new Authenticator(known.description, service.applicationInfo.uid));
-		}
-		return authenticators;
+	// null once the app's package is uninstalled, also when a new install took the name
+	private ATLRegistry.Entry self() {
+		ATLRegistry.Entry entry = ATLRegistry.get().entry(app.pkg.packageName);
+		return entry != null && entry.row.uid == uid() ? entry : null;
 	}
 
-	// PackageManager.getXml would load the whole app, and keep an updated app's old resources
-	private static Resources resources(ApplicationInfo info) {
-		ATLLoadedApp loaded = ATLLoadedAppManager.peekAppFromPackageName(info.packageName);
-		if (loaded != null && info.sourceDir.equals(loaded.pkg.applicationInfo.sourceDir))
-			return loaded.default_resources;
-		String path = ATLLoadedApp.classPath(info) + ":" + System.getProperty("java.class.path");
-		return new Resources(new AssetManager(path, null), new DisplayMetrics(), new Configuration());
+	private boolean manages(String type) {
+		return type != null && manages(self(), authenticators().get(type));
 	}
 
-	/* Copyright (C) 2009 The Android Open Source Project: RegisteredServicesCache's checks, AccountAuthenticatorCache's attributes */
-	private static AuthenticatorDescription parse(ServiceInfo service) throws XmlPullParserException, IOException {
-		int id = service.metaData != null ? service.metaData.getInt(AccountManager.AUTHENTICATOR_META_DATA_NAME) : 0;
-		if (id == 0) {
-			Log.w(TAG, "No " + AccountManager.AUTHENTICATOR_META_DATA_NAME + " meta-data in " + service.name);
-			return null;
-		}
-		Resources res = resources(service.applicationInfo);
-		try (XmlResourceParser parser = res.getXml(id)) {
-			int event;
-			while ((event = parser.next()) != XmlPullParser.END_DOCUMENT && event != XmlPullParser.START_TAG) {}
-			if (!AccountManager.AUTHENTICATOR_ATTRIBUTES_NAME.equals(parser.getName())) {
-				Log.w(TAG, "Meta-data does not start with " + AccountManager.AUTHENTICATOR_ATTRIBUTES_NAME + " tag in " + service.name);
-				return null;
-			}
-			TypedArray sa = res.obtainAttributes(Xml.asAttributeSet(parser), com.android.internal.R.styleable.AccountAuthenticator);
-			try {
-				String type = sa.getString(com.android.internal.R.styleable.AccountAuthenticator_accountType);
-				if (TextUtils.isEmpty(type))
-					return null;
-				return new AuthenticatorDescription(
-				    type, service.packageName,
-				    sa.getResourceId(com.android.internal.R.styleable.AccountAuthenticator_label, 0),
-				    sa.getResourceId(com.android.internal.R.styleable.AccountAuthenticator_icon, 0),
-				    sa.getResourceId(com.android.internal.R.styleable.AccountAuthenticator_smallIcon, 0),
-				    sa.getResourceId(com.android.internal.R.styleable.AccountAuthenticator_accountPreferences, 0),
-				    sa.getBoolean(com.android.internal.R.styleable.AccountAuthenticator_customTokens, false));
-			} finally {
-				sa.recycle();
-			}
-		}
+	private void enforceManages(String type, String what) {
+		if (!manages(type))
+			throw new SecurityException(String.format("uid %s cannot " + what + ": %s", uid(), type));
 	}
 
-	/**
-	 * Of the packages that declare the type, the one that has accounts of it, else the one installed
-	 * first, so a later app can't take a type over. Null too while the owner of the accounts is
-	 * installed but declares the type no more: they stay stored, unseen.
-	 */
-	private static Authenticator owner(List<Authenticator> authenticators, String type) {
-		String holder = ATLAccountStore.get().ownerOf(type);
-		Authenticator owner = null;
-		for (Authenticator authenticator : authenticators) {
-			if (!authenticator.description.type.equals(type) || (holder != null && !holder.equals(authenticator.description.packageName)))
-				continue;
-			if (owner == null || authenticator.uid < owner.uid)
-				owner = authenticator;
-		}
-		return owner;
+	private static boolean isGranted(String packageName, String permission) {
+		return ATLLoadedApp.getSystemApplication().getPackageManager().checkPermission(permission, packageName) == PackageManager.PERMISSION_GRANTED;
 	}
 
-	/** The types' owners, one for each type that has one. */
-	private Map<String, Authenticator> owners() {
-		List<Authenticator> authenticators = authenticators();
-		Map<String, Authenticator> owners = new LinkedHashMap<>();
-		for (Authenticator authenticator : authenticators) {
-			String type = authenticator.description.type;
-			Authenticator owner = owners.containsKey(type) ? null : owner(authenticators, type);
-			if (owner != null)
-				owners.put(type, owner);
-		}
-		return owners;
-	}
-
-	private boolean manages(Authenticator owner) {
-		if (owner == null)
-			return false;
-		if (owner.uid == uid())
-			return true;
-		// an app that still runs after its uninstall is no package's: its name may be another's by now
-		ATLRegistry.Row row = ATLRegistry.get().row(app.pkg.packageName);
-		return row != null && row.uid == uid() && signedAlike(owner, app.pkg.packageName);
-	}
-
-	// two unsigned packages give SIGNATURE_NEITHER_SIGNED, which is no match
-	private boolean signedAlike(Authenticator owner, String pkg) {
-		return app.getPackageManager().checkSignatures(owner.description.packageName, pkg) == PackageManager.SIGNATURE_MATCH;
-	}
-
-	/** The type's owner, when the app manages the type; else AOSP's SecurityException: action completes "uid %s cannot". */
-	private Authenticator enforceManages(String type, String action) {
-		Authenticator owner = owner(authenticators(), type);
-		if (!manages(owner))
-			throw new SecurityException("uid " + uid() + " cannot " + action + " accounts of type: " + type);
-		return owner;
-	}
-
-	/** The account's row under the type's owner, or null. */
-	private static ATLAccountStore.Row row(Account account, Authenticator owner) {
-		ATLAccountStore.Row row = ATLAccountStore.get().account(account.name, account.type);
-		return row != null && row.owner.equals(owner.description.packageName) ? row : null;
-	}
-
-	public AuthenticatorDescription[] getAuthenticatorTypes() {
-		List<AuthenticatorDescription> types = new ArrayList<>();
-		for (Authenticator owner : owners().values())
-			types.add(owner.description);
-		return types.toArray(new AuthenticatorDescription[0]);
-	}
-
-	private static boolean visible(int visibility) {
+	private static boolean isVisible(int visibility) {
 		return visibility == AccountManager.VISIBILITY_VISIBLE || visibility == AccountManager.VISIBILITY_USER_MANAGED_VISIBLE;
 	}
 
-	private static boolean isSpecialPackageKey(String pkg) {
-		return AccountManager.PACKAGE_NAME_KEY_LEGACY_VISIBLE.equals(pkg) || AccountManager.PACKAGE_NAME_KEY_LEGACY_NOT_VISIBLE.equals(pkg);
-	}
-
-	/* Copyright (C) 2009 The Android Open Source Project: resolveAccountVisibility */
-	private int visibility(ATLAccountStore.Row row, Authenticator owner, String pkg) {
-		PackageManager pm = app.getPackageManager();
-		ApplicationInfo viewer;
-		try {
-			viewer = pm.getApplicationInfo(pkg, 0);
-		} catch (PackageManager.NameNotFoundException e) {
+	/* Copyright (C) 2009 The Android Open Source Project: AccountManagerService.resolveAccountVisibility. */
+	private static int resolveVisibility(ATLAccountStore.Stored account, String packageName, Map<String, Authenticator> authenticators) {
+		ATLRegistry.Entry entry = ATLRegistry.get().entry(packageName);
+		if (entry == null)
 			return AccountManager.VISIBILITY_NOT_VISIBLE;
-		}
-		if (viewer.uid == owner.uid)
+		Authenticator authenticator = authenticators.get(account.account.type);
+		if (authenticator != null && authenticator.entry.row.uid == entry.row.uid)
 			return AccountManager.VISIBILITY_VISIBLE;
-		Map<String, Integer> stored = ATLAccountStore.get().visibility(row);
-		int visibility = stored.getOrDefault(pkg, AccountManager.VISIBILITY_UNDEFINED);
-		if (visibility != AccountManager.VISIBILITY_UNDEFINED)
+		Map<String, Integer> stored = ATLAccountStore.get().visibility(account);
+		Integer visibility = stored.get(packageName);
+		if (visibility != null && visibility != AccountManager.VISIBILITY_UNDEFINED)
 			return visibility;
-		if (signedAlike(owner, pkg)
-		    || (viewer.targetSdkVersion < Build.VERSION_CODES.O && granted(Manifest.permission.GET_ACCOUNTS, pkg))
-		    || (granted(Manifest.permission.READ_CONTACTS, pkg) && granted(Manifest.permission.WRITE_CONTACTS, owner.description.packageName))
-		    || granted("android.permission.GET_ACCOUNTS_PRIVILEGED", pkg))
-			return legacyVisibility(stored, AccountManager.PACKAGE_NAME_KEY_LEGACY_VISIBLE);
-		return legacyVisibility(stored, AccountManager.PACKAGE_NAME_KEY_LEGACY_NOT_VISIBLE);
+		boolean isPrivileged = isGranted(packageName, "android.permission.GET_ACCOUNTS_PRIVILEGED");
+		boolean preO = entry.pkg.applicationInfo.targetSdkVersion < Build.VERSION_CODES.O;
+		boolean legacyVisible = isPrivileged || manages(entry, authenticator) || (preO && isGranted(packageName, "android.permission.GET_ACCOUNTS")) ||
+		                        (authenticator != null && isGranted(packageName, "android.permission.READ_CONTACTS") &&
+		                         isGranted(authenticator.entry.row.name, "android.permission.WRITE_CONTACTS"));
+		return legacyVisibility(stored, legacyVisible ? AccountManager.PACKAGE_NAME_KEY_LEGACY_VISIBLE : AccountManager.PACKAGE_NAME_KEY_LEGACY_NOT_VISIBLE);
 	}
 
 	private static int legacyVisibility(Map<String, Integer> stored, String key) {
-		int visibility = stored.getOrDefault(key, AccountManager.VISIBILITY_UNDEFINED);
-		if (visibility != AccountManager.VISIBILITY_UNDEFINED)
+		Integer visibility = stored.get(key);
+		if (visibility != null && visibility != AccountManager.VISIBILITY_UNDEFINED)
 			return visibility;
-		return AccountManager.PACKAGE_NAME_KEY_LEGACY_VISIBLE.equals(key) ? AccountManager.VISIBILITY_USER_MANAGED_VISIBLE
-		                                                                 : AccountManager.VISIBILITY_USER_MANAGED_NOT_VISIBLE;
+		return key.equals(AccountManager.PACKAGE_NAME_KEY_LEGACY_VISIBLE) ? AccountManager.VISIBILITY_USER_MANAGED_VISIBLE
+		                                                                  : AccountManager.VISIBILITY_USER_MANAGED_NOT_VISIBLE;
 	}
 
-	private boolean granted(String permission, String pkg) {
-		return app.getPackageManager().checkPermission(permission, pkg) == PackageManager.PERMISSION_GRANTED;
-	}
-
-	/** What pkg sees, with each account's visibility to it; type null: all types. */
-	private Map<Account, Integer> seen(String type, String pkg, boolean includeUserManagedNotVisible) {
-		Map<Account, Integer> accounts = new LinkedHashMap<>();
-		List<ATLAccountStore.Row> rows = ATLAccountStore.get().accounts(type);
-		if (rows.isEmpty())
-			return accounts;
-		Map<String, Authenticator> owners = owners();
-		for (ATLAccountStore.Row row : rows) {
-			Authenticator owner = owners.get(row.type);
-			if (owner == null || !row.owner.equals(owner.description.packageName))
-				continue;
-			int visibility = visibility(row, owner, pkg);
-			if (visible(visibility) || (includeUserManagedNotVisible && visibility == AccountManager.VISIBILITY_USER_MANAGED_NOT_VISIBLE))
-				accounts.put(new Account(row.name, row.type), visibility);
-		}
-		return accounts;
-	}
-
-	/** type null: all types. */
-	public Account[] getAccounts(String type) {
-		return seen(type, app.pkg.packageName, false).keySet().toArray(new Account[0]);
-	}
-
-	public Account[] getAccountsByTypeForPackage(String type, String pkg) {
-		if (type == null)
-			return getAccounts(null);
-		if (!manages(owner(authenticators(), type)))
-			return new Account[0];
-		return seen(type, pkg, true).keySet().toArray(new Account[0]);
-	}
-
-	public Map<String, Integer> getPackagesAndVisibilityForAccount(Account account) {
-		Authenticator owner = owner(authenticators(), account.type);
-		if (!manages(owner))
-			throw new SecurityException("uid " + uid() + " cannot get secrets for account " + account);
-		ATLAccountStore.Row row = row(account, owner);
-		return row != null ? ATLAccountStore.get().visibility(row) : new HashMap<>();
-	}
-
-	public Map<Account, Integer> getAccountsAndVisibilityForPackage(String pkg, String type) {
-		Authenticator owner = type != null ? owner(authenticators(), type) : null;
-		if (!manages(owner))
-			throw new SecurityException("getAccountsAndVisibilityForPackage() called from unauthorized uid " + uid() +
-			                            " with packageName=" + pkg);
-		Map<Account, Integer> accounts = new LinkedHashMap<>();
-		if (!installed(pkg))
-			return accounts;
-		for (ATLAccountStore.Row row : ATLAccountStore.get().accounts(type))
-			if (row.owner.equals(owner.description.packageName))
-				accounts.put(new Account(row.name, row.type), visibility(row, owner, pkg));
-		return accounts;
-	}
-
-	private static boolean installed(String pkg) {
-		return ATLRegistry.get().row(pkg) != null;
-	}
-
-	public int getAccountVisibility(Account account, String pkg) {
-		if (pkg == null)
-			throw new NullPointerException("packageName cannot be null");
-		Authenticator owner = enforceManages(account.type, "get secrets for");
-		ATLAccountStore.Row row = row(account, owner);
-		if (row == null)
-			return isSpecialPackageKey(pkg) ? legacyVisibility(Collections.emptyMap(), pkg) : AccountManager.VISIBILITY_NOT_VISIBLE;
-		return isSpecialPackageKey(pkg) ? legacyVisibility(ATLAccountStore.get().visibility(row), pkg) : visibility(row, owner, pkg);
-	}
-
-	public boolean setAccountVisibility(Account account, String pkg, int visibility) {
-		if (pkg == null)
-			throw new NullPointerException("packageName cannot be null");
-		Authenticator owner = enforceManages(account.type, "get secrets for");
-		ATLAccountStore.Row row = row(account, owner);
-		if (row == null || (!isSpecialPackageKey(pkg) && !installed(pkg)))
-			return false;
-		List<ATLLoadedApp> before = viewers(row, owner);
-		if (!ATLAccountStore.get().setVisibility(row, pkg, visibility))
-			return false;
-		List<ATLLoadedApp> after = viewers(row, owner);
-		List<ATLLoadedApp> lost = new ArrayList<>(before), gained = new ArrayList<>(after);
-		lost.removeAll(after);
-		gained.removeAll(before);
-		sendVisibleAccountsChanged(lost, account.type);
-		sendVisibleAccountsChanged(gained, account.type);
-		sendAccountRemoved(lost, account);
-		sendAccountsChanged();
-		return true;
-	}
-
-	/** The running apps that see the account. */
-	private List<ATLLoadedApp> viewers(ATLAccountStore.Row row, Authenticator owner) {
-		List<ATLLoadedApp> viewers = new ArrayList<>();
-		for (ATLLoadedApp loaded : ATLLoadedAppManager.loaded())
-			if (loaded.started && visible(visibility(row, owner, loaded.pkg.packageName)))
-				viewers.add(loaded);
-		return viewers;
-	}
+	// broadcasts
 
 	private static void send(ATLLoadedApp to, Intent intent) {
 		Looper looper = to.main_looper;
-		if (!to.started || looper == null)
+		if (looper == null)
 			return;
-		Intent own = new Intent(intent).setPackage(to.pkg.packageName);
-		new Handler(looper).post(() -> to.receiveBroadcast(to.getApplication(), own, null));
+		intent.setPackage(to.pkg.packageName);
+		new Handler(looper).post(() -> to.getApplication().sendBroadcast(intent));
 	}
 
-	/** To those with a listener for the type; AccountManager then reads the accounts again. */
-	private static void sendVisibleAccountsChanged(List<ATLLoadedApp> apps, String type) {
-		for (ATLLoadedApp to : apps)
-			if (to.accounts().listensTo(type))
-				send(to, new Intent(AccountManager.ACTION_VISIBLE_ACCOUNTS_CHANGED));
-	}
-
-	private static void sendAccountsChanged() {
+	private static void sendLoginAccountsChanged() {
 		for (ATLLoadedApp to : ATLLoadedAppManager.loaded())
 			send(to, new Intent(AccountManager.LOGIN_ACCOUNTS_CHANGED_ACTION));
 	}
 
-	private static void sendAccountRemoved(List<ATLLoadedApp> apps, Account account) {
-		for (ATLLoadedApp to : apps)
-			send(to, new Intent(AccountManager.ACTION_ACCOUNT_REMOVED)
-			             .putExtra(AccountManager.KEY_ACCOUNT_NAME, account.name)
-			             .putExtra(AccountManager.KEY_ACCOUNT_TYPE, account.type));
+	private static void sendVisibleAccountsChanged(ATLLoadedApp to, Account account) {
+		if (to.accounts().listensTo(account.type))
+			send(to, new Intent(AccountManager.ACTION_VISIBLE_ACCOUNTS_CHANGED));
 	}
 
-	/**
-	 * Called before a package's uninstall; the result, run after it, tells the other running apps which
-	 * accounts it took. Neither throws: an uninstall works without the store.
-	 */
-	static Runnable uninstallNotices(String pkg) {
-		Map<ATLLoadedApp, Account[]> before = new HashMap<>();
-		try {
-			for (ATLLoadedApp loaded : ATLLoadedAppManager.loaded())
-				if (loaded.started && !loaded.pkg.packageName.equals(pkg))
-					before.put(loaded, loaded.accounts().getAccounts(null));
-		} catch (RuntimeException e) {
-			Log.w(TAG, "no account notices for the uninstall of " + pkg, e);
-			return () -> {};
-		}
-		return () -> {
+	private static void sendRemoved(ATLLoadedApp to, Account account) {
+		Intent intent = new Intent(AccountManager.ACTION_ACCOUNT_REMOVED);
+		intent.putExtra(AccountManager.KEY_ACCOUNT_NAME, account.name);
+		intent.putExtra(AccountManager.KEY_ACCOUNT_TYPE, account.type);
+		send(to, intent);
+	}
+
+	private static Set<ATLLoadedApp> viewers(ATLAccountStore.Stored account) {
+		Map<String, Authenticator> authenticators = authenticators();
+		Set<ATLLoadedApp> viewers = new LinkedHashSet<>();
+		// an account whose type its owner stopped declaring is shown to nobody
+		if (!authenticators.containsKey(account.account.type))
+			return viewers;
+		for (ATLLoadedApp running : ATLLoadedAppManager.loaded())
+			if (isVisible(resolveVisibility(account, running.pkg.packageName, authenticators)))
+				viewers.add(running);
+		return viewers;
+	}
+
+	private static void announceUpdate(Account account) {
+		ATLAccountStore.Stored stored = ATLAccountStore.get().account(account.name, account.type);
+		if (stored != null)
+			for (ATLLoadedApp viewer : viewers(stored))
+				sendVisibleAccountsChanged(viewer, account);
+		sendLoginAccountsChanged();
+	}
+
+	/** The notices of an uninstall, collected before it. */
+	static final class Removal {
+		private final Map<Account, Set<ATLLoadedApp>> viewers = new LinkedHashMap<>();
+
+		private Removal() {}
+
+		/** Null when the package has no accounts, or the store fails. */
+		static Removal of(String packageName) {
 			try {
-				boolean removed = false;
-				for (Map.Entry<ATLLoadedApp, Account[]> entry : before.entrySet()) {
-					List<Account> lost = new ArrayList<>(Arrays.asList(entry.getValue()));
-					lost.removeAll(Arrays.asList(entry.getKey().accounts().getAccounts(null)));
-					List<ATLLoadedApp> viewer = Collections.singletonList(entry.getKey());
-					Set<String> types = new HashSet<>();
-					for (Account account : lost) {
-						if (types.add(account.type))
-							sendVisibleAccountsChanged(viewer, account.type);
-						sendAccountRemoved(viewer, account);
-						removed = true;
-					}
+				if (!ATLAccountStore.exists(ATLRegistry.get()))
+					return null;
+				Removal removal = new Removal();
+				for (ATLAccountStore.Stored account : ATLAccountStore.get().ofOwner(packageName)) {
+					Set<ATLLoadedApp> viewers = viewers(account);
+					viewers.removeIf(viewer -> viewer.pkg.packageName.equals(packageName));
+					removal.viewers.put(account.account, viewers);
 				}
-				if (removed)
-					sendAccountsChanged();
+				return removal.viewers.isEmpty() ? null : removal;
 			} catch (RuntimeException e) {
-				Log.w(TAG, "account notices for the uninstall of " + pkg + " failed", e);
+				Log.e(TAG, "no notices of the accounts of " + packageName, e);
+				return null;
 			}
-		};
+		}
+
+		/** Once the accounts are gone. */
+		void announce() {
+			viewers.forEach((account, apps) -> {
+				for (ATLLoadedApp viewer : apps) {
+					sendVisibleAccountsChanged(viewer, account);
+					sendRemoved(viewer, account);
+				}
+			});
+			sendLoginAccountsChanged();
+		}
 	}
 
 	private boolean listensTo(String type) {
-		synchronized (listened_types) {
-			return listened_types.contains(null) || listened_types.contains(type);
+		synchronized (listeners) {
+			return listeners.containsKey(type) || listeners.containsKey(null);
 		}
 	}
 
+	private static Collection<String> listenerKeys(String[] types) {
+		return types != null ? Arrays.asList(types) : Collections.singletonList(null);
+	}
+
+	/** types null: all. */
 	public void registerAccountListener(String[] types) {
-		synchronized (listened_types) {
-			listened_types.addAll(types != null ? Arrays.asList(types) : Collections.singletonList((String)null));
+		synchronized (listeners) {
+			for (String type : listenerKeys(types))
+				listeners.merge(type, 1, Integer::sum);
 		}
 	}
 
 	public void unregisterAccountListener(String[] types) {
-		synchronized (listened_types) {
-			for (String type : types != null ? types : new String[] {null})
-				listened_types.remove(type);
+		synchronized (listeners) {
+			for (String type : listenerKeys(types)) {
+				Integer count = listeners.get(type);
+				if (count == null)
+					throw new IllegalArgumentException("attempt to unregister wrong receiver");
+				if (count == 1)
+					listeners.remove(type);
+				else
+					listeners.put(type, count - 1);
+			}
 		}
 	}
 
-	public boolean addAccountExplicitly(Account account, String password, Bundle userdata) {
-		return addAccountExplicitlyWithVisibility(account, password, userdata, null);
+	private static ATLAccountStore.Stored stored(Account account) {
+		return ATLAccountStore.get().account(account.name, account.type);
 	}
 
-	public boolean addAccountExplicitlyWithVisibility(Account account, String password, Bundle userdata, Map<String, Integer> visibility) {
-		Authenticator owner = enforceManages(account.type, "explicitly add");
+	/* Copyright (C) 2009 The Android Open Source Project: from here on the public methods' checks and messages are
+	 * AccountManagerService's. */
+
+	public AuthenticatorDescription[] getAuthenticatorTypes() {
+		List<AuthenticatorDescription> types = new ArrayList<>();
+		for (Authenticator authenticator : authenticators().values())
+			types.add(authenticator.type);
+		return types.toArray(new AuthenticatorDescription[0]);
+	}
+
+	public String getPassword(Account account) {
+		if (account == null)
+			throw new IllegalArgumentException("account is null");
+		enforceManages(account.type, "get secrets for accounts of type");
+		ATLAccountStore.Stored stored = stored(account);
+		return stored != null ? ATLAccountStore.get().password(stored) : null;
+	}
+
+	/** Any app may ask, as in AOSP. */
+	public String getPreviousName(Account account) {
+		Objects.requireNonNull(account, "account cannot be null");
+		ATLAccountStore.Stored stored = stored(account);
+		return stored != null ? ATLAccountStore.get().previousName(stored) : null;
+	}
+
+	public String getUserData(Account account, String key) {
+		Objects.requireNonNull(account, "account cannot be null");
+		Objects.requireNonNull(key, "key cannot be null");
+		enforceManages(account.type, "get user data for accounts of type");
+		ATLAccountStore.Stored stored = stored(account);
+		return stored != null ? ATLAccountStore.get().data(stored, key) : null;
+	}
+
+	public void setUserData(Account account, String key, String value) {
+		if (key == null)
+			throw new IllegalArgumentException("key is null");
+		if (account == null)
+			throw new IllegalArgumentException("account is null");
+		enforceManages(account.type, "set user data for accounts of type");
+		ATLAccountStore.Stored stored = stored(account);
+		if (stored != null)
+			ATLAccountStore.get().setData(stored, key, value);
+	}
+
+	public boolean addAccountExplicitly(Account account, String password, Bundle extras) {
+		return addAccountExplicitlyWithVisibility(account, password, extras, null);
+	}
+
+	public boolean addAccountExplicitlyWithVisibility(Account account, String password, Bundle extras, Map<String, Integer> packageToVisibility) {
+		Objects.requireNonNull(account, "account cannot be null");
+		Authenticator authenticator = authenticators().get(account.type);
+		if (!manages(self(), authenticator))
+			throw new SecurityException(String.format("uid %s cannot explicitly add accounts of type: %s", uid(), account.type));
 		if (account.name.length() > MAX_LENGTH || account.type.length() > MAX_LENGTH) {
 			Log.w(TAG, "Account cannot be added - Name longer than 200 chars");
 			return false;
 		}
 		Map<String, String> data = new HashMap<>();
-		if (userdata != null)
-			for (String key : userdata.keySet())
-				data.put(key, userdata.getString(key));
-		Map<String, Integer> shown = new HashMap<>();
-		if (visibility != null)
-			for (Map.Entry<String, Integer> entry : visibility.entrySet())
-				if (isSpecialPackageKey(entry.getKey()) || installed(entry.getKey()))
-					shown.put(entry.getKey(), entry.getValue());
-		if (!ATLAccountStore.get().insert(account.name, account.type, owner.description.packageName, owner.uid, password, data, shown,
-		                                  MAX_OTHER_ACCOUNTS)) {
-			Log.w(TAG, account.toSafeString() + " not added");
+		if (extras != null)
+			for (String key : extras.keySet())
+				data.put(key, extras.getString(key));
+		if (!ATLAccountStore.get().insert(account.name, account.type, authenticator.entry.row.name, authenticator.entry.row.uid, password, data,
+		                                  packageToVisibility != null ? packageToVisibility : Collections.emptyMap(), MAX_OTHERS))
 			return false;
-		}
-		accountUpdated(account, owner);
+		announceUpdate(account);
 		return true;
 	}
 
-	/** After a commit: the account is new or its credentials changed. */
-	private void accountUpdated(Account account, Authenticator owner) {
-		ATLAccountStore.Row row = row(account, owner);
-		if (row != null)
-			sendVisibleAccountsChanged(viewers(row, owner), account.type);
-		sendAccountsChanged();
+	private static boolean remove(Account account) {
+		ATLAccountStore.Stored stored = stored(account);
+		if (stored == null)
+			return false;
+		Set<ATLLoadedApp> viewers = viewers(stored);
+		if (!ATLAccountStore.get().remove(stored))
+			return false;
+		for (ATLLoadedApp viewer : viewers)
+			sendVisibleAccountsChanged(viewer, account);
+		sendLoginAccountsChanged();
+		for (ATLLoadedApp viewer : viewers)
+			sendRemoved(viewer, account);
+		return true;
 	}
 
 	public boolean removeAccountExplicitly(Account account) {
-		return remove(account, enforceManages(account.type, "explicitly remove"));
+		if (account == null) {
+			Log.e(TAG, "account is null");
+			return false;
+		}
+		enforceManages(account.type, "explicitly remove accounts of type");
+		return remove(account);
 	}
 
-	private boolean remove(Account account, Authenticator owner) {
-		ATLAccountStore.Row row = row(account, owner);
-		if (row == null)
-			return false;
-		List<ATLLoadedApp> viewers = viewers(row, owner);
-		if (!ATLAccountStore.get().delete(row))
-			return false;
-		sendVisibleAccountsChanged(viewers, account.type);
-		sendAccountsChanged();
-		sendAccountRemoved(viewers, account);
-		return true;
-	}
-
-	/** Without asking the authenticator, which may refuse in AOSP. */
+	/** Succeeds without asking the authenticator. */
 	public void removeAccount(IAccountManagerResponse response, Account account) {
-		remove(account, enforceManages(account.type, "remove"));
+		if (account == null)
+			throw new IllegalArgumentException("account cannot be null");
+		enforceManages(account.type, "remove accounts of type");
+		remove(account);
 		Bundle result = new Bundle();
 		result.putBoolean(AccountManager.KEY_BOOLEAN_RESULT, true);
 		response.onResult(result);
 	}
 
 	public void renameAccount(IAccountManagerResponse response, Account account, String newName) {
-		if (newName.length() > MAX_LENGTH)
+		if (account == null)
+			throw new IllegalArgumentException("account is null");
+		if (newName != null && newName.length() > MAX_LENGTH)
 			throw new IllegalArgumentException("account name longer than 200");
-		Authenticator owner = enforceManages(account.type, "rename");
-		ATLAccountStore.Row row = row(account, owner);
-		List<ATLLoadedApp> viewers = row != null ? viewers(row, owner) : null;
-		if (row == null || !ATLAccountStore.get().rename(row, newName)) {
-			// AOSP's service hits a null pointer here
-			response.onError(AccountManager.ERROR_CODE_BAD_ARGUMENTS, "no such account, or the new name is taken");
+		enforceManages(account.type, "rename accounts of type");
+		Account renamed = new Account(newName, account.type);
+		ATLAccountStore.Stored stored = stored(account);
+		Set<ATLLoadedApp> viewers = stored != null ? viewers(stored) : Collections.emptySet();
+		if (stored == null || !ATLAccountStore.get().rename(stored, newName)) {
+			response.onError(AccountManager.ERROR_CODE_BAD_ARGUMENTS, "the account is gone, or the new name is taken");
 			return;
 		}
-		accountUpdated(new Account(newName, account.type), owner);
-		sendAccountRemoved(viewers, account);
+		announceUpdate(renamed);
+		for (ATLLoadedApp viewer : viewers)
+			sendRemoved(viewer, account);
 		Bundle result = new Bundle();
-		result.putString(AccountManager.KEY_ACCOUNT_NAME, newName);
-		result.putString(AccountManager.KEY_ACCOUNT_TYPE, account.type);
+		result.putString(AccountManager.KEY_ACCOUNT_NAME, renamed.name);
+		result.putString(AccountManager.KEY_ACCOUNT_TYPE, renamed.type);
 		response.onResult(result);
 	}
 
-	public String getPreviousName(Account account) {
-		return ATLAccountStore.get().previousName(account.name, account.type);
-	}
-
+	/** False when there is no such account. The time isn't kept: nothing shows it. */
 	public boolean accountAuthenticated(Account account) {
-		return row(account, enforceManages(account.type, "notify authentication for")) != null;
+		Objects.requireNonNull(account, "account cannot be null");
+		enforceManages(account.type, "notify authentication for accounts of type");
+		return stored(account) != null;
 	}
 
-	public String getPassword(Account account) {
-		Authenticator owner = enforceManages(account.type, "get secrets for");
-		return ATLAccountStore.get().password(account.name, account.type, owner.description.packageName);
+	private void setPasswordInternal(Account account, String password) {
+		ATLAccountStore.Stored stored = stored(account);
+		if (stored != null && ATLAccountStore.get().setPassword(stored, password))
+			announceUpdate(account);
 	}
 
 	public void setPassword(Account account, String password) {
-		setPassword(account, password, "set secrets for");
+		Objects.requireNonNull(account, "account cannot be null");
+		enforceManages(account.type, "set secrets for accounts of type");
+		setPasswordInternal(account, password);
 	}
 
 	public void clearPassword(Account account) {
-		setPassword(account, null, "clear passwords for");
+		Objects.requireNonNull(account, "account cannot be null");
+		enforceManages(account.type, "clear passwords for accounts of type");
+		setPasswordInternal(account, null);
 	}
 
-	private void setPassword(Account account, String password, String action) {
-		Authenticator owner = enforceManages(account.type, action);
-		ATLAccountStore.Row row = row(account, owner);
-		if (row != null && ATLAccountStore.get().setPassword(row, password))
-			accountUpdated(account, owner);
+	public String peekAuthToken(Account account, String authTokenType) {
+		Objects.requireNonNull(account, "account cannot be null");
+		Objects.requireNonNull(authTokenType, "authTokenType cannot be null");
+		enforceManages(account.type, "peek the authtokens associated with accounts of type");
+		ATLAccountStore.Stored stored = stored(account);
+		return stored != null ? ATLAccountStore.get().token(stored, authTokenType) : null;
 	}
 
-	public String getUserData(Account account, String key) {
-		Authenticator owner = enforceManages(account.type, "get user data for");
-		return ATLAccountStore.get().data(account.name, account.type, owner.description.packageName, key);
+	public void setAuthToken(Account account, String authTokenType, String authToken) {
+		Objects.requireNonNull(account, "account cannot be null");
+		Objects.requireNonNull(authTokenType, "authTokenType cannot be null");
+		enforceManages(account.type, "set auth tokens associated with accounts of type");
+		ATLAccountStore.Stored stored = stored(account);
+		if (stored != null)
+			ATLAccountStore.get().setToken(stored, authTokenType, authToken);
 	}
 
-	public void setUserData(Account account, String key, String value) {
-		ATLAccountStore.Row row = row(account, enforceManages(account.type, "set user data for"));
-		if (row != null)
-			ATLAccountStore.get().setData(row, key, value);
+	/** Any app may, as in AOSP: it has to know the token. */
+	public void invalidateAuthToken(String accountType, String authToken) {
+		Objects.requireNonNull(accountType, "accountType cannot be null");
+		Objects.requireNonNull(authToken, "authToken cannot be null");
+		ATLAccountStore.get().invalidateToken(accountType, authToken);
 	}
 
-	public String peekAuthToken(Account account, String tokenType) {
-		Authenticator owner = enforceManages(account.type, "peek the authtokens associated with");
-		return ATLAccountStore.get().token(account.name, account.type, owner.description.packageName, tokenType);
+	public Map<String, Integer> getPackagesAndVisibilityForAccount(Account account) {
+		Objects.requireNonNull(account, "account cannot be null");
+		if (!manages(account.type))
+			throw new SecurityException(String.format("uid %s cannot get secrets for account %s", uid(), account));
+		ATLAccountStore.Stored stored = stored(account);
+		return stored != null ? ATLAccountStore.get().visibility(stored) : new HashMap<>();
 	}
 
-	public void setAuthToken(Account account, String tokenType, String token) {
-		ATLAccountStore.Row row = row(account, enforceManages(account.type, "set auth tokens associated with"));
-		if (row != null)
-			ATLAccountStore.get().setToken(row, tokenType, token);
+	public Map<Account, Integer> getAccountsAndVisibilityForPackage(String packageName, String accountType) {
+		if (!manages(accountType))
+			throw new SecurityException("getAccountsAndVisibilityForPackage() called from unauthorized uid " + uid() + " with packageName=" + packageName);
+		Map<Account, Integer> result = new LinkedHashMap<>();
+		if (ATLRegistry.get().row(packageName) == null)
+			return result;
+		Map<String, Authenticator> authenticators = authenticators();
+		for (ATLAccountStore.Stored account : ATLAccountStore.get().ofType(accountType))
+			result.put(account.account, resolveVisibility(account, packageName, authenticators));
+		return result;
 	}
 
-	/** Open to every app, as in AOSP: who holds a token may drop it. */
-	public void invalidateAuthToken(String type, String token) {
-		if (type == null)
-			throw new NullPointerException("accountType cannot be null");
-		ATLAccountStore.get().deleteToken(type, token);
+	public int getAccountVisibility(Account account, String packageName) {
+		Objects.requireNonNull(account, "account cannot be null");
+		Objects.requireNonNull(packageName, "packageName cannot be null");
+		enforceManages(account.type, "get secrets for accounts of type");
+		ATLAccountStore.Stored stored = stored(account);
+		if (stored == null)
+			return AccountManager.VISIBILITY_NOT_VISIBLE;
+		if (ATLAccountStore.isLegacyKey(packageName))
+			return legacyVisibility(ATLAccountStore.get().visibility(stored), packageName);
+		return resolveVisibility(stored, packageName, authenticators());
 	}
 
-	public void getAuthToken(IAccountManagerResponse response, Account account, String tokenType) {
-		Authenticator owner = owner(authenticators(), account.type);
-		if (manages(owner) && !owner.description.customTokens) {
-			String token = ATLAccountStore.get().token(account.name, account.type, owner.description.packageName, tokenType);
-			if (token != null) {
-				Bundle result = new Bundle();
-				result.putString(AccountManager.KEY_AUTHTOKEN, token);
-				result.putString(AccountManager.KEY_ACCOUNT_NAME, account.name);
-				result.putString(AccountManager.KEY_ACCOUNT_TYPE, account.type);
-				response.onResult(result);
-				return;
+	public boolean setAccountVisibility(Account account, String packageName, int newVisibility) {
+		Objects.requireNonNull(account, "account cannot be null");
+		Objects.requireNonNull(packageName, "packageName cannot be null");
+		enforceManages(account.type, "get secrets for accounts of type");
+		ATLAccountStore.Stored stored = stored(account);
+		if (stored == null)
+			return false;
+		Set<ATLLoadedApp> before = viewers(stored);
+		if (!ATLAccountStore.get().setVisibility(stored, packageName, newVisibility))
+			return false;
+		Set<ATLLoadedApp> after = viewers(stored);
+		for (ATLLoadedApp running : ATLLoadedAppManager.loaded())
+			if (before.contains(running) != after.contains(running))
+				sendVisibleAccountsChanged(running, account);
+		for (ATLLoadedApp viewer : before)
+			if (!after.contains(viewer))
+				sendRemoved(viewer, account);
+		sendLoginAccountsChanged();
+		return true;
+	}
+
+	// type null: all the declared ones
+	private static Account[] accountsFor(String packageName, String type, boolean includeManagedNotVisible) {
+		Map<String, Authenticator> authenticators = authenticators();
+		List<Account> accounts = new ArrayList<>();
+		for (String declaredType : authenticators.keySet()) {
+			if (type != null && !type.equals(declaredType))
+				continue;
+			for (ATLAccountStore.Stored account : ATLAccountStore.get().ofType(declaredType)) {
+				int visibility = resolveVisibility(account, packageName, authenticators);
+				if (isVisible(visibility) || (includeManagedNotVisible && visibility == AccountManager.VISIBILITY_USER_MANAGED_NOT_VISIBLE))
+					accounts.add(account.account);
 			}
 		}
-		askAuthenticator(response, "getAuthToken", account.type);
+		return accounts.toArray(new Account[0]);
 	}
 
-	/** AOSP's answer when it can't bind to the authenticator. */
-	private static void askAuthenticator(IAccountManagerResponse response, String call, String type) {
-		Log.w(TAG, call + ": account authenticators don't run, so none answers for " + type);
-		response.onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION, "bind failure");
+	private Account[] ownAccounts(String type, boolean includeManagedNotVisible) {
+		return self() != null ? accountsFor(app.pkg.packageName, type, includeManagedNotVisible) : new Account[0];
 	}
 
-	public void addAccount(IAccountManagerResponse response, String type) {
-		askAuthenticator(response, "addAccount", type);
+	/** type null: of all types. */
+	public Account[] getAccounts(String type) {
+		return ownAccounts(type, false);
 	}
 
-	public void confirmCredentials(IAccountManagerResponse response, Account account) {
-		askAuthenticator(response, "confirmCredentials", account.type);
+	public Account[] getAccountsByTypeForPackage(String type, String packageName) {
+		if (ATLRegistry.get().row(packageName) == null)
+			return new Account[0];
+		if (type == null)
+			return ownAccounts(null, false);
+		return manages(type) ? accountsFor(packageName, type, true) : new Account[0];
 	}
 
-	public void updateCredentials(IAccountManagerResponse response, Account account) {
-		askAuthenticator(response, "updateCredentials", account.type);
+	/** No account has features: no authenticator answers for one. */
+	public void getAccountsByFeatures(IAccountManagerResponse response, String type, String[] features) {
+		if (type == null)
+			throw new IllegalArgumentException("accountType is null");
+		Bundle result = new Bundle();
+		result.putParcelableArray(AccountManager.KEY_ACCOUNTS, features == null || features.length == 0 ? ownAccounts(type, false) : new Account[0]);
+		response.onResult(result);
 	}
 
-	public void editProperties(IAccountManagerResponse response, String type) {
-		if (!manages(owner(authenticators(), type)))
-			throw new SecurityException("uid " + uid() + " cannot edit authenticator properites for account type: " + type);
-		askAuthenticator(response, "editProperties", type);
-	}
-
-	public void startAddAccountSession(IAccountManagerResponse response, String type) {
-		askAuthenticator(response, "startAddAccountSession", type);
-	}
-
-	public void startUpdateCredentialsSession(IAccountManagerResponse response, Account account) {
-		askAuthenticator(response, "startUpdateCredentialsSession", account.type);
-	}
-
-	/** No session was ever started here, so the bundle is none of this service's. */
-	public void finishSession(IAccountManagerResponse response, Bundle session) {
-		if (session.isEmpty())
-			throw new IllegalArgumentException("sessionBundle is empty");
-		response.onError(AccountManager.ERROR_CODE_BAD_REQUEST, "failed to decrypt session bundle");
-	}
-
-	public void isCredentialsUpdateSuggested(IAccountManagerResponse response, Account account) {
-		askAuthenticator(response, "isCredentialsUpdateSuggested", account.type);
+	/** AOSP asks the person when there are several, or the app doesn't see the only one yet; here that is an error. */
+	public void getAccountByTypeAndFeatures(IAccountManagerResponse response, String accountType, String[] features) {
+		if (accountType == null)
+			throw new IllegalArgumentException("accountType is null");
+		Account[] accounts = features == null || features.length == 0 ? ownAccounts(accountType, true) : new Account[0];
+		Bundle result = new Bundle();
+		if (accounts.length > 0) {
+			if (accounts.length > 1 || ownAccounts(accountType, false).length == 0) {
+				response.onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION, "no way to ask which account to use");
+				return;
+			}
+			result.putString(AccountManager.KEY_ACCOUNT_NAME, accounts[0].name);
+			result.putString(AccountManager.KEY_ACCOUNT_TYPE, accounts[0].type);
+		}
+		response.onResult(result);
 	}
 
 	public void hasFeatures(IAccountManagerResponse response, Account account) {
+		if (account == null)
+			throw new IllegalArgumentException("account cannot be null");
+		if (!authenticators().containsKey(account.type))
+			throw new SecurityException(String.format("caller uid %s cannot access %s accounts", uid(), account.type));
 		Bundle result = new Bundle();
 		result.putBoolean(AccountManager.KEY_BOOLEAN_RESULT, false);
 		response.onResult(result);
 	}
 
-	private static boolean isEmpty(String[] features) {
-		return features == null || features.length == 0;
+	// AOSP's answer when it can't bind to the authenticator
+	private static void bindFailure(IAccountManagerResponse response) {
+		response.onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION, "bind failure");
 	}
 
-	/** As hasFeatures: no account has any feature. */
-	public void getAccountsByFeatures(IAccountManagerResponse response, String type, String[] features) {
-		Bundle result = new Bundle();
-		result.putParcelableArray(AccountManager.KEY_ACCOUNTS, isEmpty(features) ? getAccounts(type) : new Account[0]);
-		response.onResult(result);
-	}
-
-	/** AOSP has the person choose among several accounts, or grant one (:=general-todo::ATL-342=:). */
-	public void getAccountByTypeAndFeatures(IAccountManagerResponse response, String type, String[] features) {
-		Map<Account, Integer> accounts = isEmpty(features) ? seen(type, app.pkg.packageName, true) : Collections.emptyMap();
-		Bundle result = new Bundle();
-		for (Map.Entry<Account, Integer> only : accounts.entrySet()) {
-			if (accounts.size() > 1 || !visible(only.getValue())) {
-				response.onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION, "no screen to choose an account");
-				return;
-			}
-			result.putString(AccountManager.KEY_ACCOUNT_NAME, only.getKey().name);
-			result.putString(AccountManager.KEY_ACCOUNT_TYPE, only.getKey().type);
+	public void getAuthToken(IAccountManagerResponse response, Account account, String authTokenType) {
+		if (account == null) {
+			response.onError(AccountManager.ERROR_CODE_BAD_ARGUMENTS, "account is null");
+			return;
 		}
+		if (authTokenType == null) {
+			response.onError(AccountManager.ERROR_CODE_BAD_ARGUMENTS, "authTokenType is null");
+			return;
+		}
+		Authenticator authenticator = authenticators().get(account.type);
+		ATLAccountStore.Stored stored = stored(account);
+		// a customTokens type keeps its tokens itself
+		if (stored == null || !manages(self(), authenticator) || authenticator.type.customTokens) {
+			bindFailure(response);
+			return;
+		}
+		String token = ATLAccountStore.get().token(stored, authTokenType);
+		if (token == null) {
+			bindFailure(response);
+			return;
+		}
+		Bundle result = new Bundle();
+		result.putString(AccountManager.KEY_AUTHTOKEN, token);
+		result.putString(AccountManager.KEY_ACCOUNT_NAME, account.name);
+		result.putString(AccountManager.KEY_ACCOUNT_TYPE, account.type);
 		response.onResult(result);
+	}
+
+	public void addAccount(IAccountManagerResponse response, String accountType) {
+		if (accountType == null)
+			throw new IllegalArgumentException("accountType is null");
+		bindFailure(response);
+	}
+
+	public void startAddAccountSession(IAccountManagerResponse response, String accountType) {
+		if (accountType == null)
+			throw new IllegalArgumentException("accountType cannot be null");
+		bindFailure(response);
+	}
+
+	private static void askAbout(IAccountManagerResponse response, Account account) {
+		if (account == null)
+			throw new IllegalArgumentException("account is null");
+		bindFailure(response);
+	}
+
+	public void confirmCredentials(IAccountManagerResponse response, Account account) {
+		askAbout(response, account);
+	}
+
+	public void updateCredentials(IAccountManagerResponse response, Account account) {
+		askAbout(response, account);
+	}
+
+	public void startUpdateCredentialsSession(IAccountManagerResponse response, Account account) {
+		askAbout(response, account);
+	}
+
+	public void isCredentialsUpdateSuggested(IAccountManagerResponse response, Account account) {
+		askAbout(response, account);
+	}
+
+	public void editProperties(IAccountManagerResponse response, String accountType) {
+		if (accountType == null)
+			throw new IllegalArgumentException("accountType is null");
+		enforceManages(accountType, "edit authenticator properites for account type");
+		bindFailure(response);
+	}
+
+	/** No bundle can be a session's: none was ever started. */
+	public void finishSession(IAccountManagerResponse response, Bundle sessionBundle) {
+		if (sessionBundle == null || sessionBundle.size() == 0)
+			throw new IllegalArgumentException("sessionBundle is empty");
+		response.onError(AccountManager.ERROR_CODE_BAD_REQUEST, "failed to decrypt session bundle");
 	}
 }

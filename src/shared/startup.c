@@ -1,9 +1,9 @@
-// for dladdr and asprintf
-#define _GNU_SOURCE
-
+/* SPDX-License-Identifier: MIT */
+#define _GNU_SOURCE // dladdr, vasprintf
 #include <dlfcn.h>
 #include <errno.h>
-#include <libgen.h>
+#include <pthread.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,279 +17,265 @@
 #include "app.h"
 #include "startup.h"
 
-#ifndef DEFFILEMODE
-	#define DEFFILEMODE (S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IWOTH) /* 0666*/
-#endif
-#define DIR_MODE                          (DEFFILEMODE | S_IXUSR | S_IXGRP | S_IXOTH)
-
-#define REL_DEX_INSTALL_PATH              "../java/dex"
-
-#define REL_API_IMPL_JAR_INSTALL_PATH     "android_translation_layer/api-impl.jar"
-#define REL_API_IMPL_NATIVES_INSTALL_PATH "android_translation_layer/natives"
-#define REL_FRAMEWORK_RES_INSTALL_PATH    "android_translation_layer/framework-res.apk"
-#define REL_TEST_RUNNER_JAR_INSTALL_PATH  "android_translation_layer/test_runner.jar"
-
-#define API_IMPL_JAR_PATH_LOCAL           "./api-impl.jar"
-#define FRAMEWORK_RES_PATH_LOCAL          "./res/framework-res/framework-res.apk"
-#define TEST_RUNNER_JAR_PATH_LOCAL        "./test_runner.jar"
-
-#define JDWP_ARG                          "-XjdwpOptions:transport=dt_socket,server=y,suspend=y,address="
-
-static char *prefix_dir;
-
 struct atl_window_config atl_screen;
 
-char *get_prefix_dir(void)
+static char *prefix;
+
+static char *format(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static char *format(const char *fmt, ...)
 {
-	return prefix_dir;
+	va_list args;
+	char *string;
+	va_start(args, fmt);
+	if (vasprintf(&string, fmt, args) < 0)
+		abort();
+	va_end(args);
+	return string;
 }
 
-static char *construct_classpath(char *prefix, char *const *cp_array, size_t len)
+// prints a failure
+static int make_dirs(const char *path)
 {
-	size_t result_len = strlen(prefix) + 1;
-	for (int i = 0; i < len; i++) {
-		if (cp_array[i])
-			result_len += strlen(cp_array[i]) + 1; // the 1 is for the :
-	}
-
-	char *result = malloc(result_len);
-	strcpy(result, prefix);
-	bool first = true;
-	for (int i = 0; i < len; i++) {
-		if (cp_array[i]) {
-			if (!first)
-				strcat(result, ":");
-			strcat(result, cp_array[i]);
-			first = false;
+	char *dir = format("%s", path);
+	for (char *at = dir + 1;; at++) {
+		if (*at != '/' && *at)
+			continue;
+		char separator = *at;
+		*at = '\0';
+		if (mkdir(dir, 0700) && errno != EEXIST) {
+			fprintf(stderr, "error: can't make %s: %s\n", dir, strerror(errno));
+			free(dir);
+			return -1;
 		}
+		if (!separator)
+			break;
+		*at = separator;
 	}
-
-	return result;
-}
-
-static char *find_jar_or_die(char *builddir_path, char *installed_path, char *install_prefix)
-{
-	char *path;
-
-	if (getenv("RUN_FROM_BUILDDIR")) {
-		path = strdup(builddir_path); // for running out of builddir; using strdup so we can always safely call free on this
-	} else if (asprintf(&path, "%s/%s", install_prefix, installed_path) < 0) {
-		exit(1);
-	}
-
-	if (access(path, F_OK) < 0) {
-		fprintf(stderr, "error: can't stat %s (%s)\n",
-		        path, strerror(errno));
-		exit(1);
-	}
-
-	return path;
-}
-
-static int make_dir(const char *path)
-{
-	if (mkdir(path, DIR_MODE) && errno != EEXIST) {
-		fprintf(stderr, "error: can't create %s (%s)\n", path, strerror(errno));
-		return -1;
-	}
+	free(dir);
 	return 0;
 }
 
-// $DINE_PREFIX, else ~/.dine, with its apps/ and data/; NULL on error
-static char *open_prefix(void)
+static int make_dir_in(const char *parent, const char *name)
 {
-	char *prefix = getenv("DINE_PREFIX");
-	if (prefix && *prefix) {
-		prefix = strdup(prefix);
-	} else {
-		const char *home = getenv("HOME");
-		if (!home) {
-			fprintf(stderr, "error: neither DINE_PREFIX nor HOME is set\n");
-			return NULL;
-		}
-		if (asprintf(&prefix, "%s/.dine", home) < 0)
-			return NULL;
+	char *dir = format("%s/%s", parent, name);
+	int result = make_dirs(dir);
+	free(dir);
+	return result;
+}
+
+static char *working_dir(void)
+{
+	char *dir = getcwd(NULL, 0);
+	if (!dir) {
+		perror("error: no working directory");
+		exit(1);
 	}
-	char *apps, *data;
-	if (asprintf(&apps, "%s/apps", prefix) < 0)
-		return NULL;
-	if (asprintf(&data, "%s/data", prefix) < 0)
-		return NULL;
-	int ret = make_dir(prefix) | make_dir(apps) | make_dir(data);
-	free(apps);
-	free(data);
-	return ret ? NULL : prefix;
+	return dir;
 }
 
 int atl_open_prefix(void)
 {
-	prefix_dir = open_prefix();
-	return prefix_dir ? 0 : -1;
-}
-
-int atl_app_prepare(JNIEnv *env, struct atl_app *app, char *const *apks, int napks, const char *package)
-{
-	for (int i = 0; i < napks; i++) {
-		if (access(apks[i], F_OK) < 0) {
-			fprintf(stderr, "error: the specified file path (%s) doesn't seem to exist (%s)\n", apks[i], strerror(errno));
-			return -1;
-		}
-	}
-	jobjectArray apk_array = NULL;
-	if (napks) {
-		apk_array = (*env)->NewObjectArray(env, napks, jc_class(env, JC_CLASS_String), NULL);
-		for (int i = 0; i < napks; i++)
-			(*env)->SetObjectArrayElement(env, apk_array, i, _JSTRING(apks[i]));
-	}
-	jobject record = jc_ATLInstaller_prepareApp(env, apk_array, package ? _JSTRING(package) : NULL, _INTPTR(app));
-	if ((*env)->ExceptionCheck(env)) {
-		(*env)->ExceptionDescribe(env);
-		(*env)->ExceptionClear(env); // ART's ExceptionDescribe leaves it pending
+	const char *set = getenv("DINE_PREFIX"), *home = getenv("HOME");
+	char *path;
+	if (set && *set == '/') {
+		path = format("%s", set);
+	} else if (set && *set) {
+		char *here = working_dir();
+		path = format("%s/%s", here, set);
+		free(here);
+	} else if (home && *home) {
+		path = format("%s/.dine", home);
+	} else {
+		fprintf(stderr, "error: neither DINE_PREFIX nor HOME is set\n");
 		return -1;
 	}
-	atl_app_bind(env, app, record);
-	(*env)->DeleteLocalRef(env, record);
-	// the data dir and its lib/, which app code expects to exist
-	char *lib_dir;
-	if (make_dir(app->data_dir) < 0 || asprintf(&lib_dir, "%s/lib", app->data_dir) < 0)
+	if (make_dirs(path) || make_dir_in(path, "apps") || make_dir_in(path, "data")) {
+		free(path);
 		return -1;
-	make_dir(lib_dir);
-	free(lib_dir);
+	}
+	free(prefix);
+	prefix = path;
 	return 0;
 }
 
-void atl_prepare(struct atl_paths *paths, bool instrument)
+char *get_prefix_dir(void)
 {
-	if (atl_open_prefix() < 0)
-		exit(1);
-
-	Dl_info libart_so_dl_info;
-	// JNI_CreateJavaVM chosen arbitrarily, what matters is that it's a symbol exported by by libart.so
-	// TODO: we shouldn't necessarily count on art being installed in the same prefix as we are
-	dladdr((void *)JNI_CreateJavaVM, &libart_so_dl_info);
-	if (!libart_so_dl_info.dli_fname) {
-		fprintf(stderr, "error: couldn't find art install path\n");
-		exit(1);
-	}
-	char *libart_dir = strdup(libart_so_dl_info.dli_fname);
-	char *dex_install_dir;
-	if (asprintf(&dex_install_dir, "%s/%s", dirname(libart_dir), REL_DEX_INSTALL_PATH) < 0)
-		exit(1);
-	free(libart_dir);
-
-	// check for jars and apks  in './' (if running from builddir), or in system install path
-	paths->api_impl_jar = find_jar_or_die(API_IMPL_JAR_PATH_LOCAL, REL_API_IMPL_JAR_INSTALL_PATH, dex_install_dir);
-	paths->framework_res_apk = find_jar_or_die(FRAMEWORK_RES_PATH_LOCAL, REL_FRAMEWORK_RES_INSTALL_PATH, dex_install_dir);
-	paths->test_runner_jar = instrument ? find_jar_or_die(TEST_RUNNER_JAR_PATH_LOCAL, REL_TEST_RUNNER_JAR_INSTALL_PATH, dex_install_dir) : NULL;
-	if (asprintf(&paths->natives_dir, "%s/%s", dex_install_dir, REL_API_IMPL_NATIVES_INSTALL_PATH) < 0)
-		exit(1);
-	free(dex_install_dir);
+	return prefix;
 }
 
 JavaVMOption *atl_vm_options(const struct atl_paths *paths, int *count)
 {
-	JavaVMOption *options = calloc(4, sizeof(*options));
-	int n = 0;
-
-	// the app's own lib dir is its class loader's (ATLLoadedApp.load), set once the app is known
-	char *natives = getenv("RUN_FROM_BUILDDIR") ? "./" : paths->natives_dir;
-	options[n++].optionString = construct_classpath("-Djava.library.path=", (char *[]){natives}, 1);
-	// ATLPaths relies on the first element in java.class.path being api-impl.jar
-	options[n++].optionString = construct_classpath("-Djava.class.path=", (char *[]){paths->api_impl_jar, paths->framework_res_apk, paths->test_runner_jar}, 3);
-
-	*count = n;
+	JavaVMOption *options = calloc(2, sizeof(*options));
+	if (!options)
+		return NULL;
+	*count = 0;
+	options[(*count)++].optionString = format("-Djava.class.path=%s:%s%s%s", paths->api_impl_jar, paths->framework_res_apk,
+	                                          paths->test_runner_jar ? ":" : "", paths->test_runner_jar ?: "");
+	if (paths->natives_dir)
+		options[(*count)++].optionString = format("-Djava.library.path=%s", paths->natives_dir);
 	return options;
 }
 
 void atl_vm_options_free(JavaVMOption *options, int count)
 {
 	for (int i = 0; i < count; i++)
-		free((void *)options[i].optionString); // const in ART's jni.h
+		free((char *)options[i].optionString); // const in AOSP's jni.h
 	free(options);
 }
 
-// the VM-wide options of the Linux hosts plus ATL's own
-static JNIEnv *create_vm(const struct atl_paths *paths, char *const *extra_jvm_options)
+// an exception of ATL's own: printed, not left pending
+static bool failed(JNIEnv *env)
 {
-	int n_atl;
-	JavaVMOption *atl_options = atl_vm_options(paths, &n_atl);
-	if (!atl_options)
-		exit(1);
-
-	const char *jdwp_port = getenv("JDWP_LISTEN");
-	int n_extra = 0;
-	for (char *const *option = extra_jvm_options; option && *option; option++)
-		n_extra++;
-	JavaVMOption *options = calloc(n_atl + 3 + n_extra, sizeof(*options));
-	int n = 0;
-
-	for (int i = 0; i < n_atl; i++)
-		options[n++] = atl_options[i];
-	options[n++].optionString = "-Xcheck:jni";
-	char *jdwp_option = NULL;
-	if (jdwp_port) {
-		if (asprintf(&jdwp_option, JDWP_ARG "%s", jdwp_port) < 0)
-			exit(1);
-		options[n++].optionString = "-XjdwpProvider:internal";
-		options[n++].optionString = jdwp_option;
-	}
-	for (char *const *option = extra_jvm_options; option && *option; option++)
-		options[n++].optionString = *option;
-
-	JavaVMInitArgs args = {
-		.version = JNI_VERSION_1_6,
-		.nOptions = n,
-		.options = options,
-		.ignoreUnrecognized = JNI_FALSE,
-	};
-	JavaVM *vm;
-	JNIEnv *env;
-	// void *: the JDK declares void **, ART JNIEnv **
-	if (JNI_CreateJavaVM(&vm, (void *)&env, &args) < 0) {
-		fprintf(stderr, "Unable to Launch JVM\n");
-		exit(1);
-	}
-	fprintf(stderr, "JVM launched successfully\n");
-
-	free(jdwp_option);
-	free(options);
-	atl_vm_options_free(atl_options, n_atl);
-	return env;
+	if (!(*env)->ExceptionCheck(env))
+		return false;
+	(*env)->ExceptionDescribe(env);
+	(*env)->ExceptionClear(env);
+	return true;
 }
 
-JNIEnv *atl_vm_start(const struct atl_paths *paths, char *const *extra_jvm_options, const struct atl_window_config *window)
-{
-	JNIEnv *env = create_vm(paths, extra_jvm_options);
-	if (atl_vm_init(env, window) < 0)
-		exit(1);
-	return env;
-}
-
+/* The order counts. DisplayMetrics reads the density once, at its initialization. Context and Uri are
+ * initialized before a second thread runs Java: Uri's initializer needs a subclass, whose own needs
+ * Uri, so two threads that begin at either end would wait for each other. */
 int atl_vm_init(JNIEnv *env, const struct atl_window_config *window)
 {
 	atl_screen = *window;
-
-	// DisplayMetrics reads density_dpi once, in <clinit>: set before any other access initializes classes
 	jc_set_Display_window_width(env, window->width);
 	jc_set_Display_window_height(env, window->height);
 	jc_set_Display_density_dpi(env, window->density_dpi);
 
-	/* -- register our JNI library under the appropriate classloader -- */
-
-	/* 'android/view/View' is part of the "hax.dex" package, any other function from that package would serve just as well */
-	jobject class_loader = jc_JavaClass_getClassLoader(env, jc_class(env, JC_CLASS_View));
-	jc_Runtime_loadLibrary(env, jc_Runtime_getRuntime(env), _JSTRING("translation_layer_main"), class_loader);
-	if ((*env)->ExceptionCheck(env)) {
-		(*env)->ExceptionDescribe(env);
+	jobject loader = jc_JavaClass_getClassLoader(env, jc_class(env, JC_CLASS_ATLLoadedApp));
+	jobject runtime = jc_Runtime_getRuntime(env);
+	jstring library = _JSTRING("translation_layer_main");
+	jc_Runtime_loadLibrary(env, runtime, library, loader);
+	(*env)->DeleteLocalRef(env, library);
+	(*env)->DeleteLocalRef(env, runtime);
+	(*env)->DeleteLocalRef(env, loader);
+	if (failed(env))
 		return -1;
-	}
 
-	(*env)->GetJavaVM(env, &jvm);
-	// initialized before any app thread runs: Context's <clinit> installs the keystore provider; Uri's
-	// makes a subclass of Uri, so two threads starting one each would wait on each other forever
+	if ((*env)->GetJavaVM(env, &jvm) != JNI_OK)
+		return -1;
+
 	(*env)->DeleteLocalRef(env, jc_get_Context_sys_config(env));
+	if (failed(env))
+		return -1;
 	(*env)->DeleteLocalRef(env, jc_get_Uri_EMPTY(env));
-	return 0;
+	return failed(env) ? -1 : 0;
+}
+
+#ifndef __APPLE__
+static void need_file(const char *path)
+{
+	if (access(path, R_OK)) {
+		fprintf(stderr, "error: can't read %s: %s\n", path, strerror(errno));
+		exit(1);
+	}
+}
+
+void atl_prepare(struct atl_paths *paths, bool instrument)
+{
+	if (atl_open_prefix() < 0)
+		exit(1);
+	*paths = (struct atl_paths){0};
+	if (getenv("RUN_FROM_BUILDDIR")) {
+		paths->natives_dir = working_dir();
+		paths->framework_res_apk = format("%s/res/framework-res/framework-res.apk", paths->natives_dir);
+		paths->api_impl_jar = format("%s/api-impl.jar", paths->natives_dir);
+		paths->test_runner_jar = instrument ? format("%s/test_runner.jar", paths->natives_dir) : NULL;
+	} else {
+		Dl_info art;
+		if (!dladdr(JNI_CreateJavaVM, &art)) {
+			fprintf(stderr, "error: can't find the ART library\n");
+			exit(1);
+		}
+		char *art_library = realpath(art.dli_fname, NULL);
+		if (!art_library) {
+			fprintf(stderr, "error: can't find %s: %s\n", art.dli_fname, strerror(errno));
+			exit(1);
+		}
+		*strrchr(art_library, '/') = '\0';
+		char *dex_dir = format("%s/../java/dex/android_translation_layer", art_library);
+		paths->natives_dir = format("%s/natives", dex_dir);
+		paths->framework_res_apk = format("%s/framework-res.apk", dex_dir);
+		paths->api_impl_jar = format("%s/api-impl.jar", dex_dir);
+		paths->test_runner_jar = instrument ? format("%s/test_runner.jar", dex_dir) : NULL;
+		free(dex_dir);
+		free(art_library);
+	}
+	need_file(paths->natives_dir);
+	need_file(paths->framework_res_apk);
+	need_file(paths->api_impl_jar);
+	if (paths->test_runner_jar)
+		need_file(paths->test_runner_jar);
+}
+
+JNIEnv *atl_vm_start(const struct atl_paths *paths, char *const *extra_jvm_options, const struct atl_window_config *window)
+{
+	int n_own, n_extra = 0;
+	JavaVMOption *own = atl_vm_options(paths, &n_own);
+	while (extra_jvm_options && extra_jvm_options[n_extra])
+		n_extra++;
+	JavaVMOption *options = own ? calloc(n_own + n_extra + 3, sizeof(*options)) : NULL;
+	if (!options)
+		abort();
+	memcpy(options, own, n_own * sizeof(*options));
+	int count = n_own;
+	options[count++].optionString = "-Xcheck:jni";
+	const char *jdwp_port = getenv("JDWP_LISTEN");
+	char *jdwp = jdwp_port ? format("-XjdwpOptions:transport=dt_socket,server=y,suspend=y,address=%s", jdwp_port) : NULL;
+	if (jdwp) {
+		options[count++].optionString = "-XjdwpProvider:internal";
+		options[count++].optionString = jdwp;
+	}
+	for (int i = 0; i < n_extra; i++)
+		options[count++].optionString = extra_jvm_options[i];
+
+	JavaVMInitArgs args = {.version = JNI_VERSION_1_6, .nOptions = count, .options = options, .ignoreUnrecognized = JNI_FALSE};
+	JavaVM *vm;
+	JNIEnv *env;
+	jint result = JNI_CreateJavaVM(&vm, (void **)&env, &args);
+	free(jdwp);
+	free(options);
+	atl_vm_options_free(own, n_own);
+	if (result != JNI_OK) {
+		fprintf(stderr, "error: can't create the Java VM (%d)\n", result);
+		exit(1);
+	}
+	if (atl_vm_init(env, window) < 0)
+		exit(1);
+	return env;
+}
+#endif
+
+static jobjectArray string_array(JNIEnv *env, char *const *strings, int n)
+{
+	jobjectArray array = (*env)->NewObjectArray(env, n, jc_class(env, JC_CLASS_String), NULL);
+	for (int i = 0; i < n; i++) {
+		jstring string = utf8_to_jstring(env, strings[i]);
+		(*env)->SetObjectArrayElement(env, array, i, string);
+		(*env)->DeleteLocalRef(env, string);
+	}
+	return array;
+}
+
+int atl_app_prepare(JNIEnv *env, struct atl_app *app, char *const *apks, int napks, const char *package)
+{
+	if (!package) {
+		for (int i = 0; i < napks; i++) {
+			if (access(apks[i], R_OK)) {
+				fprintf(stderr, "error: can't read %s: %s\n", apks[i], strerror(errno));
+				return -1;
+			}
+		}
+	}
+	(*env)->PushLocalFrame(env, 16);
+	jobjectArray paths = package ? NULL : string_array(env, apks, napks);
+	jobject record = jc_ATLInstaller_prepareApp(env, paths, utf8_to_jstring(env, package), _INTPTR(app));
+	bool prepared = !failed(env) && record;
+	if (prepared)
+		atl_app_bind(env, app, record);
+	(*env)->PopLocalFrame(env, NULL);
+	return prepared && !make_dirs(app->data_dir) && !make_dir_in(app->data_dir, "lib") ? 0 : -1;
 }
 
 jobject atl_app_create(JNIEnv *env, struct atl_app *app, struct ui_window *window)
@@ -298,18 +284,18 @@ jobject atl_app_create(JNIEnv *env, struct atl_app *app, struct ui_window *windo
 		exit(1);
 	app->window = window;
 	app->loop = prepare_main_looper(env);
-	pthread_mutex_lock(&app->insets_lock); // a host that set none: the screen's
+
+	pthread_mutex_lock(&app->insets_lock);
 	if (!app->host_width) {
 		app->host_width = atl_screen.width;
 		app->host_height = atl_screen.height;
 	}
-	app->insets = app->host_insets;
 	app->window_width = app->host_width;
 	app->window_height = app->host_height;
-	if (!app->night)
+	app->insets = app->host_insets;
+	if (!app->night) // the host set none
 		app->night = atl_screen.night;
-	// first, and under the lock: a host's set lands before the take-over above or posts, so none is lost
-	app->running = true;
+	app->running = true; // from here on the host's calls post to the loop
 	pthread_mutex_unlock(&app->insets_lock);
 	atl_task_apply(app);
 	atl_night_apply(env, app);
@@ -321,37 +307,33 @@ jobject atl_app_create(JNIEnv *env, struct atl_app *app, struct ui_window *windo
 
 jobject atl_activity_create_main(JNIEnv *env, struct atl_app *app, const char *activity_class, const char *uri)
 {
-	jobject activity = jc_Activity_createMainActivity(env, app->record, _JSTRING(activity_class), _INTPTR(app->window),
-	                                                  uri ? _JSTRING(uri) : NULL);
+	jstring class_name = utf8_to_jstring(env, activity_class), uri_string = utf8_to_jstring(env, uri);
+	jobject activity = jc_Activity_createMainActivity(env, app->record, class_name, _INTPTR(app->window), uri_string);
 	exit_on_exception(env);
+	(*env)->DeleteLocalRef(env, class_name);
+	(*env)->DeleteLocalRef(env, uri_string);
 	return activity;
+}
+
+int atl_install(JNIEnv *env, char *const *apks, int napks, bool allow_fake_signature)
+{
+	jobjectArray paths = string_array(env, apks, napks);
+	int status = jc_ATLInstaller_cliInstall(env, paths, allow_fake_signature);
+	(*env)->DeleteLocalRef(env, paths);
+	return failed(env) ? 1 : status;
+}
+
+int atl_uninstall(JNIEnv *env, const char *package)
+{
+	jstring name = utf8_to_jstring(env, package);
+	int status = jc_ATLInstaller_cliUninstall(env, name);
+	(*env)->DeleteLocalRef(env, name);
+	return failed(env) ? 1 : status;
 }
 
 void atl_exit(JNIEnv *env, int status)
 {
 	jc_System_exit(env, status);
-}
-
-// the status an ATLInstaller call returned, 1 for one that threw
-static int installer_status(JNIEnv *env, int status)
-{
-	if ((*env)->ExceptionCheck(env)) {
-		(*env)->ExceptionDescribe(env);
-		(*env)->ExceptionClear(env);
-		return 1;
-	}
-	return status;
-}
-
-int atl_install(JNIEnv *env, char *const *apks, int napks, bool allow_fake_signature)
-{
-	jobjectArray array = (*env)->NewObjectArray(env, napks, jc_class(env, JC_CLASS_String), NULL);
-	for (int i = 0; i < napks; i++)
-		(*env)->SetObjectArrayElement(env, array, i, _JSTRING(apks[i]));
-	return installer_status(env, jc_ATLInstaller_cliInstall(env, array, allow_fake_signature));
-}
-
-int atl_uninstall(JNIEnv *env, const char *package)
-{
-	return installer_status(env, jc_ATLInstaller_cliUninstall(env, _JSTRING(package)));
+	failed(env); // a shutdown hook's
+	exit(status);
 }

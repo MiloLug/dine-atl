@@ -202,6 +202,15 @@ public class PickedFilesTest extends android.test.InstrumentationTestCase {
 		assertThrows(SecurityException.class, noPersistable, () -> resolver.takePersistableUriPermission(uri, READ));
 	}
 
+	public void testOnlyThePickedAuthorityNamesAGrant() throws Exception {
+		Uri uri = grant("mine.txt", "mine".getBytes(), READ | PERSISTABLE);
+		for (Uri other : new Uri[] {uri.buildUpon().authority("dev.dine.framework.shell.notes").build(), uri.buildUpon().scheme("file").build()})
+			assertThrows(SecurityException.class, "No persistable permission grants found for UID " + context.getApplicationInfo().uid + " and Uri " + other.toSafeString() + " [user 0]",
+			             () -> resolver.takePersistableUriPermission(other, READ));
+		resolver.takePersistableUriPermission(uri, READ);
+		resolver.releasePersistableUriPermission(uri, READ);
+	}
+
 	public void testAGrantWithoutPersistableDoesntPersist() throws Exception {
 		Uri uri = grant("once.txt", "once".getBytes(), READ | WRITE);
 		assertThrows(SecurityException.class, "No persistable permission grants found for UID " + context.getApplicationInfo().uid + " and Uri " + uri.toSafeString() + " [user 0]",

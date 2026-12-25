@@ -96,6 +96,18 @@ public class AccountManagerTest extends android.test.InstrumentationTestCase {
 		assertEquals("first", manager.getPassword(ada));
 	}
 
+	// AOSP asks the person which one; an app handles AuthenticatorException, a checked one
+	public void testAChoiceBetweenAccountsIsAnAuthenticatorException() throws Exception {
+		assertTrue(manager.addAccountExplicitly(ada, "pw", null));
+		assertTrue(manager.addAccountExplicitly(bob, "pw", null));
+		AccountManagerFuture<Bundle> token = manager.getAuthTokenByFeatures(TYPE, "read", null, null, null, null, null, null);
+		try {
+			fail("got " + token.getResult(WAIT_S, TimeUnit.SECONDS));
+		} catch (AuthenticatorException e) {
+			assertEquals("no way to ask which account to use", e.getMessage());
+		}
+	}
+
 	public void testAnAddOfAnUndeclaredTypeThrows() {
 		assertSecurity("add", () -> manager.addAccountExplicitly(new Account("ada", "dev.dine.nowhere"), null, null));
 	}

@@ -78,7 +78,7 @@ class Open extends Section {
 		steps.add(() -> start("own-file", view(Files.uri("note.txt").toString()), false));
 		steps.add(() -> start("pipe-file", view(Files.uri("pipe.txt").toString()), false));
 		steps.add(() -> {
-			try (InputStream in = new FileInputStream(new File(activity.getCacheDir(), "atl-shell/pipe.txt"))) {
+			try (InputStream in = new FileInputStream(new File(activity.getCacheDir(), "atl-shell/1/pipe.txt"))) {
 				byte[] bytes = new byte[64];
 				int n = in.read(bytes);
 				log("pipe-copy " + new String(bytes, 0, Math.max(n, 0)));

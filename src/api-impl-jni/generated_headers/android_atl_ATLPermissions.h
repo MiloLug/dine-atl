@@ -7,12 +7,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#undef android_atl_ATLPermissions_GRANTED
-#define android_atl_ATLPermissions_GRANTED 1073741824L
-#undef android_atl_ATLPermissions_USER_SET
-#define android_atl_ATLPermissions_USER_SET 1L
-#undef android_atl_ATLPermissions_USER_FIXED
-#define android_atl_ATLPermissions_USER_FIXED 2L
 #undef android_atl_ATLPermissions_KIND_LOCATION
 #define android_atl_ATLPermissions_KIND_LOCATION 0L
 #undef android_atl_ATLPermissions_KIND_MOTION
@@ -29,12 +23,12 @@ extern "C" {
 #define android_atl_ATLPermissions_ACCESS_REDUCED 2L
 #undef android_atl_ATLPermissions_ACCESS_GRANTED
 #define android_atl_ATLPermissions_ACCESS_GRANTED 3L
-#undef android_atl_ATLPermissions_ALLOW
-#define android_atl_ATLPermissions_ALLOW 0L
-#undef android_atl_ATLPermissions_DENIED
-#define android_atl_ATLPermissions_DENIED 1L
-#undef android_atl_ATLPermissions_DENIED_FIXED
-#define android_atl_ATLPermissions_DENIED_FIXED 2L
+#undef android_atl_ATLPermissions_GRANTED
+#define android_atl_ATLPermissions_GRANTED 1073741824L
+#undef android_atl_ATLPermissions_USER_SET
+#define android_atl_ATLPermissions_USER_SET 1L
+#undef android_atl_ATLPermissions_USER_FIXED
+#define android_atl_ATLPermissions_USER_FIXED 2L
 /*
  * Class:     android_atl_ATLPermissions
  * Method:    nativeAccess

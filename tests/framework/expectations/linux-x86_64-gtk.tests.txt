@@ -911,6 +911,7 @@ dev.dine.framework.media.MediaExtractorTest#testTheToneThroughACodec
 dev.dine.framework.media.MediaExtractorTest#testTwoTracksInOrder
 dev.dine.framework.media.MediaExtractorTest#testVideoSamples
 dev.dine.framework.media.MediaMetadataRetrieverTest#testADataSourceStaysOpenUntilTheNextSource
+dev.dine.framework.media.MediaMetadataRetrieverTest#testAnExceptionOfASourcesCloseStaysInside
 dev.dine.framework.media.MediaMetadataRetrieverTest#testAnUnknownLength
 dev.dine.framework.media.MediaMetadataRetrieverTest#testRefusedSources
 dev.dine.framework.media.MediaMetadataRetrieverTest#testSources
@@ -986,6 +987,8 @@ dev.dine.framework.media.VideoCodecTest#testBrokenPacketsBehindFullOutputs
 dev.dine.framework.permissions.RuntimePermissionsTest#testADeniedHostDeniesRecordAudio
 dev.dine.framework.permissions.RuntimePermissionsTest#testADeniedHostIsNotAsked
 dev.dine.framework.permissions.RuntimePermissionsTest#testAFragmentsRequestAndRationale
+dev.dine.framework.permissions.RuntimePermissionsTest#testAMarkerThatStaysResetsOnce
+dev.dine.framework.permissions.RuntimePermissionsTest#testAPermissionTheManifestLacksIsNotAsked
 dev.dine.framework.permissions.RuntimePermissionsTest#testAReducedHostGrantsOnlyCoarse
 dev.dine.framework.permissions.RuntimePermissionsTest#testASecondRequestWhileOneRunsIsCancelled
 dev.dine.framework.permissions.RuntimePermissionsTest#testAStoredGrantWaitsForTheHostWithNoQuestion
@@ -1138,6 +1141,7 @@ dev.dine.framework.platform.XmlBlockTest#testBadData
 dev.dine.framework.platform.XmlBlockTest#testIdClassAndStyle
 dev.dine.framework.platform.XmlBlockTest#testLineNumbers
 dev.dine.framework.platform.XmlBlockTest#testNamespacesAndText
+dev.dine.framework.shell.PickTest#testACancelAnswersTheMediaQueriesAroundIt
 dev.dine.framework.shell.PickTest#testBadMimeTypesAreLeftOut
 dev.dine.framework.shell.PickTest#testTheDocumentActionsResolveAsDocumentsUi
 dev.dine.framework.shell.PickTest#testThePickerComesBeforeTheAppsOwn
@@ -1148,6 +1152,7 @@ dev.dine.framework.shell.PickedFilesTest#testAReadGrantDoesntWrite
 dev.dine.framework.shell.PickedFilesTest#testAWriteGrantWritesTheFile
 dev.dine.framework.shell.PickedFilesTest#testAnotherAppsGrantIsDenied
 dev.dine.framework.shell.PickedFilesTest#testMimeTypeMap
+dev.dine.framework.shell.PickedFilesTest#testOnlyThePickedAuthorityNamesAGrant
 dev.dine.framework.shell.PickedFilesTest#testTheQueryColumns
 dev.dine.framework.shell.PickedFilesTest#testTheTypesOfTheFiles
 dev.dine.framework.shell.PickedFilesTest#testTheUriNamesTheFile
@@ -1158,6 +1163,7 @@ dev.dine.framework.shell.ResolutionTest#testALinkTheHostOpensGoesToTheBrowser
 dev.dine.framework.shell.ResolutionTest#testANegativeCodeAsksForNoResult
 dev.dine.framework.shell.ResolutionTest#testAPendingIntentNothingStartsIsCanceled
 dev.dine.framework.shell.ResolutionTest#testAResultFromTheHostIsCanceled
+dev.dine.framework.shell.ResolutionTest#testASendToLinkCarriesTheExtras
 dev.dine.framework.shell.ResolutionTest#testAnAliasStartsItsTarget
 dev.dine.framework.shell.ResolutionTest#testAnOwnActivityAnswers
 dev.dine.framework.shell.ResolutionTest#testAnUndeclaredActivityThrows
@@ -1166,6 +1172,7 @@ dev.dine.framework.shell.ResolutionTest#testTheAppsOwnLinkComesFirst
 dev.dine.framework.shell.ResolutionTest#testTheHostByComponentOrPackage
 dev.dine.framework.shell.ResolutionTest#testTheOtherActionsOnTheHostsSchemes
 dev.dine.framework.shell.ResolutionTest#testTypedLinks
+dev.dine.framework.shell.ShareTest#testAProvidersExceptionLeavesItsFileOut
 dev.dine.framework.shell.ShareTest#testAShareForAResultIsCanceled
 dev.dine.framework.shell.ShareTest#testAnUntypedSendAndChoosers
 dev.dine.framework.shell.ShareTest#testFilesTheirPathsTypesAndNames
@@ -1174,6 +1181,7 @@ dev.dine.framework.shell.ShareTest#testTheSheetByComponent
 dev.dine.framework.shell.ShareTest#testTheSheetComesBeforeTheAppsOwnTarget
 dev.dine.framework.shell.ShareTest#testTheTextAndSubject
 dev.dine.framework.shell.ShareTest#testWithoutASheetASendThrows
+dev.dine.framework.system.AccountManagerTest#testAChoiceBetweenAccountsIsAnAuthenticatorException
 dev.dine.framework.system.AccountManagerTest#testAGrantedAppSeesTheAccountAndHearsOfIt
 dev.dine.framework.system.AccountManagerTest#testAListenerHearsChangesUntilItIsRemoved
 dev.dine.framework.system.AccountManagerTest#testANameOver200CharactersIsRefused

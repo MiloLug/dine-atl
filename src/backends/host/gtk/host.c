@@ -1,16 +1,18 @@
+/* SPDX-License-Identifier: MIT */
 #include <errno.h>
-#include <glib/gstdio.h>
 #include <gtk/gtk.h>
-#include <math.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
+#include "src/shared/upcall.h"
 #include "src/slots/host.h"
 
 #include "host_gtk.h"
 
-/* A desktop window has no back: Back on the root activity finishes it. */
+static GApplication *application; // set before the app runs
 
 bool host_task_to_back(struct atl_app *app)
 {
@@ -19,194 +21,219 @@ bool host_task_to_back(struct atl_app *app)
 
 void host_task_moved(struct atl_app *app, bool front, bool by_host) {}
 
-// a desktop window has no gesture strips
 void host_gesture_exclusion_changed(struct atl_app *app, const struct atl_gesture_exclusion *exclusion) {}
+
+static gboolean quit(gpointer data)
+{
+	g_application_quit(application);
+	return G_SOURCE_REMOVE;
+}
+
+void host_app_end(struct atl_app *app)
+{
+	g_idle_add_full(G_PRIORITY_DEFAULT, quit, NULL, NULL);
+}
 
 void host_keep_screen_on(struct atl_app *app, bool on)
 {
 	static guint cookie;
-	GtkApplication *application = GTK_APPLICATION(g_application_get_default());
 	if (on && !cookie) {
-		cookie = gtk_application_inhibit(application, gtk_application_get_active_window(application),
-		                                 GTK_APPLICATION_INHIBIT_SUSPEND | GTK_APPLICATION_INHIBIT_IDLE, "keep-screen-on");
+		cookie = gtk_application_inhibit(GTK_APPLICATION(application), gtk_application_get_active_window(GTK_APPLICATION(application)),
+		                                 GTK_APPLICATION_INHIBIT_IDLE | GTK_APPLICATION_INHIBIT_SUSPEND, "the app keeps the screen on");
 	} else if (!on && cookie) {
-		gtk_application_uninhibit(application, cookie);
+		gtk_application_uninhibit(GTK_APPLICATION(application), cookie);
 		cookie = 0;
 	}
 }
 
-/* An app's window brightness on the desktop: GNOME's power daemon over D-Bus, else
- * /sys/class/backlight (writable only with the right permissions). The desktop's own level waits
- * in a file of this process's while the app's applies; a later start restores a dead process's. */
+/* The screen's brightness: GNOME's power settings in percent, or a backlight's own units.
+ *
+ * What the desktop had is in a file per process that changed it, "<way> <level>" with GNOME_WAY or
+ * the backlight's directory as the way: a process that finds a dead one's file gives it back. */
+
+#define GNOME_WAY  "gnome"
+#define BACKLIGHTS "/sys/class/backlight"
+#define SAVED      "atl-brightness-"
+#define BUS_WAIT_MS 1000
+
+struct brightness {
+	char *way;
+	int level;
+};
+
+static struct brightness original; // the desktop's, while this process has another; way NULL: it has none
 
 static GVariant *power_call(const char *method, GVariant *parameters)
 {
-	GDBusConnection *connection = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
-	if (!connection)
+	GDBusConnection *bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
+	if (!bus) {
+		g_variant_unref(g_variant_ref_sink(parameters));
 		return NULL;
-	GVariant *result = g_dbus_connection_call_sync(connection, "org.gnome.SettingsDaemon.Power", "/org/gnome/SettingsDaemon/Power",
-	                                               "org.freedesktop.DBus.Properties", method, parameters, NULL, G_DBUS_CALL_FLAGS_NONE,
-	                                               1000, NULL, NULL);
-	g_object_unref(connection);
-	return result;
-}
-
-static bool power_set(int percent)
-{
-	GVariant *result = power_call("Set", g_variant_new("(ssv)", "org.gnome.SettingsDaemon.Power.Screen", "Brightness", g_variant_new_int32(percent)));
-	if (result)
-		g_variant_unref(result);
-	return result != NULL;
-}
-
-static int backlight_read(const char *name, const char *file)
-{
-	gchar *path = g_build_filename("/sys/class/backlight", name, file, NULL);
-	FILE *fp = fopen(path, "r");
-	g_free(path);
-	int value = -1;
-	if (fp) {
-		if (fscanf(fp, "%d", &value) != 1)
-			value = -1;
-		fclose(fp);
 	}
-	return value;
+	GVariant *reply = g_dbus_connection_call_sync(bus, "org.gnome.SettingsDaemon.Power", "/org/gnome/SettingsDaemon/Power",
+	                                              "org.freedesktop.DBus.Properties", method, parameters, NULL, G_DBUS_CALL_FLAGS_NO_AUTO_START,
+	                                              BUS_WAIT_MS, NULL, NULL);
+	g_object_unref(bus);
+	return reply;
 }
 
-static void backlight_write(const char *name, int value)
+#define POWER_SCREEN "org.gnome.SettingsDaemon.Power.Screen"
+
+static int gnome_get(void) // -1: no such service, or a screen without brightness
 {
-	gchar *path = g_build_filename("/sys/class/backlight", name, "brightness", NULL);
-	FILE *fp = fopen(path, "w");
-	if (fp) {
-		fprintf(fp, "%d", value);
-		fclose(fp);
-	} else {
-		g_printerr("can't set %s: %s\n", path, g_strerror(errno));
-	}
+	GVariant *reply = power_call("Get", g_variant_new("(ss)", POWER_SCREEN, "Brightness"));
+	if (!reply)
+		return -1;
+	int level = -1;
+	GVariant *value = NULL;
+	if (g_variant_is_of_type(reply, G_VARIANT_TYPE("(v)")))
+		g_variant_get(reply, "(v)", &value);
+	if (value && g_variant_is_of_type(value, G_VARIANT_TYPE_INT32))
+		level = g_variant_get_int32(value);
+	g_clear_pointer(&value, g_variant_unref);
+	g_variant_unref(reply);
+	return level;
+}
+
+static int file_number(const char *dir, const char *name) // -1: none
+{
+	char *path = g_build_filename(dir, name, NULL), *text = NULL;
+	int number = g_file_get_contents(path, &text, NULL, NULL) ? atoi(text) : -1;
+	g_free(text);
 	g_free(path);
+	return number;
 }
 
-#define SAVED_PREFIX "atl-desktop-brightness-"
-
-static char *saved_path(void)
+static void set_level(const struct brightness *brightness)
 {
-	char name[64];
-	snprintf(name, sizeof(name), SAVED_PREFIX "%d", (int)getpid());
-	return g_build_filename(g_get_user_runtime_dir(), name, NULL);
-}
-
-// the desktop's level as lines "power <percent>" or "backlight <device> <raw>"
-static void save_desktop(void)
-{
-	GString *saved = g_string_new(NULL);
-	GVariant *result = power_call("Get", g_variant_new("(ss)", "org.gnome.SettingsDaemon.Power.Screen", "Brightness"));
-	if (result) {
-		GVariant *value;
-		g_variant_get(result, "(v)", &value);
-		g_string_append_printf(saved, "power %d\n", g_variant_get_int32(value));
-		g_variant_unref(value);
-		g_variant_unref(result);
-	} else {
-		GDir *dir = g_dir_open("/sys/class/backlight", 0, NULL);
-		for (const gchar *name; dir && (name = g_dir_read_name(dir));) {
-			int now = backlight_read(name, "brightness");
-			if (now >= 0)
-				g_string_append_printf(saved, "backlight %s %d\n", name, now);
-		}
-		if (dir)
-			g_dir_close(dir);
-	}
-	char *path = saved_path();
-	g_file_set_contents(path, saved->str, saved->len, NULL);
-	g_free(path);
-	g_string_free(saved, TRUE);
-}
-
-static void restore_file(const char *path)
-{
-	char *saved;
-	if (g_file_get_contents(path, &saved, NULL, NULL)) {
-		char **lines = g_strsplit(saved, "\n", -1);
-		for (char **line = lines; *line; line++) {
-			int value;
-			char name[256];
-			if (sscanf(*line, "power %d", &value) == 1)
-				power_set(value);
-			else if (sscanf(*line, "backlight %255s %d", name, &value) == 2)
-				backlight_write(name, value);
-		}
-		g_strfreev(lines);
-		g_free(saved);
-		g_unlink(path);
-	}
-}
-
-static void restore_desktop(void)
-{
-	char *path = saved_path();
-	restore_file(path);
-	g_free(path);
-}
-
-// 0 is the lowest level, not off (AOSP's PowerManager clamps it too)
-static void set_app_level(float brightness)
-{
-	if (power_set(CLAMP((int)lroundf(brightness * 100), 1, 100)))
+	if (!strcmp(brightness->way, GNOME_WAY)) {
+		GVariant *reply = power_call("Set", g_variant_new("(ssv)", POWER_SCREEN, "Brightness", g_variant_new_int32(brightness->level)));
+		g_clear_pointer(&reply, g_variant_unref);
 		return;
-	GDir *dir = g_dir_open("/sys/class/backlight", 0, NULL);
-	for (const gchar *name; dir && (name = g_dir_read_name(dir));) {
-		int max = backlight_read(name, "max_brightness");
-		if (max > 0)
-			backlight_write(name, CLAMP((int)lroundf(brightness * max), 1, max));
+	}
+	char *path = g_build_filename(brightness->way, "brightness", NULL);
+	FILE *file = fopen(path, "w");
+	g_free(path);
+	if (!file)
+		return;
+	fprintf(file, "%d", brightness->level);
+	fclose(file);
+}
+
+// the desktop's level now; false: this machine has no way to set one
+static bool read_level(struct brightness *brightness)
+{
+	int level = gnome_get();
+	if (level >= 0) {
+		*brightness = (struct brightness){g_strdup(GNOME_WAY), level};
+		return true;
+	}
+	GDir *dir = g_dir_open(BACKLIGHTS, 0, NULL);
+	bool found = false;
+	for (const char *name; dir && !found && (name = g_dir_read_name(dir));) {
+		char *way = g_build_filename(BACKLIGHTS, name, NULL), *file = g_build_filename(way, "brightness", NULL);
+		level = file_number(way, "brightness");
+		found = level >= 0 && !access(file, W_OK);
+		if (found)
+			*brightness = (struct brightness){g_strdup(way), level};
+		g_free(file);
+		g_free(way);
 	}
 	if (dir)
 		g_dir_close(dir);
+	return found;
+}
+
+static char *saved_path(int pid)
+{
+	return g_strdup_printf("%s/" SAVED "%d", g_get_user_runtime_dir(), pid);
+}
+
+static bool read_saved(int pid, struct brightness *brightness)
+{
+	char *path = saved_path(pid), *text = NULL;
+	char *space = g_file_get_contents(path, &text, NULL, NULL) ? strrchr(text, ' ') : NULL;
+	if (space)
+		*brightness = (struct brightness){g_strndup(text, space - text), atoi(space + 1)};
+	g_free(text);
+	g_free(path);
+	return space != NULL;
+}
+
+/* The level that another process keeps, a live one's, or a dead one's when dead: the files of all dead ones then go. */
+static bool take_saved(bool dead, struct brightness *brightness)
+{
+	GDir *dir = g_dir_open(g_get_user_runtime_dir(), 0, NULL);
+	bool found = false;
+	for (const char *name; dir && (dead || !found) && (name = g_dir_read_name(dir));) {
+		int pid = g_str_has_prefix(name, SAVED) ? atoi(name + strlen(SAVED)) : 0;
+		if (pid <= 0 || pid == getpid() || (kill(pid, 0) && errno == ESRCH) != dead)
+			continue;
+		if (!found)
+			found = read_saved(pid, brightness);
+		if (dead) {
+			char *path = saved_path(pid);
+			unlink(path);
+			g_free(path);
+		}
+	}
+	if (dir)
+		g_dir_close(dir);
+	return found;
+}
+
+static void restore_brightness(void)
+{
+	if (!original.way)
+		return;
+	char *path = saved_path(getpid());
+	unlink(path);
+	g_free(path);
+	struct brightness other;
+	if (take_saved(false, &other)) // it gives the desktop's level back when it ends
+		g_free(other.way);
+	else
+		set_level(&original);
+	g_clear_pointer(&original.way, g_free);
+}
+
+static bool keep_original(void)
+{
+	if (original.way)
+		return true;
+	if (!take_saved(false, &original) && !read_level(&original))
+		return false;
+	char *path = saved_path(getpid()), *text = g_strdup_printf("%s %d", original.way, original.level);
+	g_file_set_contents(path, text, -1, NULL);
+	g_free(text);
+	g_free(path);
+	return true;
 }
 
 void host_screen_brightness(struct atl_app *app, float brightness)
 {
 	if (brightness < 0) {
-		restore_desktop();
+		restore_brightness();
 		return;
 	}
-	char *path = saved_path();
-	if (!g_file_test(path, G_FILE_TEST_EXISTS))
-		save_desktop();
-	g_free(path);
-	set_app_level(brightness);
+	if (!keep_original())
+		return;
+	int max = !strcmp(original.way, GNOME_WAY) ? 100 : file_number(original.way, "max_brightness");
+	int level = CLAMP((int)(brightness * max + .5f), MAX(1, max / 100), MAX(1, max)); // 0 turns some panels off
+	set_level(&(struct brightness){original.way, level});
 }
 
-static void on_shutdown(GApplication *application, gpointer data)
+void host_gtk_init(GApplication *gtk_application)
 {
-	restore_desktop();
-}
-
-void host_gtk_init(GApplication *application)
-{
-	// runs that ended without their restore (a crash, a kill)
-	GDir *dir = g_dir_open(g_get_user_runtime_dir(), 0, NULL);
-	for (const gchar *name; dir && (name = g_dir_read_name(dir));) {
-		int pid;
-		if (sscanf(name, SAVED_PREFIX "%d", &pid) != 1 || (kill(pid, 0) == 0 || errno == EPERM))
-			continue;
-		char *path = g_build_filename(g_get_user_runtime_dir(), name, NULL);
-		restore_file(path);
-		g_free(path);
+	application = gtk_application;
+	struct brightness left;
+	if (take_saved(true, &left)) {
+		struct brightness other;
+		if (take_saved(false, &other))
+			g_free(other.way);
+		else
+			set_level(&left);
+		g_free(left.way);
 	}
-	if (dir)
-		g_dir_close(dir);
-	g_signal_connect(application, "shutdown", G_CALLBACK(on_shutdown), NULL);
-}
-
-static gboolean quit(gpointer data)
-{
-	g_application_quit(g_application_get_default());
-	return G_SOURCE_REMOVE;
-}
-
-// one app per process: GApplication's run returns and the process exits
-void host_app_end(struct atl_app *app)
-{
-	restore_desktop();
-	g_idle_add(quit, NULL);
+	g_signal_connect(application, "shutdown", G_CALLBACK(restore_brightness), NULL);
 }

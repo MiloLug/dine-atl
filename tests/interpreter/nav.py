@@ -17,6 +17,7 @@ A_TO_B = ("nav: A onCreate", "nav: A onStart", A_FRAME, f"nav: A insets {NONE}",
           "nav: A onStop", "nav: B onCreate", "nav: B onStart", "window: frame none", f"nav: B insets {NONE}",
           "nav: B onResume", "window: frame #ff2196f3 light")
 S_STARTS = ("nav: S onCreate", "nav: S onStart", f"nav: S insets {NONE}", "nav: S onResume")
+STARTS = ("onCreate", "onStart", f"insets {NONE}", "onResume")
 ODD = "Odd ��\U0001f600��"   # the list's second item
 
 
@@ -145,6 +146,120 @@ SCENARIOS = [
         tap("next"),
         expect("nav: F onPause", "nav: F onStop", "nav: X onCreate", "nav: X onStart", f"nav: X insets {NONE}",
                "nav: X onResume", "nav: X onPause", "nav: X onStop", *resumes("F"), "nav: X onDestroy"),
+        # a recreate inside onCreate: F stays below
+        tap("next"),
+        expect("nav: F onPause", "nav: F onStop", "nav: X onCreate", "nav: X onDestroy", "nav: X onCreate",
+               "nav: X onStart", f"nav: X insets {NONE}", "nav: X onResume"),
+        # a finish inside onNewIntent: no resume follows, and X's dialog hides before its stop
+        tap("again"),
+        expect("dialog: show title=\"X's\" cancelable", "nav: X onPause", "nav: X onNewIntent", "dialog: close",
+               "nav: X onStop", *resumes("F"), "nav: X onDestroy"),
+        # a start and a finish while the views are attached: F stays stopped
+        tap("next"),
+        expect("nav: F onPause", "nav: F onStop", "nav: X onCreate", "nav: E onCreate", "nav: E onStart",
+               f"nav: E insets {NONE}", "nav: E onResume", "nav: X onDestroy"),
+        back(),
+        expect("nav: E onPause", "nav: E onStop", *resumes("F"), "nav: E onDestroy"),
+        # a recreate that a finish inside onDestroy ends: no new X starts
+        tap("next"),
+        expect("nav: F onPause", "nav: F onStop", "nav: X onCreate", "nav: X onStart", f"nav: X insets {NONE}",
+               "nav: X onResume"),
+        tap("again"),
+        expect("nav: X onPause", "nav: X onStop", "nav: X onDestroy", *resumes("F")),
+        # Y starts E and finishes, both inside its onCreate: F stays stopped
+        tap("next"),
+        expect("nav: F onPause", "nav: F onStop", "nav: Y onCreate", "nav: Y onDestroy", "nav: E onCreate",
+               "nav: E onStart", f"nav: E insets {NONE}", "nav: E onResume"),
+        back(),
+        expect("nav: E onPause", "nav: E onStop", *resumes("F"), "nav: E onDestroy"),
+        # the same with its finish before the start
+        tap("next"),
+        expect("nav: F onPause", "nav: F onStop", "nav: Y onCreate", "nav: Y onDestroy", "nav: E onCreate",
+               "nav: E onStart", f"nav: E insets {NONE}", "nav: E onResume"),
+        back(),
+        expect("nav: E onPause", "nav: E onStop", *resumes("F"), "nav: E onDestroy"),
+    ]),
+    # the second C starts Y and finishes, Y starts E and finishes: the first C, below, stays stopped until E goes
+    Scenario("chain", start("ChainActivity"), lines=LINES, steps=[
+        expect(*opens("C")),
+        tap("go"),
+        expect("nav: C onPause", "nav: C onStop", "nav: C onCreate", "nav: C onStart", f"nav: C insets {NONE}",
+               "nav: C onResume"),
+        tap("go"),
+        expect("nav: C onPause", "nav: C onStop", "nav: Y onCreate", "nav: Y onDestroy", "nav: C onDestroy",
+               "nav: E onCreate", "nav: E onStart", f"nav: E insets {NONE}", "nav: E onResume"),
+        back(),
+        expect("nav: E onPause", "nav: E onStop", *resumes("C"), "nav: E onDestroy"),
+    ]),
+    # the root W and then Y finish, each with a start of the next: the app goes on while a start waits
+    Scenario("leave-finish-first", start("LeavingActivity"), lines=LINES, steps=[
+        expect(*opens("W")),
+        tap("finish, start"),
+        expect("nav: W onPause", "nav: W onStop", "nav: W onDestroy", "nav: Y onCreate", "nav: Y onDestroy",
+               "nav: E onCreate", "nav: E onStart", f"nav: E insets {NONE}",
+               "nav: E onResume"),
+    ]),
+    Scenario("leave-start-first", start("LeavingActivity"), lines=LINES, steps=[
+        expect(*opens("W")),
+        tap("start, finish"),
+        expect("nav: W onPause", "nav: W onStop", "nav: Y onCreate", "nav: Y onDestroy", "nav: W onDestroy",
+               "nav: Y onCreate", "nav: Y onDestroy",
+               "nav: E onCreate", "nav: E onStart", f"nav: E insets {NONE}",
+               "nav: E onResume"),
+    ]),
+    # X recreates itself inside its onCreate: its relaunch waits as a start does
+    Scenario("leave-recreate", start("LeavingActivity"), lines=LINES, steps=[
+        expect(*opens("W")),
+        tap("to a recreate"),
+        expect("nav: W onPause", "nav: W onStop", "nav: W onDestroy", "nav: X onCreate", "nav: X onDestroy",
+               *(f"nav: X {x}" for x in STARTS)),
+    ]),
+    # the chain's last one finishes too: the app ends
+    Scenario("leave-to-nothing", start("LeavingActivity"), lines=LINES, steps=[
+        expect(*opens("W")),
+        tap("to nothing"),
+        expect("nav: W onPause", "nav: W onStop", "nav: W onDestroy", "nav: Y onCreate", "nav: Y onDestroy",
+               "nav: Z onCreate", "nav: Z onDestroy"),
+        ends(0),
+    ]),
+    # W and E both keep the screen on: the host hears of no change between them
+    Scenario("leave-keep-on", start("LeavingActivity"), lines=LINES, steps=[
+        expect(*opens("W")),
+        tap("keep on"),
+        expect("host: keep screen on 1", "nav: W onPause", "nav: W onStop", "nav: W onDestroy", "nav: E onCreate", "nav: E onStart", f"nav: E insets {NONE}",
+               "nav: E onResume"),
+        back(),
+        expect("nav: E onPause", "nav: E onStop", "host: keep screen on 0", "host: task back app"),
+    ]),
+    # W, N, K: K brings N a new intent. N finishes on it: W comes back, but not when N started E before
+    Scenario("clear-top", start("LeavingActivity"), lines=LINES, steps=[
+        expect(*opens("W")),
+        tap("route"),
+        expect("nav: W onPause", "nav: W onStop", *(f"nav: N {x}" for x in STARTS)),
+        tap("on"),
+        expect("nav: N onPause", "nav: N onStop", *(f"nav: K {x}" for x in STARTS)),
+        tap("return"),
+        expect("nav: K onPause", "nav: K onStop", "nav: N onNewIntent", *resumes("W"), "nav: K onDestroy",
+               "nav: N onDestroy"),
+        tap("route"),
+        expect("nav: W onPause", "nav: W onStop", *(f"nav: N {x}" for x in STARTS)),
+        tap("on"),
+        expect("nav: N onPause", "nav: N onStop", *(f"nav: K {x}" for x in STARTS)),
+        tap("return and start"),
+        expect("nav: K onPause", "nav: K onStop", "nav: N onNewIntent", "nav: K onDestroy",
+               *(f"nav: E {x}" for x in STARTS), "nav: N onDestroy"),
+        back(),
+        expect("nav: E onPause", "nav: E onStop", *resumes("W"), "nav: E onDestroy"),
+    ]),
+    # the app's first activity finishes inside its onCreate: the one it started runs on; without one the app ends
+    Scenario("hop", start("HopActivity"), lines=LINES, steps=[
+        expect("nav: Y onCreate", "nav: Y onDestroy", *opens("E")),
+        back(),
+        expect("nav: E onPause", "nav: E onStop", "host: task back app"),
+    ]),
+    Scenario("gone", start("GoneActivity"), lines=LINES, steps=[
+        expect("nav: Z onCreate", "nav: Z onDestroy"),
+        ends(0),
     ]),
     # H, the only activity, finishes and then starts E: the app goes on although the stack was empty
     Scenario("handover", start("HandoverActivity"), lines=LINES, steps=[

@@ -1,11 +1,10 @@
+/* SPDX-License-Identifier: MIT */
 package android.atl;
 
 import android.media.MediaDataSource;
-import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.system.ErrnoException;
 import android.system.Os;
-import android.system.StructStat;
 import android.util.Log;
 import java.io.File;
 import java.io.FileDescriptor;
@@ -14,226 +13,251 @@ import java.io.IOException;
 import java.net.HttpCookie;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * An app's media source as the media slot takes it: the path of a file, or an http(s) URL. A
- * descriptor on a whole file becomes that file's path; a part of a file and a MediaDataSource are
- * copied into a file in the app's cache directory, which lives until close().
+ * What an app gives a player to play, as the path or URL the media slot takes: a file for whatever
+ * has no path of its own. Made on a thread of the app.
  */
 public final class ATLMediaSource {
 	private static final String TAG = "ATLMediaSource";
-	private static final String DIR = "atl-media";
-	// apps whose leftovers of a killed process are gone
-	private static final Set<ATLLoadedApp> swept = Collections.newSetFromMap(new WeakHashMap<>());
-	private static final Set<ATLMediaSource> live = Collections.newSetFromMap(new WeakHashMap<>()); // not closed; under itself
-	private static final Set<String> ignored_headers = ConcurrentHashMap.newKeySet();
+	private static final int BUFFER_SIZE = 64 * 1024;
 
-	private final ATLLoadedApp app = ATLLoadedApp.ofCurrentThreadOrThrow();
-	private final ParcelFileDescriptor fd; // its own; closed once opened
-	private final long offset, length;
-	private final MediaDataSource data;
-	private final String url;
-	/** For a URL; null: the host's own. */
+	// apps whose copies of an earlier process are gone; its lock covers the sweep
+	private static final Set<ATLLoadedApp> swept = Collections.newSetFromMap(new WeakHashMap<>());
+	private static final Set<ATLMediaSource> open_sources = Collections.newSetFromMap(new WeakHashMap<>()); // its own lock
+	private static final Set<String> ignored_headers = Collections.synchronizedSet(new HashSet<>());
+
+	/** The User-Agent for a URL, null for the host's own. */
 	public final String user_agent;
-	/** For a URL: Set-Cookie values; null: none. */
+	/** For a URL, as Set-Cookie values; null for none. */
 	public final String[] cookies;
 
-	private boolean opening; // under this; its thread then does what close() would
-	private volatile boolean closed;
-	private volatile boolean app_ended; // its MediaDataSource isn't called any more
-	private File copy;
+	private final ATLLoadedApp app = ATLLoadedApp.ofCurrentThreadOrThrow();
+	private final String url;
+	private final ParcelFileDescriptor file;
+	private final long offset, length;
+	private final MediaDataSource data;
 
-	private ATLMediaSource(ParcelFileDescriptor fd, long offset, long length, MediaDataSource data, String url, String userAgent, String[] cookies) {
-		this.fd = fd;
+	private File copy;               // under this, as the rest
+	private boolean opening, closed; // open() clears up after a close() that came meanwhile
+	private boolean app_ended;       // the app's MediaDataSource isn't called any more
+
+	private ATLMediaSource(String url, String user_agent, String[] cookies, ParcelFileDescriptor file, long offset, long length, MediaDataSource data) {
+		this.url = url;
+		this.user_agent = user_agent;
+		this.cookies = cookies;
+		this.file = file;
 		this.offset = offset;
 		this.length = length;
 		this.data = data;
-		this.url = url;
-		this.user_agent = userAgent;
-		this.cookies = cookies;
-		synchronized (swept) {
-			File[] leftovers = swept.add(app) ? dir().listFiles() : null;
-			if (leftovers != null)
-				for (File leftover : leftovers)
-					leftover.delete();
-		}
-		synchronized (live) {
-			live.add(this);
+		sweep(app);
+		synchronized (open_sources) {
+			open_sources.add(this);
 		}
 	}
 
-	/** length may reach past the file's end. The caller's descriptor stays its own, and may be closed at once. */
+	/** The caller keeps fd and may close it at once. length may reach past the file's end. */
 	public static ATLMediaSource of(FileDescriptor fd, long offset, long length) throws IOException {
-		long size = stat(fd).st_size;
-		// MediaPlayerService's check, which also refuses a pipe
-		if (offset >= size)
-			throw new IOException("nothing at " + offset + " of " + size + " bytes");
-		return new ATLMediaSource(ParcelFileDescriptor.dup(fd), offset, Math.min(length, size - offset), null, null, null, null);
+		ParcelFileDescriptor file = ParcelFileDescriptor.dup(fd);
+		long size;
+		try {
+			size = Os.fstat(file.getFileDescriptor()).st_size;
+		} catch (ErrnoException e) {
+			file.close();
+			throw e.rethrowAsIOException();
+		}
+		if (offset < 0 || length < 0 || offset >= size) {
+			file.close();
+			throw new IOException("nothing to play at " + offset + " of " + size + " bytes");
+		}
+		return new ATLMediaSource(null, null, null, file, offset, Math.min(length, size - offset), null);
 	}
 
 	public static ATLMediaSource of(MediaDataSource data) {
-		return new ATLMediaSource(null, 0, 0, data, null, null, null);
+		return new ATLMediaSource(null, null, null, null, 0, 0, data);
 	}
 
-	/** Of the headers only User-Agent and Cookie are used (:=general-todo::ATL-390=:). headers and cookies may be null. */
+	/** headers and cookies may be null. */
 	public static ATLMediaSource ofUrl(String url, Map<String, String> headers, List<HttpCookie> cookies) {
-		String userAgent = null;
-		List<String> set = new ArrayList<>();
+		String user_agent = null;
+		List<String> set_cookies = new ArrayList<>();
 		if (headers != null) {
 			for (Map.Entry<String, String> header : headers.entrySet()) {
 				String name = header.getKey(), value = header.getValue();
 				if ("User-Agent".equalsIgnoreCase(name)) {
-					userAgent = value;
+					user_agent = value;
 				} else if ("Cookie".equalsIgnoreCase(name) && value != null) {
-					for (String pair : value.split(";"))
+					for (String pair : value.split(";")) {
 						if (!pair.trim().isEmpty())
-							set.add(pair.trim() + "; Path=/");
-				} else if (ignored_headers.add(String.valueOf(name))) {
-					Log.w(TAG, "not sending the http header " + name);
+							set_cookies.add(pair.trim() + "; Path=/");
+					}
+				} else if (ignored_headers.add(name)) {
+					Log.w(TAG, "the header " + name + " isn't sent"); // :=general-todo::ATL-390=:
 				}
 			}
 		}
-		if (cookies != null)
-			for (HttpCookie cookie : cookies)
+		if (cookies != null) {
+			for (HttpCookie cookie : cookies) {
 				if (!cookie.hasExpired())
-					set.add(setCookie(cookie));
-		return new ATLMediaSource(null, 0, 0, null, url, userAgent, set.isEmpty() ? null : set.toArray(new String[0]));
+					set_cookies.add(setCookie(cookie));
+			}
+		}
+		return new ATLMediaSource(url, user_agent, set_cookies.isEmpty() ? null : set_cookies.toArray(new String[0]), null, 0, 0, null);
 	}
 
 	private static String setCookie(HttpCookie cookie) {
-		StringBuilder value = new StringBuilder(cookie.getName()).append('=').append(cookie.getValue());
-		value.append("; Path=").append(cookie.getPath() != null ? cookie.getPath() : "/");
-		if (cookie.getDomain() != null)
-			value.append("; Domain=").append(cookie.getDomain());
-		if (cookie.getSecure())
-			value.append("; Secure");
-		return value.toString();
+		return cookie.getName() + "=" + cookie.getValue() + "; Path=" + (cookie.getPath() != null ? cookie.getPath() : "/")
+		    + (cookie.getDomain() != null ? "; Domain=" + cookie.getDomain() : "") + (cookie.getSecure() ? "; Secure" : "");
 	}
 
-	private static StructStat stat(FileDescriptor fd) throws IOException {
-		try {
-			return Os.fstat(fd);
-		} catch (ErrnoException e) {
-			throw new IOException(e);
+	private static File directory(ATLLoadedApp app) {
+		return new File(app.dataDir(), "cache/atl-media");
+	}
+
+	private static void sweep(ATLLoadedApp app) {
+		synchronized (swept) {
+			if (!swept.add(app))
+				return;
+			File[] left = directory(app).listFiles();
+			if (left != null) {
+				for (File file : left)
+					file.delete();
+			}
 		}
 	}
 
-	private File dir() {
-		return new File(app.dataDir(), "cache/" + DIR);
-	}
-
-	/**
-	 * The path or URL, once. It may read all of the source, a MediaDataSource's through the app's code;
-	 * a close() meanwhile ends that with an IOException.
-	 */
+	/** Once; reads what has to be copied. An IOException also for a close() meanwhile. */
 	public String open() throws IOException {
-		if (url != null) {
-			String scheme = Uri.parse(url).getScheme();
-			if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
-				return url;
-			throw new IOException("no player for " + scheme + ": URLs");
-		}
 		synchronized (this) {
 			if (closed)
 				throw new IOException("closed");
 			opening = true;
 		}
+		String path = null;
 		try {
-			return file();
+			path = pathOrUrl();
 		} finally {
-			boolean dispose;
+			boolean clear;
 			synchronized (this) {
 				opening = false;
-				dispose = closed;
+				clear = closed;
+				if (path == null)
+					deleteCopy();
 			}
-			if (dispose)
-				dispose();
-			else
-				closeFd();
+			if (clear)
+				clear();
 		}
+		synchronized (this) {
+			if (closed)
+				throw new IOException("closed");
+		}
+		return path;
 	}
 
-	private String file() throws IOException {
-		if (fd != null && offset == 0 && length >= stat(fd.getFileDescriptor()).st_size) {
-			String path = ATLShell.nativeFdPath(fd.getFd());
+	private String pathOrUrl() throws IOException {
+		if (url != null) {
+			if (url.regionMatches(true, 0, "http://", 0, 7) || url.regionMatches(true, 0, "https://", 0, 8))
+				return url;
+			throw new IOException("no player for " + url);
+		}
+		if (file != null && offset == 0 && length >= file.getStatSize()) {
+			String path = ATLShell.nativeFdPath(file.getFd());
 			if (path != null)
 				return path;
 		}
-		File dir = dir();
-		dir.mkdirs();
-		copy = File.createTempFile("source", null, dir);
-		try (FileOutputStream out = new FileOutputStream(copy)) {
-			long size = data != null ? data.getSize() : length;
-			byte[] buffer = new byte[65536];
-			for (long done = 0; size < 0 || done < size;) {
-				if (closed)
-					throw new IOException("closed");
-				int want = size < 0 ? buffer.length : (int)Math.min(buffer.length, size - done);
-				int n = data != null ? data.readAt(done, buffer, 0, want) : Os.pread(fd.getFileDescriptor(), buffer, 0, want, offset + done);
-				if (n <= 0)
-					break;
-				out.write(buffer, 0, n);
-				done += n;
-			}
-		} catch (ErrnoException e) {
-			throw new IOException(e);
+		File directory = directory(app);
+		directory.mkdirs();
+		File target;
+		synchronized (this) {
+			target = copy = File.createTempFile("source", null, directory);
 		}
-		return copy.getPath();
+		try (FileOutputStream out = new FileOutputStream(target)) {
+			byte[] buffer = new byte[BUFFER_SIZE];
+			long position = 0;
+			for (int n; (n = read(position, buffer)) > 0; position += n) {
+				synchronized (this) {
+					if (closed)
+						throw new IOException("closed");
+				}
+				out.write(buffer, 0, n);
+			}
+		}
+		return target.getPath();
 	}
 
-	/** Deletes the copy and closes a MediaDataSource. */
+	// 0 or less: the end
+	private int read(long position, byte[] buffer) throws IOException {
+		if (data != null) {
+			int n = data.readAt(position, buffer, 0, buffer.length);
+			if (n > buffer.length)
+				throw new IOException("readAt gave " + n + " of " + buffer.length + " bytes");
+			return n;
+		}
+		try { // the caller's descriptor has the same file position
+			return Os.pread(file.getFileDescriptor(), buffer, 0, (int)Math.min(buffer.length, length - position), offset + position);
+		} catch (ErrnoException e) {
+			throw e.rethrowAsIOException();
+		}
+	}
+
+	/** Deletes the copy and closes the app's MediaDataSource; an open() under way does both at its end. */
 	public void close() {
+		close(false);
+	}
+
+	private void close(boolean ended) {
 		synchronized (this) {
+			if (ended)
+				app_ended = true;
 			if (closed)
 				return;
 			closed = true;
 			if (opening)
 				return;
 		}
-		dispose();
+		clear();
 	}
 
-	/** From C, at app's end: stops its reads and deletes its copies. */
-	public static void appEnded(ATLLoadedApp app) {
-		List<ATLMediaSource> sources = new ArrayList<>();
-		synchronized (live) {
-			for (ATLMediaSource source : live)
-				if (source.app == app)
-					sources.add(source);
-		}
-		for (ATLMediaSource source : sources) {
-			source.app_ended = true;
-			source.close();
-		}
-	}
-
-	private void dispose() {
-		synchronized (live) {
-			live.remove(this);
-		}
-		closeFd();
+	private void deleteCopy() {
 		if (copy != null)
 			copy.delete();
-		if (data != null && !app_ended) {
-			try {
+		copy = null;
+	}
+
+	// after closed was set and open() is through, once
+	private void clear() {
+		boolean call;
+		synchronized (this) {
+			deleteCopy();
+			call = data != null && !app_ended;
+		}
+		synchronized (open_sources) {
+			open_sources.remove(this);
+		}
+		try {
+			if (file != null)
+				file.close();
+			if (call)
 				data.close();
-			} catch (IOException | RuntimeException e) {
-				Log.w(TAG, "closing " + data, e);
-			}
+		} catch (IOException | RuntimeException e) {
+			Log.w(TAG, "close failed", e);
 		}
 	}
 
-	private void closeFd() {
-		try {
-			if (fd != null)
-				fd.close();
-		} catch (IOException e) {
-			Log.w(TAG, "closing a source", e);
+	// from C
+	public static void appEnded(ATLLoadedApp app) {
+		List<ATLMediaSource> sources;
+		synchronized (open_sources) {
+			sources = new ArrayList<>(open_sources);
+		}
+		for (ATLMediaSource source : sources) {
+			if (source.app == app)
+				source.close(true);
 		}
 	}
 }

@@ -326,7 +326,7 @@ public abstract class ContentProvider implements ComponentCallbacks2 {
 			app.providers.putAll(table);
 		}
 		for (ATLProvider atlProvider : created)
-			load(atlProvider);
+			atlProvider.getContentProvider();
 	}
 
 	/** The app's provider for {@code authority}, created on first use; null when none. */
@@ -337,13 +337,6 @@ public abstract class ContentProvider implements ComponentCallbacks2 {
 		synchronized (app.providers) {
 			atlProvider = app.providers.get(getAuthorityWithoutUserId(authority));
 		}
-		return atlProvider != null ? load(atlProvider) : null;
-	}
-
-	// ATLProvider's load has no lock of its own
-	private static ContentProvider load(ATLProvider atlProvider) {
-		synchronized (atlProvider) {
-			return atlProvider.getContentProvider();
-		}
+		return atlProvider != null ? atlProvider.getContentProvider() : null;
 	}
 }

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
 <gresources>
-  <gresource prefix="/com/gitlab/android-translation-layer/android-translation-layer">
-    <file alias="default-stylesheet.css">src/main-executable/css/default-stylesheet.css</file>
+  <gresource prefix="/dine/atl">
+    <file alias="stylesheet.css">src/main-executable/css/default-stylesheet.css</file>
   </gresource>
 </gresources>

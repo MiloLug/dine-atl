@@ -7,6 +7,10 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_os_Process_INVALID_UID
+#define android_os_Process_INVALID_UID -1L
+#undef android_os_Process_ROOT_UID
+#define android_os_Process_ROOT_UID 0L
 #undef android_os_Process_SYSTEM_UID
 #define android_os_Process_SYSTEM_UID 1000L
 #undef android_os_Process_PHONE_UID
@@ -21,28 +25,90 @@ extern "C" {
 #define android_os_Process_MEDIA_UID 1013L
 #undef android_os_Process_DRM_UID
 #define android_os_Process_DRM_UID 1019L
+#undef android_os_Process_SDCARD_RW_GID
+#define android_os_Process_SDCARD_RW_GID 1015L
 #undef android_os_Process_VPN_UID
 #define android_os_Process_VPN_UID 1016L
+#undef android_os_Process_KEYSTORE_UID
+#define android_os_Process_KEYSTORE_UID 1017L
+#undef android_os_Process_CREDSTORE_UID
+#define android_os_Process_CREDSTORE_UID 1076L
 #undef android_os_Process_NFC_UID
 #define android_os_Process_NFC_UID 1027L
+#undef android_os_Process_CLAT_UID
+#define android_os_Process_CLAT_UID 1029L
 #undef android_os_Process_BLUETOOTH_UID
 #define android_os_Process_BLUETOOTH_UID 1002L
 #undef android_os_Process_MEDIA_RW_GID
 #define android_os_Process_MEDIA_RW_GID 1023L
 #undef android_os_Process_PACKAGE_INFO_GID
 #define android_os_Process_PACKAGE_INFO_GID 1032L
+#undef android_os_Process_SHARED_RELRO_UID
+#define android_os_Process_SHARED_RELRO_UID 1037L
+#undef android_os_Process_AUDIOSERVER_UID
+#define android_os_Process_AUDIOSERVER_UID 1041L
+#undef android_os_Process_CAMERASERVER_UID
+#define android_os_Process_CAMERASERVER_UID 1047L
+#undef android_os_Process_DNS_TETHER_UID
+#define android_os_Process_DNS_TETHER_UID 1052L
+#undef android_os_Process_WEBVIEW_ZYGOTE_UID
+#define android_os_Process_WEBVIEW_ZYGOTE_UID 1053L
+#undef android_os_Process_OTA_UPDATE_UID
+#define android_os_Process_OTA_UPDATE_UID 1061L
+#undef android_os_Process_STATSD_UID
+#define android_os_Process_STATSD_UID 1066L
+#undef android_os_Process_INCIDENTD_UID
+#define android_os_Process_INCIDENTD_UID 1067L
+#undef android_os_Process_SE_UID
+#define android_os_Process_SE_UID 1068L
+#undef android_os_Process_NETWORK_STACK_UID
+#define android_os_Process_NETWORK_STACK_UID 1073L
+#undef android_os_Process_FSVERITY_CERT_UID
+#define android_os_Process_FSVERITY_CERT_UID 1075L
+#undef android_os_Process_EXTERNAL_STORAGE_GID
+#define android_os_Process_EXTERNAL_STORAGE_GID 1077L
+#undef android_os_Process_EXT_DATA_RW_GID
+#define android_os_Process_EXT_DATA_RW_GID 1078L
+#undef android_os_Process_EXT_OBB_RW_GID
+#define android_os_Process_EXT_OBB_RW_GID 1079L
+#undef android_os_Process_UWB_UID
+#define android_os_Process_UWB_UID 1083L
+#undef android_os_Process_SDK_SANDBOX_VIRTUAL_UID
+#define android_os_Process_SDK_SANDBOX_VIRTUAL_UID 1090L
+#undef android_os_Process_INET_GID
+#define android_os_Process_INET_GID 3003L
+#undef android_os_Process_NOBODY_UID
+#define android_os_Process_NOBODY_UID 9999L
 #undef android_os_Process_FIRST_APPLICATION_UID
 #define android_os_Process_FIRST_APPLICATION_UID 10000L
 #undef android_os_Process_LAST_APPLICATION_UID
 #define android_os_Process_LAST_APPLICATION_UID 19999L
+#undef android_os_Process_FIRST_SDK_SANDBOX_UID
+#define android_os_Process_FIRST_SDK_SANDBOX_UID 20000L
+#undef android_os_Process_LAST_SDK_SANDBOX_UID
+#define android_os_Process_LAST_SDK_SANDBOX_UID 29999L
+#undef android_os_Process_FIRST_APP_ZYGOTE_ISOLATED_UID
+#define android_os_Process_FIRST_APP_ZYGOTE_ISOLATED_UID 90000L
+#undef android_os_Process_NUM_UIDS_PER_APP_ZYGOTE
+#define android_os_Process_NUM_UIDS_PER_APP_ZYGOTE 100L
+#undef android_os_Process_LAST_APP_ZYGOTE_ISOLATED_UID
+#define android_os_Process_LAST_APP_ZYGOTE_ISOLATED_UID 98999L
 #undef android_os_Process_FIRST_ISOLATED_UID
 #define android_os_Process_FIRST_ISOLATED_UID 99000L
 #undef android_os_Process_LAST_ISOLATED_UID
 #define android_os_Process_LAST_ISOLATED_UID 99999L
+#undef android_os_Process_SHARED_USER_GID
+#define android_os_Process_SHARED_USER_GID 9997L
 #undef android_os_Process_FIRST_SHARED_APPLICATION_GID
 #define android_os_Process_FIRST_SHARED_APPLICATION_GID 50000L
 #undef android_os_Process_LAST_SHARED_APPLICATION_GID
 #define android_os_Process_LAST_SHARED_APPLICATION_GID 59999L
+#undef android_os_Process_FIRST_APPLICATION_CACHE_GID
+#define android_os_Process_FIRST_APPLICATION_CACHE_GID 20000L
+#undef android_os_Process_LAST_APPLICATION_CACHE_GID
+#define android_os_Process_LAST_APPLICATION_CACHE_GID 29999L
+#undef android_os_Process_INVALID_PID
+#define android_os_Process_INVALID_PID -1L
 #undef android_os_Process_THREAD_PRIORITY_DEFAULT
 #define android_os_Process_THREAD_PRIORITY_DEFAULT 0L
 #undef android_os_Process_THREAD_PRIORITY_LOWEST
@@ -55,6 +121,10 @@ extern "C" {
 #define android_os_Process_THREAD_PRIORITY_DISPLAY -4L
 #undef android_os_Process_THREAD_PRIORITY_URGENT_DISPLAY
 #define android_os_Process_THREAD_PRIORITY_URGENT_DISPLAY -8L
+#undef android_os_Process_THREAD_PRIORITY_VIDEO
+#define android_os_Process_THREAD_PRIORITY_VIDEO -10L
+#undef android_os_Process_THREAD_PRIORITY_TOP_APP_BOOST
+#define android_os_Process_THREAD_PRIORITY_TOP_APP_BOOST -10L
 #undef android_os_Process_THREAD_PRIORITY_AUDIO
 #define android_os_Process_THREAD_PRIORITY_AUDIO -16L
 #undef android_os_Process_THREAD_PRIORITY_URGENT_AUDIO
@@ -73,10 +143,12 @@ extern "C" {
 #define android_os_Process_SCHED_BATCH 3L
 #undef android_os_Process_SCHED_IDLE
 #define android_os_Process_SCHED_IDLE 5L
+#undef android_os_Process_SCHED_RESET_ON_FORK
+#define android_os_Process_SCHED_RESET_ON_FORK 1073741824L
 #undef android_os_Process_THREAD_GROUP_DEFAULT
 #define android_os_Process_THREAD_GROUP_DEFAULT -1L
-#undef android_os_Process_THREAD_GROUP_BG_NONINTERACTIVE
-#define android_os_Process_THREAD_GROUP_BG_NONINTERACTIVE 0L
+#undef android_os_Process_THREAD_GROUP_BACKGROUND
+#define android_os_Process_THREAD_GROUP_BACKGROUND 0L
 #undef android_os_Process_THREAD_GROUP_FOREGROUND
 #define android_os_Process_THREAD_GROUP_FOREGROUND 1L
 #undef android_os_Process_THREAD_GROUP_SYSTEM
@@ -85,14 +157,22 @@ extern "C" {
 #define android_os_Process_THREAD_GROUP_AUDIO_APP 3L
 #undef android_os_Process_THREAD_GROUP_AUDIO_SYS
 #define android_os_Process_THREAD_GROUP_AUDIO_SYS 4L
+#undef android_os_Process_THREAD_GROUP_TOP_APP
+#define android_os_Process_THREAD_GROUP_TOP_APP 5L
+#undef android_os_Process_THREAD_GROUP_RT_APP
+#define android_os_Process_THREAD_GROUP_RT_APP 6L
+#undef android_os_Process_THREAD_GROUP_RESTRICTED
+#define android_os_Process_THREAD_GROUP_RESTRICTED 7L
+#undef android_os_Process_THREAD_GROUP_FOREGROUND_WINDOW
+#define android_os_Process_THREAD_GROUP_FOREGROUND_WINDOW 8L
+#undef android_os_Process_SIGNAL_DEFAULT
+#define android_os_Process_SIGNAL_DEFAULT 0L
 #undef android_os_Process_SIGNAL_QUIT
 #define android_os_Process_SIGNAL_QUIT 3L
 #undef android_os_Process_SIGNAL_KILL
 #define android_os_Process_SIGNAL_KILL 9L
 #undef android_os_Process_SIGNAL_USR1
 #define android_os_Process_SIGNAL_USR1 10L
-#undef android_os_Process_ZYGOTE_RETRY_MILLIS
-#define android_os_Process_ZYGOTE_RETRY_MILLIS 500L
 #undef android_os_Process_PROC_TERM_MASK
 #define android_os_Process_PROC_TERM_MASK 255L
 #undef android_os_Process_PROC_ZERO_TERM
@@ -101,18 +181,24 @@ extern "C" {
 #define android_os_Process_PROC_SPACE_TERM 32L
 #undef android_os_Process_PROC_TAB_TERM
 #define android_os_Process_PROC_TAB_TERM 9L
+#undef android_os_Process_PROC_NEWLINE_TERM
+#define android_os_Process_PROC_NEWLINE_TERM 10L
 #undef android_os_Process_PROC_COMBINE
 #define android_os_Process_PROC_COMBINE 256L
 #undef android_os_Process_PROC_PARENS
 #define android_os_Process_PROC_PARENS 512L
 #undef android_os_Process_PROC_QUOTES
 #define android_os_Process_PROC_QUOTES 1024L
+#undef android_os_Process_PROC_CHAR
+#define android_os_Process_PROC_CHAR 2048L
 #undef android_os_Process_PROC_OUT_STRING
 #define android_os_Process_PROC_OUT_STRING 4096L
 #undef android_os_Process_PROC_OUT_LONG
 #define android_os_Process_PROC_OUT_LONG 8192L
 #undef android_os_Process_PROC_OUT_FLOAT
 #define android_os_Process_PROC_OUT_FLOAT 16384L
+#undef android_os_Process_THREAD_GROUP_BG_NONINTERACTIVE
+#define android_os_Process_THREAD_GROUP_BG_NONINTERACTIVE 0L
 /*
  * Class:     android_os_Process
  * Method:    getElapsedCpuTime
@@ -139,11 +225,11 @@ JNIEXPORT jint JNICALL Java_android_os_Process_getGidForName
 
 /*
  * Class:     android_os_Process
- * Method:    setCanSelfBackground
- * Signature: (Z)V
+ * Method:    setThreadPriority
+ * Signature: (II)V
  */
-JNIEXPORT void JNICALL Java_android_os_Process_setCanSelfBackground
-  (JNIEnv *, jclass, jboolean);
+JNIEXPORT void JNICALL Java_android_os_Process_setThreadPriority
+  (JNIEnv *, jclass, jint, jint);
 
 /*
  * Class:     android_os_Process
@@ -187,6 +273,14 @@ JNIEXPORT void JNICALL Java_android_os_Process_setThreadScheduler
 
 /*
  * Class:     android_os_Process
+ * Method:    setArgV0
+ * Signature: (Ljava/lang/String;)V
+ */
+JNIEXPORT void JNICALL Java_android_os_Process_setArgV0
+  (JNIEnv *, jclass, jstring);
+
+/*
+ * Class:     android_os_Process
  * Method:    setOomAdj
  * Signature: (II)Z
  */
@@ -200,14 +294,6 @@ JNIEXPORT jboolean JNICALL Java_android_os_Process_setOomAdj
  */
 JNIEXPORT jboolean JNICALL Java_android_os_Process_setSwappiness
   (JNIEnv *, jclass, jint, jboolean);
-
-/*
- * Class:     android_os_Process
- * Method:    setArgV0
- * Signature: (Ljava/lang/String;)V
- */
-JNIEXPORT void JNICALL Java_android_os_Process_setArgV0
-  (JNIEnv *, jclass, jstring);
 
 /*
  * Class:     android_os_Process
@@ -272,6 +358,14 @@ JNIEXPORT void JNICALL Java_android_os_Process_readProcLines
  */
 JNIEXPORT jintArray JNICALL Java_android_os_Process_getPids
   (JNIEnv *, jclass, jstring, jintArray);
+
+/*
+ * Class:     android_os_Process
+ * Method:    readProcFile
+ * Signature: (Ljava/lang/String;[I[Ljava/lang/String;[J[F)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_os_Process_readProcFile
+  (JNIEnv *, jclass, jstring, jintArray, jobjectArray, jlongArray, jfloatArray);
 
 /*
  * Class:     android_os_Process

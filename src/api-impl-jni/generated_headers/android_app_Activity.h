@@ -103,6 +103,14 @@ extern "C" {
 #define android_app_Activity_DEFAULT_KEYS_SEARCH_GLOBAL 4L
 /*
  * Class:     android_app_Activity
+ * Method:    nativeStartPosted
+ * Signature: (Landroid/content/Context;Z)V
+ */
+JNIEXPORT void JNICALL Java_android_app_Activity_nativeStartPosted
+  (JNIEnv *, jclass, jobject, jboolean);
+
+/*
+ * Class:     android_app_Activity
  * Method:    nativeStartActivity
  * Signature: (Landroid/app/Activity;)V
  */

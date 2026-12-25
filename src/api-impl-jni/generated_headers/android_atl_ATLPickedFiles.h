@@ -7,8 +7,10 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#undef android_atl_ATLPickedFiles_ACCESS
-#define android_atl_ATLPickedFiles_ACCESS 3L
+#undef android_atl_ATLPickedFiles_READ
+#define android_atl_ATLPickedFiles_READ 1L
+#undef android_atl_ATLPickedFiles_WRITE
+#define android_atl_ATLPickedFiles_WRITE 2L
 /*
  * Class:     android_atl_ATLPickedFiles
  * Method:    nativeFind

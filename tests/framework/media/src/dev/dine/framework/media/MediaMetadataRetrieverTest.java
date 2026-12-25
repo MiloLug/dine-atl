@@ -210,6 +210,23 @@ public class MediaMetadataRetrieverTest extends android.test.InstrumentationTest
 		assertTrue(second.closed);
 	}
 
+	public void testAnExceptionOfASourcesCloseStaysInside() throws Exception {
+		if (!reads())
+			return;
+		Data source = new Data(bytes(R.raw.tone_m4a)) {
+			@Override
+			public void close() {
+				super.close();
+				throw new IllegalStateException("close");
+			}
+		};
+		retriever.setDataSource(source);
+		open(R.raw.tags_mp3);
+		assertTrue(source.closed);
+		assertEquals("2019", retriever.extractMetadata(METADATA_KEY_YEAR));
+		retriever.release();
+	}
+
 	public void testRefusedSources() throws Exception {
 		if (reads())
 			open(R.raw.tags_mp3);
@@ -230,7 +247,7 @@ public class MediaMetadataRetrieverTest extends android.test.InstrumentationTest
 		assertThrows(IllegalStateException.class, () -> open(R.raw.tags_mp3));
 	}
 
-	private static final class Data extends MediaDataSource {
+	private static class Data extends MediaDataSource {
 		private final byte[] bytes;
 		volatile boolean closed;
 

@@ -9,10 +9,10 @@ extern "C" {
 #endif
 /*
  * Class:     android_atl_ATLInstaller
- * Method:    native_same_file
+ * Method:    sameBytes
  * Signature: (Ljava/lang/String;Ljava/lang/String;)Z
  */
-JNIEXPORT jboolean JNICALL Java_android_atl_ATLInstaller_native_1same_1file
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLInstaller_sameBytes
   (JNIEnv *, jclass, jstring, jstring);
 
 #ifdef __cplusplus

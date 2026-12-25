@@ -1,80 +1,130 @@
-/* //device/libs/android_runtime/android_util_Process.cpp
-**
-** Copyright 2006, The Android Open Source Project
-**
-** Licensed under the Apache License, Version 2.0 (the "License");
-** you may not use this file except in compliance with the License.
-** You may obtain a copy of the License at
-**
-**     http://www.apache.org/licenses/LICENSE-2.0
-**
-** Unless required by applicable law or agreed to in writing, software
-** distributed under the License is distributed on an "AS IS" BASIS,
-** WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-** See the License for the specific language governing permissions and
-** limitations under the License.
-**
-** From core/jni/android_util_Process.cpp at android-security-10.0.0_r75, ported to C for dine-atl.
-*/
-
+/* Portions Copyright (C) 2006 The Android Open Source Project, from core/jni/android_util_Process.cpp at
+ * android-17.0.0_r2, Apache License 2.0; see doc/AOSP.md. */
 #include <errno.h>
-#include <jni.h>
+#include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <sys/resource.h>
 #include <time.h>
+#include <unistd.h>
 
+#include "../defines.h"
+#include "../util.h"
 #include "jni_calls.h"
-#include "src/api-impl-jni/generated_headers/android_os_Process.h"
 
-#ifndef __APPLE__
-static void throw_priority_error(JNIEnv *env, int err, int tid)
-{
-	enum jc_class_id exception;
-	const char *format;
-	switch (err) {
-		case EACCES:
-			exception = JC_CLASS_SecurityException;
-			format = "No permission to set the priority of %d";
-			break;
-		case EINVAL:
-			exception = JC_CLASS_IllegalArgumentException;
-			format = "Invalid argument: %d";
-			break;
-		case ESRCH:
-			exception = JC_CLASS_IllegalArgumentException;
-			format = "Given thread %d does not exist";
-			break;
-		case EPERM:
-			exception = JC_CLASS_SecurityException;
-			format = "No permission to modify given thread %d";
-			break;
-		default:
-			(*env)->ThrowNew(env, jc_class(env, JC_CLASS_RuntimeException), "Unknown error");
-			return;
-	}
-	char message[64];
-	snprintf(message, sizeof message, format, tid);
-	(*env)->ThrowNew(env, jc_class(env, exception), message);
-}
-#endif
+#include "../generated_headers/android_os_Process.h"
 
-JNIEXPORT jint JNICALL Java_android_os_Process_getThreadPriority(JNIEnv *env, jclass clazz, jint tid)
-{
-#ifdef __APPLE__
-	return 0; // getpriority can't name a thread of the process here
-#else
-	errno = 0;
-	jint pri = getpriority(PRIO_PROCESS, tid);
-	if (errno != 0)
-		throw_priority_error(env, errno, tid);
-	return pri;
-#endif
-}
-
-JNIEXPORT jlong JNICALL Java_android_os_Process_getElapsedCpuTime(JNIEnv *env, jclass clazz)
+JNIEXPORT jlong JNICALL Java_android_os_Process_getElapsedCpuTime(JNIEnv *env, jclass class)
 {
 	struct timespec ts;
 	if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts))
 		return 0;
-	return ts.tv_sec * 1000LL + ts.tv_nsec / 1000000;
+	return ts.tv_sec * (jlong)1000 + ts.tv_nsec / 1000000;
+}
+
+#ifndef __APPLE__
+
+/* Copyright (C) 2006 The Android Open Source Project: signalExceptionForError */
+static void throw_priority_error(JNIEnv *env, int err, int tid)
+{
+	char message[64];
+	if (err == ESRCH || err == EINVAL) {
+		snprintf(message, sizeof(message), err == ESRCH ? "Given thread %d does not exist" : "Invalid argument: %d", tid);
+		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_IllegalArgumentException), message);
+	} else {
+		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_RuntimeException), "Unknown error");
+	}
+}
+
+JNIEXPORT jint JNICALL Java_android_os_Process_getThreadPriority(JNIEnv *env, jclass class, jint tid)
+{
+	errno = 0;
+	int priority = getpriority(PRIO_PROCESS, tid);
+	if (errno)
+		throw_priority_error(env, errno, tid);
+	return priority;
+}
+
+JNIEXPORT void JNICALL Java_android_os_Process_setThreadPriority__II(JNIEnv *env, jclass class, jint tid, jint priority)
+{
+	if (setpriority(PRIO_PROCESS, tid, priority) && errno != EACCES && errno != EPERM)
+		throw_priority_error(env, errno, tid);
+}
+
+#else // XNU's calls know processes, no threads
+
+JNIEXPORT jint JNICALL Java_android_os_Process_getThreadPriority(JNIEnv *env, jclass class, jint tid)
+{
+	return 0;
+}
+
+JNIEXPORT void JNICALL Java_android_os_Process_setThreadPriority__II(JNIEnv *env, jclass class, jint tid, jint priority)
+{
+}
+
+#endif
+
+/* Copyright (C) 2006 The Android Open Source Project: the parse of android_os_Process_readProcLines.
+ * Puts the number after each field, which starts a line, into values. */
+static void parse_proc_lines(char *p, char **fields, jlong *values, int count)
+{
+	int found = 0;
+	while (*p && found < count) {
+		for (int i = 0; i < count; i++) {
+			size_t len = strlen(fields[i]);
+			if (strncmp(p, fields[i], len))
+				continue;
+			values[i] = strtoll(p + len + strspn(p + len, " \t"), NULL, 10);
+			found++;
+			break;
+		}
+		p += strcspn(p, "\n");
+		if (*p)
+			p++;
+	}
+}
+
+JNIEXPORT void JNICALL Java_android_os_Process_readProcLines(JNIEnv *env, jclass class, jstring path_jstr, jobjectArray fields_array,
+                                                             jlongArray values_array)
+{
+	if (!path_jstr || !fields_array || !values_array) {
+		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_NullPointerException), NULL);
+		return;
+	}
+	jsize count = (*env)->GetArrayLength(env, fields_array);
+	if (count > (*env)->GetArrayLength(env, values_array)) {
+		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_IllegalArgumentException), "Array lengths differ");
+		return;
+	}
+	char *path = jstring_to_utf8(env, path_jstr);
+	int fd = open(path, O_RDONLY | O_CLOEXEC);
+	free(path);
+	if (fd < 0)
+		return;
+	char buffer[4096];
+	ssize_t len = read(fd, buffer, sizeof(buffer) - 1);
+	close(fd);
+	buffer[len > 0 ? len : 0] = '\0';
+
+	char **fields = calloc(count + 1, sizeof(*fields));
+	jlong *values = calloc(count + 1, sizeof(*values));
+	jsize read = 0;
+	while (read < count) {
+		jstring field = (*env)->GetObjectArrayElement(env, fields_array, read);
+		if (!field)
+			break;
+		fields[read++] = jstring_to_utf8(env, field);
+		(*env)->DeleteLocalRef(env, field);
+	}
+	if (read == count) {
+		parse_proc_lines(buffer, fields, values, count);
+		(*env)->SetLongArrayRegion(env, values_array, 0, count, values);
+	} else {
+		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_NullPointerException), "Element in reqFields");
+	}
+	while (read > 0)
+		free(fields[--read]);
+	free(fields);
+	free(values);
 }

@@ -163,6 +163,15 @@ public class ShareTest extends android.test.InstrumentationTestCase {
 		assertCalls("share subject null\nshare file " + png.getPath() + " image/png dine-share.png\nshare text with text\n");
 	}
 
+	public void testAProvidersExceptionLeavesItsFileOut() throws Exception {
+		ATLTestHooks.shellShares(true);
+		File note = file("note.txt");
+		file(Notes.UNREADABLE);
+		start(new Intent(Intent.ACTION_SEND_MULTIPLE).setType("text/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM,
+		          new ArrayList<>(Arrays.asList(Notes.uri(Notes.UNREADABLE), Notes.uri("note.txt")))));
+		assertCalls("share subject null\nshare file " + note.getCanonicalPath() + " text/plain note.txt\nshare text null\n");
+	}
+
 	public void testNothingToShareCallsNoSheet() throws Exception {
 		ATLTestHooks.shellShares(true);
 		start(new Intent(Intent.ACTION_SEND).setType("text/plain"));

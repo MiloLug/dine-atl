@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 package android.atl;
 
 import android.content.ContentProvider;
@@ -5,147 +6,188 @@ import android.content.ContentValues;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
+import android.provider.MediaStore;
 import java.io.File;
 import java.io.FileNotFoundException;
-import java.io.IOException;
-import java.nio.file.Files;
+import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
 
+/** content://media as the one file the person picks when an app asks for the media there are. */
 public class ATLMediaContentProvider extends ContentProvider {
+	private static final long REUSE_MS = 1000; // an app's queries for one screen follow each other
+	private static final String[] COLUMNS = {
+		"_id", "_data", "_display_name", "_size", "title", "mime_type", "media_type", "date_added", "date_modified", "bucket_id", "bucket_display_name",
+	};
+
+	private static final class Picked {
+		final long id;
+		final File file;
+		final long time = SystemClock.uptimeMillis();
+
+		Picked(long id, File file) {
+			this.id = id;
+			this.file = file;
+		}
+	}
+
 	private final ATLLoadedApp app;
-	boolean waitingForFileChooser = false;
-	File selectedFile = null;
-	long timestamp = 0;
+	private final Object picking = new Object(); // held while the person picks: a second query takes the same file
+	private volatile Picked picked;
+	private long cancelled = -REUSE_MS; // guarded by picking: when the person last picked nothing
 
 	public ATLMediaContentProvider(ATLLoadedApp app) {
 		this.app = app;
 	}
 
-	private void setSelectedFile(String selectedFile) {
-		this.selectedFile = selectedFile == null ? null : new File(selectedFile);
-		this.waitingForFileChooser = false;
-		this.timestamp = System.currentTimeMillis();
-		synchronized (this) {
-			notifyAll();
-		}
+	private static boolean names(Uri uri, Picked file) {
+		return file != null && Long.toString(file.id).equals(uri.getLastPathSegment());
 	}
 
-	// waits for the pick on the calling thread: on the app's main thread it never ends
-	private void openFileChooser() {
-		if (!waitingForFileChooser) {
-			waitingForFileChooser = true;
-			ATLShell.pickFile(app, app.getApplication().getMainLooper(), this::setSelectedFile);
+	private static boolean answers(Picked file, Uri uri, String[] selectionArgs) {
+		return file != null && (names(uri, file) || (selectionArgs != null && selectionArgs.length > 0) || SystemClock.uptimeMillis() - file.time < REUSE_MS);
+	}
+
+	// null: cancelled, or the thread was interrupted
+	private Picked pick() {
+		CountDownLatch answered = new CountDownLatch(1);
+		String[] path = new String[1];
+		ATLShell.pickFile(app, app.main_looper, answer -> {
+			path[0] = answer;
+			answered.countDown();
+		});
+		try {
+			answered.await();
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			return null;
 		}
-		synchronized (this) {
-			try {
-				while (waitingForFileChooser) {
-					wait();
-				}
-			} catch (InterruptedException e) {
-				e.printStackTrace();
-			}
+		if (path[0] == null) {
+			cancelled = SystemClock.uptimeMillis();
+			return null;
 		}
+		Picked last = picked;
+		return picked = new Picked(last != null ? last.id + 1 : 1, new File(path[0]));
 	}
 
 	@Override
 	public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
-		if (selectionArgs != null && selectionArgs.length > 0 && selectedFile != null) {
-			// The app probably wants to query info about the specific file. Don't show a new file chooser
-			timestamp = System.currentTimeMillis();
-		}
-		// if we haven't selected a file, open the file chooser
-		if (!"0".equals(uri.getLastPathSegment()) && timestamp + 1000 < System.currentTimeMillis()) {
-			openFileChooser();
-		}
-		if (selectedFile == null)
-			return null; // cancelled
-		MatrixCursor cursor = new MatrixCursor(projection);
-		Object[] row = new Object[projection.length];
-		if (uri.getQueryParameter("distinct") != null) {
-			for (int i = 0; i < projection.length; i++) {
-				switch (projection[i]) {
-					case "bucket_display_name":
-						row[i] = "files";
-						break;
-					case "bucket_id":
-						row[i] = 0;
-						break;
-				}
+		Picked file = picked;
+		if (!answers(file, uri, selectionArgs)) {
+			if (Looper.myLooper() == app.main_looper) // the answer would come on this thread
+				return null;
+			long asked = SystemClock.uptimeMillis();
+			synchronized (picking) {
+				file = picked;
+				if (!answers(file, uri, selectionArgs)) // a cancel answers the queries that waited for it too
+					file = asked <= cancelled || SystemClock.uptimeMillis() - cancelled < REUSE_MS ? null : pick();
 			}
-		} else {
-			for (int i = 0; i < projection.length; i++) {
-				switch (projection[i]) {
-					case "_id":
-						row[i] = 0;
-						break;
-					case "_data":
-					case "title":
-						row[i] = selectedFile.getName();
-						break;
-					case "mime_type":
-						row[i] = getType(uri);
-						break;
-					case "media_type":
-						if (getType(uri).startsWith("image/"))
-							row[i] = 1;
-						else if (getType(uri).startsWith("audio/"))
-							row[i] = 2;
-						else if (getType(uri).startsWith("video/"))
-							row[i] = 3;
-						else
-							row[i] = 0;
-						break;
-					case "date_modified":
-					case "datetaken":
-						row[i] = selectedFile.lastModified();
-						break;
-					case "orientation":
-						row[i] = 0;
-						break;
-					case "_size":
-						row[i] = selectedFile.length();
-						break;
-				}
-			}
+			if (file == null)
+				return null;
 		}
+		boolean album = uri.getQueryParameter("distinct") != null;
+		String[] columns = projection != null ? projection : COLUMNS;
+		Object[] row = new Object[columns.length];
+		for (int i = 0; i < columns.length; i++)
+			row[i] = album ? albumValue(file, columns[i]) : value(file, columns[i]);
+		MatrixCursor cursor = new MatrixCursor(columns, 1);
 		cursor.addRow(row);
 		return cursor;
 	}
 
+	// as MediaProvider's computeBucketValues
+	private static int bucketId(File file) {
+		return String.valueOf(file.getParent()).toLowerCase(Locale.ROOT).hashCode();
+	}
+
+	private static String bucketName(File file) {
+		File parent = file.getParentFile();
+		return parent != null ? parent.getName() : null;
+	}
+
+	private static Object value(Picked picked, String column) {
+		File file = picked.file;
+		switch (column) {
+			case "_id":
+				return picked.id;
+			case "_data":
+				return file.getPath();
+			case "_display_name":
+			case "title":
+				return file.getName();
+			case "_size":
+				return file.length();
+			case "mime_type":
+				return ATLPickedFiles.mimeOf(file.getPath());
+			case "media_type":
+				return mediaType(ATLPickedFiles.mimeOf(file.getPath()));
+			case "date_added":
+			case "date_modified":
+				return file.lastModified() / 1000;
+			case "datetaken":
+				return file.lastModified();
+			case "bucket_id":
+				return bucketId(file);
+			case "bucket_display_name":
+				return bucketName(file);
+			default:
+				return null;
+		}
+	}
+
+	private static Object albumValue(Picked picked, String column) {
+		switch (column) {
+			case "_id":
+			case "album_id":
+				return bucketId(picked.file);
+			case "_display_name":
+			case "title":
+			case "album":
+				return bucketName(picked.file);
+			case "_count":
+				return 1;
+			default:
+				return value(picked, column);
+		}
+	}
+
+	private static int mediaType(String mime) {
+		if (mime == null)
+			return MediaStore.Files.FileColumns.MEDIA_TYPE_NONE;
+		return mime.startsWith("image/") ? MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
+		    : mime.startsWith("audio/")  ? MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO
+		    : mime.startsWith("video/")  ? MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+		                                 : MediaStore.Files.FileColumns.MEDIA_TYPE_NONE;
+	}
+
 	@Override
 	public String getType(Uri uri) {
-		if (selectedFile == null)
-			return null;
-		try {
-			return Files.probeContentType(selectedFile.toPath());
-		} catch (IOException e) {
-			e.printStackTrace();
-			return "application/octet-stream";
-		}
+		Picked file = picked;
+		return names(uri, file) ? ATLPickedFiles.mimeOf(file.file.getPath()) : null;
 	}
 
 	@Override
 	public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-		if (selectedFile == null)
-			throw new FileNotFoundException("no file picked for " + uri);
-		return ParcelFileDescriptor.open(selectedFile, ParcelFileDescriptor.parseMode(mode));
+		Picked file = picked;
+		if (!names(uri, file))
+			throw new FileNotFoundException("No picked file for " + uri);
+		return ParcelFileDescriptor.open(file.file, ParcelFileDescriptor.parseMode(mode));
 	}
 
 	@Override
 	public Uri insert(Uri uri, ContentValues values) {
-		// TODO Auto-generated method stub
-		throw new UnsupportedOperationException("Unimplemented method 'insert'");
-	}
-
-	@Override
-	public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
-		// TODO Auto-generated method stub
-		throw new UnsupportedOperationException("Unimplemented method 'update'");
+		throw new UnsupportedOperationException("Insert not supported");
 	}
 
 	@Override
 	public int delete(Uri uri, String selection, String[] selectionArgs) {
-		// TODO Auto-generated method stub
-		throw new UnsupportedOperationException("Unimplemented method 'delete'");
+		throw new UnsupportedOperationException("Delete not supported");
+	}
+
+	@Override
+	public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
+		throw new UnsupportedOperationException("Update not supported");
 	}
 }

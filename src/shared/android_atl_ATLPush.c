@@ -1,8 +1,11 @@
+/* SPDX-License-Identifier: MIT */
+#include <stdlib.h>
+
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_atl_ATLPush.h"
 #include "src/api-impl-jni/util.h"
-#include "jni_calls.h"
 #include "src/slots/system.h"
+#include "jni_calls.h"
 
 #include "app.h"
 #include "push_service.h"
@@ -13,29 +16,28 @@ JNIEXPORT jboolean JNICALL Java_android_atl_ATLPush_nativeAvailable(JNIEnv *env,
 	return system_push_available();
 }
 
-JNIEXPORT void JNICALL Java_android_atl_ATLPush_nativeExport(JNIEnv *env, jclass class, jlong app, jstring pkg)
+JNIEXPORT void JNICALL Java_android_atl_ATLPush_nativeExport(JNIEnv *env, jclass class, jlong app, jstring package_jstr)
 {
-	const char *chars = (*env)->GetStringUTFChars(env, pkg, NULL);
-	push_service_export(_PTR(app), chars);
-	(*env)->ReleaseStringUTFChars(env, pkg, chars);
+	char *package = jstring_to_utf8(env, package_jstr);
+	push_service_export(_PTR(app), package);
+	free(package);
 }
 
-JNIEXPORT void JNICALL Java_android_atl_ATLPush_nativeRegister(JNIEnv *env, jclass class, jstring pkg, jstring token)
+JNIEXPORT void JNICALL Java_android_atl_ATLPush_nativeRegister(JNIEnv *env, jclass class, jstring package_jstr, jstring token_jstr)
 {
-	const char *pkg_chars = (*env)->GetStringUTFChars(env, pkg, NULL);
-	const char *token_chars = (*env)->GetStringUTFChars(env, token, NULL);
-	system_push_register(pkg_chars, token_chars);
-	(*env)->ReleaseStringUTFChars(env, pkg, pkg_chars);
-	(*env)->ReleaseStringUTFChars(env, token, token_chars);
+	char *package = jstring_to_utf8(env, package_jstr), *token = jstring_to_utf8(env, token_jstr);
+	system_push_register(package, token);
+	free(package);
+	free(token);
 }
 
 void push_service_deliver(const struct push_delivery *delivery)
 {
 	JNIEnv *env = get_jni_env();
-	(*env)->PushLocalFrame(env, 8); // posted callbacks run in the base JNI frame, which never pops
-	jstring token = _JSTRING(delivery->token);
+	(*env)->PushLocalFrame(env, 4); // posted callbacks run in the base JNI frame, which never pops
+	jstring token = utf8_to_jstring(env, delivery->token);
 	if (delivery->endpoint) {
-		jc_ATLPush_endpoint(env, delivery->app->record, token, _JSTRING(delivery->endpoint));
+		jc_ATLPush_endpoint(env, delivery->app->record, token, utf8_to_jstring(env, delivery->endpoint));
 	} else {
 		jbyteArray message = (*env)->NewByteArray(env, delivery->len);
 		(*env)->SetByteArrayRegion(env, message, 0, delivery->len, delivery->message);
@@ -46,26 +48,30 @@ void push_service_deliver(const struct push_delivery *delivery)
 }
 
 #ifdef ATL_TEST_HOOKS
-JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_pushEndpoint(JNIEnv *env, jclass class, jstring pkg, jstring token, jstring endpoint)
+#include "src/api-impl-jni/generated_headers/android_atl_ATLTestHooks.h"
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_pushEndpoint(JNIEnv *env, jclass class, jstring package_jstr, jstring token_jstr,
+                                                                  jstring endpoint_jstr)
 {
-	const char *pkg_chars = (*env)->GetStringUTFChars(env, pkg, NULL);
-	const char *token_chars = (*env)->GetStringUTFChars(env, token, NULL);
-	const char *endpoint_chars = (*env)->GetStringUTFChars(env, endpoint, NULL);
-	atl_upcall_push_endpoint(pkg_chars, token_chars, endpoint_chars);
-	(*env)->ReleaseStringUTFChars(env, pkg, pkg_chars);
-	(*env)->ReleaseStringUTFChars(env, token, token_chars);
-	(*env)->ReleaseStringUTFChars(env, endpoint, endpoint_chars);
+	char *package = jstring_to_utf8(env, package_jstr), *token = jstring_to_utf8(env, token_jstr);
+	char *endpoint = jstring_to_utf8(env, endpoint_jstr);
+	atl_upcall_push_endpoint(package, token, endpoint);
+	free(package);
+	free(token);
+	free(endpoint);
 }
 
-JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_pushMessage(JNIEnv *env, jclass class, jstring pkg, jstring token, jbyteArray message)
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_pushMessage(JNIEnv *env, jclass class, jstring package_jstr, jstring token_jstr,
+                                                                 jbyteArray message)
 {
-	const char *pkg_chars = (*env)->GetStringUTFChars(env, pkg, NULL);
-	const char *token_chars = (*env)->GetStringUTFChars(env, token, NULL);
+	char *package = jstring_to_utf8(env, package_jstr), *token = jstring_to_utf8(env, token_jstr);
 	jsize len = (*env)->GetArrayLength(env, message);
 	jbyte *bytes = (*env)->GetByteArrayElements(env, message, NULL);
-	atl_upcall_push_message(pkg_chars, token_chars, bytes, len);
-	(*env)->ReleaseByteArrayElements(env, message, bytes, JNI_ABORT);
-	(*env)->ReleaseStringUTFChars(env, pkg, pkg_chars);
-	(*env)->ReleaseStringUTFChars(env, token, token_chars);
+	if (bytes) {
+		atl_upcall_push_message(package, token, bytes, len);
+		(*env)->ReleaseByteArrayElements(env, message, bytes, JNI_ABORT);
+	}
+	free(package);
+	free(token);
 }
 #endif

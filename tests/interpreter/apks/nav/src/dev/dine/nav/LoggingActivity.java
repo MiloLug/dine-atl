@@ -5,7 +5,10 @@ import android.graphics.Insets;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.widget.Button;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /* Logs each lifecycle callback as "nav: <name> <callback>", and the window insets its content gets:
@@ -28,6 +31,22 @@ public abstract class LoggingActivity extends Activity {
 	}
 
 	View content;
+	private LinearLayout buttons;
+
+	// above the content, which fills the rest
+	void button(String label, Runnable onClick) {
+		if (buttons == null) {
+			buttons = new LinearLayout(this);
+			buttons.setOrientation(LinearLayout.VERTICAL);
+			((ViewGroup)content.getParent()).removeView(content);
+			buttons.addView(content);
+			setContentView(buttons);
+		}
+		Button button = new Button(this);
+		button.setText(label);
+		button.setOnClickListener(v -> onClick.run());
+		buttons.addView(button, buttons.getChildCount() - 1);
+	}
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {

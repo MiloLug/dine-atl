@@ -201,7 +201,7 @@ public class Resources {
     }
 
     private Resources() {
-        this(AssetManager.getSystem(), new DisplayMetrics(), Context.sys_config);
+        this(AssetManager.getSystem(), null, Context.sys_config);
     }
 
     /**

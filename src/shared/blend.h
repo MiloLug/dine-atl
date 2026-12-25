@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SHARED_BLEND_H
 #define SHARED_BLEND_H
 
@@ -10,243 +11,270 @@
 
 #include "pixels.h"
 
-/* Skia's blend modes (enum gfx_blend) over premultiplied colors, for the backends that blend on the
- * CPU: SkRasterPipeline's separable stages, W3C's non-separable ones. */
+/* Skia's blend modes and color filters on premultiplied colors, for the backends that composite
+ * themselves. A word is a premultiplied ARGB int in the layout of pixels.h; straight ARGB is Color's. */
 
 struct blend_color {
-	float a, r, g, b; // premultiplied
+	float a, r, g, b; // premultiplied, 0 to 1
 };
 
+/* A straight ARGB color. */
 static inline struct blend_color blend_unpack(uint32_t argb)
 {
-	float a = (argb >> 24) / 255.f;
-	return (struct blend_color){a, ((argb >> 16) & 0xff) / 255.f * a, ((argb >> 8) & 0xff) / 255.f * a, (argb & 0xff) / 255.f * a};
+	float a = (argb >> 24) / 255.f, scale = a / 255.f;
+	return (struct blend_color){a, ((argb >> 16) & 0xff) * scale, ((argb >> 8) & 0xff) * scale, (argb & 0xff) * scale};
 }
 
-// cairo's ARGB32 word, premultiplied
 static inline struct blend_color blend_from_word(uint32_t word)
 {
 	return (struct blend_color){(word >> 24) / 255.f, ((word >> 16) & 0xff) / 255.f, ((word >> 8) & 0xff) / 255.f, (word & 0xff) / 255.f};
 }
 
-static inline uint32_t blend_channel_byte(float v)
-{
-	return v <= 0 ? 0 : v >= 1 ? 255 : (uint32_t)(v * 255 + 0.5f);
-}
-
+/* Rounded; each channel clamped to 0 and the alpha. */
 static inline uint32_t blend_to_word(struct blend_color c)
 {
-	uint32_t a = blend_channel_byte(c.a), r = blend_channel_byte(c.r), g = blend_channel_byte(c.g), b = blend_channel_byte(c.b);
-	return a << 24 | (r < a ? r : a) << 16 | (g < a ? g : a) << 8 | (b < a ? b : a);
+	float a = fminf(fmaxf(c.a, 0), 1);
+	float r = fminf(fmaxf(c.r, 0), a), g = fminf(fmaxf(c.g, 0), a), b = fminf(fmaxf(c.b, 0), a);
+	return (uint32_t)(a * 255 + .5f) << 24 | (uint32_t)(r * 255 + .5f) << 16 | (uint32_t)(g * 255 + .5f) << 8 | (uint32_t)(b * 255 + .5f);
 }
 
-static inline float blend_hard_light(float s, float d, float sa, float da)
-{
-	return s * (1 - da) + d * (1 - sa) + (2 * s <= sa ? 2 * s * d : sa * da - 2 * (da - d) * (sa - s));
-}
-
+/* One channel of a mode from OVERLAY to MULTIPLY; the result is premultiplied by the united alpha. */
 static inline float blend_separable(enum gfx_blend mode, float s, float d, float sa, float da)
 {
+	float outside = s * (1 - da) + d * (1 - sa); // where only one of the two is
 	switch (mode) {
-	case GFX_BLEND_OVERLAY: return blend_hard_light(d, s, da, sa);
-	case GFX_BLEND_DARKEN: return s + d - fmaxf(s * da, d * sa);
-	case GFX_BLEND_LIGHTEN: return s + d - fminf(s * da, d * sa);
+	case GFX_BLEND_OVERLAY:
+		return outside + (2 * d <= da ? 2 * s * d : sa * da - 2 * (da - d) * (sa - s));
+	case GFX_BLEND_DARKEN:
+		return s + d - fmaxf(s * da, d * sa);
+	case GFX_BLEND_LIGHTEN:
+		return s + d - fminf(s * da, d * sa);
 	case GFX_BLEND_COLOR_DODGE:
-		if (d == 0)
+		if (d <= 0)
 			return s * (1 - da);
-		if (s == sa)
+		if (s >= sa)
 			return s + d * (1 - sa);
-		return sa * fminf(da, d * sa / (sa - s)) + s * (1 - da) + d * (1 - sa);
+		return outside + sa * fminf(da, d * sa / (sa - s));
 	case GFX_BLEND_COLOR_BURN:
-		if (d == da)
+		if (d >= da)
 			return d + s * (1 - da);
-		if (s == 0)
+		if (s <= 0)
 			return d * (1 - sa);
-		return sa * (da - fminf(da, (da - d) * sa / s)) + s * (1 - da) + d * (1 - sa);
-	case GFX_BLEND_HARD_LIGHT: return blend_hard_light(s, d, sa, da);
+		return outside + sa * (da - fminf(da, (da - d) * sa / s));
+	case GFX_BLEND_HARD_LIGHT:
+		return outside + (2 * s <= sa ? 2 * s * d : sa * da - 2 * (da - d) * (sa - s));
 	case GFX_BLEND_SOFT_LIGHT: {
-		float m = da > 0 ? d / da : 0, s2 = 2 * s, m4 = 4 * m;
-		float dark_src = d * (sa + (s2 - sa) * (1 - m));
-		float dark_dst = (m4 * m4 + m4) * (m - 1) + 7 * m;
-		float lite_dst = sqrtf(m) - m;
-		float lite_src = d * sa + da * (s2 - sa) * (4 * d <= da ? dark_dst : lite_dst);
-		return s * (1 - da) + d * (1 - sa) + (s2 <= sa ? dark_src : lite_src);
+		float m = da > 0 ? d / da : 0;
+		if (2 * s <= sa)
+			return outside + d * (sa + (2 * s - sa) * (1 - m));
+		float curve = 4 * d <= da ? ((16 * m - 12) * m + 3) * m : sqrtf(m) - m;
+		return outside + d * sa + da * (2 * s - sa) * curve;
 	}
-	case GFX_BLEND_DIFFERENCE: return s + d - 2 * fminf(s * da, d * sa);
-	case GFX_BLEND_EXCLUSION: return s + d - 2 * s * d;
-	default: return s * (1 - da) + d * (1 - sa) + s * d; // MULTIPLY
+	case GFX_BLEND_DIFFERENCE:
+		return s + d - 2 * fminf(s * da, d * sa);
+	case GFX_BLEND_EXCLUSION:
+		return s + d - 2 * s * d;
+	case GFX_BLEND_MULTIPLY:
+		return outside + s * d;
+	default:
+		return d;
 	}
 }
 
-static inline float blend_lum(const float c[3])
+static inline float blend_luminosity(struct blend_color c)
 {
-	return 0.3f * c[0] + 0.59f * c[1] + 0.11f * c[2];
+	return .3f * c.r + .59f * c.g + .11f * c.b;
 }
 
-static inline void blend_set_lum(float c[3], float l)
+static inline float blend_saturation(struct blend_color c)
 {
-	float delta = l - blend_lum(c);
-	for (int i = 0; i < 3; i++)
-		c[i] += delta;
-	float lo = blend_lum(c), min = fminf(c[0], fminf(c[1], c[2])), max = fmaxf(c[0], fmaxf(c[1], c[2]));
+	return fmaxf(c.r, fmaxf(c.g, c.b)) - fminf(c.r, fminf(c.g, c.b));
+}
+
+static inline struct blend_color blend_set_saturation(struct blend_color c, float saturation)
+{
+	float low = fminf(c.r, fminf(c.g, c.b)), old = blend_saturation(c);
+	float scale = old > 0 ? saturation / old : 0;
+	return (struct blend_color){c.a, (c.r - low) * scale, (c.g - low) * scale, (c.b - low) * scale};
+}
+
+// moves the channels to that luminosity, then towards it until they fit 0 to c.a
+static inline struct blend_color blend_set_luminosity(struct blend_color c, float luminosity)
+{
+	float shift = luminosity - blend_luminosity(c);
+	float ch[3] = {c.r + shift, c.g + shift, c.b + shift};
+	float low = fminf(ch[0], fminf(ch[1], ch[2])), high = fmaxf(ch[0], fmaxf(ch[1], ch[2]));
 	for (int i = 0; i < 3; i++) {
-		if (min < 0)
-			c[i] = lo + (c[i] - lo) * lo / (lo - min);
-		if (max > 1)
-			c[i] = lo + (c[i] - lo) * (1 - lo) / (max - lo);
+		if (low < 0 && luminosity > low)
+			ch[i] = luminosity + (ch[i] - luminosity) * luminosity / (luminosity - low);
+		if (high > c.a && high > luminosity)
+			ch[i] = luminosity + (ch[i] - luminosity) * (c.a - luminosity) / (high - luminosity);
+		ch[i] = fmaxf(ch[i], 0);
 	}
+	return (struct blend_color){c.a, ch[0], ch[1], ch[2]};
 }
 
-static inline void blend_set_sat(float c[3], float s)
-{
-	float max = fmaxf(c[0], fmaxf(c[1], c[2])), min = fminf(c[0], fminf(c[1], c[2]));
-	for (int i = 0; i < 3; i++)
-		c[i] = max > min ? (c[i] - min) * s / (max - min) : 0;
-}
-
-static inline struct blend_color blend_non_separable(enum gfx_blend mode, struct blend_color s, struct blend_color d)
-{
-	float cs[3] = {s.a > 0 ? s.r / s.a : 0, s.a > 0 ? s.g / s.a : 0, s.a > 0 ? s.b / s.a : 0};
-	float cb[3] = {d.a > 0 ? d.r / d.a : 0, d.a > 0 ? d.g / d.a : 0, d.a > 0 ? d.b / d.a : 0};
-	float sat_s = fmaxf(cs[0], fmaxf(cs[1], cs[2])) - fminf(cs[0], fminf(cs[1], cs[2]));
-	float sat_b = fmaxf(cb[0], fmaxf(cb[1], cb[2])) - fminf(cb[0], fminf(cb[1], cb[2]));
-	float b[3];
-	switch (mode) {
-	case GFX_BLEND_HUE:
-		b[0] = cs[0], b[1] = cs[1], b[2] = cs[2];
-		blend_set_sat(b, sat_b);
-		blend_set_lum(b, blend_lum(cb));
-		break;
-	case GFX_BLEND_SATURATION:
-		b[0] = cb[0], b[1] = cb[1], b[2] = cb[2];
-		blend_set_sat(b, sat_s);
-		blend_set_lum(b, blend_lum(cb));
-		break;
-	case GFX_BLEND_COLOR:
-		b[0] = cs[0], b[1] = cs[1], b[2] = cs[2];
-		blend_set_lum(b, blend_lum(cb));
-		break;
-	default: // LUMINOSITY
-		b[0] = cb[0], b[1] = cb[1], b[2] = cb[2];
-		blend_set_lum(b, blend_lum(cs));
-		break;
-	}
-	float k = s.a * d.a;
-	return (struct blend_color){s.a + d.a - k, s.r * (1 - d.a) + d.r * (1 - s.a) + k * b[0], s.g * (1 - d.a) + d.g * (1 - s.a) + k * b[1],
-	                            s.b * (1 - d.a) + d.b * (1 - s.a) + k * b[2]};
-}
-
-// s mixed with fs plus d with fd, every channel
+/* s times fs plus d times fd, not clamped. */
 static inline struct blend_color blend_mix(struct blend_color s, float fs, struct blend_color d, float fd)
 {
 	return (struct blend_color){s.a * fs + d.a * fd, s.r * fs + d.r * fd, s.g * fs + d.g * fd, s.b * fs + d.b * fd};
 }
 
+/* HUE, SATURATION, COLOR and LUMINOSITY. */
+static inline struct blend_color blend_non_separable(enum gfx_blend mode, struct blend_color s, struct blend_color d)
+{
+	// both over the shared alpha
+	struct blend_color s_in = blend_mix(s, d.a, d, 0), d_in = blend_mix(s, 0, d, s.a), in;
+	switch (mode) {
+	case GFX_BLEND_HUE:
+		in = blend_set_luminosity(blend_set_saturation(s_in, blend_saturation(d_in)), blend_luminosity(d_in));
+		break;
+	case GFX_BLEND_SATURATION:
+		in = blend_set_luminosity(blend_set_saturation(d_in, blend_saturation(s_in)), blend_luminosity(d_in));
+		break;
+	case GFX_BLEND_COLOR:
+		in = blend_set_luminosity(s_in, blend_luminosity(d_in));
+		break;
+	case GFX_BLEND_LUMINOSITY:
+		in = blend_set_luminosity(d_in, blend_luminosity(s_in));
+		break;
+	default:
+		return d;
+	}
+	struct blend_color outside = blend_mix(s, 1 - d.a, d, 1 - s.a);
+	return blend_mix(in, 1, outside, 1);
+}
+
+/* s over d, without coverage; d for a value that is no mode. */
 static inline struct blend_color blend(enum gfx_blend mode, struct blend_color s, struct blend_color d)
 {
 	switch (mode) {
-	case GFX_BLEND_CLEAR: return (struct blend_color){0};
-	case GFX_BLEND_SRC: return s;
-	case GFX_BLEND_DST: return d;
-	case GFX_BLEND_SRC_OVER: return blend_mix(s, 1, d, 1 - s.a);
-	case GFX_BLEND_DST_OVER: return blend_mix(d, 1, s, 1 - d.a);
-	case GFX_BLEND_SRC_IN: return blend_mix(s, d.a, d, 0);
-	case GFX_BLEND_DST_IN: return blend_mix(d, s.a, s, 0);
-	case GFX_BLEND_SRC_OUT: return blend_mix(s, 1 - d.a, d, 0);
-	case GFX_BLEND_DST_OUT: return blend_mix(d, 1 - s.a, s, 0);
-	case GFX_BLEND_SRC_ATOP: return blend_mix(s, d.a, d, 1 - s.a);
-	case GFX_BLEND_DST_ATOP: return blend_mix(d, s.a, s, 1 - d.a);
-	case GFX_BLEND_XOR: return blend_mix(s, 1 - d.a, d, 1 - s.a);
-	case GFX_BLEND_PLUS: return (struct blend_color){fminf(1, s.a + d.a), fminf(1, s.r + d.r), fminf(1, s.g + d.g), fminf(1, s.b + d.b)};
-	case GFX_BLEND_MODULATE: return (struct blend_color){s.a * d.a, s.r * d.r, s.g * d.g, s.b * d.b};
-	case GFX_BLEND_SCREEN: return (struct blend_color){s.a + d.a - s.a * d.a, s.r + d.r - s.r * d.r, s.g + d.g - s.g * d.g, s.b + d.b - s.b * d.b};
+	case GFX_BLEND_CLEAR:
+		return (struct blend_color){0};
+	case GFX_BLEND_SRC:
+		return s;
+	case GFX_BLEND_DST:
+		return d;
+	case GFX_BLEND_SRC_OVER:
+		return blend_mix(s, 1, d, 1 - s.a);
+	case GFX_BLEND_DST_OVER:
+		return blend_mix(s, 1 - d.a, d, 1);
+	case GFX_BLEND_SRC_IN:
+		return blend_mix(s, d.a, d, 0);
+	case GFX_BLEND_DST_IN:
+		return blend_mix(s, 0, d, s.a);
+	case GFX_BLEND_SRC_OUT:
+		return blend_mix(s, 1 - d.a, d, 0);
+	case GFX_BLEND_DST_OUT:
+		return blend_mix(s, 0, d, 1 - s.a);
+	case GFX_BLEND_SRC_ATOP:
+		return blend_mix(s, d.a, d, 1 - s.a);
+	case GFX_BLEND_DST_ATOP:
+		return blend_mix(s, 1 - d.a, d, s.a);
+	case GFX_BLEND_XOR:
+		return blend_mix(s, 1 - d.a, d, 1 - s.a);
+	case GFX_BLEND_PLUS:
+		return (struct blend_color){fminf(s.a + d.a, 1), fminf(s.r + d.r, 1), fminf(s.g + d.g, 1), fminf(s.b + d.b, 1)};
+	case GFX_BLEND_MODULATE:
+		return (struct blend_color){s.a * d.a, s.r * d.r, s.g * d.g, s.b * d.b};
+	case GFX_BLEND_SCREEN:
+		return (struct blend_color){s.a + d.a - s.a * d.a, s.r + d.r - s.r * d.r, s.g + d.g - s.g * d.g, s.b + d.b - s.b * d.b};
 	case GFX_BLEND_HUE:
 	case GFX_BLEND_SATURATION:
 	case GFX_BLEND_COLOR:
-	case GFX_BLEND_LUMINOSITY: return blend_non_separable(mode, s, d);
+	case GFX_BLEND_LUMINOSITY:
+		return blend_non_separable(mode, s, d);
 	default:
-		if (mode >= GFX_BLEND_COUNT)
+		if (mode < GFX_BLEND_OVERLAY || mode > GFX_BLEND_MULTIPLY)
 			return d;
-		return (struct blend_color){s.a + d.a - s.a * d.a, blend_separable(mode, s.r, d.r, s.a, d.a), blend_separable(mode, s.g, d.g, s.a, d.a),
-		                            blend_separable(mode, s.b, d.b, s.a, d.a)};
+		return (struct blend_color){s.a + d.a - s.a * d.a, blend_separable(mode, s.r, d.r, s.a, d.a),
+		                            blend_separable(mode, s.g, d.g, s.a, d.a), blend_separable(mode, s.b, d.b, s.a, d.a)};
 	}
 }
 
-// a ColorMatrix over an unpremultiplied ARGB color
-static inline uint32_t blend_color_matrix(const float m[20], uint32_t argb)
+// m over straight channels {r, g, b, a} of 0 to 255
+static inline struct blend_color blend_apply_matrix(const float m[20], const float in[4])
 {
-	float in[4] = {(argb >> 16) & 0xff, (argb >> 8) & 0xff, argb & 0xff, argb >> 24};
-	uint32_t out[4];
-	for (int row = 0; row < 4; row++) {
-		float v = m[row * 5] * in[0] + m[row * 5 + 1] * in[1] + m[row * 5 + 2] * in[2] + m[row * 5 + 3] * in[3] + m[row * 5 + 4];
-		out[row] = v <= 0 ? 0 : v >= 255 ? 255 : (uint32_t)(v + 0.5f);
+	float out[4];
+	for (int i = 0; i < 4; i++) {
+		float value = m[i * 5] * in[0] + m[i * 5 + 1] * in[1] + m[i * 5 + 2] * in[2] + m[i * 5 + 3] * in[3] + m[i * 5 + 4];
+		out[i] = floorf(fminf(fmaxf(value, 0), 255) + .5f);
 	}
-	return out[3] << 24 | out[0] << 16 | out[1] << 8 | out[2];
+	float a = out[3] / 255, scale = a / 255;
+	return (struct blend_color){a, out[0] * scale, out[1] * scale, out[2] * scale};
 }
 
-// a color, premultiplied, through a color filter
+/* The filter's color is the source, c the destination. */
 static inline struct blend_color blend_filter(const struct gfx_color_filter *filter, struct blend_color c)
 {
 	if (filter->has_matrix) {
-		uint32_t a = blend_channel_byte(c.a);
-		uint32_t argb = a ? a << 24 | blend_channel_byte(c.r / c.a) << 16 | blend_channel_byte(c.g / c.a) << 8 | blend_channel_byte(c.b / c.a) : 0;
-		return blend_unpack(blend_color_matrix(filter->m, argb));
+		float scale = c.a > 0 ? 255 / c.a : 0;
+		return blend_apply_matrix(filter->m, (float[4]){c.r * scale, c.g * scale, c.b * scale, c.a * 255});
 	}
-	return filter->mode < 0 ? c : blend(filter->mode, blend_unpack(filter->color), c);
+	return filter->mode == -1 ? c : blend((enum gfx_blend)filter->mode, blend_unpack(filter->color), c);
 }
 
-/* The filter as a ColorMatrix (unpremultiplied colors, offsets 0-255) where one is exact: a mode
- * whose result is linear in the unpremultiplied source. false: none is. */
+/* A straight ARGB color; a matrix gets its channels as they are. */
+static inline struct blend_color blend_filter_word(const struct gfx_color_filter *filter, uint32_t argb)
+{
+	if (filter->has_matrix)
+		return blend_apply_matrix(filter->m, (float[4]){(argb >> 16) & 0xff, (argb >> 8) & 0xff, argb & 0xff, argb >> 24});
+	return blend_filter(filter, blend_unpack(argb));
+}
+
+/* A word at alpha (0 to 1), then filtered: Skia's order. */
+static inline uint32_t blend_filter_pixel(const struct gfx_color_filter *filter, uint32_t word, float alpha)
+{
+	struct blend_color c = blend_from_word(word);
+	return blend_to_word(blend_filter(filter, blend_mix(c, alpha, c, 0)));
+}
+
+/* The filter as a color matrix, laid out as gfx_color_filter's; false when none gives its exact result. */
 static inline bool blend_filter_matrix(const struct gfx_color_filter *filter, float m[20])
 {
 	if (filter->has_matrix) {
 		memcpy(m, filter->m, sizeof(filter->m));
 		return true;
 	}
-	uint32_t color = filter->color;
-	float a = (color >> 24) / 255.f, rgb[3] = {((color >> 16) & 0xff) / 255.f, ((color >> 8) & 0xff) / 255.f, (color & 0xff) / 255.f};
+	float sa = (filter->color >> 24) / 255.f;
+	float channels[3] = {(filter->color >> 16) & 0xff, (filter->color >> 8) & 0xff, filter->color & 0xff};
+	float keep = 0, add = 0; // a color channel is keep times itself plus add times the filter's
+	float keep_alpha = 0, add_alpha = 0;
+	switch (filter->mode) {
+	case GFX_BLEND_CLEAR:
+		break;
+	case GFX_BLEND_SRC:
+		add = 1, add_alpha = 255 * sa;
+		break;
+	case GFX_BLEND_SRC_IN:
+		add = 1, keep_alpha = sa;
+		break;
+	case GFX_BLEND_SRC_OUT:
+		add = 1, keep_alpha = -sa, add_alpha = 255 * sa;
+		break;
+	case GFX_BLEND_DST_IN:
+		keep = 1, keep_alpha = sa;
+		break;
+	case GFX_BLEND_DST_OUT:
+		keep = 1, keep_alpha = 1 - sa;
+		break;
+	case GFX_BLEND_SRC_ATOP:
+		keep = 1 - sa, add = sa, keep_alpha = 1;
+		break;
+	case GFX_BLEND_MODULATE:
+		keep_alpha = sa;
+		break;
+	default:
+		return false;
+	}
 	memset(m, 0, 20 * sizeof(*m));
 	for (int i = 0; i < 3; i++) {
-		float *row = m + i * 5;
-		switch (filter->mode) {
-		case GFX_BLEND_CLEAR: break;
-		case GFX_BLEND_SRC: case GFX_BLEND_SRC_IN: case GFX_BLEND_SRC_OUT: row[4] = rgb[i] * 255; break;
-		case GFX_BLEND_DST_IN: case GFX_BLEND_DST_OUT: row[i] = 1; break;
-		case GFX_BLEND_SRC_ATOP: row[i] = 1 - a, row[4] = a * rgb[i] * 255; break;
-		case GFX_BLEND_MODULATE: row[i] = rgb[i]; break;
-		default: return false; // none, DST, or not linear
-		}
+		m[i * 5 + i] = filter->mode == GFX_BLEND_MODULATE ? channels[i] / 255 : keep;
+		m[i * 5 + 4] = add * channels[i];
 	}
-	float *alpha = m + 15;
-	switch (filter->mode) {
-	case GFX_BLEND_SRC: alpha[4] = a * 255; break;
-	case GFX_BLEND_SRC_IN: case GFX_BLEND_DST_IN: case GFX_BLEND_MODULATE: alpha[3] = a; break;
-	case GFX_BLEND_DST_OUT: alpha[3] = 1 - a; break;
-	case GFX_BLEND_SRC_OUT: alpha[3] = -a, alpha[4] = a * 255; break;
-	case GFX_BLEND_SRC_ATOP: alpha[3] = 1; break;
-	default: break; // CLEAR
-	}
+	m[18] = keep_alpha;
+	m[19] = add_alpha;
 	return true;
-}
-
-// a premultiplied ARGB pixel word, scaled by alpha, through a color filter (Skia's order)
-static inline uint32_t blend_filter_pixel(const struct gfx_color_filter *filter, uint32_t word, float alpha)
-{
-	if (alpha < 1) {
-		struct blend_color c = blend_from_word(word);
-		word = blend_to_word((struct blend_color){c.a * alpha, c.r * alpha, c.g * alpha, c.b * alpha});
-	}
-	if (filter->has_matrix)
-		return argb_premultiply(blend_color_matrix(filter->m, argb_unpremultiply(word)));
-	return blend_to_word(blend_filter(filter, blend_from_word(word)));
-}
-
-// an unpremultiplied ARGB color through a color filter: a matrix takes it as it is
-static inline struct blend_color blend_filter_word(const struct gfx_color_filter *filter, uint32_t argb)
-{
-	if (filter->has_matrix)
-		return blend_unpack(blend_color_matrix(filter->m, argb));
-	return blend_filter(filter, blend_unpack(argb));
 }
 
 #endif

@@ -1,10 +1,7 @@
-/*
- * Portions Copyright (C) 2013, 2016 The Android Open Source Project, from packages/apps/DocumentsUI:
- * src/com/android/documentsui/base/State.java, src/com/android/documentsui/picker/PickActivity.java
- * and src/com/android/documentsui/picker/ActionHandler.java at android-security-10.0.0_r75; the
- * rest is ATL's.
- */
-
+/* SPDX-License-Identifier: MIT */
+/* Portions Copyright (C) 2015 The Android Open Source Project, from
+ * packages/apps/Browser2's and packages/apps/DocumentsUI's AndroidManifest.xml and DocumentsUI's
+ * src/com/android/documentsui/picker/ActionHandler.java and base/State.java at android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md. */
 package android.atl;
 
 import android.app.Activity;
@@ -16,16 +13,15 @@ import android.content.IntentFilter;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.ResolveInfo;
+import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
 import android.net.Uri;
-import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.ParcelFileDescriptor;
-import android.os.Parcelable;
-import android.util.Slog;
+import android.provider.OpenableColumns;
+import android.util.Log;
 import java.io.File;
-import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -34,73 +30,65 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.Locale;
+import java.util.Map;
 import java.util.function.Consumer;
 
-/**
- * @hide The host's activities, package "atl": what the shell slot opens and shares, as
- * PackageManager answers them and as startActivity starts them. Each entry is there only while the
- * shell says the host takes the intent.
- */
+/** The host's own activities, as if a package "atl" had them: links, files, sharing, picking. */
 public final class ATLShell {
 	private static final String TAG = "ATLShell";
-	private static final String DISPLAY_NAME = "_display_name"; // OpenableColumns.DISPLAY_NAME
 	public static final String PACKAGE = "atl";
-	/** Links the host opens. */
 	public static final String BROWSER = "atl.browser";
-	/** Files the host opens. */
 	public static final String VIEWER = "atl.viewer";
-	/** Text and files the host shares. */
 	public static final String SHARE = "atl.share";
-	/** The host's file picker, as DocumentsUI. */
 	public static final String PICKER = "atl.picker";
-	private static final String[] ENTRIES = {BROWSER, VIEWER, SHARE, PICKER};
-	private static final String[] LINK_CATEGORIES = {Intent.CATEGORY_DEFAULT, Intent.CATEGORY_BROWSABLE};
+	static final int PICK_OPEN = 0; // enum shell_pick_kind
+	static final int PICK_CREATE = 1;
 
-	/** The shell slot's shell_pick kinds. */
-	static final int PICK_OPEN = 0, PICK_CREATE = 1;
-	private static final AtomicLong last_request = new AtomicLong();
-	private static final HashMap<Long, Pick> picks = new HashMap<>(); // under its own lock
-
-	// the actions AOSP's browser, email, messaging and dialer apps take for the schemes they open
-	private static final String[] LINK_ACTIONS = {Intent.ACTION_VIEW, Intent.ACTION_SENDTO, Intent.ACTION_DIAL};
-	// AOSP Browser2's typed filter (packages/apps/Browser2, android-security-10.0.0_r75)
+	private static final String ANY_TYPE = "*/*";
 	private static final String[] BROWSER_TYPES = {"text/html", "text/plain", "application/xhtml+xml", "application/vnd.wap.xhtml+xml"};
-	// where the host's sheet or picker plays Android's chooser or DocumentsUI: the host comes first
-	private static final List<String> HOST_FIRST = Arrays.asList(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE,
-	    Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_GET_CONTENT, Intent.ACTION_CREATE_DOCUMENT, Intent.ACTION_OPEN_DOCUMENT_TREE);
+	private static final int GRANT_READ = Intent.FLAG_GRANT_READ_URI_PERMISSION;
+	private static final int GRANT_DOCUMENT = GRANT_READ | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION;
+
+	// a pick the host hasn't answered
+	private static final class Request {
+		final ATLLoadedApp app;
+		Activity caller; // null: nobody asked for a result
+		int code;
+		int grant;
+		String[] types;
+		Consumer<String> paths; // pickFile's; null for an activity's pick
+
+		Request(ATLLoadedApp app) {
+			this.app = app;
+		}
+	}
+
+	private static final Map<Long, Request> requests = new HashMap<>(); // guarded by itself, with last_request
+	private static long last_request;
+	private static final Map<ATLLoadedApp, Integer> copies = new HashMap<>(); // guarded by itself: an app's copy directories so far
 
 	private ATLShell() {}
 
 	private static native boolean nativeOpensScheme(String scheme);
 	private static native boolean nativeOpensFiles();
+	private static native boolean nativeShares();
 	private static native void nativeOpenUri(long app, String uri);
 	private static native void nativeOpenFile(long app, String path, String mime);
-	private static native boolean nativeShares();
-	// false: the app ended and nothing shows
-	private static native boolean nativePick(long app, long request, int kind, String[] mimes, String name, boolean multiple, int modes);
-	// a file per index of paths, names and mimes (null: unknown)
 	private static native void nativeShare(long app, String text, String subject, String[] paths, String[] names, String[] mimes);
-	// the path of the regular file fd is open on; null for a pipe, a socket or a deleted file
+	/** False when the app ended: nothing shows, picked isn't called. */
+	private static native boolean nativePick(long app, long request, int kind, String[] mimes, String name, boolean multiple, int modes);
+	/** The path of the regular file behind fd; null for none. */
 	static native String nativeFdPath(int fd);
 
-	/** Whether the host's entries come before every package's for the action. */
-	public static boolean hostFirst(String action) {
-		return HOST_FIRST.contains(action);
-	}
-
-	private static IntentFilter filter(String[] actions, String[] categories, String[] schemes, String[] types) {
+	private static IntentFilter filter(String[] actions, String category, String... types) {
 		IntentFilter filter = new IntentFilter();
 		for (String action : actions)
 			filter.addAction(action);
-		for (String category : categories)
-			filter.addCategory(category);
-		for (String scheme : schemes)
-			filter.addDataScheme(scheme);
+		filter.addCategory(Intent.CATEGORY_DEFAULT);
+		filter.addCategory(category);
 		try {
 			for (String type : types)
 				filter.addDataType(type);
@@ -110,422 +98,455 @@ public final class ATLShell {
 		return filter;
 	}
 
-	private static List<IntentFilter> filters(String name, String scheme) {
-		List<IntentFilter> filters = new ArrayList<>();
-		if (BROWSER.equals(name) && scheme != null && nativeOpensScheme(scheme)) {
-			filters.add(filter(LINK_ACTIONS, LINK_CATEGORIES, new String[] {scheme}, new String[0]));
-			if (scheme.equals("http") || scheme.equals("https"))
-				filters.add(filter(new String[] {Intent.ACTION_VIEW}, LINK_CATEGORIES, new String[] {scheme}, BROWSER_TYPES));
-		} else if (VIEWER.equals(name) && nativeOpensFiles()) {
-			String[] schemes = {"file", "content"};
-			filters.add(filter(new String[] {Intent.ACTION_VIEW}, LINK_CATEGORIES, schemes, new String[0]));
-			filters.add(filter(new String[] {Intent.ACTION_VIEW}, LINK_CATEGORIES, schemes, new String[] {"*/*"}));
-		} else if (SHARE.equals(name) && nativeShares()) {
-			// untyped too: ATL unwraps Intent.createChooser, whose chooser starts for any SEND on Android
-			String[] actions = {Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE};
-			filters.add(filter(actions, LINK_CATEGORIES, new String[0], new String[0]));
-			filters.add(filter(actions, LINK_CATEGORIES, new String[0], new String[] {"*/*"}));
-		} else if (PICKER.equals(name)) {
-			// AOSP DocumentsUI's PickActivity filters (packages/apps/DocumentsUI AndroidManifest.xml)
-			String[] categories = {Intent.CATEGORY_DEFAULT, Intent.CATEGORY_OPENABLE};
-			for (String action : new String[] {Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_CREATE_DOCUMENT, Intent.ACTION_GET_CONTENT})
-				filters.add(filter(new String[] {action}, categories, new String[0], new String[] {"*/*"}));
-			filters.add(filter(new String[] {Intent.ACTION_OPEN_DOCUMENT_TREE}, new String[] {Intent.CATEGORY_DEFAULT}, new String[0], new String[0]));
-		}
-		return filters;
+	private static IntentFilter schemes(IntentFilter filter, String... schemes) {
+		for (String scheme : schemes)
+			filter.addDataScheme(scheme);
+		return filter;
 	}
 
-	/**
-	 * The host's entries whose filters match the intent, as PackageManager.query's: only the one
-	 * named, when name isn't null. resolvedType: the intent's type as PackageManager resolved it.
-	 */
-	public static List<ResolveInfo> query(Intent intent, String resolvedType, boolean withFilter, String name) {
+	/* Copyright (C) 2015 The Android Open Source Project: the filters of Browser2 and of DocumentsUI's PickActivity */
+	private static List<IntentFilter> filters(String entry, Intent intent) {
+		if (entry.equals(VIEWER)) {
+			if (!nativeOpensFiles())
+				return Collections.emptyList();
+			String[] view = {Intent.ACTION_VIEW};
+			return Arrays.asList(schemes(filter(view, Intent.CATEGORY_BROWSABLE), "file", "content"),
+			                     schemes(filter(view, Intent.CATEGORY_BROWSABLE, ANY_TYPE), "file", "content"));
+		}
+		if (entry.equals(BROWSER)) {
+			String scheme = intent.getScheme() != null ? intent.getScheme().toLowerCase(Locale.ROOT) : null;
+			if (scheme == null || !nativeOpensScheme(scheme))
+				return Collections.emptyList();
+			IntentFilter untyped = schemes(filter(new String[] {Intent.ACTION_VIEW, Intent.ACTION_SENDTO, Intent.ACTION_DIAL}, Intent.CATEGORY_BROWSABLE), scheme);
+			if (!scheme.equals("http") && !scheme.equals("https"))
+				return Collections.singletonList(untyped);
+			return Arrays.asList(untyped, schemes(filter(new String[] {Intent.ACTION_VIEW}, Intent.CATEGORY_BROWSABLE, BROWSER_TYPES), scheme));
+		}
+		if (entry.equals(SHARE)) {
+			if (!nativeShares())
+				return Collections.emptyList();
+			String[] send = {Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE};
+			return Arrays.asList(filter(send, Intent.CATEGORY_BROWSABLE), filter(send, Intent.CATEGORY_BROWSABLE, ANY_TYPE));
+		}
+		String[] documents = {Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_CREATE_DOCUMENT, Intent.ACTION_GET_CONTENT};
+		return Arrays.asList(filter(documents, Intent.CATEGORY_OPENABLE, ANY_TYPE),
+		                     filter(new String[] {Intent.ACTION_OPEN_DOCUMENT_TREE}, Intent.CATEGORY_OPENABLE));
+	}
+
+	private static ActivityInfo activityInfo(String entry) {
+		ActivityInfo info = new ActivityInfo();
+		info.applicationInfo = new ApplicationInfo();
+		info.applicationInfo.packageName = info.applicationInfo.processName = PACKAGE;
+		info.packageName = info.processName = PACKAGE;
+		info.name = entry;
+		info.exported = true;
+		return info;
+	}
+
+	/** As PackageManager's query, for the entries that the host takes now; className names one, null for all. */
+	public static List<ResolveInfo> query(Intent intent, String resolvedType, boolean withFilter, String className) {
 		List<ResolveInfo> infos = new ArrayList<>();
-		String scheme = intent.getScheme();
-		for (String entry : ENTRIES) {
-			if (name != null && !name.equals(entry))
+		for (String entry : new String[] {VIEWER, BROWSER, SHARE, PICKER}) {
+			if (className != null && !className.equals(entry))
 				continue;
-			int best = -1;
-			IntentFilter matched = null;
-			for (IntentFilter filter : filters(entry, scheme)) {
-				int match = filter.match(intent.getAction(), resolvedType, scheme, intent.getData(), intent.getCategories(), TAG);
-				if (match > best) {
-					best = match;
-					matched = filter;
-				}
+			for (IntentFilter filter : filters(entry, intent)) {
+				int match = filter.match(intent.getAction(), resolvedType, intent.getScheme(), intent.getData(), intent.getCategories(), TAG);
+				if (match < 0)
+					continue;
+				ResolveInfo info = new ResolveInfo();
+				info.activityInfo = activityInfo(entry);
+				info.filter = withFilter ? filter : null;
+				info.match = match;
+				info.isDefault = true;
+				infos.add(info);
+				break;
 			}
-			if (matched == null)
-				continue;
-			ResolveInfo info = new ResolveInfo();
-			info.activityInfo = new ActivityInfo();
-			info.activityInfo.name = entry;
-			info.activityInfo.packageName = PACKAGE;
-			info.activityInfo.exported = true;
-			info.activityInfo.applicationInfo = new ApplicationInfo();
-			info.activityInfo.applicationInfo.packageName = PACKAGE;
-			info.filter = withFilter ? matched : null;
-			info.priority = 0;
-			info.isDefault = true;
-			info.match = best;
-			infos.add(info);
 		}
 		return infos;
 	}
 
-	/**
-	 * Starts the host entry name, one query answered for the intent, on the app's main thread: now
-	 * when called there, else posted.
-	 */
-	public static void start(Context context, ATLLoadedApp app, String name, Intent intent) {
-		Runnable open = () -> {
-			if (BROWSER.equals(name))
-				nativeOpenUri(app.native_app, intent.getData().toString());
-			else if (VIEWER.equals(name))
-				openFile(context, app, intent);
-			else
-				share(context, app, intent);
-		};
-		if (Looper.myLooper() == context.getMainLooper())
-			open.run();
-		else
-			new Handler(context.getMainLooper()).post(open);
+	/** Whether the host stands for Android's own chooser, which apps' activities don't come before. */
+	public static boolean hostFirst(String action) {
+		return Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action) || Intent.ACTION_OPEN_DOCUMENT.equals(action) ||
+		       Intent.ACTION_CREATE_DOCUMENT.equals(action) || Intent.ACTION_GET_CONTENT.equals(action) || Intent.ACTION_OPEN_DOCUMENT_TREE.equals(action);
 	}
 
-	private static final class Pick {
-		final ATLLoadedApp app;
-		Activity caller; // null: nobody takes the result
-		final int requestCode;
-		final int modes; // the result's FLAG_GRANT_* flags
-		final String[] mimes;
-		final Consumer<String> done; // instead of a caller: the first path, null when cancelled
-
-		Pick(ATLLoadedApp app, Activity caller, int requestCode, int modes, String[] mimes, Consumer<String> done) {
-			this.app = app;
-			this.caller = caller;
-			this.requestCode = requestCode;
-			this.modes = modes;
-			this.mimes = mimes;
-			this.done = done;
-		}
-	}
-
-	/**
-	 * Starts the host's picker for an intent resolution gave atl.picker, on the app's main thread; the
-	 * result reaches caller (null: nobody) as DocumentsUI's, posted.
-	 */
-	public static void pick(Context context, ATLLoadedApp app, Intent intent, Activity caller, int requestCode) {
-		String action = intent.getAction();
-		if (Intent.ACTION_OPEN_DOCUMENT_TREE.equals(action)) {
-			Slog.w(TAG, "a folder pick answers RESULT_CANCELED until ATL-103 (a tree URI needs a DocumentsProvider): " + intent);
-			if (caller != null)
-				new Handler(context.getMainLooper()).post(() -> caller.dispatchActivityResult(requestCode, Activity.RESULT_CANCELED, null));
-			return;
-		}
-		/* Copyright (C) 2013 The Android Open Source Project: DocumentsUI's State.initAcceptMimes,
-		 * PickActivity.includeState's default type and ActionHandler.onPickFinished's flags */
-		String[] extra = intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES);
-		List<String> accept = new ArrayList<>();
-		// null also for an extra of another type; DocumentsUI fails on it and on null types in its own process
-		for (String mime : extra != null ? extra : new String[] {intent.getType() == null ? "*/*" : intent.getType()}) {
-			if (mime != null)
-				accept.add(mime);
-		}
-		String[] mimes = accept.toArray(new String[0]);
-		int modes = Intent.ACTION_GET_CONTENT.equals(action) ? Intent.FLAG_GRANT_READ_URI_PERMISSION
-		                                                     : Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION;
-		boolean create = Intent.ACTION_CREATE_DOCUMENT.equals(action);
-		String title = intent.getStringExtra(Intent.EXTRA_TITLE);
-		String name = !create ? null : title != null && !title.isEmpty() ? title : "untitled";
-		boolean multiple = !create && intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false);
-		Pick pick = new Pick(app, caller, requestCode, caller != null ? modes : 0, mimes, null);
-		onMain(context.getMainLooper(), () -> ask(pick, create ? PICK_CREATE : PICK_OPEN, name, multiple));
-	}
-
-	/**
-	 * One existing file from the host's picker, for ATL's own providers: done gets its path, null when
-	 * cancelled, on the app's main thread.
-	 */
-	public static void pickFile(ATLLoadedApp app, Looper mainLooper, Consumer<String> done) {
-		Pick pick = new Pick(app, null, 0, Intent.FLAG_GRANT_READ_URI_PERMISSION, new String[] {"*/*"}, done);
-		onMain(mainLooper, () -> ask(pick, PICK_OPEN, null, false));
-	}
-
-	private static void onMain(Looper mainLooper, Runnable run) {
-		if (Looper.myLooper() == mainLooper)
+	private static void onMain(Context context, Runnable run) {
+		Looper main = context.getMainLooper();
+		if (Looper.myLooper() == main)
 			run.run();
 		else
-			new Handler(mainLooper).post(run);
+			new Handler(main).post(run);
 	}
 
-	private static void ask(Pick pick, int kind, String name, boolean multiple) {
-		long request = last_request.incrementAndGet();
-		synchronized (picks) {
-			picks.put(request, pick);
+	/** Starts the entry that query gave for the intent; the picker's is pick. */
+	public static void start(Context context, ATLLoadedApp app, String entry, Intent intent) {
+		Intent started = new Intent(intent); // the app may change its own after the call
+		onMain(context, () -> {
+			if (entry.equals(BROWSER))
+				nativeOpenUri(ATLLoadedAppManager.nativeApp(app), link(started));
+			else if (entry.equals(VIEWER))
+				view(context, app, started);
+			else
+				share(context, app, started);
+		});
+	}
+
+	private static void addField(StringBuilder uri, String name, String value) {
+		if (value == null || value.isEmpty())
+			return;
+		int query = uri.indexOf("?");
+		if (query >= 0 && uri.substring(query).toLowerCase(Locale.ROOT).matches("(?s).*[?&]" + name + "=.*"))
+			return; // the link's own field stays
+		uri.append(query < 0 ? '?' : '&').append(name).append('=').append(Uri.encode(value));
+	}
+
+	private static String addresses(Intent intent, String extra) {
+		String[] addresses = intent.getStringArrayExtra(extra);
+		if (addresses == null)
+			return null;
+		StringBuilder list = new StringBuilder();
+		for (String address : addresses)
+			if (address != null)
+				list.append(list.length() > 0 ? "," : "").append(address);
+		return list.toString();
+	}
+
+	// Android's mail and message apps read these extras; the host's apps get the link only
+	private static String link(Intent intent) {
+		StringBuilder uri = new StringBuilder(intent.getDataString());
+		if (!Intent.ACTION_SENDTO.equals(intent.getAction()))
+			return uri.toString();
+		CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+		String body = text != null ? text.toString() : null;
+		String scheme = intent.getScheme().toLowerCase(Locale.ROOT);
+		if (scheme.equals("mailto")) {
+			CharSequence subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT);
+			addField(uri, "to", addresses(intent, Intent.EXTRA_EMAIL));
+			addField(uri, "cc", addresses(intent, Intent.EXTRA_CC));
+			addField(uri, "bcc", addresses(intent, Intent.EXTRA_BCC));
+			addField(uri, "subject", subject != null ? subject.toString() : null);
+			addField(uri, "body", body);
+		} else if (scheme.equals("sms")) {
+			String sms_body = intent.getStringExtra("sms_body");
+			addField(uri, "body", sms_body != null ? sms_body : body);
 		}
-		if (!nativePick(pick.app.native_app, request, kind, pick.mimes, name, multiple, pick.modes)) {
-			synchronized (picks) {
-				picks.remove(request);
+		return uri.toString();
+	}
+
+	// one URI's file for the host
+	private static final class HostFile {
+		String path; // null until the stream is copied
+		String name;
+		String mime;
+		AssetFileDescriptor stream; // a stream to copy; null for a file
+	}
+
+	private static String wholeType(String type) {
+		return type != null && !type.contains("*") ? type : null;
+	}
+
+	private static String displayName(ContentResolver resolver, Uri uri) {
+		String name = null;
+		try (Cursor cursor = resolver.query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+			int column = cursor != null ? cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME) : -1;
+			if (column >= 0 && cursor.moveToFirst())
+				name = cursor.getString(column);
+		} catch (RuntimeException e) {
+			Log.w(TAG, "no display name for " + uri, e);
+		}
+		if (name == null)
+			name = uri.getLastPathSegment();
+		name = name != null ? new File(name).getName() : ""; // a provider's name is no path
+		return name.isEmpty() || name.equals(".") || name.equals("..") ? "file" : name;
+	}
+
+	/** Null, logged, for a URI that can't be opened. */
+	private static HostFile hostFile(Context context, Uri uri, String type) {
+		HostFile file = new HostFile();
+		file.mime = type;
+		if (ContentResolver.SCHEME_FILE.equals(uri.getScheme())) {
+			file.path = uri.getPath();
+			if (file.path == null || !new File(file.path).isFile() || !new File(file.path).canRead()) {
+				Log.w(TAG, "can't open " + uri);
+				return null;
 			}
-			if (pick.done != null)
-				pick.done.accept(null);
+			file.name = new File(file.path).getName();
+			return file;
+		}
+		ContentResolver resolver = context.getContentResolver();
+		try {
+			AssetFileDescriptor stream = resolver.openAssetFileDescriptor(uri, "r");
+			if (stream == null)
+				throw new FileNotFoundException("the provider gave nothing");
+			long length = stream.getDeclaredLength();
+			boolean whole = stream.getStartOffset() == 0 &&
+			                (length == AssetFileDescriptor.UNKNOWN_LENGTH || length == stream.getParcelFileDescriptor().getStatSize());
+			file.path = whole ? nativeFdPath(stream.getParcelFileDescriptor().getFd()) : null;
+			if (file.path != null)
+				stream.close();
+			else
+				file.stream = stream;
+			file.name = displayName(resolver, uri);
+			return file;
+		} catch (IOException | RuntimeException e) {
+			Log.w(TAG, "can't open " + uri, e);
+			return null;
 		}
 	}
 
-	/** The app's picks end with it: no result reaches their callers, a waiting pickFile gets null. */
-	public static void appEnded(ATLLoadedApp app) {
-		List<Pick> ended = new ArrayList<>();
-		synchronized (picks) {
-			for (Iterator<Pick> it = picks.values().iterator(); it.hasNext();) {
-				Pick pick = it.next();
-				if (pick.app == app) {
-					ended.add(pick);
-					it.remove();
+	private static void deleteTree(File file) {
+		File[] files = file.listFiles();
+		if (files != null)
+			for (File child : files)
+				deleteTree(child);
+		file.delete();
+	}
+
+	// a directory of its own for each open and share: the host may still hold an earlier one's file of that name
+	private static File copyDirectory(Context context, ATLLoadedApp app) throws IOException {
+		File root = new File(context.getCacheDir(), "atl-shell");
+		int number;
+		synchronized (copies) {
+			if (!copies.containsKey(app))
+				deleteTree(root); // an earlier run's
+			number = copies.merge(app, 1, Integer::sum);
+		}
+		File directory = new File(root, Integer.toString(number));
+		if (!directory.mkdirs())
+			throw new IOException("can't make " + directory);
+		return directory;
+	}
+
+	private static void copy(HostFile file, File directory) throws IOException {
+		File target = new File(directory, file.name);
+		int dot = file.name.lastIndexOf('.');
+		String stem = dot > 0 ? file.name.substring(0, dot) : file.name, extension = dot > 0 ? file.name.substring(dot) : "";
+		for (int i = 1; !target.createNewFile(); i++)
+			target = new File(directory, stem + " (" + i + ")" + extension);
+		try (InputStream in = file.stream.createInputStream(); OutputStream out = new FileOutputStream(target)) {
+			byte[] buffer = new byte[64 * 1024];
+			for (int n; (n = in.read(buffer)) > 0;)
+				out.write(buffer, 0, n);
+		}
+		file.path = target.getPath();
+		file.name = target.getName();
+	}
+
+	/**
+	 * Runs then on the app's main thread, at once when no file is a stream. The streams are copied on
+	 * another thread: the app may write them from its main thread.
+	 */
+	private static void withPaths(Context context, ATLLoadedApp app, List<HostFile> files, Runnable then) {
+		boolean streams = false;
+		for (HostFile file : files)
+			streams |= file.stream != null;
+		if (!streams) {
+			then.run();
+			return;
+		}
+		Handler main = new Handler(context.getMainLooper());
+		new Thread(() -> {
+			File directory = null;
+			for (Iterator<HostFile> i = files.iterator(); i.hasNext();) {
+				HostFile file = i.next();
+				if (file.stream == null)
+					continue;
+				try (AssetFileDescriptor stream = file.stream) {
+					if (directory == null)
+						directory = copyDirectory(context, app);
+					copy(file, directory);
+				} catch (IOException | RuntimeException e) {
+					Log.w(TAG, "can't copy " + file.name, e);
+					i.remove();
 				}
 			}
-		}
-		for (Pick pick : ended) {
-			if (pick.done != null)
-				pick.done.accept(null);
-		}
+			main.post(then);
+		}, "atl-shell copy").start();
 	}
 
-	/** A recreated activity answers the picks its old instance waits for. */
-	public static void recreated(Activity old, Activity now) {
-		synchronized (picks) {
-			for (Pick pick : picks.values()) {
-				if (pick.caller == old)
-					pick.caller = now;
+	private static void view(Context context, ATLLoadedApp app, Intent intent) {
+		HostFile file = hostFile(context, intent.getData(), wholeType(intent.resolveType(context.getContentResolver())));
+		if (file == null)
+			return;
+		List<HostFile> files = new ArrayList<>(Collections.singletonList(file));
+		withPaths(context, app, files, () -> {
+			if (!files.isEmpty())
+				nativeOpenFile(ATLLoadedAppManager.nativeApp(app), file.path, file.mime);
+		});
+	}
+
+	// SEND_MULTIPLE's extras are lists, SEND's are not; an app may send either
+	private static List<?> extras(Intent intent, String name) {
+		Object extra = intent.getExtras() != null ? intent.getExtras().get(name) : null;
+		return extra instanceof List ? (List<?>)extra : Collections.singletonList(extra);
+	}
+
+	private static void share(Context context, ATLLoadedApp app, Intent intent) {
+		ContentResolver resolver = context.getContentResolver();
+		List<HostFile> files = new ArrayList<>();
+		for (Object stream : extras(intent, Intent.EXTRA_STREAM)) {
+			if (!(stream instanceof Uri))
+				continue;
+			Uri uri = (Uri)stream;
+			String type = ContentResolver.SCHEME_CONTENT.equals(uri.getScheme()) ? resolver.getType(uri) : null;
+			HostFile file = hostFile(context, uri, type != null ? type : wholeType(intent.getType()));
+			if (file != null)
+				files.add(file);
+		}
+		StringBuilder text = new StringBuilder();
+		for (Object line : extras(intent, Intent.EXTRA_TEXT))
+			if (line instanceof CharSequence)
+				text.append(text.length() > 0 ? "\n" : "").append(line);
+		CharSequence subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT);
+		withPaths(context, app, files, () -> {
+			if (files.isEmpty() && text.length() == 0)
+				return;
+			String[] paths = new String[files.size()], names = new String[files.size()], mimes = new String[files.size()];
+			for (int i = 0; i < files.size(); i++) {
+				paths[i] = files.get(i).path;
+				names[i] = files.get(i).name;
+				mimes[i] = files.get(i).mime;
 			}
+			nativeShare(ATLLoadedAppManager.nativeApp(app), text.length() > 0 ? text.toString() : null,
+			            subject != null ? subject.toString() : null, paths, names, mimes);
+		});
+	}
+
+	/* Copyright (C) 2013 The Android Open Source Project: State.initAcceptMimes */
+	private static String[] pickTypes(Intent intent) {
+		List<String> types = new ArrayList<>();
+		String[] extra = intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES);
+		if (extra != null)
+			for (String type : extra)
+				if (type != null)
+					types.add(type);
+		if (types.isEmpty())
+			types.add(intent.getType() != null ? intent.getType() : ANY_TYPE);
+		return types.toArray(new String[0]);
+	}
+
+	private static long add(Request request) {
+		synchronized (requests) {
+			requests.put(++last_request, request);
+			return last_request;
 		}
 	}
 
-	// called by native code on the app's main thread, once per request: the grants of the files picked
-	private static void picked(long request, long[] ids, String[] paths) {
-		Pick pick;
-		synchronized (picks) {
-			pick = picks.remove(request);
+	/** Shows the host's picker; caller, null for none, gets the result later. */
+	public static void pick(Context context, ATLLoadedApp app, Intent intent, Activity caller, int requestCode) {
+		Intent asked = new Intent(intent);
+		onMain(context, () -> {
+			String action = asked.getAction();
+			if (Intent.ACTION_OPEN_DOCUMENT_TREE.equals(action)) { // :=general-todo::ATL-103=:
+				Log.w(TAG, "a folder pick answers RESULT_CANCELED until ATL-103");
+				if (caller != null)
+					new Handler(context.getMainLooper()).post(() -> {
+						if (!caller.isDestroyed())
+							caller.dispatchActivityResult(requestCode, Activity.RESULT_CANCELED, null);
+					});
+				return;
+			}
+			boolean create = Intent.ACTION_CREATE_DOCUMENT.equals(action);
+			String title = create ? asked.getStringExtra(Intent.EXTRA_TITLE) : null;
+			Request request = new Request(app);
+			request.caller = caller;
+			request.code = requestCode;
+			request.grant = caller == null ? 0 : Intent.ACTION_GET_CONTENT.equals(action) ? GRANT_READ : GRANT_DOCUMENT;
+			request.types = pickTypes(asked);
+			ask(add(request), request, create ? PICK_CREATE : PICK_OPEN, create && title == null ? "untitled" : title,
+			    !create && asked.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false));
+		});
+	}
+
+	private static void ask(long id, Request request, int kind, String name, boolean multiple) {
+		synchronized (requests) {
+			if (!requests.containsKey(id)) // the app ended
+				return;
 		}
-		if (pick == null)
+		if (!nativePick(ATLLoadedAppManager.nativeApp(request.app), id, kind, request.types, name, multiple, request.grant))
+			fail(id, request);
+	}
+
+	private static void fail(long id, Request request) {
+		synchronized (requests) {
+			if (requests.remove(id) == null)
+				return;
+		}
+		if (request.paths != null)
+			request.paths.accept(null);
+	}
+
+	/** Has the person pick one file of any type; path gets it on the app's main thread, whose looper main is, or null, on any once the app ended. */
+	public static void pickFile(ATLLoadedApp app, Looper main, Consumer<String> path) {
+		Request request = new Request(app);
+		request.grant = GRANT_READ | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+		request.types = new String[] {ANY_TYPE};
+		request.paths = path;
+		long id = add(request);
+		if (!new Handler(main).post(() -> ask(id, request, PICK_OPEN, null, false)))
+			fail(id, request);
+	}
+
+	// called by C on the app's main thread: the grants' ids and paths, none for a cancelled pick
+	private static void picked(long request_id, long[] ids, String[] paths) {
+		Request request;
+		synchronized (requests) {
+			request = requests.remove(request_id);
+		}
+		if (request == null)
 			return;
-		if (pick.done != null) {
-			pick.done.accept(paths.length > 0 ? paths[0] : null);
+		if (request.paths != null) {
+			request.paths.accept(paths.length > 0 ? paths[0] : null);
 			return;
 		}
-		if (pick.caller == null)
+		Activity caller = request.caller;
+		if (caller == null || caller.isDestroyed())
 			return;
-		if (pick.caller.isDestroyed()) {
-			Slog.w(TAG, "a pick's result for " + pick.caller + " dropped: it's destroyed");
-			return;
-		}
 		if (ids.length == 0) {
-			pick.caller.dispatchActivityResult(pick.requestCode, Activity.RESULT_CANCELED, null);
+			caller.dispatchActivityResult(request.code, Activity.RESULT_CANCELED, null);
 			return;
 		}
-		/* Copyright (C) 2016 The Android Open Source Project: DocumentsUI's ActionHandler.onPickFinished */
-		Intent data = new Intent();
+		Intent data = new Intent().addFlags(request.grant);
 		if (ids.length == 1) {
 			data.setData(ATLPickedFiles.uriOf(ids[0], paths[0]));
 		} else {
-			ClipData clip = new ClipData(null, pick.mimes, new ClipData.Item(ATLPickedFiles.uriOf(ids[0], paths[0])));
+			ClipData clip = new ClipData(null, request.types, new ClipData.Item(ATLPickedFiles.uriOf(ids[0], paths[0])));
 			for (int i = 1; i < ids.length; i++)
 				clip.addItem(new ClipData.Item(ATLPickedFiles.uriOf(ids[i], paths[i])));
 			data.setClipData(clip);
 		}
-		data.addFlags(pick.modes);
-		pick.caller.dispatchActivityResult(pick.requestCode, Activity.RESULT_OK, data);
+		caller.dispatchActivityResult(request.code, Activity.RESULT_OK, data);
 	}
 
-	private static void openFile(Context context, ATLLoadedApp app, Intent intent) {
-		String mime = intent.resolveType(context);
-		hostFiles(context, Collections.singletonList(intent.getData()), files -> {
-			if (!files.isEmpty())
-				nativeOpenFile(app.native_app, files.get(0).path, mime);
-		});
-	}
-
-	private static void share(Context context, ATLLoadedApp app, Intent intent) {
-		List<Uri> streams = new ArrayList<>();
-		if (Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())) {
-			ArrayList<Parcelable> list = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
-			for (int i = 0; list != null && i < list.size(); i++) {
-				if (list.get(i) instanceof Uri)
-					streams.add((Uri)list.get(i));
-			}
-		} else if (intent.getParcelableExtra(Intent.EXTRA_STREAM) instanceof Uri) {
-			streams.add((Uri)intent.getParcelableExtra(Intent.EXTRA_STREAM));
+	/** The old instance's results go to now, the one that replaces it. */
+	public static void recreated(Activity old, Activity now) {
+		synchronized (requests) {
+			for (Request request : requests.values())
+				if (request.caller == old)
+					request.caller = now;
 		}
-		CharSequence text = text(intent);
-		CharSequence subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT);
-		String type = intent.resolveType(context);
-		hostFiles(context, streams, files -> {
-			if (text == null && files.isEmpty()) {
-				Slog.w(TAG, "nothing to share in " + intent);
-				return;
-			}
-			String[] paths = new String[files.size()], names = new String[files.size()], mimes = new String[files.size()];
-			for (int i = 0; i < files.size(); i++) {
-				HostFile file = files.get(i);
-				paths[i] = file.path;
-				names[i] = file.name;
-				mimes[i] = mimeOf(context, file.uri, type);
-			}
-			nativeShare(app.native_app, text != null ? text.toString() : null, subject != null ? subject.toString() : null, paths, names, mimes);
-		});
+		ATLInstallerUi.recreated(old, now);
 	}
 
-	// SEND_MULTIPLE's EXTRA_TEXT may be a list, a text per item
-	private static CharSequence text(Intent intent) {
-		Bundle extras = intent.getExtras();
-		Object text = extras != null ? extras.get(Intent.EXTRA_TEXT) : null;
-		if (!(text instanceof List))
-			return text instanceof CharSequence ? (CharSequence)text : null;
-		List<CharSequence> texts = new ArrayList<>();
-		for (Object item : (List<?>)text) {
-			if (item instanceof CharSequence)
-				texts.add((CharSequence)item);
-		}
-		return texts.isEmpty() ? null : String.join("\n", texts);
-	}
-
-	private static String mimeOf(Context context, Uri uri, String type) {
-		String mime = ContentResolver.SCHEME_CONTENT.equals(uri.getScheme()) ? context.getContentResolver().getType(uri) : null;
-		return mime != null ? mime : type != null && !type.contains("*") ? type : null;
-	}
-
-	private static final class HostFile {
-		final Uri uri;
-		final String path;
-		final String name;
-
-		HostFile(Uri uri, String path, String name) {
-			this.uri = uri;
-			this.path = path;
-			this.name = name;
-		}
-	}
-
-	/* The host's files for uris, in their order, without those that don't open. Called on the main
-	 * thread; done runs there. */
-	private static void hostFiles(Context context, List<Uri> uris, Consumer<List<HostFile>> done) {
-		HostFile[] files = new HostFile[uris.size()];
-		ParcelFileDescriptor[] piped = new ParcelFileDescriptor[uris.size()];
-		String[] copyNames = new String[uris.size()];
-		Set<String> taken = new HashSet<>();
-		boolean copies = false;
-		for (int i = 0; i < files.length; i++) {
-			Uri uri = uris.get(i);
-			if (ContentResolver.SCHEME_FILE.equals(uri.getScheme())) {
-				File file = uri.getPath() != null ? new File(uri.getPath()) : null;
-				if (file != null && file.isFile() && file.canRead())
-					files[i] = new HostFile(uri, file.getPath(), fileName(file.getName()));
-				else
-					Slog.w(TAG, "can't open " + uri + " for the host: no readable file");
-				continue;
-			}
-			ParcelFileDescriptor fd;
-			try {
-				fd = context.getContentResolver().openFileDescriptor(uri, "r");
-			} catch (IOException | RuntimeException e) {
-				Slog.w(TAG, "can't open " + uri + " for the host: " + e);
-				continue;
-			}
-			if (fd == null) {
-				Slog.w(TAG, "no file for " + uri);
-				continue;
-			}
-			String path = nativeFdPath(fd.getFd());
-			if (path != null) {
-				files[i] = new HostFile(uri, path, displayName(context, uri));
-				close(fd);
-				continue;
-			}
-			piped[i] = fd;
-			copyNames[i] = unique(displayName(context, uri), taken);
-			copies = true;
-		}
-		if (!copies) {
-			done.accept(present(files));
-			return;
-		}
-		// a provider may write its pipe from the main thread: the copies run off it
-		new Thread(() -> {
-			for (int i = 0; i < files.length; i++) {
-				if (piped[i] == null)
+	/** No answer comes to the app any more: pickFile's callers get null, here since the main thread may be gone. */
+	public static void appEnded(ATLLoadedApp app) {
+		List<Request> dropped = new ArrayList<>();
+		synchronized (requests) {
+			for (Iterator<Request> i = requests.values().iterator(); i.hasNext();) {
+				Request request = i.next();
+				if (request.app != app)
 					continue;
-				try {
-					files[i] = new HostFile(uris.get(i), copy(context, piped[i], copyNames[i]), copyNames[i]);
-				} catch (IOException | RuntimeException e) {
-					Slog.w(TAG, "can't copy " + uris.get(i) + " for the host", e);
-				} finally {
-					close(piped[i]);
-				}
+				i.remove();
+				dropped.add(request);
 			}
-			new Handler(context.getMainLooper()).post(() -> done.accept(present(files)));
-		}, "ATLShell copy").start();
-	}
-
-	private static List<HostFile> present(HostFile[] files) {
-		List<HostFile> present = new ArrayList<>();
-		for (HostFile file : files) {
-			if (file != null)
-				present.add(file);
 		}
-		return present;
-	}
-
-	// a name no earlier copy of the same call took: "a (1).txt" after "a.txt"
-	private static String unique(String name, Set<String> taken) {
-		int dot = name.lastIndexOf('.');
-		String base = dot > 0 ? name.substring(0, dot) : name, extension = dot > 0 ? name.substring(dot) : "";
-		String unique = name;
-		for (int n = 1; !taken.add(unique); n++)
-			unique = base + " (" + n + ")" + extension;
-		return unique;
-	}
-
-	private static void close(ParcelFileDescriptor fd) {
-		try {
-			fd.close();
-		} catch (IOException e) {
-			Slog.w(TAG, "close", e);
+		synchronized (copies) {
+			copies.remove(app);
 		}
-	}
-
-	// the file's name for a copy: the provider's display name, else the URI's last segment
-	private static String displayName(Context context, Uri uri) {
-		String name = null;
-		try (Cursor cursor = context.getContentResolver().query(uri, new String[] {DISPLAY_NAME}, null, null, null)) {
-			if (cursor != null && cursor.moveToFirst())
-				name = cursor.getString(0);
-		} catch (RuntimeException e) {
-			Slog.w(TAG, "no display name for " + uri, e);
-		}
-		if (name == null)
-			name = uri.getLastPathSegment();
-		return fileName(name != null ? new File(name).getName() : "");
-	}
-
-	private static String fileName(String name) {
-		return name.isEmpty() || name.equals("..") ? "file" : name;
-	}
-
-	/* A stream with no file behind it (a pipe) goes to cache/atl-shell/<name> for the host to read.
-	 * The rename keeps a copy the host still reads whole when the name is opened again. */
-	private static String copy(Context context, ParcelFileDescriptor fd, String name) throws IOException {
-		File dir = new File(context.getCacheDir(), "atl-shell");
-		if (!dir.isDirectory() && !dir.mkdirs())
-			throw new IOException("can't make " + dir);
-		File part = File.createTempFile("copy", null, dir);
-		try (InputStream in = new FileInputStream(fd.getFileDescriptor()); OutputStream out = new FileOutputStream(part)) {
-			byte[] buffer = new byte[8192];
-			for (int n; (n = in.read(buffer)) > 0;)
-				out.write(buffer, 0, n);
-		}
-		File file = new File(dir, name);
-		if (!part.renameTo(file)) {
-			part.delete();
-			throw new IOException("can't move the copy to " + file);
-		}
-		return file.getPath();
+		ATLInstallerUi.appEnded(app);
+		for (Request request : dropped)
+			if (request.paths != null)
+				request.paths.accept(null);
 	}
 }

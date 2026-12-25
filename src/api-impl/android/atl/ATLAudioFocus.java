@@ -1,487 +1,378 @@
 /*
- * Portions Copyright (C) 2013, 2017 The Android Open Source Project, from
- * services/core/java/com/android/server/audio/MediaFocusControl.java, FocusRequester.java and
- * PlaybackActivityMonitor.java at android-security-10.0.0_r75, Apache License 2.0; see
- * doc/AOSP.md. The rest is ATL's.
+ * SPDX-License-Identifier: MIT
+ *
+ * Portions Copyright (C) 2013 The Android Open Source Project, from
+ * services/core/java/com/android/server/audio/FocusRequester.java, MediaFocusControl.java and
+ * PlaybackActivityMonitor.java at
+ * android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md.
  */
-
 package android.atl;
 
-import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.AudioManager.OnAudioFocusChangeListener;
 import android.media.AudioTrack;
 import android.media.MediaPlayer;
 import android.media.SoundPool;
+import android.os.Build;
 import android.os.Handler;
 import android.util.Log;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Stack;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
- * @hide AOSP's MediaFocusControl for every app of the VM, entries keyed by (app, listener). A
- * host interruption is a locked owner of no app (AOSP's in-call one) that a request first asks to
- * give way; its end with shouldResume lets the top regain, without it every holder gets LOSS. The
- * topmost app entry sets the session's policy, a recording AudioRecord of any app its recording.
+ * Audio focus among the VM's apps and the host, whose interruption holds it as a phone call does.
+ * The system server's focus stack, with an app and its listener as the client. The media slot hears
+ * the policy of the topmost app's gain.
  */
 public final class ATLAudioFocus {
-	private static final String TAG = "MediaFocusControl";
-	/* Copyright (C) 2013 The Android Open Source Project */
+	private static final String TAG = "ATLAudioFocus";
 	private static final int MAX_STACK_SIZE = 100;
-	// MediaFocusControl's DUCKING_IN_APP_SDK_LEVEL, Build.VERSION_CODES.N_MR1
-	private static final int DUCKING_IN_APP_SDK_LEVEL = 25;
-	// PlaybackActivityMonitor's DUCK_VSHAPE end volume, taken at once
 	private static final float DUCK_FACTOR = 0.2f;
-	// media_focus.h's host events
+
+	// media_focus.h
 	private static final int HOST_BEGAN = 1;
 	private static final int HOST_RESUME = 2;
 	private static final int HOST_GAIN_SHIFT = 4;
-	// media.h's enum media_session_policy
+	// media.h: enum media_session_policy, enum media_session_take
 	private static final int SESSION_MIX = 0;
 	private static final int SESSION_TAKE = 1;
 	private static final int SESSION_DUCK = 2;
-	private static final int SESSION_UNSENT = -1;
-	// media.h's enum media_session_take
-	private static final int TAKE_TAKEN = 1;
-	private static final int TAKE_NONE = 2;
+	private static final int TAKEN = 1;
 
-	// under ATLAudioFocus.class, as the rest
-	private static final Stack<Requester> stack = new Stack<>();
-	private static Requester host; // the host's interruption while it lasts
-	private static final List<Client> registered = new ArrayList<>(); // AudioManager's listener map
-	private static final List<ATLLoadedApp> joined = new ArrayList<>();
-	private static final List<Recording> recordings = new ArrayList<>();
-	private static final List<ATLLoadedApp> ended = new ArrayList<>(); // their threads left behind record and take focus no more
-	private static int session = SESSION_MIX;
+	private static final Object lock = new Object(); // no app code runs under it
+	private static final List<Entry> stack = new ArrayList<>(); // the last is the top
+	private static final List<Client> clients = new ArrayList<>(); // with an entry or a call on its way
+	private static final Map<Object, ATLLoadedApp> recorders = new IdentityHashMap<>();
+	private static final Set<ATLLoadedApp> ducked = Collections.newSetFromMap(new WeakHashMap<>());
+	private static final Set<ATLLoadedApp> ended = Collections.newSetFromMap(new WeakHashMap<>());
+	private static int session_policy = SESSION_MIX;
 	private static boolean session_recording;
+	private static boolean session_lost; // the slot needs the session again, also an unchanged one
 
 	private ATLAudioFocus() {}
 
-	private static native void nativeJoin(long app);
-	private static native int[] nativeTakeHostEvents();
-	private static native void nativeSession(int policy, boolean recording);
-	private static native int nativeTakeOver(int policy, boolean recording);
-	private static native void nativeDuck(long app, float factor);
-
 	private static final class Client {
-		final ATLLoadedApp app; // null: the host
+		final ATLLoadedApp app;
 		final OnAudioFocusChangeListener listener;
+		Handler handler;
+		int waiting; // posted calls that haven't run
 
 		Client(ATLLoadedApp app, OnAudioFocusChangeListener listener) {
 			this.app = app;
 			this.listener = listener;
 		}
 
-		boolean same(Client other) {
-			return app == other.app && listener == other.listener;
+		void dispatch(int change) {
+			if (listener == null || handler == null)
+				return;
+			if (handler.post(() -> run(change)))
+				waiting++;
+		}
+
+		private void run(int change) {
+			synchronized (lock) {
+				if (!clients.contains(this))
+					return; // abandoned, or its app ended
+				waiting--;
+				dropUnused(this);
+			}
+			listener.onAudioFocusChange(change);
 		}
 	}
 
-	private static final class Recording {
-		final ATLLoadedApp app;
-		final Object recorder;
-
-		Recording(ATLLoadedApp app, Object recorder) {
-			this.app = app;
-			this.recorder = recorder;
-		}
-	}
-
-	/* Copyright (C) 2013 The Android Open Source Project: FocusRequester */
-	private static final class Requester {
-		final Client client;
-		final Handler handler; // where the listener hears; null when it has none
+	private static final class Entry {
+		final Client client; // null: the host
 		final int gain;
-		final int flags;
+		final boolean pauses_when_ducked;
+		final boolean delay_ok;
 		final int sdk;
-		final AudioAttributes attributes;
-		int lossReceived = AudioManager.AUDIOFOCUS_NONE;
-		boolean lossWasNotified = true;
+		int loss_received = AudioManager.AUDIOFOCUS_NONE;
+		boolean loss_notified = true;
 
-		Requester(Client client, Handler handler, int gain, int flags, int sdk, AudioAttributes attributes) {
+		Entry(Client client, int gain, boolean pauses_when_ducked, boolean delay_ok, int sdk) {
 			this.client = client;
-			this.handler = handler;
 			this.gain = gain;
-			this.flags = flags;
+			this.pauses_when_ducked = pauses_when_ducked;
+			this.delay_ok = delay_ok;
 			this.sdk = sdk;
-			this.attributes = attributes;
 		}
 
-		boolean isLocked() {
-			return client.app == null;
-		}
-
-		private int focusLossForGainRequest(int gainRequest) {
-			switch (gainRequest) {
+		/* Copyright (C) 2013 The Android Open Source Project: focusLossForGainRequest */
+		private int lossFor(int winner_gain) {
+			switch (winner_gain) {
 				case AudioManager.AUDIOFOCUS_GAIN:
-					switch (lossReceived) {
-						case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
-						case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
-						case AudioManager.AUDIOFOCUS_LOSS:
-						case AudioManager.AUDIOFOCUS_NONE:
-							return AudioManager.AUDIOFOCUS_LOSS;
-					}
+					return AudioManager.AUDIOFOCUS_LOSS;
 				case AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE:
 				case AudioManager.AUDIOFOCUS_GAIN_TRANSIENT:
-					switch (lossReceived) {
-						case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
-						case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
-						case AudioManager.AUDIOFOCUS_NONE:
-							return AudioManager.AUDIOFOCUS_LOSS_TRANSIENT;
-						case AudioManager.AUDIOFOCUS_LOSS:
-							return AudioManager.AUDIOFOCUS_LOSS;
-					}
+					return loss_received == AudioManager.AUDIOFOCUS_LOSS ? AudioManager.AUDIOFOCUS_LOSS : AudioManager.AUDIOFOCUS_LOSS_TRANSIENT;
 				case AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK:
-					switch (lossReceived) {
-						case AudioManager.AUDIOFOCUS_NONE:
-						case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
-							return AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK;
-						case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
-							return AudioManager.AUDIOFOCUS_LOSS_TRANSIENT;
-						case AudioManager.AUDIOFOCUS_LOSS:
-							return AudioManager.AUDIOFOCUS_LOSS;
-					}
+					return loss_received == AudioManager.AUDIOFOCUS_NONE ? AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK : loss_received;
 				default:
-					Log.e(TAG, "focusLossForGainRequest() for invalid focus request " + gainRequest);
-					return AudioManager.AUDIOFOCUS_NONE;
+					throw new IllegalArgumentException("invalid focus gain " + winner_gain);
 			}
 		}
 
-		// true: a definitive loss
-		boolean handleFocusLossFromGain(int focusGain, Requester winner) {
-			final int focusLoss = focusLossForGainRequest(focusGain);
-			handleFocusLoss(focusLoss, winner);
-			return focusLoss == AudioManager.AUDIOFOCUS_LOSS;
-		}
-
-		void handleFocusGain(int focusGain) {
-			lossReceived = AudioManager.AUDIOFOCUS_NONE;
-			if (lossWasNotified)
-				dispatch(this, focusGain);
-			unduckPlayers(this);
-		}
-
-		void handleFocusGainFromRequest(int focusRequestResult) {
-			if (focusRequestResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
-				unduckPlayers(this);
-		}
-
-		void handleFocusLoss(int focusLoss, Requester winner) {
-			if (focusLoss == lossReceived)
+		/* Copyright (C) 2013 The Android Open Source Project: handleFocusLoss */
+		void lose(int loss, Entry winner) {
+			if (loss == loss_received)
 				return;
-			lossReceived = focusLoss;
-			lossWasNotified = false;
-			boolean handled = false;
-			if (focusLoss == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK && winner != null && winner.client.app != client.app) {
-				if ((flags & AudioManager.AUDIOFOCUS_FLAG_PAUSES_ON_DUCKABLE_LOSS) != 0) {
-					Log.v(TAG, "not ducking " + client.app + " - flags");
-				} else if (sdk <= DUCKING_IN_APP_SDK_LEVEL) {
-					Log.v(TAG, "not ducking " + client.app + " - old SDK");
-				} else {
-					handled = duckPlayers(this);
-				}
-			}
-			if (handled)
-				return; // with lossWasNotified false
-			lossWasNotified = true;
-			dispatch(this, lossReceived);
+			loss_received = loss;
+			loss_notified = false;
+			if (loss == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK && (winner.client == null || winner.client.app != client.app)
+			    && !pauses_when_ducked && sdk > Build.VERSION_CODES.N_MR1 && duck(client.app))
+				return;
+			loss_notified = true;
+			client.dispatch(loss);
+		}
+
+		/* Copyright (C) 2013 The Android Open Source Project: handleFocusGain */
+		void regain() {
+			loss_received = AudioManager.AUDIOFOCUS_NONE;
+			if (loss_notified)
+				client.dispatch(AudioManager.AUDIOFOCUS_GAIN);
+			unduck(client.app);
 		}
 	}
 
-	// AudioManager's dispatch: on the listener's Handler, while its client is registered
-	private static void dispatch(Requester requester, int focusChange) {
-		final OnAudioFocusChangeListener listener = requester.client.listener;
-		if (listener == null || requester.handler == null)
-			return;
-		final Client client = requester.client;
-		requester.handler.post(() -> {
-			synchronized (ATLAudioFocus.class) {
-				if (find(client) == null)
-					return;
-			}
-			Log.d("AudioManager", "dispatching onAudioFocusChange(" + focusChange + ") to " + listener);
-			listener.onAudioFocusChange(focusChange);
-		});
-	}
-
-	private static Client find(Client client) {
-		for (Client c : registered) {
-			if (c.same(client))
-				return c;
-		}
-		return null;
-	}
-
-	/* Copyright (C) 2017 The Android Open Source Project: PlaybackActivityMonitor.duckPlayers's
-	 * refusals, for the app's players: one speaking, or a SoundPool, can't be ducked */
-	private static boolean duckPlayers(Requester loser) {
-		ATLLoadedApp app = loser.client.app;
+	// false: its sound can't be ducked for it
+	private static boolean duck(ATLLoadedApp app) {
 		if (AudioTrack.atlPlaysSpeech(app) || MediaPlayer.atlPlaysSpeech(app) || SoundPool.atlStarted(app))
 			return false;
+		ducked.add(app);
 		nativeDuck(app.native_app, DUCK_FACTOR);
 		return true;
 	}
 
-	private static void unduckPlayers(Requester requester) {
-		if (requester.client.app != null)
-			nativeDuck(requester.client.app.native_app, 1);
+	private static void unduck(ATLLoadedApp app) {
+		if (ducked.remove(app))
+			nativeDuck(app.native_app, 1);
 	}
 
-	/* Copyright (C) 2013 The Android Open Source Project */
-	private static void notifyTopOfAudioFocusStack() {
-		if (!stack.empty() && canReassignAudioFocus())
-			stack.peek().handleFocusGain(AudioManager.AUDIOFOCUS_GAIN);
-	}
-
-	/* Copyright (C) 2013 The Android Open Source Project */
-	private static void propagateFocusLossFromGain(int focusGain, Requester winner) {
-		List<Requester> losers = new ArrayList<>();
-		for (Requester loser : stack) {
-			if (loser.handleFocusLossFromGain(focusGain, winner))
-				losers.add(loser);
+	private static Client clientOf(ATLLoadedApp app, OnAudioFocusChangeListener listener) {
+		for (Client client : clients) {
+			if (client.app == app && client.listener == listener)
+				return client;
 		}
-		for (Requester loser : losers)
-			removeFocusStackEntry(loser.client, false);
+		return null;
 	}
 
-	/* Copyright (C) 2013 The Android Open Source Project */
-	private static void removeFocusStackEntry(Client client, boolean signal) {
-		if (!stack.empty() && stack.peek().client.same(client)) {
-			stack.pop();
-			if (signal)
-				notifyTopOfAudioFocusStack();
-		} else {
-			for (Iterator<Requester> it = stack.iterator(); it.hasNext();) {
-				if (it.next().client.same(client))
-					it.remove();
+	private static void dropUnused(Client client) {
+		if (client.waiting > 0)
+			return;
+		for (Entry entry : stack) {
+			if (entry.client == client)
+				return;
+		}
+		clients.remove(client);
+	}
+
+	private static Entry top() {
+		return stack.isEmpty() ? null : stack.get(stack.size() - 1);
+	}
+
+	private static boolean hostHolds() {
+		Entry top = top();
+		return top != null && top.client == null;
+	}
+
+	private static void topRegains() {
+		if (!stack.isEmpty() && !hostHolds())
+			top().regain();
+	}
+
+	/* Copyright (C) 2013 The Android Open Source Project: propagateFocusLossFromGain_syncAf */
+	private static void pushOver(Entry winner) {
+		for (Iterator<Entry> entries = stack.iterator(); entries.hasNext();) {
+			Entry loser = entries.next();
+			int loss = loser.lossFor(winner.gain);
+			loser.lose(loss, winner);
+			if (loss == AudioManager.AUDIOFOCUS_LOSS) {
+				entries.remove();
+				dropUnused(loser.client);
 			}
 		}
+		stack.add(winner);
 	}
 
-	/* Copyright (C) 2013 The Android Open Source Project */
-	private static boolean canReassignAudioFocus() {
-		return stack.isEmpty() || !stack.peek().isLocked();
+	private static void removeEntriesOf(Client client) {
+		stack.removeIf(entry -> entry.client != null && entry.client == client);
 	}
 
-	/* Copyright (C) 2013 The Android Open Source Project: under the locked owners, DELAYED */
-	private static void pushBelowLockedFocusOwners(Requester requester) {
-		int lastLocked = stack.size();
-		for (int index = stack.size() - 1; index >= 0; index--) {
-			if (stack.elementAt(index).isLocked())
-				lastLocked = index;
+	/* The host's events since the last take. silent: the client whose entry goes without a call when
+	 * all lose; null: none. taken_over: the last end is the slot's own, by a request that got past the host. */
+	private static void takeHostEvents(Client silent, boolean taken_over) {
+		int[] events = nativeTakeHostEvents();
+		int last_end = -1;
+		for (int i = 0; i < events.length; i++) {
+			if (events[i] == 0)
+				last_end = i;
 		}
-		stack.insertElementAt(requester, lastLocked);
+		for (int i = 0; i < events.length; i++) {
+			int event = events[i];
+			if ((event & HOST_BEGAN) != 0) {
+				if (!hostHolds())
+					pushOver(new Entry(null, event >> HOST_GAIN_SHIFT, false, false, 0));
+				continue;
+			}
+			if (!hostHolds())
+				continue;
+			Entry host = stack.remove(stack.size() - 1);
+			if ((event & HOST_RESUME) != 0) {
+				topRegains();
+			} else if (!taken_over || i != last_end) {
+				session_lost = true;
+				List<Entry> losers = new ArrayList<>(stack);
+				stack.clear();
+				for (Entry loser : losers) {
+					if (loser.client != silent)
+						loser.lose(AudioManager.AUDIOFOCUS_LOSS, host);
+					dropUnused(loser.client);
+				}
+			}
+		}
 	}
 
 	private static int policyOf(int gain) {
-		switch (gain) {
-			case AudioManager.AUDIOFOCUS_GAIN:
-			case AudioManager.AUDIOFOCUS_GAIN_TRANSIENT:
-			case AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE:
-				return SESSION_TAKE;
-			case AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK:
-				return SESSION_DUCK;
-			default:
-				return SESSION_MIX;
-		}
+		return gain == AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK ? SESSION_DUCK : SESSION_TAKE;
 	}
 
-	// the topmost app entry's, a delayed one's included: the backend holds a change made during the
-	// host's interruption until its end
-	private static void applySession() {
+	private static void updateSession() {
 		int policy = SESSION_MIX;
-		for (int i = stack.size() - 1; i >= 0; i--) {
-			if (stack.get(i).client.app != null) {
-				policy = policyOf(stack.get(i).gain);
-				break;
-			}
+		for (Entry entry : stack) {
+			if (entry.client != null)
+				policy = policyOf(entry.gain);
 		}
-		boolean recording = !recordings.isEmpty();
-		if (policy != session || recording != session_recording) {
-			session = policy;
-			session_recording = recording;
-			nativeSession(policy, recording);
-		}
+		boolean recording = !recorders.isEmpty();
+		if (policy == session_policy && recording == session_recording && !session_lost)
+			return;
+		session_policy = policy;
+		session_recording = recording;
+		session_lost = false;
+		nativeSession(policy, recording);
 	}
 
-	/** AudioRecord's: recorder of app's records from now on, or no more. */
-	public static void recording(ATLLoadedApp app, Object recorder, boolean on) {
-		synchronized (ATLAudioFocus.class) {
-			recordings.removeIf(r -> r.recorder == recorder);
-			if (on && app != null && !ended.contains(app))
-				recordings.add(new Recording(app, recorder));
-			applySession();
-		}
-	}
-
-	// the app's deliveries of host events come from now on; before, the events wait for a take
-	private static void join(ATLLoadedApp app) {
-		if (!joined.contains(app)) {
+	/** fallback runs the listener when the request names no Handler; sdk is the app's target. */
+	public static int request(ATLLoadedApp app, AudioFocusRequest request, Handler fallback, int sdk) {
+		synchronized (lock) {
+			if (ended.contains(app))
+				return AudioManager.AUDIOFOCUS_REQUEST_FAILED;
 			nativeJoin(app.native_app);
-			joined.add(app);
-		}
-	}
-
-	// requester: a request's client, whose entries an end without shouldResume drops silently, as
-	// the request replaces them: a LOSS would reach its listener after the grant
-	private static void takeHostEvents(Client requester) {
-		int[] events = nativeTakeHostEvents();
-		for (int event : events) {
-			if ((event & HOST_BEGAN) != 0)
-				hostBegan(event >> HOST_GAIN_SHIFT);
-			else
-				hostEnded((event & HOST_RESUME) != 0, requester);
-		}
-	}
-
-	private static void hostBegan(int gain) {
-		if (host != null)
-			return;
-		host = new Requester(new Client(null, null), null, gain, 0, 0, null);
-		if (!stack.empty())
-			propagateFocusLossFromGain(gain, host);
-		stack.push(host);
-	}
-
-	// the media slot activates the request's session (iOS: as a play would); the host's entry then
-	// goes like any owner losing to this request, its upcalled end finding none. The requester's own
-	// entry goes too: its loss and duck are the host's, the request pushes a fresh one. An
-	// interruption already over: its end is taken first, then the stack decides
-	private static boolean hostGivesWay(int gain, Client client) {
-		if (host == null)
-			return false;
-		switch (nativeTakeOver(policyOf(gain), !recordings.isEmpty())) {
-			case TAKE_TAKEN:
-				stack.remove(host);
-				host = null;
-				removeFocusStackEntry(client, false);
-				return true;
-			case TAKE_NONE:
-				takeHostEvents(client);
-				return canReassignAudioFocus();
-			default:
-				return false;
-		}
-	}
-
-	private static void hostEnded(boolean resume, Client requester) {
-		if (host == null)
-			return;
-		Client client = host.client;
-		host = null;
-		if (resume) {
-			removeFocusStackEntry(client, true);
-			return;
-		}
-		removeFocusStackEntry(client, false);
-		if (requester != null)
-			removeFocusStackEntry(requester, false);
-		for (Requester holder : stack)
-			holder.handleFocusLoss(AudioManager.AUDIOFOCUS_LOSS, null);
-		stack.clear();
-		// the backend holds its engine after such an end until a set, an unchanged policy's too
-		session = SESSION_UNSENT;
-	}
-
-	/** The host's interruptions since the last take, from a delivery on a joined app's main thread. */
-	static void hostChanged() {
-		synchronized (ATLAudioFocus.class) {
-			takeHostEvents(null);
-			applySession();
+			Client client = clientOf(app, request.getOnAudioFocusChangeListener());
+			takeHostEvents(client, false);
+			int result = requestLocked(app, client, request, fallback, sdk);
+			updateSession();
+			return result;
 		}
 	}
 
 	/* Copyright (C) 2013 The Android Open Source Project: requestAudioFocus */
-	/**
-	 * AudioManager's request of app's: its listener hears on the request's Handler, else on
-	 * fallback; sdk is the app's target.
-	 */
-	public static int request(ATLLoadedApp app, AudioFocusRequest afr, Handler fallback, int sdk) {
-		final OnAudioFocusChangeListener listener = afr.getOnAudioFocusChangeListener();
-		final Handler handler = afr.getOnAudioFocusChangeListenerHandler() != null ? afr.getOnAudioFocusChangeListenerHandler() : fallback;
-		final int focusChangeHint = afr.getFocusGain();
-		final int flags = afr.getFlags();
-		final Client client = new Client(app, listener);
-		synchronized (ATLAudioFocus.class) {
-			if (ended.contains(app))
-				return AudioManager.AUDIOFOCUS_REQUEST_FAILED;
-			if (find(client) == null)
-				registered.add(client);
-			join(app);
-			takeHostEvents(client);
-			try {
-				if (stack.size() > MAX_STACK_SIZE) {
-					Log.e(TAG, "Max AudioFocus stack size reached, failing requestAudioFocus()");
-					return AudioManager.AUDIOFOCUS_REQUEST_FAILED;
-				}
-				boolean focusGrantDelayed = false;
-				if (!canReassignAudioFocus() && !hostGivesWay(focusChangeHint, client)) {
-					if ((flags & AudioManager.AUDIOFOCUS_FLAG_DELAY_OK) == 0)
-						return AudioManager.AUDIOFOCUS_REQUEST_FAILED;
-					focusGrantDelayed = true;
-				}
-				if (!stack.empty() && stack.peek().client.same(client)) {
-					final Requester top = stack.peek();
-					if (top.gain == focusChangeHint && top.flags == flags)
-						return AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-					if (!focusGrantDelayed)
-						stack.pop();
-				}
-				removeFocusStackEntry(client, false);
-				final Requester nfr = new Requester(client, handler, focusChangeHint, flags, sdk, afr.getAudioAttributes());
-				if (focusGrantDelayed) {
-					pushBelowLockedFocusOwners(nfr);
-					return AudioManager.AUDIOFOCUS_REQUEST_DELAYED;
-				}
-				if (!stack.empty())
-					propagateFocusLossFromGain(focusChangeHint, nfr);
-				stack.push(nfr);
-				nfr.handleFocusGainFromRequest(AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
-				return AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-			} finally {
-				applySession();
-			}
+	private static int requestLocked(ATLLoadedApp app, Client client, AudioFocusRequest request, Handler fallback, int sdk) {
+		if (stack.size() > MAX_STACK_SIZE) {
+			Log.e(TAG, "Max AudioFocus stack size reached, failing requestAudioFocus()");
+			return AudioManager.AUDIOFOCUS_REQUEST_FAILED;
 		}
+		int gain = request.getFocusGain();
+		boolean taken = false;
+		if (hostHolds()) {
+			taken = nativeTakeOver(policyOf(gain), !recorders.isEmpty()) == TAKEN;
+			takeHostEvents(client, taken);
+		}
+		boolean delayed = hostHolds();
+		if (delayed && !request.acceptsDelayedFocusGain())
+			return AudioManager.AUDIOFOCUS_REQUEST_FAILED;
+
+		Handler handler = request.getOnAudioFocusChangeListenerHandler() != null ? request.getOnAudioFocusChangeListenerHandler() : fallback;
+		if (client != null)
+			client.handler = handler;
+		Entry top = top();
+		if (client != null && top != null && top.client == client && !taken && top.gain == gain
+		    && top.pauses_when_ducked == request.willPauseWhenDucked() && top.delay_ok == request.acceptsDelayedFocusGain())
+			return AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+
+		if (client == null || !clients.contains(client)) {
+			client = new Client(app, request.getOnAudioFocusChangeListener());
+			client.handler = handler;
+			clients.add(client);
+		}
+		removeEntriesOf(client);
+		Entry entry = new Entry(client, gain, request.willPauseWhenDucked(), request.acceptsDelayedFocusGain(), sdk);
+		if (delayed) {
+			stack.add(stack.size() - 1, entry);
+			return AudioManager.AUDIOFOCUS_REQUEST_DELAYED;
+		}
+		pushOver(entry);
+		unduck(app);
+		return AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
 	}
 
-	/* Copyright (C) 2013 The Android Open Source Project: abandonAudioFocus */
-	/** AudioManager's abandon of app's: its listener hears no more of it. */
+	/** The listener hears nothing after it, not even what waits on its Handler. */
 	public static int abandon(ATLLoadedApp app, OnAudioFocusChangeListener listener) {
-		final Client client = new Client(app, listener);
-		synchronized (ATLAudioFocus.class) {
-			Client found = find(client);
-			if (found != null)
-				registered.remove(found);
-			takeHostEvents(null);
-			removeFocusStackEntry(client, true);
-			applySession();
+		synchronized (lock) {
+			takeHostEvents(null, false);
+			Client client = clientOf(app, listener);
+			if (client != null) {
+				Entry top = top();
+				boolean held = top != null && top.client == client;
+				removeEntriesOf(client);
+				clients.remove(client);
+				if (held)
+					topRegains();
+			}
+			updateSession();
 		}
 		return AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
 	}
 
-	/* Copyright (C) 2013 The Android Open Source Project: removeFocusStackEntryOnDeath */
-	// app ended (android_atl_ATLAudioFocus.c): its entries go, and the next on top regains focus
-	// if one of them held it
-	private static void appEnded(ATLLoadedApp app) {
-		synchronized (ATLAudioFocus.class) {
-			registered.removeIf(c -> c.app == app);
-			joined.remove(app);
-			recordings.removeIf(r -> r.app == app);
-			ended.add(app);
-			boolean wasTop = !stack.isEmpty() && stack.peek().client.app == app;
-			for (Iterator<Requester> it = stack.iterator(); it.hasNext();) {
-				Requester fr = it.next();
-				if (fr.client.app == app) {
-					Log.i(TAG, "AudioFocus  removeFocusStackEntryOnDeath(): removing entry for " + fr.client.listener);
-					it.remove();
-				}
-			}
-			if (wasTop)
-				notifyTopOfAudioFocusStack();
-			applySession();
+	/** Whether what the token stands for records in app. */
+	public static void recording(ATLLoadedApp app, Object token, boolean on) {
+		synchronized (lock) {
+			if (!on)
+				recorders.remove(token);
+			else if (!ended.contains(app))
+				recorders.put(token, app);
+			updateSession();
 		}
 	}
+
+	// from C, on a joined app's main thread, after the host's events came
+	static void hostChanged() {
+		synchronized (lock) {
+			takeHostEvents(null, false);
+			updateSession();
+		}
+	}
+
+	// from C, once
+	private static void appEnded(ATLLoadedApp app) {
+		synchronized (lock) {
+			ended.add(app);
+			ducked.remove(app);
+			recorders.values().removeIf(owner -> owner == app);
+			Entry top = top();
+			boolean held = top != null && top.client != null && top.client.app == app;
+			stack.removeIf(entry -> {
+				boolean dead = entry.client != null && entry.client.app == app;
+				if (dead)
+					Log.i(TAG, "AudioFocus  removeFocusStackEntryOnDeath(): removing entry for " + entry.client);
+				return dead;
+			});
+			clients.removeIf(client -> client.app == app);
+			if (held)
+				topRegains();
+			updateSession();
+		}
+	}
+
+	private static native void nativeJoin(long app);
+	private static native int[] nativeTakeHostEvents();
+	private static native void nativeSession(int policy, boolean recording);
+	private static native int nativeTakeOver(int policy, boolean recording);
+	private static native void nativeDuck(long app, float factor);
 }

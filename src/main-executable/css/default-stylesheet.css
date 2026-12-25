@@ -1,41 +1,49 @@
-/* Border Styling */
+/* SPDX-License-Identifier: MIT */
+
 .ATL-no-border {
-	border: unset;
+	border: none;
+	outline: none;
+	box-shadow: none;
 }
 
-/* Font styling */
-.ATL-font-bold > * {
+.ATL-font-bold,
+.ATL-font-bold * {
 	font-weight: bold;
 }
 
-.ATL-font-italic > * {
+.ATL-font-italic,
+.ATL-font-italic * {
 	font-style: italic;
 }
 
 .ATL-no-background {
-	background-color: rgba(0,0,0,0);
-	background-image: none;
+	background: none;
+	box-shadow: none;
 }
 
-/* the dark behind a window over the activity (FLAG_DIM_BEHIND); its opacity is the dim amount */
 .ATL-dim {
-	background-color: black;
+	background: black;
 }
 
-/* an alert's panel around its content view */
+.ATL-toast {
+	padding: 10px 18px;
+	border-radius: 20px;
+	background: rgba(50, 50, 50, 0.95);
+	color: white;
+}
+
 .ATL-panel {
-	border-radius: 12px;
-	box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+	border-radius: 4px;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 
-/* the panel's colors follow the Android theme of its content (ui_alert.light), not the desktop's */
 .ATL-panel-light {
-	background-color: #fafafa;
-	color: #212121;
+	background: #ffffff;
+	color: rgba(0, 0, 0, 0.87);
 }
 
 .ATL-panel-dark {
-	background-color: #303030;
+	background: #424242;
 	color: #ffffff;
 }
 

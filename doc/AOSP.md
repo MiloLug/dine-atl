@@ -331,7 +331,8 @@ name another project.
 | `../javax/microedition/khronos/egl/EGLSurface.java` | `opengl/java/javax/microedition/khronos/egl/EGLSurface.java` | the whole file |
 | `../javax/microedition/khronos/opengles/` `GL10`, `GL10Ext`, `GL11`, `GL11Ext`, `GL11ExtensionPack` | the same files in `opengl/java/javax/microedition/khronos/opengles/` | the whole files |
 | `../../api-impl-jni/util.c` (under `src/`) | `core/jni/android_opengl_GLES20.cpp` | `getPointer` as `get_nio_buffer`; the fields through `jc_*`, the array held inside |
-| `../../api-impl-jni/` `android_util_Log.c`, `android_os_SystemClock.c`, `os/android_os_Process.c` (under `src/`) | `core/jni/android_util_Log.cpp`; `core/jni/android_os_SystemClock.cpp` and `system/core`'s `libutils/SystemClock.cpp`; `core/jni/android_util_Process.cpp` | in C: Log's two natives; the clocks, Darwin's own on iOS; `getElapsedCpuTime` and, on Linux, `getThreadPriority` |
+| `../../api-impl-jni/` `android_util_Log.c`, `android_os_SystemClock.c` (under `src/`) | `core/jni/android_util_Log.cpp`; `core/jni/android_os_SystemClock.cpp` and `system/core`'s `libutils/SystemClock.cpp` | in C: Log's three natives; the clocks, Darwin's own on iOS |
+| `../../api-impl-jni/os/android_os_Process.c` (under `src/`) | `core/jni/android_util_Process.cpp` at `android-17.0.0_r2` | in C: `getElapsedCpuTime`, `getThreadPriority`, `setThreadPriority`, `readProcLines` |
 | `../../api-impl-jni/database/` `android_database_SQLiteCommon.c`, `.h`, `android_database_SQLiteGlobal.c`, `android_database_SQLiteConnection.c` (under `src/`) | the same files in `core/jni/`, `.cpp`, at the tags in their headers; `platform/external/sqlite`'s `android/sqlite3_android.cpp` at `android-17.0.0_r2` | in C: the exceptions of SQLite's errors, every connection native but the blob file descriptor's, the two collations over ICU; `nativeReleaseMemory` without the process-wide configuration |
 | `../../api-impl-jni/` `android_opengl_GLES20.c`, `android_opengl_GLES10.c`, `com_google_android_gles_jni_GLImpl.c`, `egl/android_opengl_EGL14.c`, `egl/com_google_android_gles_jni_EGLImpl.c` (under `src/`) | the `.cpp` files of the same names in `core/jni/` at `android-17.0.0_r2` | the natives; some argument checks stricter; the `byte` overloads that are broken in AOSP throw |
 | `../../api-impl-jni/` `gl_data.c`, `gl_data.h` (under `src/`) | `core/jni/android_opengl_GLES20.cpp`, `core/jni/com_google_android_gles_jni_GLImpl.cpp` at `android-17.0.0_r2` | the argument checks and the element counts of each `pname` |
@@ -479,6 +480,12 @@ name another project.
 | `view/animation/AnticipateOvershootInterpolator.java` | `core/java/android/view/animation/AnticipateOvershootInterpolator.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
 | `view/animation/BounceInterpolator.java` | `core/java/android/view/animation/BounceInterpolator.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
 | `animation/PathKeyframes.java` | `core/java/android/animation/PathKeyframes.java` at `android-17.0.0_r2` | the whole file |
+| `os/Process.java` | `core/java/android/os/Process.java` at `android-17.0.0_r2` | the whole file; `killProcess` acts on this process only; no process start, pidfd or PCC uids; `getExclusiveCores` is empty |
+| `util/` `LongArray`, `AtomicFile`, `TypedValue`, `DisplayMetrics` | the same files in `core/java/android/util/` at `android-17.0.0_r2` | the whole files; no commit events, feature flags or font scale converter; the density is `Display`'s |
+| `util/Log.java` | `core/java/android/util/Log.java` | the whole file |
+| `../com/android/internal/util/LineBreakBufferedWriter.java` | `core/java/com/android/internal/util/LineBreakBufferedWriter.java` at `android-17.0.0_r2` | the whole file |
+| `../../test-runner/android/test/` `ActivityUnitTestCase`, `AndroidTestRunner`, `ClassPathPackageInfoSource`, `InstrumentationTestRunner`, `RenamingDelegatingContext` | the same files in `test-runner/src/android/test/` at `android-17.0.0_r2` | the whole files; the APK paths are kept per class loader |
+| `src/shared/activity.c` | `core/java/android/app/ActivityThread.java` | the order of the lifecycle calls |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 

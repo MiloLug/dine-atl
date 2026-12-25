@@ -249,6 +249,9 @@ public class Activity extends ContextThemeWrapper
 		}
 	}
 
+	/** A start or relaunch in the context's app is posted, or (false) its message runs: no activity below comes to the front between. */
+	static native void nativeStartPosted(Context context, boolean posted);
+
 	public static native void nativeStartActivity(Activity activity);
 
 	/** False when the context's app has no activity of exactly that class. */
@@ -1740,7 +1743,7 @@ public class Activity extends ContextThemeWrapper
 		endIfEmpty();
 	}
 
-	/** In a message of its own: the native check runs ahead of a start posted before it. */
+	/** In a message of its own: one that the app posted before may still start an activity. */
 	private void endIfEmpty() {
 		if (!get_atl_loaded_app().instrumented)
 			mHandler.post(this::nativeEndIfEmpty);
@@ -1782,10 +1785,12 @@ public class Activity extends ContextThemeWrapper
 			recreated_as = now;
 			ATLShell.recreated(this, now);
 		}
+		nativeStartPosted(this, true);
 		mHandler.post(() -> relaunch(now));
 	}
 
 	private void relaunch(Activity now) {
+		nativeStartPosted(this, false);
 		if (!recreating) {
 			close();
 			return;
@@ -1797,7 +1802,7 @@ public class Activity extends ContextThemeWrapper
 			recreating = false;
 		}
 		if (finished) {
-			endIfEmpty();
+			close();
 			return;
 		}
 		now.intent = intent;

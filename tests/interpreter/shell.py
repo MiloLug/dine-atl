@@ -33,7 +33,7 @@ OPEN = logged(
     "^shell: open own-file atl/atl.viewer$",
     "^shell: open own-file-host files open <files>/note.txt text/plain$",
     "^shell: open pipe-file atl/atl.viewer$",
-    "^shell: open pipe-file-host files open <cache>/atl-shell/pipe.txt text/plain$",
+    "^shell: open pipe-file-host files open <cache>/atl-shell/1/pipe.txt text/plain$",
     "^shell: open pipe-copy piped text$",
     r"^shell: open explicit dev\.dine\.shell/dev\.dine\.shell\.Nope$",
     r"^shell: open explicit-start ActivityNotFoundException Unable to find explicit activity class "
@@ -46,16 +46,16 @@ SEND = (r"Intent \[component=null, extras=Bundle\[\{android\.intent\.extra\.TEXT
         r"action=android\.intent\.action\.SEND, type=text/plain, uri=null\]")
 NO_SUBJECT = r"share subject null\|"
 NO_TEXT = r"\|share text null$"
-PIPE = r"share file <cache>/atl-shell/pipe\.txt text/plain pipe\.txt"
+PIPE = r"share file <cache>/atl-shell/{}/pipe\.txt text/plain pipe\.txt"   # a directory per open and share
 
 SHARE = logged(
     "^shell: share text atl/atl.share$",
     "^shell: share multiple atl/atl.share$",
     rf"^shell: share text-host share subject dine subject\|share text dine text\\nline two$",
     rf"^shell: share file-host {NO_SUBJECT}share file <files>/note\.txt text/plain note\.txt{NO_TEXT}",
-    rf"^shell: share pipe-host {NO_SUBJECT}{PIPE}{NO_TEXT}",
-    rf"^shell: share multiple-host {NO_SUBJECT}{PIPE}\|share file <files>/raw null raw"
-    rf"\|share file <cache>/atl-shell/pipe \(1\)\.txt text/plain pipe \(1\)\.txt{NO_TEXT}",
+    rf"^shell: share pipe-host {NO_SUBJECT}{PIPE.format(2)}{NO_TEXT}",
+    rf"^shell: share multiple-host {NO_SUBJECT}{PIPE.format(3)}\|share file <files>/raw null raw"
+    rf"\|share file <cache>/atl-shell/3/pipe \(1\)\.txt text/plain pipe \(1\)\.txt{NO_TEXT}",
     rf"^shell: share typed-raw-host {NO_SUBJECT}share file <files>/raw application/octet-stream raw{NO_TEXT}",
     "^shell: share own-target-all atl/atl.share,dev.dine.shell/dev.dine.shell.ShareTarget$",
     "^shell: share own-target atl/atl.share$",

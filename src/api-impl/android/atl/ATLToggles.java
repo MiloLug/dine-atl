@@ -1,12 +1,15 @@
+// SPDX-License-Identifier: MIT
 package android.atl;
 
+/** Switches a user sets in the environment. */
 public final class ATLToggles {
-	public static final boolean ATL_GHAX = queryBooleanToggle("ATL_GHAX", true);
+	/** Whether ghax.jar replaces Google's classes in apps. */
+	public static final boolean ATL_GHAX = enabled("ATL_GHAX", true);
 
 	private ATLToggles() {}
 
-	private static boolean queryBooleanToggle(String name, boolean def) {
-		String env = System.getenv(name);
-		return env == null || env.isEmpty() ? def : "1".equals(env) || "true".equals(env);
+	private static boolean enabled(String name, boolean otherwise) {
+		String value = System.getenv(name);
+		return value == null || value.isEmpty() ? otherwise : value.equals("1") || value.equals("true");
 	}
 }

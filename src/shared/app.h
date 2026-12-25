@@ -46,6 +46,7 @@ struct atl_app {
 	jobject *backlog;
 	size_t backlog_len, backlog_cap;
 	jobject activity_current;
+	atomic_int starts_posted; // starts and relaunches of its activities that wait on its main thread
 	bool task_front; // in the back, no activity is focused; the stack and the window stay
 	bool window_ready; // the window had its first layout: a resumed activity has window focus from then on
 	struct atl_subwindow *subwindows; // windows.c's

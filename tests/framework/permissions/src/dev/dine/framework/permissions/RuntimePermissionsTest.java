@@ -1,5 +1,6 @@
 package dev.dine.framework.permissions;
 
+import android.atl.ATLLoadedAppManager;
 import android.atl.ATLPaths;
 import android.atl.ATLPermissions;
 import android.atl.ATLRegistry;
@@ -8,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import java.io.File;
+import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -313,5 +315,37 @@ public class RuntimePermissionsTest extends android.test.InstrumentationTestCase
 		ATLTestHooks.answerPermissions(PKG, DENY);
 		ask(FINE);
 		assertEquals(Collections.singletonList(location(null)), dialogs());
+	}
+
+	public void testAPermissionTheManifestLacksIsNotAsked() throws Exception {
+		List<String> requested = ATLLoadedAppManager.getPackageFromPackageName(PKG).requestedPermissions;
+		requested.remove(FINE); // COARSE, which it implied, stays
+		try {
+			ATLTestHooks.answerPermissions(PKG, ALLOW_LOCATION);
+			assertEquals(result(new String[] {FINE}, DENIED), ask(FINE));
+			assertEquals(Collections.emptyList(), dialogs());
+		} finally {
+			requested.add(FINE);
+		}
+	}
+
+	// a directory with a file in it can't be deleted, as a marker on a read-only disk
+	public void testAMarkerThatStaysResetsOnce() throws Exception {
+		File marker = new File(ATLPaths.prefix_dir, "permissions-reset"), inside = new File(marker, "file");
+		Field done = ATLPermissions.class.getDeclaredField("reset_done");
+		done.setAccessible(true);
+		assertTrue(marker.mkdir());
+		try {
+			assertTrue(inside.createNewFile());
+			assertFalse(rationale(FINE));
+			assertTrue(marker.exists());
+			ATLTestHooks.answerPermissions(PKG, DENY);
+			ask(FINE);
+			assertTrue("the second read resets nothing", rationale(FINE));
+		} finally {
+			inside.delete();
+			marker.delete();
+			done.setBoolean(null, false);
+		}
 	}
 }

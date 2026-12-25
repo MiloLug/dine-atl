@@ -1,59 +1,71 @@
+// SPDX-License-Identifier: MIT
 package android.atl;
 
-import android.annotation.Nullable;
+import android.content.Context;
 import android.content.pm.PackageParser;
-import java.util.HashMap;
+import android.content.res.Configuration;
+import android.content.res.Resources;
+import java.util.concurrent.ConcurrentHashMap;
 
-/* The apps loaded into this VM, by package: the ones a host runs and the ones only loaded for a
- * package context or a service. */
+/** The packages loaded in this VM, one ATLLoadedApp each. */
 public final class ATLLoadedAppManager {
-	private static final HashMap<String, ATLLoadedApp> loaded_apps = new HashMap<>();
+	// written under the class's lock, read without: a load takes long
+	private static final ConcurrentHashMap<String, ATLLoadedApp> apps = new ConcurrentHashMap<>();
 
 	private ATLLoadedAppManager() {}
 
-	@Nullable
-	public static PackageParser.Package getPackageFromPackageName(String packageName) {
-		ATLLoadedApp app = peekAppFromPackageName(packageName);
-		return app != null ? app.pkg : ATLRegistry.get().pkg(packageName);
+	private static boolean isSystem(String packageName) {
+		return "android".equals(packageName) || "atl".equals(packageName);
 	}
 
-	@Nullable
-	public static ATLLoadedApp peekAppFromPackageName(String packageName) {
-		if ("android".equals(packageName) || "atl".equals(packageName)) {
-			return ATLLoadedApp.getSystemApplication();
-		}
-		synchronized (loaded_apps) {
-			return loaded_apps.get(packageName);
-		}
-	}
-
-	@Nullable
+	/** Loads the package at the first call; null when it isn't installed. */
 	public static ATLLoadedApp getAppFromPackageName(String packageName) {
-		ATLLoadedApp app = peekAppFromPackageName(packageName);
-		if (app != null) {
+		if (packageName == null)
+			return null;
+		if (isSystem(packageName))
+			return ATLLoadedApp.getSystemApplication();
+		ATLLoadedApp app = apps.get(packageName);
+		if (app != null)
 			return app;
-		}
-		return loadApplication(packageName);
-	}
-
-	public static ATLLoadedApp[] loaded() {
-		synchronized (loaded_apps) {
-			return loaded_apps.values().toArray(new ATLLoadedApp[0]);
-		}
-	}
-
-	private static ATLLoadedApp loadApplication(String packageName) {
-		synchronized (loaded_apps) {
-			ATLLoadedApp app = loaded_apps.get(packageName);
-			if (app != null) {
+		synchronized (ATLLoadedAppManager.class) {
+			app = apps.get(packageName);
+			if (app != null)
 				return app;
-			}
 			ATLRegistry.Entry entry = ATLRegistry.get().entry(packageName);
 			if (entry == null)
 				return null;
-			app = entry.row.generated ? ATLGStub.load(entry.pkg) : ATLLoadedApp.load(entry.pkg);
-			loaded_apps.put(packageName, app);
+			app = entry.row.generated
+			    ? new ATLLoadedApp(Resources.getSystem(), ATLGStub.classLoader(), entry.pkg, new Configuration(Context.sys_config))
+			    : ATLLoadedApp.load(entry.pkg);
+			apps.put(packageName, app);
 			return app;
+		}
+	}
+
+	/** The loaded app of the package, or null. */
+	public static ATLLoadedApp peekAppFromPackageName(String packageName) {
+		return packageName != null ? apps.get(packageName) : null;
+	}
+
+	/** A loaded app's package as it runs, else the installed one; null for none. */
+	public static PackageParser.Package getPackageFromPackageName(String packageName) {
+		if (packageName == null)
+			return null;
+		if (isSystem(packageName))
+			return ATLLoadedApp.getSystemApplication().pkg;
+		ATLLoadedApp app = apps.get(packageName);
+		return app != null ? app.pkg : ATLRegistry.get().pkg(packageName);
+	}
+
+	/** All but the system application, in an array of the caller's own. */
+	public static ATLLoadedApp[] loaded() {
+		return apps.values().toArray(new ATLLoadedApp[0]);
+	}
+
+	/** The host's handle of an app, 0 until one runs it. */
+	static long nativeApp(ATLLoadedApp app) {
+		synchronized (app) {
+			return app.native_app;
 		}
 	}
 }

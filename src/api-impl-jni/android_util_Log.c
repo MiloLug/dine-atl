@@ -1,71 +1,46 @@
-/* //device/libs/android_runtime/android_util_Log.cpp
-**
-** Copyright 2006, The Android Open Source Project
-**
-** Licensed under the Apache License, Version 2.0 (the "License");
-** you may not use this file except in compliance with the License.
-** You may obtain a copy of the License at
-**
-**     http://www.apache.org/licenses/LICENSE-2.0
-**
-** Unless required by applicable law or agreed to in writing, software
-** distributed under the License is distributed on an "AS IS" BASIS,
-** WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-** See the License for the specific language governing permissions and
-** limitations under the License.
-**
-** From core/jni/android_util_Log.cpp at android-security-10.0.0_r75, ported to C for dine-atl.
-*/
+/* Portions Copyright (C) 2006 The Android Open Source Project, from core/jni/android_util_Log.cpp at
+ * android-security-10.0.0_r75, Apache License 2.0; see doc/AOSP.md. */
+#include <stdlib.h>
 
-#include <jni.h>
-
+#include "defines.h"
+#include "util.h"
 #include "jni_calls.h"
-#include "src/api-impl-jni/generated_headers/android_util_Log.h"
-#include "src/api-impl-jni/util.h"
 
-JNIEXPORT jboolean JNICALL Java_android_util_Log_native_1is_1loggable(JNIEnv *env, jclass clazz, jint priority,
-                                                                      jstring tag)
+#include "generated_headers/android_util_Log.h"
+
+// as liblog's log/log_read.h
+#define LOGGER_ENTRY_MAX_PAYLOAD 4068
+
+JNIEXPORT jboolean JNICALL Java_android_util_Log_isLoggable(JNIEnv *env, jclass class, jstring tag_jstr, jint level)
 {
-	if (!tag)
-		return JNI_FALSE;
-
-	const char *chars = (*env)->GetStringUTFChars(env, tag, NULL);
-	if (!chars)
-		return JNI_FALSE;
-
-	jboolean result = __android_log_is_loggable(priority, chars, ANDROID_LOG_INFO) != 0;
-
-	(*env)->ReleaseStringUTFChars(env, tag, chars);
-	return result;
+	if (!tag_jstr)
+		return false;
+	char *tag = jstring_to_utf8(env, tag_jstr);
+	bool loggable = __android_log_is_loggable(level, tag, ANDROID_LOG_INFO);
+	free(tag);
+	return loggable;
 }
 
-JNIEXPORT jint JNICALL Java_android_util_Log_println_1native(JNIEnv *env, jclass clazz, jint bufID, jint priority,
-                                                             jstring tagObj, jstring msgObj)
+JNIEXPORT jint JNICALL Java_android_util_Log_println_1native(JNIEnv *env, jclass class, jint buffer, jint priority, jstring tag_jstr,
+                                                             jstring message_jstr)
 {
-	if (!msgObj) {
+	if (!message_jstr) {
 		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_NullPointerException), "println needs a message");
 		return -1;
 	}
-
-	if (bufID < 0 || bufID >= LOG_ID_MAX) {
+	if (buffer < 0 || buffer >= LOG_ID_MAX) {
 		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_NullPointerException), "bad bufID");
 		return -1;
 	}
+	char *tag = jstring_to_utf8(env, tag_jstr);
+	char *message = jstring_to_utf8(env, message_jstr);
+	int written = message ? __android_log_buf_write(buffer, priority, tag, message) : -1;
+	free(tag);
+	free(message);
+	return written;
+}
 
-	const char *tag = NULL;
-	if (tagObj) {
-		tag = (*env)->GetStringUTFChars(env, tagObj, NULL);
-		if (!tag)
-			return -1;
-	}
-
-	int res = -1;
-	const char *msg = (*env)->GetStringUTFChars(env, msgObj, NULL);
-	if (msg) {
-		res = __android_log_buf_write(bufID, priority, tag, msg);
-		(*env)->ReleaseStringUTFChars(env, msgObj, msg);
-	}
-	if (tag)
-		(*env)->ReleaseStringUTFChars(env, tagObj, tag);
-	return res;
+JNIEXPORT jint JNICALL Java_android_util_Log_logger_1entry_1max_1payload_1native(JNIEnv *env, jclass class)
+{
+	return LOGGER_ENTRY_MAX_PAYLOAD;
 }

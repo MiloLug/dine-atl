@@ -1,166 +1,209 @@
-#include <gio/gio.h>
+/* SPDX-License-Identifier: MIT */
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/util.h"
-#include "jni_calls.h"
 #include "src/slots/host.h"
+#include "jni_calls.h"
 
 #include "intents.h"
+
+// takes over string; empty for NULL
+static GVariant *string_variant(JNIEnv *env, jstring string)
+{
+	char *utf8 = jstring_to_utf8(env, string);
+	GVariant *variant = g_variant_new_string(utf8 ? utf8 : "");
+	free(utf8);
+	(*env)->DeleteLocalRef(env, string);
+	return variant;
+}
+
+// NULL for an extra of another type, or with a Parcelable's exception pending
+static GVariant *extra_variant(JNIEnv *env, jobject value)
+{
+	if ((*env)->IsInstanceOf(env, value, jc_class(env, JC_CLASS_String)))
+		return string_variant(env, (*env)->NewLocalRef(env, value));
+	if (!(*env)->IsInstanceOf(env, value, jc_class(env, JC_CLASS_Parcelable)))
+		return NULL;
+	GVariantBuilder builder;
+	g_variant_builder_init(&builder, G_VARIANT_TYPE_TUPLE);
+	jobject parcel = jc_GVariantBuilderParcel_new(env, _INTPTR(&builder));
+	jc_Parcel_writeParcelable(env, parcel, value, 0);
+	(*env)->DeleteLocalRef(env, parcel);
+	if ((*env)->ExceptionCheck(env)) {
+		g_variant_builder_clear(&builder);
+		return NULL;
+	}
+	return g_variant_builder_end(&builder);
+}
+
+// stops at an exception, which stays pending
+static void add_extras(JNIEnv *env, GVariantBuilder *extras, jobject bundle)
+{
+	jobject keys = jc_Bundle_keySet(env, bundle);
+	jobjectArray array = jc_Set_toArray(env, keys);
+	(*env)->DeleteLocalRef(env, keys);
+	int n = (*env)->GetArrayLength(env, array);
+	for (int i = 0; i < n && !(*env)->ExceptionCheck(env); i++) {
+		jstring key = (*env)->GetObjectArrayElement(env, array, i);
+		jobject value = key ? jc_Bundle_get(env, bundle, key) : NULL;
+		GVariant *variant = value ? extra_variant(env, value) : NULL;
+		if (variant) {
+			char *key_utf8 = jstring_to_utf8(env, key);
+			g_variant_builder_add(extras, "{sv}", key_utf8, variant);
+			free(key_utf8);
+		}
+		(*env)->DeleteLocalRef(env, value);
+		(*env)->DeleteLocalRef(env, key);
+	}
+	(*env)->DeleteLocalRef(env, array);
+}
 
 GVariant *intent_serialize(JNIEnv *env, jobject intent)
 {
 	if (!intent)
 		return NULL;
-	jstring action_jstr = jc_get_Intent_action(env, intent);
 	jobject component = jc_get_Intent_component(env, intent);
-	jstring className_jstr = component ? jc_get_ComponentName_mClass(env, component) : NULL;
-	jstring data_jstr = jc_Intent_getDataString(env, intent);
+	jstring class_name = component ? jc_get_ComponentName_mClass(env, component) : NULL;
+	(*env)->DeleteLocalRef(env, component);
 
-	GVariantBuilder extras_builder;
-	g_variant_builder_init(&extras_builder, G_VARIANT_TYPE_VARDICT);
-	jobject extras = jc_get_Intent_extras(env, intent);
-	jobject extras_key_set = jc_Bundle_keySet(env, extras);
-	jobjectArray extras_keys = jc_Set_toArray(env, extras_key_set);
-	jsize extras_keys_length = (*env)->GetArrayLength(env, extras_keys);
-	jclass parcelable_class = jc_class(env, JC_CLASS_Parcelable);
-	for (jint i = 0; i < extras_keys_length && !(*env)->ExceptionCheck(env); i++) {
-		jstring key_jstr = (*env)->GetObjectArrayElement(env, extras_keys, i);
-		jobject value_jobj = jc_Bundle_get(env, extras, key_jstr);
-		if (!key_jstr || !value_jobj)
-			continue;
-		const char *key = (*env)->GetStringUTFChars(env, key_jstr, NULL);
-		if ((*env)->IsInstanceOf(env, value_jobj, _CLASS(key_jstr))) {
-			const char *value = (*env)->GetStringUTFChars(env, value_jobj, NULL);
-			g_variant_builder_add(&extras_builder, "{sv}", key, g_variant_new_string(value));
-			(*env)->ReleaseStringUTFChars(env, value_jobj, value);
-		} else if ((*env)->IsInstanceOf(env, value_jobj, parcelable_class)) {
-			GVariantBuilder parcel_builder;
-			g_variant_builder_init(&parcel_builder, G_VARIANT_TYPE_TUPLE);
-			jobject parcel = jc_GVariantBuilderParcel_new(env, _INTPTR(&parcel_builder));
-			jc_Parcel_writeParcelable(env, parcel, value_jobj, 0);
-			GVariant *parcel_variant = g_variant_builder_end(&parcel_builder);
-			g_variant_builder_add(&extras_builder, "{sv}", key, parcel_variant);
-			(*env)->DeleteLocalRef(env, parcel);
-		} else {
-			printf("intent_serialize: skipping non-string, non-parcelable extra: %s\n", key);
-		}
-		(*env)->ReleaseStringUTFChars(env, key_jstr, key);
-		(*env)->DeleteLocalRef(env, key_jstr);
-		(*env)->DeleteLocalRef(env, value_jobj);
+	GVariantBuilder extras;
+	g_variant_builder_init(&extras, G_VARIANT_TYPE_VARDICT);
+	jobject bundle = jc_get_Intent_extras(env, intent);
+	if (bundle)
+		add_extras(env, &extras, bundle);
+	(*env)->DeleteLocalRef(env, bundle);
+	if ((*env)->ExceptionCheck(env)) {
+		(*env)->DeleteLocalRef(env, class_name);
+		g_variant_builder_clear(&extras);
+		return NULL;
 	}
 
-	const char *action = action_jstr ? (*env)->GetStringUTFChars(env, action_jstr, NULL) : NULL;
-	const char *className = className_jstr ? (*env)->GetStringUTFChars(env, className_jstr, NULL) : NULL;
-	const char *data = data_jstr ? (*env)->GetStringUTFChars(env, data_jstr, NULL) : NULL;
-	const char *dbus_name = g_application_get_application_id(g_application_get_default());
-	GVariant *variant = g_variant_new(INTENT_G_VARIANT_TYPE_STRING, action ?: "", className ?: "", data ?: "", &extras_builder, dbus_name);
-	if (action_jstr)
-		(*env)->ReleaseStringUTFChars(env, action_jstr, action);
-	if (className_jstr)
-		(*env)->ReleaseStringUTFChars(env, className_jstr, className);
-	if (data_jstr)
-		(*env)->ReleaseStringUTFChars(env, data_jstr, data);
-	return variant;
+	GVariant *action = string_variant(env, jc_get_Intent_action(env, intent));
+	GVariant *class_variant = string_variant(env, class_name);
+	GVariant *data = string_variant(env, jc_Intent_getDataString(env, intent));
+	const char *sender = g_application_get_application_id(g_application_get_default());
+	return g_variant_new("(@s@s@sa{sv}s)", action, class_variant, data, &extras, sender ? sender : "");
 }
 
-jobject intent_deserialize(JNIEnv *env, jobject context, GVariant *variant)
+static void put_extra(JNIEnv *env, jobject context, jobject intent, const char *key, GVariant *value)
 {
-	char *action_copy;
-	char *className_copy;
-	char *data_copy;
-	GVariantIter *extras;
-	g_variant_get(variant, INTENT_G_VARIANT_TYPE_STRING, &action_copy, &className_copy, &data_copy, &extras, NULL);
-	const char *action = action_copy[0] ? action_copy : NULL;
-	const char *className = className_copy[0] ? className_copy : NULL;
-	const char *data = data_copy[0] ? data_copy : NULL;
+	jstring name = utf8_to_jstring(env, key);
+	jobject same = NULL; // putExtra returns the intent
+	if (g_variant_is_of_type(value, G_VARIANT_TYPE_STRING)) {
+		jstring string = utf8_to_jstring(env, g_variant_get_string(value, NULL));
+		same = jc_Intent_putExtraCharSequence(env, intent, name, string);
+		(*env)->DeleteLocalRef(env, string);
+	} else if (g_variant_is_of_type(value, G_VARIANT_TYPE_INT32)) {
+		same = jc_Intent_putExtraInt(env, intent, name, g_variant_get_int32(value));
+	} else if (g_variant_is_of_type(value, G_VARIANT_TYPE_INT64)) {
+		same = jc_Intent_putExtraLong(env, intent, name, g_variant_get_int64(value));
+	} else if (g_variant_is_of_type(value, G_VARIANT_TYPE_BYTESTRING)) {
+		gsize length;
+		const jbyte *bytes = g_variant_get_fixed_array(value, &length, 1);
+		jbyteArray array = (*env)->NewByteArray(env, length);
+		if (array) {
+			(*env)->SetByteArrayRegion(env, array, 0, length, bytes);
+			same = jc_Intent_putExtraByteArray(env, intent, name, array);
+		}
+		(*env)->DeleteLocalRef(env, array);
+	} else if (g_variant_is_of_type(value, G_VARIANT_TYPE_TUPLE)) {
+		GVariantIter iter;
+		g_variant_iter_init(&iter, value);
+		jobject loader = jc_Context_getClassLoader(env, context);
+		jobject parcel = jc_GVariantIterParcel_new(env, _INTPTR(&iter));
+		jobject parcelable = jc_Parcel_readParcelable(env, parcel, loader);
+		if (parcelable && !(*env)->ExceptionCheck(env))
+			same = jc_Intent_putExtraParcelable(env, intent, name, parcelable);
+		(*env)->DeleteLocalRef(env, parcelable);
+		(*env)->DeleteLocalRef(env, parcel);
+		(*env)->DeleteLocalRef(env, loader);
+	}
+	if ((*env)->ExceptionCheck(env)) {
+		fprintf(stderr, "intent: can't read the extra %s:\n", key);
+		(*env)->ExceptionDescribe(env);
+		(*env)->ExceptionClear(env);
+	}
+	(*env)->DeleteLocalRef(env, same);
+	(*env)->DeleteLocalRef(env, name);
+}
 
+jobject intent_deserialize(JNIEnv *env, jobject context, GVariant *tuple)
+{
+	const char *action, *class_name, *data;
+	GVariantIter *extras;
+	g_variant_get(tuple, "(&s&s&sa{sv}&s)", &action, &class_name, &data, &extras, NULL);
 	jobject intent = jc_Intent_new(env);
-	jc_set_Intent_action(env, intent, _JSTRING(action));
-	if (className)
-		jc_Intent_setClassName(env, intent, context, _JSTRING(className));
-	if (data)
-		jc_set_Intent_data(env, intent, jc_Uri_parse(env, _JSTRING(data)));
+	if (*action) {
+		jstring string = utf8_to_jstring(env, action);
+		jc_set_Intent_action(env, intent, string);
+		(*env)->DeleteLocalRef(env, string);
+	}
+	if (*class_name) {
+		jstring string = utf8_to_jstring(env, class_name);
+		(*env)->DeleteLocalRef(env, jc_Intent_setClassName(env, intent, context, string));
+		(*env)->DeleteLocalRef(env, string);
+	}
+	if (*data) {
+		jstring string = utf8_to_jstring(env, data);
+		jobject uri = jc_Uri_parse(env, string);
+		jc_set_Intent_data(env, intent, uri);
+		(*env)->DeleteLocalRef(env, uri);
+		(*env)->DeleteLocalRef(env, string);
+	}
 	const char *key;
 	GVariant *value;
-	while (g_variant_iter_loop(extras, "{sv}", &key, &value)) {
-		if (g_variant_is_of_type(value, G_VARIANT_TYPE_STRING)) {
-			jc_Intent_putExtraCharSequence(env, intent, _JSTRING(key), _JSTRING(g_variant_get_string(value, NULL)));
-		} else if (g_variant_is_of_type(value, G_VARIANT_TYPE_INT32)) {
-			jc_Intent_putExtraInt(env, intent, _JSTRING(key), g_variant_get_int32(value));
-		} else if (g_variant_is_of_type(value, G_VARIANT_TYPE_INT64)) {
-			jc_Intent_putExtraLong(env, intent, _JSTRING(key), g_variant_get_int64(value));
-		} else if (g_variant_is_of_type(value, G_VARIANT_TYPE_BYTESTRING)) {
-			gsize size;
-			const int8_t *message = g_variant_get_fixed_array(value, &size, 1);
-			jbyteArray bytesMessage = (*env)->NewByteArray(env, size);
-			(*env)->SetByteArrayRegion(env, bytesMessage, 0, size, message);
-			jc_Intent_putExtraByteArray(env, intent, _JSTRING(key), bytesMessage);
-		} else if (g_variant_is_of_type(value, G_VARIANT_TYPE_TUPLE)) {
-			GVariantIter parcel_iter;
-			g_variant_iter_init(&parcel_iter, value);
-			jobject parcel = jc_GVariantIterParcel_new(env, _INTPTR(&parcel_iter));
-			jobject class_loader = jc_Context_getClassLoader(env, context);
-			jobject parcelable = jc_Parcel_readParcelable(env, parcel, class_loader);
-			if ((*env)->ExceptionCheck(env)) {
-				(*env)->ExceptionDescribe(env);
-				(*env)->ExceptionClear(env);
-			}
-			jc_Intent_putExtraParcelable(env, intent, _JSTRING(key), parcelable);
-			(*env)->DeleteLocalRef(env, parcelable);
-			(*env)->DeleteLocalRef(env, parcel);
-		}
+	while (g_variant_iter_next(extras, "{&sv}", &key, &value)) {
+		put_extra(env, context, intent, key, value);
+		g_variant_unref(value);
 	}
 	g_variant_iter_free(extras);
-	g_free(action_copy);
-	g_free(className_copy);
-	g_free(data_copy);
 	return intent;
 }
 
 const char *intent_actionname_from_type(int type)
 {
-	switch (type) {
-		case 0:
-			return "app.startActivity";
-		case 1:
-			return "app.startService";
-		case 2:
-			return "app.sendBroadcast";
-		default:
-			return NULL;
-	}
+	static const char *const names[] = {"app.startActivity", "app.startService", "app.sendBroadcast"};
+	return type >= 0 && type < (int)G_N_ELEMENTS(names) ? names[type] : NULL;
+}
+
+char *intent_object_path(const char *application_id)
+{
+	char *path = g_strconcat("/", application_id, NULL);
+	return g_strcanon(path, G_CSET_A_2_Z G_CSET_a_2_z G_CSET_DIGITS "_/", '/');
 }
 
 bool host_starts_external_services(void)
 {
-	GDBusConnection *connection = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
-	if (!connection)
+	GDBusConnection *bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
+	if (!bus)
 		return false;
-	g_object_unref(connection);
+	g_object_unref(bus);
 	return true;
 }
 
-// the app's GApplication runs the intent's action (src/main-executable/actions.c)
-void host_start_external_service(struct atl_app *app, struct atl_ref *intent_ref)
+void host_start_external_service(struct atl_app *app, struct atl_ref *ref)
 {
 	JNIEnv *env = get_jni_env();
-	jobject intent = (jobject)intent_ref;
-	GDBusConnection *connection = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
-	if (!connection) {
-		fprintf(stderr, "host: no session bus for another app's service\n");
-		return;
+	jobject intent = (jobject)ref;
+	jobject component = jc_get_Intent_component(env, intent);
+	jstring package_name = component ? jc_get_ComponentName_mPackage(env, component) : jc_get_Intent_packageName(env, intent);
+	(*env)->DeleteLocalRef(env, component);
+	char *package = jstring_to_utf8(env, package_name);
+	(*env)->DeleteLocalRef(env, package_name);
+	GDBusConnection *bus = package && g_application_id_is_valid(package) ? g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL) : NULL;
+	GVariant *tuple = bus ? intent_serialize(env, intent) : NULL; // a Parcelable's exception goes to the caller
+	if (tuple) {
+		char *path = intent_object_path(package);
+		GVariantBuilder parameters;
+		g_variant_builder_init(&parameters, G_VARIANT_TYPE("av"));
+		g_variant_builder_add(&parameters, "v", tuple);
+		g_dbus_connection_call(bus, package, path, "org.freedesktop.Application", "ActivateAction",
+		                       g_variant_new("(sava{sv})", "startService", &parameters, NULL), NULL, G_DBUS_CALL_FLAGS_NONE, -1, NULL,
+		                       NULL, NULL);
+		g_free(path);
 	}
-	jstring package_jstr = jc_get_Intent_packageName(env, intent);
-	GVariant *variant = intent_serialize(env, intent);
-	const char *package = (*env)->GetStringUTFChars(env, package_jstr, NULL);
-	char *object_path = g_strdup_printf("/%s", package);
-	g_strdelimit(object_path, ".", '/');
-	GActionGroup *action_group = G_ACTION_GROUP(g_dbus_action_group_get(connection, package, object_path));
-	g_action_group_activate_action(action_group, "startService", variant);
-	g_object_unref(action_group);
-	g_object_unref(connection);
-	g_free(object_path);
-	(*env)->ReleaseStringUTFChars(env, package_jstr, package);
-	(*env)->DeleteLocalRef(env, package_jstr);
+	g_clear_object(&bus);
+	free(package);
 }

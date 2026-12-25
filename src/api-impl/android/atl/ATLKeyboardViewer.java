@@ -1,39 +1,33 @@
+/* SPDX-License-Identifier: MIT */
 package android.atl;
 
 import android.app.Activity;
+import android.app.ContextImpl;
 import android.inputmethodservice.InputMethodService;
 import android.os.Bundle;
-import java.lang.reflect.Constructor;
 
+/** Shows an app's on-screen keyboard on gtk (doc/KeyboardViewer.md). */
 public class ATLKeyboardViewer extends Activity {
 	@Override
-	public void onCreate(Bundle savedState) {
-		Bundle extras = this.getIntent().getExtras();
-
-		if (extras == null || !extras.containsKey("kb_class")) {
-			System.err.println("ATLKeyboardViewer: usage: `-e 'kb_class=com.example.LatinIME'`");
-			System.exit(1);
-		}
-
-		String kb_class = extras.getString("kb_class");
-
-		InputMethodService ims = null;
-
+	public void onCreate(Bundle savedInstanceState) {
+		super.onCreate(savedInstanceState);
+		String name = getIntent().getStringExtra("kb_class");
+		if (name == null)
+			usage("no kb_class");
+		ATLLoadedApp app = get_atl_loaded_app();
+		InputMethodService keyboard = null;
 		try {
-			Class<? extends InputMethodService> cls = Class.forName(kb_class).asSubclass(InputMethodService.class);
-			Constructor<? extends InputMethodService> constructor = cls.getConstructor();
-			ims = constructor.newInstance();
-		} catch (ReflectiveOperationException e) {
-			System.err.println("ATLKeyboardViewer: failed to instantiate InputMethodService (kb_class: " + kb_class + ")");
-			e.printStackTrace();
-			System.exit(1);
+			keyboard = app.loadClass(name.replace('/', '.')).asSubclass(InputMethodService.class).getConstructor().newInstance();
+		} catch (ReflectiveOperationException | ClassCastException e) {
+			usage("no InputMethodService " + name + ": " + e);
 		}
+		keyboard.atl_attach_base_context(new ContextImpl(app.createDefaultResources(), app, app, app.pkg.applicationInfo.theme));
+		keyboard.launch_keyboard(!"off".equals(getIntent().getStringExtra("layershell")));
+	}
 
-		boolean is_layershell = true;
-
-		if (extras.containsKey("layershell") && extras.getString("layershell").equals("off"))
-			is_layershell = false;
-
-		ims.launch_keyboard(is_layershell);
+	private static void usage(String problem) {
+		System.err.println("ATLKeyboardViewer: " + problem);
+		System.err.println("usage: -l android/atl/ATLKeyboardViewer -e kb_class=<the app's InputMethodService> [-e layershell=off]");
+		System.exit(1);
 	}
 }

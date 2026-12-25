@@ -1,157 +1,209 @@
-/*
- * Portions Copyright (C) 2006 The Android Open Source Project, from frameworks/av
- * media/libmedia/mediaplayer.cpp, media/libmediaplayerservice/MediaPlayerService.cpp and
- * media/libmediaplayerservice/nuplayer/NuPlayerDriver.cpp at android-16.0.0_r4,
- * Apache License 2.0; see doc/AOSP.md.
- */
+/* SPDX-License-Identifier: MIT */
 #include <pthread.h>
-#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "media_hooks.h"
 #include "media_player_service.h"
 #include "media_service.h"
 #include "upcall.h"
 
-#define STATE(name) MEDIA_PLAYER_STATE_##name
-
-struct queued {
-	struct queued *next;
-	struct media_player_message message;
-};
-
-enum seeking {
-	SEEK_NONE,
-	SEEK_APP,    // its SEEKED is the app's
-	SEEK_REWIND, // a prepare after a stop: its SEEKED is the prepare's end
-	SEEK_STALE,  // the app's from before a stop: its SEEKED is nobody's
+/* What the slot's player does, whatever the app's state says: an app's wrong call makes that an error
+ * while the sound goes on. */
+enum phase {
+	PHASE_NONE,      // no source open
+	PHASE_PREPARING,
+	PHASE_PREPARED,  // never started since
+	PHASE_PLAYING,
+	PHASE_PAUSED,
+	PHASE_STOPPED,
+	PHASE_REWINDING, // a prepare after a stop, until its seek to the start is done
+	PHASE_ENDED,
+	PHASE_BROKEN,    // the slot's error: nothing more comes
 };
 
 struct media_service_player {
-	struct atl_app *app;
-	// one backend call at a time, and the state changes that lead to one; before lock, which no
-	// backend call is made under
-	pthread_mutex_t calls;
-	struct media_player *backend; // under calls; NULL while none is open
-
-	// under lock, as the rest
-	struct media_service_player *next_listed;
-	bool listed; // until the release or the app's end
-	bool ended;  // released, or its app ended: calls do nothing
+	struct media_service_player *link; // in players, until it is dead
 	int refs;
+	struct atl_app *app;
 	void (*ready)(void *data);
 	void *data;
-	pthread_cond_t prepare_ended;
+	pthread_cond_t changed;
+	bool dead; // released, or its app ended
+
+	/* One thread at a time makes slot calls: the turn's holder, with the lock dropped. Events and
+	 * the release never wait for it. */
+	bool turn;
+	struct media_player *slot; // the turn's
+	uint64_t token;            // of the slot's player, 0: none
+
 	enum media_player_state state;
-	bool attached;    // a source was set: AOSP's mPlayer
-	uint64_t token;   // the open backend's; 0: its events are dropped
-	uint64_t prepare; // the last prepare's id; 0 after a detach
-	bool wants_source, preparing;
-	bool sync; // a prepare() waits
-	int sync_status;
+	enum phase phase;
 	int duration;
-	bool playing; // the backend's, also in the error state after a wrong call
+
+	uint64_t prepare; // the last one's number, 0: over
+	bool wants_source;
+	bool sync, sync_done; // a prepare() waits, or its end does
+	int sync_status;
+
+	bool seeking;      // the slot's seek is under way
+	bool seek_queued;  // for after it
+	int seek_ms;       // the last one wanted
+	enum media_player_seek_mode seek_mode;
+	bool restart; // it holds at an end that doesn't count
+
 	bool loop;
 	float left, right, speed;
-	int want, issued; // the app's last seek and the one under way, -1: none
-	enum media_player_seek_mode want_mode, issued_mode;
-	enum seeking seeking;
-	bool rewind;       // the prepare's rewind waits for a stale seek's end
-	bool ended_seeking; // the end came before a seek under way: the backend holds at the seek's place
-	bool restart;      // the pump starts the backend again
-	struct media_service_player *next; // setNextMediaPlayer's
-	struct queued *first, *last;
+	bool normal_speed_only;
+
+	struct media_service_player *next;
+	bool start_next;
+
+	struct media_player_message *messages;
+	int n_messages, cap_messages;
 };
 
-static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; // only ready's own comes after it
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; // everything here but the slot calls
 static struct media_service_player *players;
-static uint64_t last_id;
+static uint64_t last_token, last_prepare;
 
-// under lock
+static void signal_ready(struct media_service_player *player)
+{
+	if (player->ready)
+		player->ready(player->data);
+}
+
 static void push(struct media_service_player *player, enum media_player_message_what what, int arg1, int arg2)
 {
-	if (!player->listed)
-		return;
-	struct media_player_message message = {what, arg1, arg2};
-	if (what == MEDIA_PLAYER_MSG_BUFFERING && player->last && player->last->message.what == what) {
-		player->last->message = message;
-	} else {
-		struct queued *queued = malloc(sizeof(*queued));
-		if (!queued)
+	if (what == MEDIA_PLAYER_MSG_BUFFERING) {
+		for (int i = 0; i < player->n_messages; i++) {
+			if (player->messages[i].what == what) {
+				player->messages[i].arg1 = arg1;
+				return;
+			}
+		}
+	}
+	if (player->n_messages == player->cap_messages) {
+		player->cap_messages = player->cap_messages ? 2 * player->cap_messages : 4;
+		player->messages = realloc(player->messages, player->cap_messages * sizeof(*player->messages));
+		if (!player->messages)
 			abort();
-		*queued = (struct queued){NULL, message};
-		if (player->last)
-			player->last->next = queued;
-		else
-			player->first = queued;
-		player->last = queued;
 	}
-	player->ready(player->data);
+	player->messages[player->n_messages++] = (struct media_player_message){what, arg1, arg2};
+	signal_ready(player);
 }
 
-// under lock
-static void clear_messages(struct media_service_player *player)
+static void drop(struct media_service_player *player)
 {
-	while (player->first) {
-		struct queued *queued = player->first;
-		player->first = queued->next;
-		free(queued);
-	}
-	player->last = NULL;
+	if (--player->refs)
+		return;
+	pthread_cond_destroy(&player->changed);
+	free(player->messages);
+	free(player);
 }
 
-// under lock: a waiting prepare() returns status; false: none waits
-static bool end_sync(struct media_service_player *player, int status)
+// from the turn's holder; the slot's late events find no token
+static void close_slot(struct media_service_player *player)
 {
-	if (!player->sync)
+	struct media_player *slot = player->slot;
+	player->slot = NULL;
+	player->token = 0;
+	if (!slot)
+		return;
+	pthread_mutex_unlock(&lock);
+	atl_media_player_close(slot);
+	pthread_mutex_lock(&lock);
+}
+
+// false: the player is dead, and its calls do nothing
+static bool take_turn(struct media_service_player *player)
+{
+	while (player->turn && !player->dead)
+		pthread_cond_wait(&player->changed, &lock);
+	if (player->dead)
 		return false;
-	player->sync = false;
-	player->sync_status = status;
-	pthread_cond_broadcast(&player->prepare_ended);
+	player->turn = true;
 	return true;
 }
 
-// under lock: nothing of the open source counts any more; its backend is the caller's to close
-static void detach(struct media_service_player *player)
+static void give_turn(struct media_service_player *player)
 {
-	end_sync(player, MEDIA_PLAYER_FAILED);
-	player->attached = false;
-	player->token = player->prepare = 0;
-	player->wants_source = player->preparing = false;
-	player->duration = -1;
-	player->playing = false;
-	player->speed = 1;
-	player->want = player->issued = -1;
-	player->seeking = SEEK_NONE;
-	player->rewind = player->ended_seeking = player->restart = false;
+	if (player->dead)
+		close_slot(player);
+	player->turn = false;
+	pthread_cond_broadcast(&player->changed);
+}
+
+// the lock and the turn, for a call of the app's; false: nothing is held and there is nothing to do
+static bool enter(struct media_service_player *player)
+{
+	pthread_mutex_lock(&lock);
+	if (take_turn(player))
+		return true;
+	pthread_mutex_unlock(&lock);
+	return false;
+}
+
+static int leave(struct media_service_player *player, int status)
+{
+	give_turn(player);
+	pthread_mutex_unlock(&lock);
+	return status;
+}
+
+// no player starts another, or is started by one, after its reset or end
+static void unlink_next(struct media_service_player *player)
+{
 	player->next = NULL;
-	for (struct media_service_player *other = players; other; other = other->next_listed) {
-		if (other->next == player)
-			other->next = NULL;
+	player->start_next = false;
+	for (struct media_service_player *p = players; p; p = p->link) {
+		if (p->next == player) {
+			p->next = NULL;
+			p->start_next = false;
+		}
 	}
 }
 
-// under calls, not lock
-static void close_backend(struct media_service_player *player)
+static void cancel_prepare(struct media_service_player *player)
 {
-	struct media_player *backend = player->backend;
-	player->backend = NULL;
-	if (backend)
-		atl_media_player_close(backend);
+	player->prepare = 0;
+	player->wants_source = player->sync = player->sync_done = false;
+	pthread_cond_broadcast(&player->changed);
 }
 
-// under lock
-static void unlist(struct media_service_player *player)
+// closes the slot's player and forgets what belonged to its source; from the turn's holder
+static void clear_source(struct media_service_player *player)
 {
-	if (!player->listed)
+	cancel_prepare(player);
+	unlink_next(player);
+	player->phase = PHASE_NONE;
+	player->duration = -1;
+	player->seeking = player->seek_queued = player->restart = false;
+	player->speed = 1;
+	player->normal_speed_only = false;
+	player->n_messages = 0;
+	close_slot(player);
+}
+
+static void end_player(struct media_service_player *player)
+{
+	if (player->dead)
 		return;
-	for (struct media_service_player **at = &players; *at; at = &(*at)->next_listed) {
-		if (*at == player) {
-			*at = player->next_listed;
+	unlink_next(player);
+	for (struct media_service_player **p = &players; *p; p = &(*p)->link) {
+		if (*p == player) {
+			*p = player->link;
 			break;
 		}
 	}
-	player->listed = false;
+	player->dead = true;
+	player->ready = NULL;
+	player->n_messages = 0;
+	pthread_cond_broadcast(&player->changed);
+	if (!player->turn) {
+		player->turn = true;
+		give_turn(player);
+	}
 }
 
 struct media_service_player *media_player_service_create(struct atl_app *app, void (*ready)(void *data), void *data)
@@ -159,21 +211,24 @@ struct media_service_player *media_player_service_create(struct atl_app *app, vo
 	struct media_service_player *player = calloc(1, sizeof(*player));
 	if (!player)
 		abort();
-	*player = (struct media_service_player){.app = app, .refs = 1, .ready = ready, .data = data, .state = STATE(IDLE),
-	                                        .duration = -1, .left = 1, .right = 1, .speed = 1, .want = -1, .issued = -1};
-	pthread_mutex_init(&player->calls, NULL);
-	pthread_cond_init(&player->prepare_ended, NULL);
+	player->refs = 1;
+	player->app = app;
+	player->ready = ready;
+	player->data = data;
+	player->state = MEDIA_PLAYER_STATE_IDLE;
+	player->duration = -1;
+	player->left = player->right = player->speed = 1;
+	pthread_cond_init(&player->changed, NULL);
 	pthread_mutex_lock(&lock);
-	player->next_listed = players;
-	players = player;
-	player->listed = true;
-	pthread_mutex_unlock(&lock);
-	// once listed: an app's end marks the app, then takes the list
-	if (media_service_app_ended(app)) {
-		media_player_service_release(player);
-		return NULL;
+	bool ended = media_service_app_ended(app);
+	if (ended) {
+		drop(player);
+	} else {
+		player->link = players;
+		players = player;
 	}
-	return player;
+	pthread_mutex_unlock(&lock);
+	return ended ? NULL : player;
 }
 
 void media_player_service_hold(struct media_service_player *player)
@@ -186,431 +241,509 @@ void media_player_service_hold(struct media_service_player *player)
 void media_player_service_drop(struct media_service_player *player)
 {
 	pthread_mutex_lock(&lock);
-	bool gone = --player->refs == 0;
+	drop(player);
 	pthread_mutex_unlock(&lock);
-	if (!gone)
-		return;
-	pthread_mutex_destroy(&player->calls);
-	pthread_cond_destroy(&player->prepare_ended);
-	free(player);
-}
-
-// the player ends for good, for its release or its app's end
-static void end(struct media_service_player *player)
-{
-	// before calls: a call that waits in the backend must not keep the prepare() waiting
-	pthread_mutex_lock(&lock);
-	unlist(player);
-	detach(player);
-	clear_messages(player);
-	player->state = STATE(IDLE);
-	player->ended = true;
-	pthread_mutex_unlock(&lock);
-	pthread_mutex_lock(&player->calls);
-	close_backend(player);
-	pthread_mutex_unlock(&player->calls);
 }
 
 void media_player_service_release(struct media_service_player *player)
 {
-	end(player);
-	media_player_service_drop(player);
+	pthread_mutex_lock(&lock);
+	end_player(player);
+	drop(player);
+	pthread_mutex_unlock(&lock);
 }
 
-/* Copyright (C) 2006 The Android Open Source Project */
-int media_player_service_set_source(struct media_service_player *player)
+static void prepared(struct media_service_player *player)
 {
-	int status = MEDIA_PLAYER_OK;
-	pthread_mutex_lock(&player->calls);
+	player->state = MEDIA_PLAYER_STATE_PREPARED;
+	player->phase = PHASE_PREPARED;
+	if (player->sync && !player->sync_done) {
+		player->sync_done = true;
+		player->sync_status = MEDIA_PLAYER_OK;
+		pthread_cond_broadcast(&player->changed);
+	}
+	push(player, MEDIA_PLAYER_MSG_PREPARED, 0, 0);
+}
+
+static void fail(struct media_service_player *player, int what, int extra)
+{
+	player->state = MEDIA_PLAYER_STATE_ERROR;
+	if (player->sync && !player->sync_done) {
+		player->sync_done = true;
+		player->sync_status = what;
+		pthread_cond_broadcast(&player->changed);
+	} else {
+		push(player, MEDIA_PLAYER_MSG_ERROR, what, extra);
+	}
+}
+
+static void seeked(struct media_service_player *player)
+{
+	if (!player->seeking)
+		return;
+	player->seeking = false;
+	if (player->phase == PHASE_REWINDING) {
+		if (player->seek_queued)
+			signal_ready(player); // that was the seek from before the stop
+		else
+			prepared(player);
+		return;
+	}
+	if (player->phase != PHASE_STOPPED)
+		push(player, MEDIA_PLAYER_MSG_SEEK_COMPLETE, 0, 0);
+	if (player->seek_queued || player->restart)
+		signal_ready(player);
+}
+
+static void completed(struct media_service_player *player)
+{
+	if (player->phase != PHASE_PLAYING && player->phase != PHASE_PAUSED)
+		return;
+	if (player->seeking || player->seek_queued || player->loop) {
+		player->restart = player->phase == PHASE_PLAYING;
+		if (player->restart)
+			signal_ready(player);
+		return;
+	}
+	player->phase = PHASE_ENDED;
+	player->state = MEDIA_PLAYER_STATE_COMPLETE;
+	player->start_next = player->next != NULL;
+	push(player, MEDIA_PLAYER_MSG_COMPLETE, 0, 0);
+}
+
+void atl_upcall_media_player(uint64_t token, enum media_player_event event, int a, int b)
+{
 	pthread_mutex_lock(&lock);
-	bool attach = false;
-	if (!player->ended) {
-		attach = player->state == STATE(IDLE) || player->state == STATE(ERROR);
-		if (attach) {
-			detach(player);
-			player->attached = true;
-			player->state = STATE(INITIALIZED);
-		} else {
-			status = MEDIA_PLAYER_INVALID_OPERATION;
+	struct media_service_player *player = players;
+	while (player && (!token || player->token != token))
+		player = player->link;
+	if (player && player->phase != PHASE_BROKEN) {
+		switch (event) {
+		case MEDIA_PLAYER_PREPARED:
+			if (player->phase != PHASE_PREPARING)
+				break;
+			player->duration = a;
+			if (b) {
+				player->normal_speed_only = true;
+				player->speed = 1;
+			}
+			prepared(player);
+			break;
+		case MEDIA_PLAYER_SEEKED:
+			seeked(player);
+			break;
+		case MEDIA_PLAYER_COMPLETED:
+			completed(player);
+			break;
+		case MEDIA_PLAYER_BUFFERED:
+			push(player, MEDIA_PLAYER_MSG_BUFFERING, a, 0);
+			break;
+		case MEDIA_PLAYER_ERROR:
+			player->phase = PHASE_BROKEN;
+			player->seeking = player->seek_queued = player->restart = false;
+			fail(player, a, b);
+			break;
 		}
 	}
 	pthread_mutex_unlock(&lock);
-	if (attach)
-		close_backend(player);
-	pthread_mutex_unlock(&player->calls);
-	return status;
 }
 
-/* Copyright (C) 2006 The Android Open Source Project */
+// the phase and the state are set before the slot call: an event may come during it
+
+static void slot_start(struct media_service_player *player)
+{
+	player->restart = false;
+	player->phase = PHASE_PLAYING;
+	struct media_player *slot = player->slot;
+	pthread_mutex_unlock(&lock);
+	atl_media_player_start(slot);
+	pthread_mutex_lock(&lock);
+}
+
+static void slot_pause(struct media_service_player *player, enum phase phase)
+{
+	bool playing = player->phase == PHASE_PLAYING;
+	player->restart = false;
+	player->phase = phase;
+	if (!playing)
+		return;
+	struct media_player *slot = player->slot;
+	pthread_mutex_unlock(&lock);
+	atl_media_player_pause(slot);
+	pthread_mutex_lock(&lock);
+}
+
+static void slot_seek(struct media_service_player *player)
+{
+	if (!player->seek_queued || player->seeking)
+		return;
+	player->seek_queued = false;
+	player->seeking = true;
+	struct media_player *slot = player->slot;
+	int ms = player->seek_ms;
+	enum media_player_seek_mode mode = player->seek_mode;
+	pthread_mutex_unlock(&lock);
+	atl_media_player_seek(slot, ms, mode);
+	pthread_mutex_lock(&lock);
+}
+
+static void slot_gain(struct media_service_player *player)
+{
+	struct media_player *slot = player->slot;
+	float left = player->left, right = player->right;
+	if (!slot)
+		return;
+	pthread_mutex_unlock(&lock);
+	float duck = media_service_app_duck_factor(player->app);
+	atl_media_player_gain(slot, left * duck, right * duck);
+	pthread_mutex_lock(&lock);
+}
+
+static void slot_loop(struct media_service_player *player)
+{
+	struct media_player *slot = player->slot;
+	bool loop = player->loop;
+	if (!slot)
+		return;
+	pthread_mutex_unlock(&lock);
+	atl_media_player_loop(slot, loop);
+	pthread_mutex_lock(&lock);
+}
+
+// false: the source doesn't play at it, and the speed stays
+static bool slot_speed(struct media_service_player *player, float speed)
+{
+	float old = player->speed;
+	player->speed = speed;
+	struct media_player *slot = player->slot;
+	if (!slot || player->phase == PHASE_BROKEN)
+		return true;
+	pthread_mutex_unlock(&lock);
+	bool plays = atl_media_player_speed(slot, speed);
+	pthread_mutex_lock(&lock);
+	if (!plays)
+		player->speed = player->normal_speed_only ? 1 : old;
+	return plays;
+}
+
+static bool in(const struct media_service_player *player, int states)
+{
+	return player->state & states;
+}
+
+#define STARTABLE (MEDIA_PLAYER_STATE_PREPARED | MEDIA_PLAYER_STATE_PAUSED | MEDIA_PLAYER_STATE_COMPLETE)
+
+static void start_as_next(struct media_service_player *player)
+{
+	if (!take_turn(player))
+		return;
+	if (in(player, STARTABLE | MEDIA_PLAYER_STATE_STARTED)) {
+		if (!in(player, MEDIA_PLAYER_STATE_STARTED)) {
+			player->state = MEDIA_PLAYER_STATE_STARTED;
+			slot_start(player);
+		}
+		push(player, MEDIA_PLAYER_MSG_INFO, MEDIA_PLAYER_INFO_STARTED_AS_NEXT, 0);
+	} else if (!in(player, MEDIA_PLAYER_STATE_IDLE)) {
+		fail(player, MEDIA_PLAYER_ERROR_UNKNOWN, 0);
+	}
+	give_turn(player);
+}
+
+bool media_player_service_next(struct media_service_player *player, struct media_player_message *message)
+{
+	pthread_mutex_lock(&lock);
+	if (!player->dead && !player->seeking && (player->seek_queued || player->restart) && take_turn(player)) {
+		slot_seek(player);
+		if (player->restart && !player->seeking && player->phase == PHASE_PLAYING)
+			slot_start(player);
+		give_turn(player);
+	}
+	if (player->start_next) {
+		struct media_service_player *next = player->next; // without this one's turn: next's next may be this one
+		player->start_next = false;
+		next->refs++;
+		start_as_next(next);
+		drop(next);
+	}
+	bool any = !player->dead && player->n_messages;
+	if (any) {
+		*message = player->messages[0];
+		memmove(player->messages, player->messages + 1, --player->n_messages * sizeof(*player->messages));
+	}
+	pthread_mutex_unlock(&lock);
+	return any;
+}
+
+int media_player_service_set_source(struct media_service_player *player)
+{
+	if (!enter(player))
+		return MEDIA_PLAYER_OK;
+	if (!in(player, MEDIA_PLAYER_STATE_IDLE) && player->state != MEDIA_PLAYER_STATE_ERROR)
+		return leave(player, MEDIA_PLAYER_INVALID_OPERATION);
+	clear_source(player);
+	player->state = MEDIA_PLAYER_STATE_INITIALIZED;
+	return leave(player, MEDIA_PLAYER_OK);
+}
+
 int media_player_service_prepare(struct media_service_player *player, bool sync, uint64_t *prepare, bool *wants_source)
 {
 	*prepare = 0;
 	*wants_source = false;
-	bool rewind = false;
-	int status = MEDIA_PLAYER_OK;
-	pthread_mutex_lock(&player->calls);
-	pthread_mutex_lock(&lock);
-	if (player->ended) {
-		// *prepare 0: a wait fails at once
-	} else if (sync && player->sync) {
-		status = MEDIA_PLAYER_BUSY;
-	} else if (!(player->state & (STATE(INITIALIZED) | STATE(STOPPED)))) {
-		status = MEDIA_PLAYER_INVALID_OPERATION;
-	} else {
-		*prepare = player->prepare = ++last_id;
-		*wants_source = player->wants_source = player->state == STATE(INITIALIZED);
-		player->sync = sync;
-		player->preparing = true;
-		player->state = STATE(PREPARING);
-		if (!*wants_source) {
-			rewind = player->seeking == SEEK_NONE;
-			player->rewind = !rewind;
-			if (rewind)
-				player->seeking = SEEK_REWIND;
-		}
+	if (!enter(player))
+		return MEDIA_PLAYER_OK;
+	if (sync && player->sync && !player->sync_done)
+		return leave(player, MEDIA_PLAYER_BUSY);
+	if (!in(player, MEDIA_PLAYER_STATE_INITIALIZED | MEDIA_PLAYER_STATE_STOPPED))
+		return leave(player, MEDIA_PLAYER_INVALID_OPERATION);
+	bool rewinds = in(player, MEDIA_PLAYER_STATE_STOPPED);
+	*prepare = player->prepare = ++last_prepare;
+	*wants_source = player->wants_source = !rewinds;
+	player->sync = sync;
+	player->sync_done = false;
+	player->state = MEDIA_PLAYER_STATE_PREPARING;
+	if (rewinds && player->duration < 0) {
+		prepared(player); // a live stream has no start to go back to
+	} else if (rewinds) {
+		player->phase = PHASE_REWINDING;
+		player->seek_queued = true;
+		player->seek_ms = 0;
+		player->seek_mode = MEDIA_PLAYER_SEEK_PREVIOUS_SYNC;
+		slot_seek(player);
 	}
-	pthread_mutex_unlock(&lock);
-	if (rewind)
-		atl_media_player_seek(player->backend, 0, MEDIA_PLAYER_SEEK_PREVIOUS_SYNC);
-	pthread_mutex_unlock(&player->calls);
-	return status;
-}
-
-// under calls, not lock
-static void apply_gain(struct media_service_player *player)
-{
-	pthread_mutex_lock(&lock);
-	float left = player->left, right = player->right;
-	pthread_mutex_unlock(&lock);
-	float duck = media_service_app_duck_factor(player->app);
-	if (player->backend)
-		atl_media_player_gain(player->backend, left * duck, right * duck);
-}
-
-// under lock
-static void fail(struct media_service_player *player, int what, int extra)
-{
-	player->state = STATE(ERROR);
-	if (!end_sync(player, what))
-		push(player, MEDIA_PLAYER_MSG_ERROR, what, extra);
+	return leave(player, MEDIA_PLAYER_OK);
 }
 
 bool media_player_service_open(struct media_service_player *player, uint64_t prepare, const struct media_player_source *source)
 {
-	pthread_mutex_lock(&player->calls);
-	pthread_mutex_lock(&lock);
-	bool wanted = prepare && player->prepare == prepare && player->wants_source;
-	if (wanted) {
-		player->wants_source = false;
-		if (source) {
-			player->token = prepare;
-		} else {
-			player->preparing = false;
-			fail(player, MEDIA_PLAYER_ERROR_UNKNOWN, MEDIA_PLAYER_ERROR_IO);
-		}
+	if (!enter(player))
+		return false;
+	if (!player->wants_source || player->prepare != prepare)
+		return leave(player, false);
+	player->wants_source = false;
+	if (!source) {
+		player->phase = PHASE_BROKEN;
+		fail(player, MEDIA_PLAYER_ERROR_UNKNOWN, MEDIA_PLAYER_ERROR_IO);
+		return leave(player, true);
 	}
+	player->phase = PHASE_PREPARING;
+	uint64_t token = player->token = ++last_token;
 	pthread_mutex_unlock(&lock);
-	if (wanted && source) {
-		player->backend = atl_media_player_open(prepare, source);
-		pthread_mutex_lock(&lock);
-		bool loop = player->loop;
-		float speed = player->speed;
-		pthread_mutex_unlock(&lock);
-		if (loop)
-			atl_media_player_loop(player->backend, true);
-		if (speed != 1 && !atl_media_player_speed(player->backend, speed)) {
-			fprintf(stderr, "media: a source plays at speed 1, not at the %g set before its prepare\n", speed);
-			pthread_mutex_lock(&lock);
+	struct media_player *slot = atl_media_player_open(token, source);
+	pthread_mutex_lock(&lock);
+	player->slot = slot;
+	if (!player->dead) {
+		slot_gain(player);
+		if (player->loop)
+			slot_loop(player);
+		if (player->speed != 1 && !slot_speed(player, player->speed))
 			player->speed = 1;
-			pthread_mutex_unlock(&lock);
-		}
-		apply_gain(player);
 	}
-	pthread_mutex_unlock(&player->calls);
-	return wanted;
+	return leave(player, !player->dead);
 }
 
 int media_player_service_wait(struct media_service_player *player, uint64_t prepare)
 {
 	pthread_mutex_lock(&lock);
-	while (prepare && player->prepare == prepare && player->sync)
-		pthread_cond_wait(&player->prepare_ended, &lock);
-	int status = prepare && player->prepare == prepare ? player->sync_status : MEDIA_PLAYER_FAILED;
-	pthread_mutex_unlock(&lock);
-	return status;
-}
-
-/* Copyright (C) 2006 The Android Open Source Project */
-// under calls, not lock
-static int start(struct media_service_player *player)
-{
-	int status = MEDIA_PLAYER_OK;
-	bool started = false;
-	pthread_mutex_lock(&lock);
-	if (player->ended || player->state == STATE(STARTED)) {
-		// nothing to do
-	} else if (player->state & (STATE(PREPARED) | STATE(PAUSED) | STATE(COMPLETE))) {
-		started = player->playing = true;
-		player->state = STATE(STARTED);
-	} else {
-		status = MEDIA_PLAYER_INVALID_OPERATION;
+	while (!player->dead && prepare && player->prepare == prepare && player->sync && !player->sync_done)
+		pthread_cond_wait(&player->changed, &lock);
+	int status = MEDIA_PLAYER_FAILED;
+	if (!player->dead && prepare && player->prepare == prepare && player->sync) {
+		status = player->sync_status;
+		player->sync = player->sync_done = false;
 	}
 	pthread_mutex_unlock(&lock);
-	if (started)
-		atl_media_player_start(player->backend);
 	return status;
 }
 
 int media_player_service_start(struct media_service_player *player)
 {
-	pthread_mutex_lock(&player->calls);
-	int status = start(player);
-	pthread_mutex_unlock(&player->calls);
-	return status;
+	if (!enter(player))
+		return MEDIA_PLAYER_OK;
+	if (in(player, MEDIA_PLAYER_STATE_STARTED))
+		return leave(player, MEDIA_PLAYER_OK);
+	if (!in(player, STARTABLE))
+		return leave(player, MEDIA_PLAYER_INVALID_OPERATION);
+	player->state = MEDIA_PLAYER_STATE_STARTED;
+	slot_start(player);
+	return leave(player, MEDIA_PLAYER_OK);
 }
 
-/* Copyright (C) 2006 The Android Open Source Project */
 int media_player_service_stop(struct media_service_player *player)
 {
-	int status = MEDIA_PLAYER_OK;
-	bool stopped = false;
-	pthread_mutex_lock(&player->calls);
-	pthread_mutex_lock(&lock);
-	if (player->ended || player->state == STATE(STOPPED)) {
-		// nothing to do
-	} else if (player->state & (STATE(STARTED) | STATE(PREPARED) | STATE(PAUSED) | STATE(COMPLETE))) {
-		stopped = true;
-		player->state = STATE(STOPPED);
-		player->playing = player->ended_seeking = player->restart = false;
-		player->want = player->issued = -1;
-		if (player->seeking == SEEK_APP)
-			player->seeking = SEEK_STALE;
-	} else {
-		status = MEDIA_PLAYER_INVALID_OPERATION;
-	}
-	pthread_mutex_unlock(&lock);
-	if (stopped)
-		atl_media_player_pause(player->backend);
-	pthread_mutex_unlock(&player->calls);
-	return status;
+	if (!enter(player))
+		return MEDIA_PLAYER_OK;
+	if (in(player, MEDIA_PLAYER_STATE_STOPPED))
+		return leave(player, MEDIA_PLAYER_OK);
+	if (!in(player, STARTABLE | MEDIA_PLAYER_STATE_STARTED))
+		return leave(player, MEDIA_PLAYER_INVALID_OPERATION);
+	player->state = MEDIA_PLAYER_STATE_STOPPED;
+	player->seek_queued = false;
+	slot_pause(player, PHASE_STOPPED);
+	return leave(player, MEDIA_PLAYER_OK);
 }
 
-// under calls and lock: a started player pauses; the backend call is the caller's
-static void set_paused(struct media_service_player *player)
-{
-	player->state = STATE(PAUSED);
-	player->playing = player->restart = false;
-}
-
-/* Copyright (C) 2006 The Android Open Source Project */
 int media_player_service_pause(struct media_service_player *player)
 {
-	int status = MEDIA_PLAYER_OK;
-	bool paused = false;
-	pthread_mutex_lock(&player->calls);
-	pthread_mutex_lock(&lock);
-	if (player->ended || player->state & (STATE(PAUSED) | STATE(COMPLETE))) {
-		// nothing to do
-	} else if (player->state == STATE(STARTED)) {
-		paused = true;
-		set_paused(player);
-	} else {
-		status = MEDIA_PLAYER_INVALID_OPERATION;
-	}
-	pthread_mutex_unlock(&lock);
-	if (paused)
-		atl_media_player_pause(player->backend);
-	pthread_mutex_unlock(&player->calls);
-	return status;
+	if (!enter(player))
+		return MEDIA_PLAYER_OK;
+	if (in(player, MEDIA_PLAYER_STATE_PAUSED | MEDIA_PLAYER_STATE_COMPLETE))
+		return leave(player, MEDIA_PLAYER_OK);
+	if (!in(player, MEDIA_PLAYER_STATE_STARTED))
+		return leave(player, MEDIA_PLAYER_INVALID_OPERATION);
+	player->state = MEDIA_PLAYER_STATE_PAUSED;
+	slot_pause(player, PHASE_PAUSED);
+	return leave(player, MEDIA_PLAYER_OK);
 }
 
-/* Copyright (C) 2006 The Android Open Source Project */
 int media_player_service_seek(struct media_service_player *player, int ms, enum media_player_seek_mode mode)
 {
-	int status = MEDIA_PLAYER_OK;
-	bool issue = false;
-	pthread_mutex_lock(&player->calls);
-	pthread_mutex_lock(&lock);
-	if (player->ended) {
-		// nothing to do
-	} else if (!(player->state & (STATE(STARTED) | STATE(PREPARED) | STATE(PAUSED) | STATE(COMPLETE)))) {
-		status = MEDIA_PLAYER_INVALID_OPERATION;
-	} else if (player->duration < 0) {
-		status = MEDIA_PLAYER_FAILED;
-	} else {
-		ms = ms < 0 ? 0 : ms > player->duration ? player->duration : ms;
-		player->want = ms;
-		player->want_mode = mode;
-		// one under way: the pump goes on to the last wanted place at its SEEKED
-		issue = player->issued < 0;
-		if (issue) {
-			player->issued = ms;
-			player->issued_mode = mode;
-			player->seeking = SEEK_APP;
-		}
-	}
-	pthread_mutex_unlock(&lock);
-	if (issue)
-		atl_media_player_seek(player->backend, ms, mode);
-	pthread_mutex_unlock(&player->calls);
-	return status;
+	if (!enter(player))
+		return MEDIA_PLAYER_OK;
+	if (!in(player, STARTABLE | MEDIA_PLAYER_STATE_STARTED))
+		return leave(player, MEDIA_PLAYER_INVALID_OPERATION);
+	if (player->duration < 0)
+		return leave(player, MEDIA_PLAYER_FAILED);
+	player->seek_queued = true;
+	player->seek_ms = ms < 0 ? 0 : ms > player->duration ? player->duration : ms;
+	player->seek_mode = mode;
+	slot_seek(player);
+	return leave(player, MEDIA_PLAYER_OK);
 }
 
 int media_player_service_reset(struct media_service_player *player)
 {
-	pthread_mutex_lock(&player->calls);
 	pthread_mutex_lock(&lock);
-	detach(player);
-	clear_messages(player);
-	player->loop = false;
-	player->state = STATE(IDLE);
+	cancel_prepare(player); // before the turn: a slot call may hang
 	pthread_mutex_unlock(&lock);
-	close_backend(player);
-	pthread_mutex_unlock(&player->calls);
-	return MEDIA_PLAYER_OK;
+	if (!enter(player))
+		return MEDIA_PLAYER_OK;
+	clear_source(player);
+	player->state = MEDIA_PLAYER_STATE_IDLE;
+	player->loop = false;
+	return leave(player, MEDIA_PLAYER_OK);
 }
 
-/* Copyright (C) 2006 The Android Open Source Project */
 int media_player_service_set_speed(struct media_service_player *player, float speed, float pitch)
 {
-	if (!(speed >= 0 && pitch >= 0))
+	if (!(speed == 0 || (speed >= MEDIA_PLAYER_MIN_SPEED && speed <= MEDIA_PLAYER_MAX_SPEED)) || pitch != 1)
 		return MEDIA_PLAYER_BAD_VALUE;
-	int status = MEDIA_PLAYER_OK;
-	bool paused = false;
-	pthread_mutex_lock(&player->calls);
-	pthread_mutex_lock(&lock);
-	enum media_player_state state = player->state;
-	bool ended = player->ended;
-	if (!ended) {
-		if (!player->attached || state == STATE(STOPPED)) {
-			status = MEDIA_PLAYER_INVALID_OPERATION;
-		} else if (pitch != 1 || (speed != 0 && (speed < MEDIA_PLAYER_MIN_SPEED || speed > MEDIA_PLAYER_MAX_SPEED))) {
-			status = MEDIA_PLAYER_BAD_VALUE;
-		} else if (speed == 0 && state == STATE(STARTED)) {
-			paused = true;
-			set_paused(player);
+	if (!enter(player))
+		return MEDIA_PLAYER_OK;
+	if (in(player, MEDIA_PLAYER_STATE_IDLE | MEDIA_PLAYER_STATE_STOPPED))
+		return leave(player, MEDIA_PLAYER_INVALID_OPERATION);
+	if (speed == 0) {
+		if (in(player, MEDIA_PLAYER_STATE_STARTED)) {
+			player->state = MEDIA_PLAYER_STATE_PAUSED;
+			slot_pause(player, PHASE_PAUSED);
 		}
+		return leave(player, MEDIA_PLAYER_OK);
 	}
-	pthread_mutex_unlock(&lock);
-	if (paused)
-		atl_media_player_pause(player->backend);
-	if (!ended && status == MEDIA_PLAYER_OK && speed != 0) {
-		pthread_mutex_lock(&lock);
-		float before = player->speed;
-		player->speed = speed; // first: a prepare that ends meanwhile may set it to 1
-		pthread_mutex_unlock(&lock);
-		if (player->backend && !atl_media_player_speed(player->backend, speed)) {
-			status = MEDIA_PLAYER_BAD_VALUE;
-			pthread_mutex_lock(&lock);
-			if (player->speed == speed)
-				player->speed = before;
-			pthread_mutex_unlock(&lock);
-		} else {
-			pthread_mutex_lock(&lock);
-			state = player->state;
-			pthread_mutex_unlock(&lock);
-			if (state & (STATE(PREPARED) | STATE(PAUSED) | STATE(COMPLETE)))
-				status = start(player);
-		}
+	if (!slot_speed(player, speed))
+		return leave(player, MEDIA_PLAYER_BAD_VALUE);
+	if (in(player, STARTABLE)) {
+		player->state = MEDIA_PLAYER_STATE_STARTED;
+		slot_start(player);
 	}
-	pthread_mutex_unlock(&player->calls);
-	return status;
+	return leave(player, MEDIA_PLAYER_OK);
 }
 
 int media_player_service_speed(struct media_service_player *player, float *speed)
 {
 	pthread_mutex_lock(&lock);
-	bool holds = player->state & (STATE(PAUSED) | STATE(STOPPED) | STATE(COMPLETE));
+	int status = !player->dead && in(player, MEDIA_PLAYER_STATE_IDLE) ? MEDIA_PLAYER_INVALID_OPERATION : MEDIA_PLAYER_OK;
+	bool holds = player->dead || player->phase == PHASE_PAUSED || player->phase == PHASE_STOPPED || player->phase == PHASE_REWINDING ||
+	             player->phase == PHASE_ENDED;
 	*speed = holds ? 0 : player->speed;
-	int status = player->attached || player->ended ? MEDIA_PLAYER_OK : MEDIA_PLAYER_INVALID_OPERATION;
 	pthread_mutex_unlock(&lock);
 	return status;
 }
 
-/* Copyright (C) 2006 The Android Open Source Project */
 int media_player_service_position(struct media_service_player *player, int *ms)
 {
 	*ms = 0;
-	pthread_mutex_lock(&player->calls);
 	pthread_mutex_lock(&lock);
-	int status = player->attached || player->ended ? MEDIA_PLAYER_OK : MEDIA_PLAYER_INVALID_OPERATION;
-	int want = player->want;
+	int status = MEDIA_PLAYER_OK;
+	if (player->dead || player->phase == PHASE_NONE || player->phase == PHASE_PREPARING) {
+		if (!player->dead && in(player, MEDIA_PLAYER_STATE_IDLE))
+			status = MEDIA_PLAYER_INVALID_OPERATION;
+	} else if (take_turn(player)) {
+		struct media_player *slot = player->slot;
+		if (player->seeking || player->seek_queued) {
+			*ms = player->seek_ms;
+		} else if (slot) {
+			pthread_mutex_unlock(&lock);
+			*ms = atl_media_player_position(slot);
+			pthread_mutex_lock(&lock);
+		}
+		give_turn(player);
+	}
 	pthread_mutex_unlock(&lock);
-	if (want >= 0)
-		*ms = want;
-	else if (player->backend)
-		*ms = atl_media_player_position(player->backend);
-	pthread_mutex_unlock(&player->calls);
 	return status;
 }
 
-/* Copyright (C) 2006 The Android Open Source Project */
 int media_player_service_duration(struct media_service_player *player, int *ms)
 {
 	pthread_mutex_lock(&lock);
-	bool known = player->state & (STATE(PREPARED) | STATE(STARTED) | STATE(PAUSED) | STATE(STOPPED) | STATE(COMPLETE));
-	*ms = known ? player->duration : 0;
-	int status = known || player->ended ? MEDIA_PLAYER_OK : MEDIA_PLAYER_INVALID_OPERATION;
+	bool known = player->dead || in(player, STARTABLE | MEDIA_PLAYER_STATE_STARTED | MEDIA_PLAYER_STATE_STOPPED);
+	*ms = known ? player->duration : -1;
 	pthread_mutex_unlock(&lock);
-	return status;
+	return known ? MEDIA_PLAYER_OK : MEDIA_PLAYER_INVALID_OPERATION;
 }
 
-/* Copyright (C) 2006 The Android Open Source Project */
 int media_player_service_set_next(struct media_service_player *player, struct media_service_player *next)
 {
-	int status = MEDIA_PLAYER_OK;
 	pthread_mutex_lock(&lock);
-	if (player->ended)
-		;
-	else if (!player->attached)
+	int status = MEDIA_PLAYER_OK;
+	if (player->dead || (next && next->dead))
+		status = MEDIA_PLAYER_OK;
+	else if (in(player, MEDIA_PLAYER_STATE_IDLE))
 		status = MEDIA_PLAYER_NO_INIT;
-	else if (next && !(next->state & (STATE(PREPARED) | STATE(PAUSED) | STATE(COMPLETE))))
+	else if (next && !in(next, STARTABLE))
 		status = MEDIA_PLAYER_INVALID_OPERATION;
 	else
 		player->next = next;
+	if (!player->next)
+		player->start_next = false;
 	pthread_mutex_unlock(&lock);
 	return status;
 }
 
 void media_player_service_set_looping(struct media_service_player *player, bool loop)
 {
-	pthread_mutex_lock(&player->calls);
-	pthread_mutex_lock(&lock);
+	if (!enter(player))
+		return;
 	player->loop = loop;
-	pthread_mutex_unlock(&lock);
-	if (player->backend)
-		atl_media_player_loop(player->backend, loop);
-	pthread_mutex_unlock(&player->calls);
+	slot_loop(player);
+	leave(player, MEDIA_PLAYER_OK);
 }
 
 bool media_player_service_looping(struct media_service_player *player)
 {
 	pthread_mutex_lock(&lock);
-	bool loop = player->attached && player->loop;
+	bool loop = player->loop && !in(player, MEDIA_PLAYER_STATE_IDLE);
 	pthread_mutex_unlock(&lock);
 	return loop;
 }
 
 static float clamp_gain(float gain)
 {
-	return !(gain > 0) ? 0 : gain > 1 ? 1 : gain;
+	return gain > 0 ? gain < 1 ? gain : 1 : 0;
 }
 
 void media_player_service_volume(struct media_service_player *player, float left, float right)
 {
-	pthread_mutex_lock(&player->calls);
-	pthread_mutex_lock(&lock);
+	if (!enter(player))
+		return;
 	player->left = clamp_gain(left);
 	player->right = clamp_gain(right);
-	pthread_mutex_unlock(&lock);
-	apply_gain(player);
-	pthread_mutex_unlock(&player->calls);
+	slot_gain(player);
+	leave(player, MEDIA_PLAYER_OK);
 }
 
 bool media_player_service_playing(struct media_service_player *player)
 {
 	pthread_mutex_lock(&lock);
-	bool playing = player->playing;
+	bool playing = !player->dead && player->phase == PHASE_PLAYING;
 	pthread_mutex_unlock(&lock);
 	return playing;
 }
@@ -626,198 +759,55 @@ enum media_player_state media_player_service_state(struct media_service_player *
 void media_player_service_error(struct media_service_player *player, int what)
 {
 	pthread_mutex_lock(&lock);
-	if (player->listed)
+	if (!player->dead)
 		fail(player, what, 0);
 	pthread_mutex_unlock(&lock);
 }
 
-// under lock
-static void prepared(struct media_service_player *player)
+// app's players, held; *n of them
+static struct media_service_player **hold_all(struct atl_app *app, int *n)
 {
-	player->preparing = false;
-	player->state = STATE(PREPARED);
-	end_sync(player, MEDIA_PLAYER_OK);
-	push(player, MEDIA_PLAYER_MSG_PREPARED, 0, 0);
-}
-
-// under lock
-static void seeked(struct media_service_player *player)
-{
-	enum seeking ended = player->seeking;
-	player->seeking = SEEK_NONE;
-	if (player->rewind) {
-		player->ready(player->data);
-	} else if (ended == SEEK_REWIND) {
-		prepared(player);
-	} else if (ended == SEEK_APP) {
-		// otherwise the pump goes on to the queued seek
-		if (player->want == player->issued && player->want_mode == player->issued_mode) {
-			player->want = player->issued = -1;
-			player->restart = player->ended_seeking && player->playing;
-			player->ended_seeking = false;
-		}
-		push(player, MEDIA_PLAYER_MSG_SEEK_COMPLETE, 0, 0);
-	}
-}
-
-// under lock
-static void completed(struct media_service_player *player)
-{
-	if (!(player->state & (STATE(STARTED) | STATE(PAUSED))) && player->state != STATE(ERROR))
-		return; // it crossed a stop
-	if (player->want >= 0) {
-		player->ended_seeking = true;
-	} else if (player->loop) {
-		// it crossed the setLooping
-		player->restart = player->playing;
-		player->ready(player->data);
-	} else {
-		player->playing = false;
-		player->state = STATE(COMPLETE);
-		push(player, MEDIA_PLAYER_MSG_COMPLETE, 0, 0);
-	}
-}
-
-/* Copyright (C) 2006 The Android Open Source Project */
-void atl_upcall_media_player(uint64_t token, enum media_player_event event, int a, int b)
-{
-	pthread_mutex_lock(&lock);
-	struct media_service_player *player = players;
-	while (player && player->token != token)
-		player = player->next_listed;
-	if (player) {
-		switch (event) {
-		case MEDIA_PLAYER_PREPARED:
-			if (player->preparing) {
-				player->duration = a;
-				if (b)
-					player->speed = 1;
-				prepared(player);
-			}
-			break;
-		case MEDIA_PLAYER_SEEKED:
-			seeked(player);
-			break;
-		case MEDIA_PLAYER_COMPLETED:
-			completed(player);
-			break;
-		case MEDIA_PLAYER_BUFFERED:
-			push(player, MEDIA_PLAYER_MSG_BUFFERING, a, 0);
-			break;
-		case MEDIA_PLAYER_ERROR:
-			player->token = 0;
-			player->preparing = player->playing = player->restart = false;
-			player->rewind = player->ended_seeking = false;
-			player->want = player->issued = -1;
-			player->seeking = SEEK_NONE;
-			fail(player, a, b);
-			break;
-		}
-	}
-	pthread_mutex_unlock(&lock);
-}
-
-static void start_as_next(struct media_service_player *player)
-{
-	pthread_mutex_lock(&player->calls);
-	int status = start(player);
-	pthread_mutex_lock(&lock);
-	if (status == MEDIA_PLAYER_OK)
-		push(player, MEDIA_PLAYER_MSG_INFO, MEDIA_PLAYER_INFO_STARTED_AS_NEXT, 0);
-	else if (player->attached) // else reset or released meanwhile
-		fail(player, MEDIA_PLAYER_ERROR_UNKNOWN, 0);
-	pthread_mutex_unlock(&lock);
-	pthread_mutex_unlock(&player->calls);
-}
-
-bool media_player_service_next(struct media_service_player *player, struct media_player_message *message)
-{
-	pthread_mutex_lock(&player->calls);
-	pthread_mutex_lock(&lock);
-	int seek = -1;
-	enum media_player_seek_mode mode = MEDIA_PLAYER_SEEK_PREVIOUS_SYNC;
-	if (player->seeking == SEEK_NONE && player->rewind) {
-		player->rewind = false;
-		player->seeking = SEEK_REWIND;
-		seek = 0;
-	} else if (player->seeking == SEEK_NONE && player->want >= 0) {
-		seek = player->issued = player->want;
-		mode = player->issued_mode = player->want_mode;
-		player->seeking = SEEK_APP;
-	}
-	bool restart = player->restart;
-	player->restart = false;
-	pthread_mutex_unlock(&lock);
-	if (seek >= 0)
-		atl_media_player_seek(player->backend, seek, mode);
-	if (restart)
-		atl_media_player_start(player->backend);
-	pthread_mutex_unlock(&player->calls);
-
-	struct media_service_player *next = NULL;
-	pthread_mutex_lock(&lock);
-	struct queued *queued = player->first;
-	if (queued) {
-		player->first = queued->next;
-		if (!player->first)
-			player->last = NULL;
-		if (queued->message.what == MEDIA_PLAYER_MSG_COMPLETE && player->next) {
-			next = player->next;
-			next->refs++;
-		}
-	}
-	pthread_mutex_unlock(&lock);
-	if (!queued)
-		return false;
-	*message = queued->message;
-	free(queued);
-	if (next) {
-		start_as_next(next);
-		media_player_service_drop(next);
-	}
-	return true;
-}
-
-// app's players, then NULL, each held
-static struct media_service_player **take_players(struct atl_app *app)
-{
-	int n = 0;
-	struct media_service_player **taken = NULL;
-	pthread_mutex_lock(&lock);
-	for (struct media_service_player *player = players; player; player = player->next_listed)
-		n += player->app == app;
-	taken = calloc(n + 1, sizeof(struct media_service_player *));
-	if (!taken)
+	*n = 0;
+	for (struct media_service_player *p = players; p; p = p->link)
+		*n += p->app == app;
+	struct media_service_player **all = calloc(*n + 1, sizeof(*all));
+	if (!all)
 		abort();
-	n = 0;
-	for (struct media_service_player *player = players; player; player = player->next_listed) {
-		if (player->app == app) {
-			player->refs++;
-			taken[n++] = player;
+	int i = 0;
+	for (struct media_service_player *p = players; p; p = p->link) {
+		if (p->app == app) {
+			p->refs++;
+			all[i++] = p;
 		}
 	}
-	pthread_mutex_unlock(&lock);
-	return taken;
+	return all;
 }
 
 void media_player_service_app_duck(struct atl_app *app)
 {
-	struct media_service_player **taken = take_players(app);
-	for (int i = 0; taken[i]; i++) {
-		pthread_mutex_lock(&taken[i]->calls);
-		apply_gain(taken[i]);
-		pthread_mutex_unlock(&taken[i]->calls);
-		media_player_service_drop(taken[i]);
+	int n;
+	pthread_mutex_lock(&lock);
+	struct media_service_player **all = hold_all(app, &n);
+	for (int i = 0; i < n; i++) {
+		if (take_turn(all[i])) {
+			slot_gain(all[i]);
+			give_turn(all[i]);
+		}
+		drop(all[i]);
 	}
-	free(taken);
+	pthread_mutex_unlock(&lock);
+	free(all);
 }
 
 void media_player_service_app_end(struct atl_app *app)
 {
-	struct media_service_player **taken = take_players(app);
-	for (int i = 0; taken[i]; i++) {
-		end(taken[i]);
-		media_player_service_drop(taken[i]);
+	int n;
+	pthread_mutex_lock(&lock);
+	struct media_service_player **all = hold_all(app, &n);
+	for (int i = 0; i < n; i++) {
+		end_player(all[i]);
+		drop(all[i]);
 	}
-	free(taken);
+	pthread_mutex_unlock(&lock);
+	free(all);
 }

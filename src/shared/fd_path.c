@@ -1,5 +1,7 @@
+/* SPDX-License-Identifier: MIT */
 #include <fcntl.h>
 #include <limits.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,24 +10,32 @@
 
 #include "fd_path.h"
 
-char *atl_fd_path(int fd)
+#ifndef PATH_MAX
+#define PATH_MAX 4096
+#endif
+
+static bool name_of(int fd, char name[PATH_MAX])
 {
-	char path[PATH_MAX];
 #ifdef __APPLE__
-	if (fcntl(fd, F_GETPATH, path) == -1)
-		return NULL;
+	return fcntl(fd, F_GETPATH, name) == 0;
 #else
 	char link[32];
 	snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
-	ssize_t len = readlink(link, path, sizeof(path) - 1);
-	if (len < 0)
-		return NULL;
-	path[len] = '\0';
+	ssize_t length = readlink(link, name, PATH_MAX);
+	if (length < 0 || length == PATH_MAX)
+		return false;
+	name[length] = '\0';
+	return true;
 #endif
-	// the name may now be another file's, or none: "pipe:[…]", "/a (deleted)"
-	struct stat of_fd, of_path;
-	if (path[0] != '/' || fstat(fd, &of_fd) || !S_ISREG(of_fd.st_mode) || stat(path, &of_path) ||
-	    of_fd.st_dev != of_path.st_dev || of_fd.st_ino != of_path.st_ino)
+}
+
+char *atl_fd_path(int fd)
+{
+	struct stat open_file, named_file;
+	char name[PATH_MAX];
+	if (fstat(fd, &open_file) || !S_ISREG(open_file.st_mode) || !name_of(fd, name))
 		return NULL;
-	return strdup(path);
+	if (stat(name, &named_file) || named_file.st_dev != open_file.st_dev || named_file.st_ino != open_file.st_ino)
+		return NULL;
+	return strdup(name);
 }

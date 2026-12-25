@@ -11,6 +11,10 @@ extern "C" {
 #define android_atl_ATLShell_PICK_OPEN 0L
 #undef android_atl_ATLShell_PICK_CREATE
 #define android_atl_ATLShell_PICK_CREATE 1L
+#undef android_atl_ATLShell_GRANT_READ
+#define android_atl_ATLShell_GRANT_READ 1L
+#undef android_atl_ATLShell_GRANT_DOCUMENT
+#define android_atl_ATLShell_GRANT_DOCUMENT 67L
 /*
  * Class:     android_atl_ATLShell
  * Method:    nativeOpensScheme
@@ -25,6 +29,14 @@ JNIEXPORT jboolean JNICALL Java_android_atl_ATLShell_nativeOpensScheme
  * Signature: ()Z
  */
 JNIEXPORT jboolean JNICALL Java_android_atl_ATLShell_nativeOpensFiles
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLShell
+ * Method:    nativeShares
+ * Signature: ()Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLShell_nativeShares
   (JNIEnv *, jclass);
 
 /*
@@ -45,11 +57,11 @@ JNIEXPORT void JNICALL Java_android_atl_ATLShell_nativeOpenFile
 
 /*
  * Class:     android_atl_ATLShell
- * Method:    nativeShares
- * Signature: ()Z
+ * Method:    nativeShare
+ * Signature: (JLjava/lang/String;Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;)V
  */
-JNIEXPORT jboolean JNICALL Java_android_atl_ATLShell_nativeShares
-  (JNIEnv *, jclass);
+JNIEXPORT void JNICALL Java_android_atl_ATLShell_nativeShare
+  (JNIEnv *, jclass, jlong, jstring, jstring, jobjectArray, jobjectArray, jobjectArray);
 
 /*
  * Class:     android_atl_ATLShell
@@ -58,14 +70,6 @@ JNIEXPORT jboolean JNICALL Java_android_atl_ATLShell_nativeShares
  */
 JNIEXPORT jboolean JNICALL Java_android_atl_ATLShell_nativePick
   (JNIEnv *, jclass, jlong, jlong, jint, jobjectArray, jstring, jboolean, jint);
-
-/*
- * Class:     android_atl_ATLShell
- * Method:    nativeShare
- * Signature: (JLjava/lang/String;Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;)V
- */
-JNIEXPORT void JNICALL Java_android_atl_ATLShell_nativeShare
-  (JNIEnv *, jclass, jlong, jstring, jstring, jobjectArray, jobjectArray, jobjectArray);
 
 /*
  * Class:     android_atl_ATLShell

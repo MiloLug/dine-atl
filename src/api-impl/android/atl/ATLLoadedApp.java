@@ -37,7 +37,6 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.Message;
 import android.os.SystemVibrator;
-import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
@@ -183,7 +182,7 @@ public final class ATLLoadedApp {
 			libraryPath = libraryPath.isEmpty() ? info.nativeLibraryDir : libraryPath + File.pathSeparator + info.nativeLibraryDir;
 		ClassLoader loader = new ATLClassLoader(dexPath, libraryPath, ATLLoadedApp.class.getClassLoader());
 		Configuration config = new Configuration(Context.sys_config);
-		Resources resources = new Resources(new AssetManager(assetPath(code), null), new DisplayMetrics(), config);
+		Resources resources = new Resources(new AssetManager(assetPath(code), null), null, config);
 		return new ATLLoadedApp(resources, loader, pkg, config);
 	}
 

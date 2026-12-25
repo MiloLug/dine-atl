@@ -1,196 +1,296 @@
+/* SPDX-License-Identifier: MIT */
 package android.atl;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
+import android.content.pm.PackageParser;
+import android.content.res.AssetManager;
+import android.content.res.Resources;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.WindowManager;
-import android.util.Slog;
 import java.io.File;
-import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.Consumer;
 
 /**
- * What an app sees of installing: the confirmation dialogs, ACTION_INSTALL_PACKAGE,
- * ACTION_UNINSTALL_PACKAGE and a session's confirm intent, and the PACKAGE_* broadcasts in this
- * process. ATLInstaller does the writing.
+ * The system's part of an app's installs and uninstalls: the questions, on the app's main thread,
+ * the results and the broadcasts. ATLInstaller does the work.
  */
 public final class ATLInstallerUi {
 	private static final String TAG = "ATLInstallerUi";
-	private static final int RESULT_FIRST_USER = 1;
+	private static final Set<Request> requests = new HashSet<>(); // guarded by itself: not answered yet
+
+	// one start of an activity of the system's installer
+	private static final class Request {
+		final ATLLoadedApp app;
+		final Handler main;
+		final int code;
+		final boolean return_result;
+		Activity caller; // null: nobody asked for a result; guarded by requests
+
+		Request(ATLLoadedApp app, Intent intent, Activity caller, int code) {
+			this.app = app;
+			this.main = new Handler(app.main_looper);
+			this.code = code;
+			this.return_result = intent.getBooleanExtra(Intent.EXTRA_RETURN_RESULT, false);
+			this.caller = caller;
+			synchronized (requests) {
+				requests.add(this);
+			}
+		}
+
+		/* AOSP's activities finish without a result unless the intent has EXTRA_RETURN_RESULT.
+		 * legacy_status: PackageManager.INSTALL_* for an install, else null. */
+		void finish(int result, Integer legacy_status) {
+			Activity to;
+			synchronized (requests) {
+				if (!requests.remove(this))
+					return;
+				to = caller;
+			}
+			if (to == null || to.isDestroyed())
+				return;
+			if (!return_result || result == Activity.RESULT_CANCELED) {
+				to.dispatchActivityResult(code, Activity.RESULT_CANCELED, null);
+				return;
+			}
+			Intent data = new Intent();
+			if (legacy_status != null)
+				data.putExtra(Intent.EXTRA_INSTALL_RESULT, (int)legacy_status);
+			to.dispatchActivityResult(code, result, data);
+		}
+	}
 
 	private ATLInstallerUi() {}
 
-	private interface Answer {
-		void answer(boolean yes);
-	}
-
-	private interface Confirmed {
-		void confirmed(boolean install, boolean allowFakeSignature);
-	}
-
-	/** startActivity's hook: true when the intent was an install or uninstall. resultTo, when set, gets the result. */
-	public static boolean startActivity(Context context, Intent intent, Activity resultTo, int requestCode) {
+	/** False: intent isn't for the system's installer. caller: whose result it is, or null. */
+	public static boolean startActivity(Context context, Intent intent, Activity caller, int requestCode) {
 		String action = intent.getAction();
-		if (PackageInstaller.ACTION_CONFIRM_INSTALL.equals(action)) {
-			onMain(context, () -> confirmSession(context, intent));
-		} else if (Intent.ACTION_INSTALL_PACKAGE.equals(action)) {
-			onMain(context, () -> install(context, intent, resultTo, requestCode));
-		} else if ((Intent.ACTION_UNINSTALL_PACKAGE.equals(action) || Intent.ACTION_DELETE.equals(action)) &&
-		           intent.getData() != null && "package".equals(intent.getData().getScheme())) {
-			onMain(context, () -> uninstall(context, intent, resultTo, requestCode));
-		} else {
+		if (action == null || intent.getComponent() != null)
 			return false;
-		}
-		return true;
-	}
-
-	private static void onMain(Context context, Runnable runnable) {
-		if (Looper.myLooper() == context.getMainLooper())
-			runnable.run();
-		else
-			new Handler(context.getMainLooper()).post(runnable);
-	}
-
-	private static void ask(Context context, String title, String message, String yes, String no, Answer answer) {
-		boolean[] answered = {false};
-		Answer once = (yesNo) -> {
-			if (!answered[0]) {
-				answered[0] = true;
-				answer.answer(yesNo);
+		Uri uri = intent.getData();
+		ATLLoadedApp app = context.atl_process_app();
+		switch (action) {
+			case Intent.ACTION_INSTALL_PACKAGE: {
+				Request request = new Request(app, intent, caller, requestCode);
+				new Thread(() -> stage(request, context, uri), "install").start();
+				return true;
 			}
+			case Intent.ACTION_UNINSTALL_PACKAGE:
+			case Intent.ACTION_DELETE: {
+				if (uri == null || !"package".equals(uri.getScheme()))
+					return false;
+				Request request = new Request(app, intent, caller, requestCode);
+				request.main.post(() -> askUninstall(request, uri.getSchemeSpecificPart()));
+				return true;
+			}
+			case PackageInstaller.ACTION_CONFIRM_INSTALL: {
+				int id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
+				Request request = new Request(app, intent, caller, requestCode);
+				request.main.post(() -> askSession(request, id));
+				return true;
+			}
+			default:
+				return false;
+		}
+	}
+
+	static void appEnded(ATLLoadedApp app) {
+		synchronized (requests) {
+			requests.removeIf(request -> request.app == app);
+		}
+	}
+
+	/** The old instance's results go to now, the one that replaces it. */
+	static void recreated(Activity old, Activity now) {
+		synchronized (requests) {
+			for (Request request : requests) {
+				if (request.caller == old)
+					request.caller = now;
+			}
+		}
+	}
+
+	// answer hears once whether it was yes; a cancel is a no
+	private static void ask(Request request, CharSequence title, CharSequence message, String yes, String no, Consumer<Boolean> answer) {
+		boolean[] answered = new boolean[1];
+		Consumer<Boolean> once = accepted -> {
+			if (answered[0])
+				return;
+			answered[0] = true;
+			answer.accept(accepted);
 		};
-		AlertDialog dialog = new AlertDialog.Builder(context)
-		                         .setTitle(title)
-		                         .setMessage(message)
-		                         .setPositiveButton(yes, (d, which) -> once.answer(true))
-		                         .setNegativeButton(no, (d, which) -> once.answer(false))
-		                         .setOnCancelListener(d -> once.answer(false))
-		                         .create();
-		// the system's installer, no activity of the app's: a window of the app's own
-		dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
+		AlertDialog dialog = new AlertDialog.Builder(request.app.getApplication())
+		    .setTitle(title)
+		    .setMessage(message)
+		    .setPositiveButton(yes, (pressed, which) -> once.accept(true))
+		    .setNegativeButton(no, (pressed, which) -> once.accept(false))
+		    .setOnCancelListener(canceled -> once.accept(false))
+		    .create();
+		dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY); // no activity's
 		dialog.show();
 	}
 
-	/** The install question, then the fake-signature one when the package asks for it. */
-	private static void confirm(Context context, ATLInstaller.Staged staged, Confirmed confirmed) {
-		String name = staged.pkg.packageName;
-		ask(context, "Install " + name + "?", "Version " + staged.pkg.mVersionName + " (" + staged.pkg.mVersionCode + ")",
-		    "Install", "Cancel", install -> {
-			    if (!install || staged.fakeSignature() == null) {
-				    confirmed.confirmed(install, false);
-				    return;
-			    }
-			    ask(context, "Allow " + name + " a fake signature?",
-			        name + " asks to be reported as signed with another key (FAKE_PACKAGE_SIGNATURE), as microG asks for Google's. Apps that check signatures will believe it.",
-			        "Allow", "Deny", allow -> confirmed.confirmed(true, allow));
-		    });
+	private static void stage(Request request, Context context, Uri uri) {
+		ATLInstaller.Staged staged = null;
+		if (uri != null) {
+			try {
+				File dir = ATLInstaller.newStagingDir();
+				String name = ATLInstaller.storedName(0);
+				try (InputStream in = context.getContentResolver().openInputStream(uri)) {
+					if (in == null)
+						throw new FileNotFoundException(uri.toString());
+					ATLInstaller.copy(in, new File(dir, name));
+				} catch (IOException | RuntimeException e) {
+					ATLInstaller.deleteDir(dir);
+					throw e;
+				}
+				staged = ATLInstaller.stageDir(dir, new String[] {name});
+			} catch (IOException | RuntimeException e) { // the provider's too
+				Log.e(TAG, "can't read the package at " + uri, e);
+			}
+		}
+		ATLInstaller.Staged read = staged;
+		request.main.post(() -> {
+			if (read == null)
+				request.finish(Activity.RESULT_FIRST_USER, PackageManager.INSTALL_FAILED_INVALID_APK);
+			else
+				askInstall(request, read, (accepted, fake_signature) -> {
+					if (accepted)
+						return ATLInstaller.commit(read, true, fake_signature, request.app.pkg.packageName);
+					ATLInstaller.abandon(read);
+					return null;
+				});
+		});
 	}
 
-	private static void confirmSession(Context context, Intent intent) {
-		int id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
+	private static void askSession(Request request, int id) {
 		PackageInstaller.Session session = PackageInstaller.session(id);
 		if (session == null || session.staged() == null) {
-			Slog.w(TAG, "no committed session " + id);
+			Log.w(TAG, "no committed session " + id);
+			request.finish(Activity.RESULT_CANCELED, null);
 			return;
 		}
-		confirm(context, session.staged(), (install, allowFakeSignature) -> {
-			ATLInstaller.Result result = session.confirmed(install, allowFakeSignature);
-			if (result != null && result.status == PackageInstaller.STATUS_SUCCESS)
-				announce(context, result, false);
+		askInstall(request, session.staged(), (accepted, fake_signature) -> {
+			// answered in another question for it, or abandoned, meanwhile
+			return PackageInstaller.session(id) == session ? session.confirmed(accepted, fake_signature) : null;
 		});
 	}
 
-	private static void install(Context context, Intent intent, Activity resultTo, int requestCode) {
-		ATLInstaller.Staged staged;
-		try {
-			File dir = ATLInstaller.newStagingDir();
-			try (InputStream in = open(context, intent.getData())) {
-				ATLInstaller.copy(in, new File(dir, "base.apk"));
-			} catch (IOException | RuntimeException e) {
-				ATLInstaller.deleteDir(dir);
-				throw e;
-			}
-			staged = ATLInstaller.stageDir(dir, new String[] {"base.apk"});
-		} catch (IOException | RuntimeException e) {
-			Slog.w(TAG, "can't install " + intent.getData(), e);
-			result(resultTo, requestCode, RESULT_FIRST_USER, PackageManager.INSTALL_FAILED_INTERNAL_ERROR);
-			return;
-		}
-		confirm(context, staged, (install, allowFakeSignature) -> {
-			if (!install) {
-				ATLInstaller.abandon(staged);
-				result(resultTo, requestCode, Activity.RESULT_CANCELED, null);
+	private interface Answer {
+		/** Installs, or drops the package; null for not installed without a failure. */
+		ATLInstaller.Result apply(boolean accepted, boolean allow_fake_signature);
+	}
+
+	private static void askInstall(Request request, ATLInstaller.Staged staged, Answer answer) {
+		PackageParser.Package pkg = staged.pkg;
+		CharSequence label = label(pkg);
+		boolean update = ATLRegistry.get().pkg(pkg.packageName) != null;
+		String question = update ? "Do you want to install an update to this existing application? Your existing data will not be lost."
+		                         : "Do you want to install this application?";
+		ask(request, label, question, "Install", "Cancel", accepted -> {
+			if (!accepted || staged.fakeSignature() == null) {
+				installed(request, answer.apply(accepted, false));
 				return;
 			}
-			ATLInstaller.Result result = ATLInstaller.commit(staged, true, allowFakeSignature, context.getPackageName());
-			if (result.status == PackageInstaller.STATUS_SUCCESS) {
-				result(resultTo, requestCode, Activity.RESULT_OK, result.legacyStatus);
-				announce(context, result, false);
-			} else {
-				result(resultTo, requestCode, RESULT_FIRST_USER, result.legacyStatus);
-			}
+			ask(request, label, "This application wants other apps to take it for an app with another developer's signature. Allow it?", "Allow", "Deny",
+			    allowed -> installed(request, answer.apply(true, allowed)));
 		});
 	}
 
-	private static void uninstall(Context context, Intent intent, Activity resultTo, int requestCode) {
-		String name = intent.getData().getSchemeSpecificPart();
-		ask(context, "Uninstall " + name + "?", "Its data is removed too.", "Uninstall", "Cancel", yes -> {
-			if (!yes) {
-				result(resultTo, requestCode, Activity.RESULT_CANCELED, null);
+	// not through PackageManager: that loads the installed package of the name, whose resources may differ
+	private static CharSequence label(PackageParser.Package pkg) {
+		ApplicationInfo info = pkg.applicationInfo;
+		if (info.nonLocalizedLabel != null)
+			return info.nonLocalizedLabel;
+		if (info.labelRes == 0 || info.sourceDir == null)
+			return pkg.packageName;
+		AssetManager assets = new AssetManager(ATLLoadedApp.classPath(info), null);
+		try {
+			return new Resources(assets, null, Context.sys_config).getText(info.labelRes).toString().trim();
+		} catch (Resources.NotFoundException e) {
+			return pkg.packageName;
+		} finally {
+			assets.close();
+		}
+	}
+
+	private static void installed(Request request, ATLInstaller.Result result) {
+		if (result == null) {
+			request.finish(Activity.RESULT_CANCELED, null);
+			return;
+		}
+		boolean success = result.status == PackageInstaller.STATUS_SUCCESS;
+		request.finish(success ? Activity.RESULT_OK : Activity.RESULT_FIRST_USER, result.legacyStatus);
+		if (!success)
+			return;
+		if (result.replaced)
+			broadcast(Intent.ACTION_PACKAGE_REMOVED, result, intent -> intent.putExtra(Intent.EXTRA_DATA_REMOVED, false).putExtra(Intent.EXTRA_REPLACING, true));
+		broadcast(Intent.ACTION_PACKAGE_ADDED, result, intent -> {
+			if (result.replaced)
+				intent.putExtra(Intent.EXTRA_REPLACING, true);
+		});
+		if (result.replaced)
+			broadcast(Intent.ACTION_PACKAGE_REPLACED, result, intent -> intent.putExtra(Intent.EXTRA_REPLACING, true));
+		endOld(result.packageName);
+	}
+
+	private static void askUninstall(Request request, String name) {
+		PackageParser.Package pkg = ATLRegistry.get().pkg(name);
+		if (pkg == null) {
+			Log.w(TAG, "no package " + name + " to uninstall");
+			request.finish(Activity.RESULT_FIRST_USER, null);
+			return;
+		}
+		ask(request, label(pkg), "Do you want to uninstall this app?", "Uninstall", "Cancel", accepted -> {
+			if (!accepted) {
+				request.finish(Activity.RESULT_CANCELED, null);
 				return;
 			}
 			ATLInstaller.Result result = ATLInstaller.uninstall(name);
-			boolean ok = result.status == PackageInstaller.STATUS_SUCCESS;
-			result(resultTo, requestCode, ok ? Activity.RESULT_OK : RESULT_FIRST_USER, null);
-			if (ok)
-				announce(context, result, true);
+			boolean success = result.status == PackageInstaller.STATUS_SUCCESS;
+			request.finish(success ? Activity.RESULT_OK : Activity.RESULT_FIRST_USER, null);
+			if (!success)
+				return;
+			broadcast(Intent.ACTION_PACKAGE_REMOVED, result, intent -> intent.putExtra(Intent.EXTRA_DATA_REMOVED, true));
+			endOld(name);
 		});
 	}
 
-	private static InputStream open(Context context, Uri uri) throws IOException {
-		if (uri == null)
-			throw new IOException("no APK in the intent");
-		if (uri.getScheme() == null || "file".equals(uri.getScheme()))
-			return new FileInputStream(uri.getPath());
-		return context.getContentResolver().openInputStream(uri);
+	// to every running app, on its main thread: at once on this one, before what its receivers of the results posted
+	private static void broadcast(String action, ATLInstaller.Result result, Consumer<Intent> extras) {
+		for (ATLLoadedApp app : ATLLoadedAppManager.loaded()) {
+			Looper looper = app.main_looper;
+			if (looper == null)
+				continue;
+			Intent intent = new Intent(action, Uri.fromParts("package", result.packageName, null)).putExtra(Intent.EXTRA_UID, result.uid);
+			extras.accept(intent);
+			Application application = app.getApplication();
+			if (looper == Looper.myLooper())
+				app.receiveBroadcast(application, intent, null);
+			else
+				new Handler(looper).post(() -> app.receiveBroadcast(application, intent, null));
+		}
 	}
 
-	private static void result(Activity resultTo, int requestCode, int resultCode, Integer installResult) {
-		if (resultTo == null)
-			return;
-		Intent data = new Intent();
-		if (installResult != null)
-			data.putExtra(Intent.EXTRA_INSTALL_RESULT, installResult);
-		resultTo.dispatchActivityResult(requestCode, resultCode, data);
-	}
-
-	/**
-	 * Android's broadcasts for an install, an update or a removal, to this process's receivers. A
-	 * package that replaced or removed itself ends, as Android kills its process.
-	 */
-	private static void announce(Context context, ATLInstaller.Result result, boolean removed) {
-		Uri data = Uri.fromParts("package", result.packageName, null);
-		Context app = context.getApplicationContext();
-		if (removed || result.replaced)
-			app.sendBroadcast(new Intent(Intent.ACTION_PACKAGE_REMOVED, data).putExtra(Intent.EXTRA_UID, result.uid)
-			                      .putExtra(Intent.EXTRA_REPLACING, result.replaced).putExtra(Intent.EXTRA_DATA_REMOVED, removed));
-		if (!removed) {
-			app.sendBroadcast(new Intent(Intent.ACTION_PACKAGE_ADDED, data).putExtra(Intent.EXTRA_UID, result.uid)
-			                      .putExtra(Intent.EXTRA_REPLACING, result.replaced));
-			if (result.replaced)
-				app.sendBroadcast(new Intent(Intent.ACTION_PACKAGE_REPLACED, data).putExtra(Intent.EXTRA_UID, result.uid)
-				                      .putExtra(Intent.EXTRA_REPLACING, true));
-		}
-		if (context.getPackageName().equals(result.packageName) && (removed || result.replaced)) {
-			Slog.i(TAG, result.packageName + " " + (removed ? "removed" : "replaced") + " itself: ending");
-			new Handler(context.getMainLooper()).post(() -> System.exit(0));
-		}
+	// the app of the replaced or removed package, if it runs, once it has heard of it
+	private static void endOld(String name) {
+		ATLLoadedApp app = ATLLoadedAppManager.peekAppFromPackageName(name);
+		Looper looper = app != null ? app.main_looper : null;
+		if (looper != null)
+			new Handler(looper).post(app::end);
 	}
 }
