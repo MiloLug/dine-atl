@@ -91,7 +91,10 @@ public class DialogTest extends android.test.InstrumentationTestCase {
 		View decor = dialog.getWindow().getDecorView();
 		waitForLayout(decor);
 		int screen = activity.getWindow().getDecorView().getWidth();
-		assertTrue("width " + decor.getWidth() + " of " + screen, decor.getWidth() >= screen / 2);
+		TypedValue min = new TypedValue();
+		assertTrue(dialog.getContext().getTheme().resolveAttribute(android.R.attr.windowMinWidthMajor, min, true));
+		int wanted = (int)min.getFraction(screen, screen);
+		assertTrue("width " + decor.getWidth() + " of " + wanted, wanted > 0 && decor.getWidth() >= wanted);
 		dismiss(dialog);
 	}
 

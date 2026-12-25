@@ -91,8 +91,12 @@ public class ShareTest extends android.test.InstrumentationTestCase {
 		return names;
 	}
 
+	private static Intent inNewTask(Intent intent) {
+		return new Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+	}
+
 	private void start(Intent intent) {
-		context.startActivity(new Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+		context.startActivity(inNewTask(intent));
 	}
 
 	private File file(String name) throws Exception {
@@ -111,7 +115,7 @@ public class ShareTest extends android.test.InstrumentationTestCase {
 			start(text);
 			fail("started " + text);
 		} catch (ActivityNotFoundException e) {
-			assertEquals("No Activity found to handle " + text, e.getMessage());
+			assertEquals("No Activity found to handle " + inNewTask(text), e.getMessage());
 		}
 		assertCalls("");
 	}

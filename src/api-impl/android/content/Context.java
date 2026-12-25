@@ -23,7 +23,6 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
-import android.os.BadParcelableException;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -681,10 +680,10 @@ public abstract class Context {
 		broadcast(intent);
 	}
 
-	/** Delivers nothing: BroadcastReceiver has no result API (:=general-todo::ATL-279=:). */
+	/** Delivers nothing (:=general-todo::ATL-279=:). */
 	public void sendOrderedBroadcast(Intent intent, String receiverPermission) {}
 
-	/** Delivers nothing: BroadcastReceiver has no result API (:=general-todo::ATL-279=:). */
+	/** Delivers nothing (:=general-todo::ATL-279=:). */
 	public void sendOrderedBroadcast(Intent intent, String receiverPermission, BroadcastReceiver resultReceiver, Handler scheduler, int initialCode, String initialData, Bundle initialExtras) {}
 
 	public void sendBroadcastAsUser(Intent intent, UserHandle user) {
@@ -737,21 +736,12 @@ public abstract class Context {
 		Bundle data = new Bundle();
 		data.putBundle("data", intent.getExtras());
 		try {
-			try {
-				request.replyTo.send(gcmReply(request, intent, data));
-			} catch (BadParcelableException e) {
-				// a reply Messenger that came through a Binder parcels the message, and Intent can't be read back (:=general-todo::ATL-291=:)
-				request.replyTo.send(gcmReply(request, null, data));
-			}
+			Message reply = Message.obtain(null, request.what, request.arg1, 0, intent);
+			reply.setData(data);
+			request.replyTo.send(reply);
 		} catch (RemoteException e) {
 			Log.w(TAG, "the GCM reply Messenger is gone", e);
 		}
-	}
-
-	private static Message gcmReply(Message request, Intent intent, Bundle data) {
-		Message reply = Message.obtain(null, request.what, request.arg1, 0, intent);
-		reply.setData(data);
-		return reply;
 	}
 
 	/** Answers null: nothing sticks (:=general-todo::ATL-280=:). */

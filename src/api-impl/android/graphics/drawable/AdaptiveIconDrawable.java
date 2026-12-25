@@ -42,6 +42,7 @@ import android.graphics.Rect;
 import android.graphics.Region;
 import android.graphics.Shader;
 import android.graphics.Shader.TileMode;
+import android.os.Build;
 import android.util.AttributeSet;
 import android.util.DisplayMetrics;
 import android.util.PathParser;
@@ -501,6 +502,10 @@ public class AdaptiveIconDrawable extends Drawable implements Drawable.Callback 
                     childIndex = FOREGROUND_ID;
                     break;
                 case "monochrome":
+                    // Android 13's tag: apps keep its drawable in -v33 only
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        continue;
+                    }
                     childIndex = MONOCHROME_ID;
                     break;
                 default:

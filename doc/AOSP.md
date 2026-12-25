@@ -25,15 +25,13 @@ name another project.
 | File | AOSP file | Ported |
 |---|---|---|
 | `content/ActivityNotFoundException.java` | `core/java/android/content/ActivityNotFoundException.java` | the whole file |
-| `content/ClipData.java` | `core/java/android/content/ClipData.java` | the whole file; no parceling, proto dumps or cross-process URI preparation; an item's intent prints whole |
+| `content/ClipData.java` | `core/java/android/content/ClipData.java` | the whole file; no proto dumps or cross-process URI preparation; an item's intent prints whole |
 | `content/ClipDescription.java` | `core/java/android/content/ClipDescription.java` | the whole file; no parceling or proto dumps; the timestamp printed with `String.format`; later API levels' constants |
 | `content/ClipboardManager.java` | `core/java/android/content/ClipboardManager.java` | the whole file, one per app over `ATLClipboard`; its change calls come on the app's main thread |
 | `text/ClipboardManager.java` | `core/java/android/text/ClipboardManager.java` | the whole file |
 | `atl/ATLClipboard.java` | `services/core/java/com/android/server/clipboard/ClipboardService.java` | `setPrimaryClip`'s and `setPrimaryClipInternal`'s rules, `clipboardAccessAllowed`'s `OP_READ_CLIPBOARD` rule (focus from the app's activities, as `isUidFocused`) and its denial log, `hasClipboardText` |
-| `content/Intent.java` | `core/java/android/content/Intent.java` | `URI_INTENT_SCHEME`, `URI_ANDROID_APP_SCHEME`, `URI_ALLOW_UNSAFE`, `toURI`, `toUri`, `toUriFragment`, `toUriInner`; no identifier or source bounds; `resolveType`, `resolveTypeIfNeeded`; `setData` and `setType` clearing each other; `FLAG_GRANT_READ_URI_PERMISSION`, `FLAG_GRANT_WRITE_URI_PERMISSION`, `FLAG_GRANT_PERSISTABLE_URI_PERMISSION` |
 | `content/IntentFilter.java` | `core/java/android/content/IntentFilter.java` | the whole file; no proto dumps; `readFromParcel` fills a filter a subclass made |
 | `os/PatternMatcher.java` | `core/java/android/os/PatternMatcher.java` | the whole file; no proto dumps |
-| `content/pm/PackageParser.java` | `core/java/android/content/pm/PackageParser.java` | `parseIntent`'s priority, order, autoVerify, `<data>` and `hasDefault`; no round icons or banners |
 | `tests/framework/intents/` `IntentFilterTest.java`, `PatternMatcherTest.java`, `res/xml/intentfilter.xml` (under the repo root) | `platform/cts`: `tests/tests/content/src/android/content/cts/IntentFilterTest.java`, `tests/tests/os/src/android/os/cts/PatternMatcherTest.java`, `tests/tests/content/res/xml/intentfilter.xml` | the whole files, in the suite's package |
 | `os/Parcel.java` | `core/java/android/os/Parcel.java` | the public API's signatures, the `VAL_*` and exception codes, `readParcelableCreator`'s checks and messages, `writeValue`'s order of checks, `writeSerializable` and `readSerializable`, the exception reply protocol; the bytes are ATL's stored layout (big-endian, unaligned, 2-byte string lengths), not AOSP's |
 | `os/Binder.java` | `core/java/android/os/Binder.java` | the public API's signatures, `getCallingUidOrThrow`, `attachInterface` to `linkToDeath`, `onTransact`'s interface and dump transactions; one process, no driver |
@@ -44,7 +42,7 @@ name another project.
 | `accounts/Account.java` | `core/java/android/accounts/Account.java` | the whole file; no report of accounts read from a parcel |
 | `accounts/AccountManager.java` | `core/java/android/accounts/AccountManager.java`, its extras' names from `ChooseTypeAndAccountActivity.java` | the public API and its tasks over `ATLAccounts`; no hidden calls for other users, shared accounts, grants or other packages; no options passed on |
 | `accounts/` `AbstractAccountAuthenticator`, `AccountAuthenticatorActivity`, `AccountAuthenticatorResponse` | the same files in `core/java/android/accounts/` | the whole files; a cast on `Intent.getParcelableExtra`'s result |
-| `accounts/` `IAccountAuthenticator`, `IAccountAuthenticatorResponse`, `IAccountManagerResponse` | the `.aidl` files in `core/java/android/accounts/` | the interfaces' methods and the first two's descriptors; no transactions |
+| `accounts/` `IAccountManagerResponse` | the `.aidl` file in `core/java/android/accounts/` | the interface's methods; no transactions |
 | `atl/ATLAccounts.java` | `services/core/java/com/android/server/accounts/AccountManagerService.java`, `AccountAuthenticatorCache.java`; `core/java/android/content/pm/RegisteredServicesCache.java` | the callers' checks and messages, `resolveAccountVisibility`, the limits, the broadcasts, the authenticator XML's checks and attributes; one user, no authenticator called; an account's removal is broadcast on a visibility change only to an app that lost sight of it |
 | `net/Uri.java` | `core/java/android/net/Uri.java` at `android-15.0.0_r36` | the whole file; text parcels through `writeString` and `readString`; no `encodeIfNotEncoded`, `decodeIfNeeded`, `getCanonicalUri` or StrictMode checks |
 | `content/` `ContentValues`, `ContentProviderOperation`, `ContentProviderResult`, `SyncResult`, `SyncStats` | the same files in `core/java/android/content/` | the whole files; `Preconditions` and `TextUtils.equals` replaced by plain checks and `Objects` |
@@ -55,8 +53,7 @@ name another project.
 | `content/UriPermission.java` | `core/java/android/content/UriPermission.java` | the whole file; a cast on `Parcel.readParcelable`'s result |
 | `atl/ATLPickedFiles.java` | `core/java/android/content/ContentProvider.java`, `core/java/android/provider/DocumentsProvider.java`, `core/java/com/android/internal/util/Preconditions.java`, `services/core/java/com/android/server/uri/UriGrantsManagerService.java`, `services/core/java/com/android/server/uri/UriPermission.java` | the read and write denials (a provider that wants MANAGE_DOCUMENTS), `insert`/`update`/`delete`'s answers, `checkFlagsArgument`, take and release of persistable modes and their messages |
 | `webkit/MimeTypeMap.java` | `core/java/android/webkit/MimeTypeMap.java` | the whole file, on libcore's `MimeUtils`; no `remapGenericMimeType` |
-| `content/pm/PackageManager.java` | `services/core/java/com/android/server/pm/ComponentResolver.java` | `RESOLVE_PRIORITY_SORTER`, less preferredOrder and system |
-| `content/pm/` `ApplicationInfo`, `PackageItemInfo`, `ComponentInfo`, `ActivityInfo`, `ServiceInfo`, `ProviderInfo`, `PermissionInfo`, `PermissionGroupInfo`, `InstrumentationInfo`, `ConfigurationInfo` | the same files in `core/java/android/content/pm/`, AOSP 8.1 (:=multi-app::MA1=:'s plan) | `writeToParcel` and `CREATOR` where ATL's fields match; compared only for `ServiceInfo`, which matches `android-8.1.0_r81` (`android-security-10.0.0_r75` adds `mForegroundServiceType`) |
+| `content/pm/ProviderInfo.java` | `core/java/android/content/pm/ProviderInfo.java`, AOSP 8.1 | `writeToParcel` and `CREATOR` where ATL's fields match |
 | `hardware/` `Sensor`, `SensorEvent`, `SensorEventListener`, `SensorEventListener2`, `SensorEventCallback`, `SensorListener`, `TriggerEvent`, `TriggerEventListener`, `SensorAdditionalInfo`, `SensorDirectChannel` | the same files in `core/java/android/hardware/` | the whole files |
 | `hardware/SensorManager.java` | `core/java/android/hardware/SensorManager.java` | the whole file; no `@SystemService`, no `createDirectChannel(HardwareBuffer)` (:=general-todo::ATL-195=: in `notes/general-todo.md`); `sensorListGrew` for the test hooks' sensors |
 | `hardware/LegacySensorManager.java` | `core/java/android/hardware/LegacySensorManager.java` | the whole file; the default display's rotation at each event for `IWindowManager.watchRotation` |
@@ -136,10 +133,6 @@ name another project.
 | `net/` `NetworkRequest`, `NetworkInfo`, `NetworkSpecifier`, `TransportInfo`, `UidRange`, `StringNetworkSpecifier`, `MatchAllNetworkSpecifier` | the same files in `core/java/android/net/` | the whole files; no `NetworkRequest.writeToProto` |
 | `net/Network.java` | `core/java/android/net/Network.java` | the whole file but the socket, DNS and URL methods and the Private DNS bypass (:=general-todo::ATL-200=:); no `writeToProto` |
 | `net/LinkProperties.java` | `core/java/android/net/LinkProperties.java` | the interface name, DNS servers, domains, private DNS and MTU, with the copy constructor, `clear`, `equals`, `hashCode`, `toString` and the parcel; no addresses, routes or proxy (:=general-todo::ATL-200=:) |
-| `net/ConnectivityManager.java` | `core/java/android/net/ConnectivityManager.java` | the constants, `NetworkCallback`, `CallbackHandler`, `sendRequestForNetwork`, the register, request and unregister methods but the `PendingIntent` ones (:=general-todo::ATL-200=:), the network-type helpers, `getNetworkPreference`, `setNetworkPreference`, `getBackgroundDataSetting` |
-| `net/ConnectivityManager.java` | `services/core/java/com/android/server/ConnectivityService.java` | `requestNetwork`'s and `listenForNetwork`'s checks, `createDefaultNetworkCapabilitiesForUid`, `enforceConnectivityRestrictedNetworksPermission`, `callCallbackForRequest`, the request timeout, `getFilteredNetworkState`'s info of a supported type, `LegacyTypeTracker`'s supported types and `CONNECTIVITY_ACTION`, the losses-first order of `processListenRequests`, a plain network's capabilities after `mixInCapabilities`, `isActiveNetworkMetered` |
-| `net/ConnectivityManager.java` | `core/java/android/provider/Settings.java` | `isCallingPackageAllowedToPerformAppOpsProtectedOperation`'s `SecurityException` for `CHANGE_NETWORK_STATE` |
-| `net/ConnectivityManager.java` | `services/core/java/com/android/server/net/NetworkPolicyManagerService.java` | `getRestrictBackgroundByCaller`'s permission check |
 | `view/FocusFinder.java` | `core/java/android/view/FocusFinder.java` | the whole file; `@TestApi` commented out, `getContext()` for `mContext`, reformatted |
 | `view/View.java` | `core/java/android/view/View.java` | most of the file, without documentation; left out are the members no ATL file uses (the public ones: :=general-todo::ATL-322=:), accessibility, autofill, display lists, scroll bars, drag and drop and `ViewRootImpl`; `isShowingLayoutBounds`, `setWindowInsetsAnimationCallback` and the view translation callbacks from `android-13.0.0_r84`; the per-target-SDK switches as API 29 constants; the toolkit node calls, attach, draw, transforms and window hooks are ATL's |
 | `view/ViewGroup.java` | `core/java/android/view/ViewGroup.java` | most of the file, without documentation; left out are the members no ATL file uses (the public ones: :=general-todo::ATL-322=:), accessibility, autofill, drag and drop, hover targets, layout animations and transient views; the children's toolkit nodes, attach recursion and `drawChild` are ATL's |
@@ -164,8 +157,6 @@ name another project.
 | `atl/ATLPermissions.java` | `packages/apps/PackageInstaller`: `src/com/android/packageinstaller/permission/ui/GrantPermissionsActivity.java`, `src/com/android/packageinstaller/permission/model/AppPermissionGroup.java`, `res/values/strings.xml` (identical at `android-10.0.0_r47`) | the walk over the requested groups (a user-fixed group skipped, a group with a grant granted with no question), the affected permissions with the ones split from them, the question's buttons ("Deny & don’t ask again" once the group was denied) and their texts, the flags each answer sets and clears; a legacy app's own request cancelled |
 | `atl/ATLPermissions.java` | `core/res/res/values/strings.xml` | `permgrouprequest_location`, `permgrouprequest_activityRecognition` and `permgrouprequest_microphone`, without the label's bold |
 | `atl/ATLPermissions.java` | `services/core/java/com/android/server/pm/PackageManagerService.java` | `shouldShowRequestPermissionRationale`'s flags |
-| `content/pm/PackageManager.java` | `core/java/android/content/pm/PackageManager.java` | `FLAG_PERMISSION_USER_SET` and `FLAG_PERMISSION_USER_FIXED` (a SystemApi there, @hide here) |
-| `content/pm/PackageParser.java` | `data/etc/platform.xml` at `android-10.0.0_r47` (not at the r75 tag) | the `ACCESS_FINE_LOCATION` to `ACCESS_COARSE_LOCATION` split, for every target |
 | `app/Application.java` | `core/java/android/app/Application.java` | the whole file, without `LoadedApk`, `attach`, the autofill client, the `dispatchActivity*` methods (`Activity` walks `collectActivityLifecycleCallbacks`, which answers an array, empty for none) and `dispatchOnProvideAssistData` (assist listeners are kept, never called); `getProcessName` is the package name |
 | `app/ActionBar.java` | `core/java/android/app/ActionBar.java` | the API: constants, methods and their defaults, `Tab`, `TabListener`, `LayoutParams`, the listener interfaces; no documentation |
 | `graphics/Bitmap.java` | `graphics/java/android/graphics/Bitmap.java` | the API: `Config`, `CompressFormat`, `getDefaultDensity`/`setDefaultDensity` (the device density), `reconfigure`; the checks `checkRecycled`, `checkHardware`, `checkXYSign`, `checkWidthHeight`, `checkPixelAccess`, `checkPixelsAccess` and the methods that make them: `getPixel`, `getPixels`, `setPixel`, `setPixels`, `eraseColor`, `copy`, `copyPixelsToBuffer`'s buffer size, `copyPixelsFromBuffer` with its position, `compress`'s recycled check, `sameAs`; `createScaledBitmap`, the `createBitmap(DisplayMetrics, ...)` overloads, `isPremultiplied`, `scaleFromDensity`, `getScaledWidth`/`Height`; `createBitmap(Bitmap)` returning an immutable source itself |
@@ -214,7 +205,6 @@ name another project.
 | `security/keystore/AndroidKeyStoreKey.java`, `AndroidKeyStoreSecretKey.java` | `keystore/java/android/security/keystore/` | the whole files; a key names its app by package, not uid, and carries its stored bytes |
 | `security/keystore/AndroidKeyStoreCipherSpiBase.java`, `AndroidKeyStoreUnauthenticatedAESCipherSpi.java`, `AndroidKeyStoreAuthenticatedAESCipherSpi.java` | `keystore/java/android/security/keystore/` (the same three) | init's opmode and key checks; the modes and paddings with their IV and tag rules and messages; GCM's 12-byte IV. Bouncy Castle does the cipher work with the key's bytes |
 | `security/keystore/AndroidKeyStoreHmacSpi.java` | `keystore/java/android/security/keystore/AndroidKeyStoreHmacSpi.java` | the algorithms and init's checks; Bouncy Castle's MAC with the key's bytes |
-| `security/keystore/AndroidKeyStoreSpi.java` | `keystore/java/android/security/keystore/AndroidKeyStoreSpi.java` | `setSecretKeyEntry`'s checks, `load`'s, `store`'s, `setEntry`'s; no private keys or certificates |
 | `security/keystore/AndroidKeyStoreKeyGeneratorSpi.java` | `keystore/java/android/security/keystore/AndroidKeyStoreKeyGeneratorSpi.java` | the AES and HMAC generators, their default sizes and init's checks; of the spec, the alias, the size and StrongBox; no DESede |
 | `security/keystore/KeyProperties.java` | `keystore/java/android/security/keystore/KeyProperties.java` | the whole file without the conversions to and from keymaster's values |
 | `security/keystore/KeyGenParameterSpec.java`, `KeyProtection.java` | `keystore/java/android/security/keystore/` | the whole files, `GateKeeper`'s and `KeyStore`'s constants inline |
@@ -223,7 +213,6 @@ name another project.
 | `annotation/StringDef.java`, `annotation/TestApi.java` | `core/java/android/annotation/` | the whole files |
 | `animation/` `AnimatorListenerAdapter`, `ArgbEvaluator`, `Keyframe`, `TimeAnimator`, `TypeEvaluator` | the same files in `core/java/android/animation/` | the whole files |
 | `annotation/` `AnyRes`, `ColorInt`, `DrawableRes`, `FloatRange`, `IntRange`, `NonNull`, `Nullable`, `SdkConstant`, `StringRes`, `SystemApi`, `TargetApi`, `Widget` | the same files in `core/java/android/annotation/` | the whole files |
-| `compat/annotation/UnsupportedAppUsage.java` | `tools/platform-compat`'s `java/android/compat/annotation/UnsupportedAppUsage.java` at `android-13.0.0_r84` | the whole file |
 | `content/` `AsyncQueryHandler`, `ContentUris`, `Loader`, `MutableContextWrapper`, `ServiceConnection`, `UriMatcher` | the same files in `core/java/android/content/` | the whole files |
 | `content/res/` `StringBlock`, `XmlBlock` | the same files in `core/java/android/content/res/` | the whole files |
 | `content/res/AssetManager.java` | `core/java/android/content/res/AssetManager.java` | `AssetInputStream`; the opens' exceptions (`open`, `openFd`, `openNonAsset`, `openNonAssetFd`, `openXmlBlockAsset`, `openXmlResourceParser`), `list`, `getResourceValue`, `getResourceText`, `getResourceBagText`, `getResourceTextArray`, `getThemeValue`, `getPooledString` (AOSP's `getPooledStringForCookie`); `ACCESS_*` |
@@ -258,7 +247,7 @@ name another project.
 | `os/` `BadParcelableException`, `ConditionVariable`, `CountDownTimer`, `DeadObjectException`, `IInterface`, `ParcelFormatException` | the same files in `core/java/android/os/` | the whole files |
 | `os/` `MemoryFile`, `SystemClock` | the same files in `core/java/android/os/` at `android-4.4.4_r2` | the whole files |
 | `provider/` `BaseColumns`, `Column`, `UserDictionary` | the same files in `core/java/android/provider/` | the whole files |
-| `speech/tts/` `UtteranceProgressListener`, `Voice` | the same files in `core/java/android/speech/tts/` | the whole files |
+| `speech/tts/` `Voice` | the same file in `core/java/android/speech/tts/` | the whole files |
 | `text/` `Annotation`, `AutoText`, `GetChars`, `Selection`, `Spannable`, `Spanned`, `TextDirectionHeuristic`, `TextDirectionHeuristics` | the same files in `core/java/android/text/` | the whole files |
 | `text/` `SpannableString`, `SpannableStringInternal`, `SpannedString` | the same files in `core/java/android/text/` at `android-4.4.4_r2` | the whole files |
 | `text/method/` `MovementMethod`, `TransformationMethod` | the same files in `core/java/android/text/method/` | the whole files |
@@ -294,13 +283,11 @@ name another project.
 | `widget/AbsListView.java` | `core/java/android/widget/AbsListView.java` at `android-6.0.1_r81` | the whole file; no documentation, accessibility, debug hooks, fast scroller (its setters keep what they are told), edge glow, drawing cache, temporary detach, nested scrolling calls, context menu, saved state, remote adapters, the text filter's input connection and its `typing_filter` layout (the `EditText` is made in Java), mouse and stylus button clicks, `TransitionDrawable.resetTransition` on the selector, scroll profiling or StrictMode spans; scrolling goes through `scrollTo`; private `detachViewsFromParent` and `overScrollVertically`, and its own record of the nested scroll axes it accepted |
 | `widget/Gallery.java` | `core/java/android/widget/Gallery.java` at `android-6.0.1_r81` | the whole file; no documentation, accessibility, context menu or the fading of unselected items (a static transformation); a private `detachViewsFromParent` |
 | `widget/CheckedTextView.java` | `core/java/android/widget/CheckedTextView.java` | `onCreateDrawableState`, `applyCheckMarkTint` |
-| `../androidx/annotation/NonNull.java` | `platform/frameworks/support`'s `annotations/src/main/java/androidx/annotation/NonNull.java` at `android-9.0.0_r1` | the whole file |
 | `../com/android/internal/annotations/GuardedBy.java` | `core/java/com/android/internal/annotations/GuardedBy.java` | the whole file |
 | `../com/android/internal/graphics/ColorUtils.java` | `core/java/com/android/internal/graphics/ColorUtils.java` at `android-13.0.0_r84` | the whole file |
 | `../com/android/internal/graphics/cam/` `CamUtils`, `HctSolver` | the same files in `core/java/com/android/internal/graphics/cam/` at `android-13.0.0_r84` | the whole files |
 | `../com/android/internal/util/` `FastXmlSerializer`, `GrowingArrayUtils` | the same files in `core/java/com/android/internal/util/` | the whole files |
 | `../com/android/internal/util/XmlUtils.java` | `core/java/com/android/internal/util/XmlUtils.java` at `android-4.4.4_r2` | the whole file |
-| `../com/android/server/am/DumpHeapProvider.java` | `services/core/java/com/android/server/am/DumpHeapProvider.java` | the whole file |
 | `../javax/microedition/khronos/egl/EGLSurface.java` | `opengl/java/javax/microedition/khronos/egl/EGLSurface.java` | the whole file |
 | `../javax/microedition/khronos/opengles/` `GL10`, `GL10Ext`, `GL11`, `GL11Ext`, `GL11ExtensionPack` | the same files in `opengl/java/javax/microedition/khronos/opengles/` | the whole files |
 | `../../api-impl-jni/util.c` (under `src/`) | `core/jni/android_opengl_GLES20.cpp` | `getPointer` as `get_nio_buffer`; the fields through `jc_*`, the array held inside |
@@ -635,6 +622,83 @@ name another project.
 | `os/strictmode/Violation.java` | `core/java/android/os/strictmode/Violation.java` at `android-17.0.0_r2` | the whole file |
 | `transition/TransitionUtils.java` | `core/java/android/transition/TransitionUtils.java` at `android-5.1.1_r38` | the whole file, modified: the root's local matrix is the inverse of its global one |
 | `../com/android/internal/os/IResultReceiver.java` | `core/java/com/android/internal/os/IResultReceiver.aidl` at `android-17.0.0_r2` | the generated Stub and Proxy |
+| `accounts/IAccountAuthenticator.java` | `core/java/android/accounts/IAccountAuthenticator.aidl` | the whole file; the interface, its descriptor; no transactions |
+| `accounts/IAccountAuthenticatorResponse.java` | `core/java/android/accounts/IAccountAuthenticatorResponse.aidl` | the whole file; the interface, its descriptor; no transactions |
+| `bluetooth/BluetoothAdapter.java` | `core/java/android/bluetooth/BluetoothAdapter.java` | the whole file; the constants and static methods of a device without an adapter |
+| `bluetooth/BluetoothManager.java` | `core/java/android/bluetooth/BluetoothManager.java` | the whole file; no adapter; no members with `BluetoothDevice` |
+| `bluetooth/BluetoothProfile.java` | `core/java/android/bluetooth/BluetoothProfile.java` | the whole file; no members with `BluetoothDevice` |
+| `bluetooth/le/ScanCallback.java` | `core/java/android/bluetooth/le/ScanCallback.java` | the whole file; no members with `ScanResult` |
+| `compat/annotation/UnsupportedAppUsage.java` | `tools/platform-compat: java/android/compat/annotation/UnsupportedAppUsage.java` at `android-13.0.0_r84` | the whole file, unchanged |
+| `content/BroadcastReceiver.java` | `core/java/android/content/BroadcastReceiver.java` | the whole file; no pending result of an activity manager: the result methods log; `peekService` answers null |
+| `content/ContentCaptureOptions.java` | `core/java/android/content/ContentCaptureOptions.java` | the whole file; without the constructor and helper of the CTS |
+| `content/ContextWrapper.java` | `core/java/android/content/ContextWrapper.java` | the public API's signatures and delegation to the base |
+| `content/Intent.java` | `core/java/android/content/Intent.java` | the whole file; no proto dumps, shell command parser or cross-process URI preparation; annotations dropped; `EXTRA_TIMEZONE` of `android-11.0.0_r48` |
+| `content/IntentSender.java` | `core/java/android/content/IntentSender.java` | the public API over `PendingIntent`; parcels as a local binder |
+| `content/LocusId.java` | `core/java/android/content/LocusId.java` | the whole file; an import that only the documentation used dropped |
+| `content/RestrictionsManager.java` | `core/java/android/content/RestrictionsManager.java` | the whole file; no service: a device without restrictions |
+| `content/SearchRecentSuggestionsProvider.java` | `core/java/android/content/SearchRecentSuggestionsProvider.java` | the whole file, unchanged |
+| `content/pm/ActivityInfo.java` | `core/java/android/content/pm/ActivityInfo.java` | the whole file; no document, resize, aspect ratio, VR, color mode or window layout fields |
+| `content/pm/ApplicationInfo.java` | `core/java/android/content/pm/ApplicationInfo.java` at `android-4.4.4_r2` | the whole file; the CPU ABIs, the split paths and `minSdkVersion` of later releases added, and parceled |
+| `content/pm/ComponentInfo.java` | `core/java/android/content/pm/ComponentInfo.java` | the whole file; no split name, direct boot or banner |
+| `content/pm/ConfigurationInfo.java` | `core/java/android/content/pm/ConfigurationInfo.java` at `android-4.4.4_r2` | the whole file; `reqGlEsVersion` starts at 3.0 |
+| `content/pm/InstrumentationInfo.java` | `core/java/android/content/pm/InstrumentationInfo.java` at `android-4.4.4_r2` | the whole file; the parcel constructor public |
+| `content/pm/LabeledIntent.java` | `core/java/android/content/pm/LabeledIntent.java` | the whole file, unchanged |
+| `content/pm/LauncherApps.java` | `core/java/android/content/pm/LauncherApps.java` | the whole file; no service: no profiles, activities or shortcuts |
+| `content/pm/ManifestDigest.java` | `core/java/android/content/pm/ManifestDigest.java` at `android-4.4.4_r2` | the whole file; the hex digits made in place |
+| `content/pm/PackageInfo.java` | `core/java/android/content/pm/PackageInfo.java` at `android-4.4.4_r2` | the whole file; `splitNames`, `signingInfo` and `getLongVersionCode()` of 10 added |
+| `content/pm/PackageInstaller.java` | `core/java/android/content/pm/PackageInstaller.java` | the whole file; over `ATLInstallSession`; package source and user action of `android-13.0.0_r84`, `setRequestUpdateOwnership` of `android-15.0.0_r36` |
+| `content/pm/PackageItemInfo.java` | `core/java/android/content/pm/PackageItemInfo.java` at `android-4.4.4_r2` | the whole file; the parcel's fields readable from a subclass; `Parcel.readBundle`'s checked exception |
+| `content/pm/PackageManager.java` | `core/java/android/content/pm/PackageManager.java` | the whole file; the public API over `ATLRegistry` and the parsed packages; no hidden calls for other users, moving or sizes |
+| `content/pm/PackageParser.java` | `core/java/android/content/pm/PackageParser.java` at `android-4.4.4_r2` | the whole file; one APK; the signer's own certificate; 10's class name rule; no keysets |
+| `content/pm/PermissionGroupInfo.java` | `core/java/android/content/pm/PermissionGroupInfo.java` at `android-4.4.4_r2` | the whole file; the parcel constructor public |
+| `content/pm/PermissionInfo.java` | `core/java/android/content/pm/PermissionInfo.java` | the whole file; no background permission or request text |
+| `content/pm/ResolveInfo.java` | `core/java/android/content/pm/ResolveInfo.java` | the whole file; no auxiliary info, no badged icons |
+| `content/pm/ServiceInfo.java` | `core/java/android/content/pm/ServiceInfo.java` at `android-8.1.0_r81` | the whole file; the parcel constructor public; no dump flags |
+| `content/pm/ShortcutInfo.java` | `core/java/android/content/pm/ShortcutInfo.java` | the whole file; no service: builders and getters |
+| `content/pm/ShortcutManager.java` | `core/java/android/content/pm/ShortcutManager.java` | the whole file; no service: nothing is published; `getShortcuts(int)` and its flags of `android-11.0.0_r48` |
+| `content/pm/SigningInfo.java` | `core/java/android/content/pm/SigningInfo.java` | the whole file; the signers alone, no key rotation |
+| `location/Address.java` | `location/java/android/location/Address.java` at `android-11.0.0_r48` | the whole file; `Parcel.readBundle`'s checked exception |
+| `location/GnssStatus.java` | `location/java/android/location/GnssStatus.java` | the whole file; a constructor for an empty status |
+| `net/ConnectivityManager.java` | `core/java/android/net/ConnectivityManager.java` | the whole file; over the device slot, one network; not the `PendingIntent` requests and the rest of :=general-todo::ATL-200=: |
+| `net/LocalServerSocket.java` | `core/java/android/net/LocalServerSocket.java` | the whole file; no local sockets: `accept` throws |
+| `net/LocalSocket.java` | `core/java/android/net/LocalSocket.java` | the whole file; no local sockets: connecting and binding throw |
+| `net/SSLCertificateSocketFactory.java` | `core/java/android/net/SSLCertificateSocketFactory.java` | the whole file; no NPN, channel id, session tickets or Apache factory; `SSLSessionCache` keeps nothing |
+| `net/SSLSessionCache.java` | `core/java/android/net/SSLSessionCache.java` | the whole file; keeps nothing |
+| `net/TrafficStats.java` | `core/java/android/net/TrafficStats.java` | the whole file; counters `UNSUPPORTED`, tags ignored |
+| `net/nsd/NsdManager.java` | `core/java/android/net/nsd/NsdManager.java` | the whole file; no service: finds nothing |
+| `net/wifi/WifiInfo.java` | `wifi/java/android/net/wifi/WifiInfo.java` | the whole file; a device that is not on Wi-Fi |
+| `net/wifi/WifiManager.java` | `wifi/java/android/net/wifi/WifiManager.java` | the whole file; no Wi-Fi service: off |
+| `net/wifi/p2p/WifiP2pManager.java` | `wifi/java/android/net/wifi/p2p/WifiP2pManager.java` | the whole file; no service: `initialize` answers null |
+| `nfc/NfcAdapter.java` | `core/java/android/nfc/NfcAdapter.java` | the whole file; the constants; no adapter |
+| `nfc/NfcManager.java` | `core/java/android/nfc/NfcManager.java` | the whole file; no adapter |
+| `print/PrintManager.java` | `core/java/android/print/PrintManager.java` | the whole file; no service: no jobs |
+| `security/keystore/AndroidKeyStoreSpi.java` | `keystore/java/android/security/keystore/AndroidKeyStoreSpi.java` | `setSecretKeyEntry`'s, `load`'s, `store`'s and `setEntry`'s checks; no private keys or certificates |
+| `service/notification/StatusBarNotification.java` | `core/java/android/service/notification/StatusBarNotification.java` | the whole file; not parcelable; no context or log helpers |
+| `speech/tts/UtteranceProgressListener.java` | `core/java/android/speech/tts/UtteranceProgressListener.java` at `android-11.0.0_r48` | the whole file, unchanged |
+| `telecom/ConnectionService.java` | `telecomm/java/android/telecom/ConnectionService.java` | the whole file; no telecom service: `onBind` answers null |
+| `telecom/TelecomManager.java` | `telecomm/java/android/telecom/TelecomManager.java` | the whole file; no telecom service |
+| `telephony/CellLocation.java` | `telephony/java/android/telephony/CellLocation.java` | the whole file; no phone |
+| `telephony/PhoneNumberUtils.java` | `telephony/java/android/telephony/PhoneNumberUtils.java` | the whole file; no carrier configuration; no hidden dial string helpers |
+| `telephony/PhoneStateListener.java` | `telephony/java/android/telephony/PhoneStateListener.java` | the whole file; no phone: no callback comes |
+| `telephony/SubscriptionManager.java` | `telephony/java/android/telephony/SubscriptionManager.java` | the whole file; no SIM: no subscriptions |
+| `telephony/TelephonyManager.java` | `telephony/java/android/telephony/TelephonyManager.java` | the whole file; no phone or SIM |
+| `../androidx/annotation/NonNull.java` | `frameworks/support: annotations/src/main/java/androidx/annotation/NonNull.java` at `android-9.0.0_r1` | the whole file, unchanged |
+| `../com/android/internal/util/ArrayUtils.java` | `core/java/com/android/internal/util/ArrayUtils.java` | the whole file; with `contains(char[], char)` and `containsAll(char[], char[])` |
+| `../com/android/server/am/DumpHeapProvider.java` | `services/core/java/com/android/server/am/DumpHeapProvider.java` | the whole file, unchanged |
+| `../org/ccil/cowan/tagsoup/Parser.java` | `external/tagsoup: src/org/ccil/cowan/tagsoup/Parser.java` at `android-17.0.0_r2` | the whole file, unchanged |
+| `../org/ccil/cowan/tagsoup/Scanner.java` | `external/tagsoup: src/org/ccil/cowan/tagsoup/Scanner.java` at `android-17.0.0_r2` | the whole file, unchanged |
+| `../org/ccil/cowan/tagsoup/Schema.java` | `external/tagsoup: src/org/ccil/cowan/tagsoup/Schema.java` at `android-17.0.0_r2` | the whole file, unchanged |
+| `../../shared/android_content_Context.c` (under `src/`) | `core/java/android/content/res/Configuration.java` | `reduceScreenLayout`'s limits |
+| `atl/ATLInstallSession.java` | `services/core/java/com/android/server/pm/PackageInstallerSession.java` | the names', the seal's and the progress' rules; the sessions are the process's |
+| `content/RestrictionEntry.java` | `core/java/android/content/RestrictionEntry.java` | the whole file, unchanged |
+| `content/pm/LauncherActivityInfo.java` | `core/java/android/content/pm/LauncherActivityInfo.java` | the whole file, unchanged |
+| `content/pm/VersionedPackage.java` | `core/java/android/content/pm/VersionedPackage.java` | the whole file, unchanged |
+| `net/Credentials.java` | `core/java/android/net/Credentials.java` | the whole file, unchanged |
+| `net/LocalSocketAddress.java` | `core/java/android/net/LocalSocketAddress.java` | the whole file, unchanged |
+| `net/ProxyInfo.java` | `core/java/android/net/ProxyInfo.java` | the whole file; no `isValid` |
+| `net/nsd/NsdServiceInfo.java` | `core/java/android/net/nsd/NsdServiceInfo.java` | the whole file, unchanged |
+| `net/wifi/SupplicantState.java` | `wifi/java/android/net/wifi/SupplicantState.java` | the whole file, unchanged |
+| `telephony/JapanesePhoneNumberFormatter.java` | `telephony/java/android/telephony/JapanesePhoneNumberFormatter.java` | the whole file, unchanged |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 

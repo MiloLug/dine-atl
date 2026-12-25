@@ -9,8 +9,8 @@ ime nav size field"):
   of the keyboard, no pan;
 - floating dialogs, adjustPan or adjustResize, centred, at the bottom or as tall as the window, are
   placed in the room above the keyboard, and a popup below a field follows its pan;
-- stateVisible opens the keyboard with an activity or a dialog, and an activity that resizes for the
-  keyboard opens it going into its field;
+- stateVisible opens the keyboard with an activity or a dialog; without a state, going into a field
+  opens it when the window resizes for it or the screen is large (960x540 dp here, not at 480 dpi);
 - Pan and Resize again at 480 dpi, where a dp is 3 px.
 Host lines are the cli host's exact values: headless only; the `-ios` rows take the phone's keyboard
 (uidrive's insert) and its sizes as patterns."""
@@ -48,6 +48,7 @@ def row(name: str, activity: str, steps: list, **kw) -> Scenario:
 SCENARIOS = [
     row("pan", "PanActivity", [
         want("pan ime 0 nav 0 size 960x540 field 523"),
+        on("pan field"),
         insets(*KEYBOARD),
         want("pan ime 200 nav 30 size 960x540 field 323"),
         dump(golden="keyboard-pan.viewtree"),
@@ -72,6 +73,7 @@ SCENARIOS = [
     # the field's bottom, 417, comes up to the keyboard's top, 340: 77 of the keyboard's 200
     row("panscroll", "PanScrollActivity", [
         want("panscroll ime 0 nav 0 size 960x540 field 400"),
+        on("panscroll field"),
         insets(*KEYBOARD),
         want("panscroll ime 200 nav 30 size 960x540 field 323"),
     ]),
@@ -83,12 +85,14 @@ SCENARIOS = [
     ]),
     row("unspecifiedplain", "UnspecifiedPlainActivity", [
         want("plain ime 0 nav 0 size 960x540 field 523"),
+        on("plain field"),
         insets(*KEYBOARD),
         want("plain ime 200 nav 30 size 960x540 field 323"),
     ]),
     # the mode of a shown window changes with the keyboard up: its size, its pan and its insets follow at once
     row("modes", "ModesActivity", [
         want("modes ime 0 nav 0 size 960x540 field 523"),
+        on("modes field"),
         insets(*KEYBOARD),
         want("modes ime 200 nav 30 size 960x540 field 323"),
         tap("container"),
@@ -106,6 +110,7 @@ SCENARIOS = [
     ]),
     row("dialogmodes", "DialogModesActivity", [
         want("dialogmodes ime 0 size 400x400 top 70 field 383 above true"),
+        on("dialogmodes field"),
         insets(*KEYBOARD),
         want("dialogmodes ime 130 size 400x400 top -130 field 253 above true",
              "dialogmodes ime 60 size 400x400 top -60 field 323 above true"),
@@ -124,6 +129,7 @@ SCENARIOS = [
     ]),
     row("pantop", "PanTopActivity", [
         want("pantop ime 0 nav 0 size 960x540 field 0"),
+        on("pantop field"),
         insets(*KEYBOARD),
         want("pantop ime 200 nav 30 size 960x540 field 0"),
     ]),
@@ -133,6 +139,7 @@ SCENARIOS = [
     # after the keyboard's insets is in its new place, with the pan and insets of the old frame
     row("dialogpan", "DialogPanActivity", [
         want("dialogpan ime 0 size 400x300 top 120 field 283 above true"),
+        on("dialogpan field"),
         insets(*BAR),
         want("dialogpan ime 0 size 400x300 top 105 field 283 above true"),
         insets(*KEYBOARD),
@@ -158,6 +165,7 @@ SCENARIOS = [
     # as tall as the content frame (510 px): the room above the keyboard is 340, the window takes it
     row("dialogtall", "DialogTallActivity", [
         want("dialogtall ime 0 size 400x540 top 0 field 523 above true"),
+        on("dialogtall field"),
         insets(*BAR),
         want("dialogtall ime 0 size 400x510 top 0 field 493 above true"),
         insets(*KEYBOARD),
@@ -173,6 +181,7 @@ SCENARIOS = [
     # as far as it needs
     row("dialogover", "DialogOverActivity", [
         want("dialogover ime 0 size 400x400 top 70 field 383 above true"),
+        on("dialogover field"),
         insets(*BAR),
         want("dialogover ime 0 size 400x400 top 55 field 383 above true"),
         insets(*KEYBOARD),
@@ -205,6 +214,7 @@ SCENARIOS = [
     # a ListPopupWindow below the field at 400: its window follows the field's pan
     row("popupkeyboard", "PopupKeyboardActivity", [
         want("popuppan ime 0 size 960x540 top 0 field 400 above true"),
+        on("popuppan field"),
         tap("open"),
         want("popup shown"),
         dump(golden="keyboard-popup.viewtree"),

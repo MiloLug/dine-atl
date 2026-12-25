@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *
- * From platform/frameworks/support's annotations/src/main/java/androidx/annotation/NonNull.java at android-9.0.0_r1, unmodified.
+ * From frameworks/support's annotations/src/main/java/androidx/annotation/NonNull.java at android-9.0.0_r1, unmodified.
  */
 package androidx.annotation;
 

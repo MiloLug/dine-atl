@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.pkg.app">
 	<uses-sdk android:minSdkVersion="21" android:targetSdkVersion="27"/>
+	<uses-configuration android:reqKeyboardType="qwerty" android:reqFiveWayNav="true"/>
+	<instrumentation android:name=".Instr" android:targetPackage="dev.dine.pkg.app" android:functionalTest="true"/>
 	<application android:label="package app">
+		<uses-library android:name="android.test.runner" android:required="false"/>
 		<activity android:name=".Main">
 			<meta-data android:name="dine.test.main" android:value="main"/>
 			<intent-filter>

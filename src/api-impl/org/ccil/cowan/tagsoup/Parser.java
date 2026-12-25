@@ -13,6 +13,8 @@
 // 
 // 
 // The TagSoup parser
+//
+// From external/tagsoup's src/org/ccil/cowan/tagsoup/Parser.java at android-17.0.0_r2, unmodified.
 
 package org.ccil.cowan.tagsoup;
 import java.util.HashMap;

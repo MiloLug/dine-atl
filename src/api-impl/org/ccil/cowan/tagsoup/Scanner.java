@@ -13,6 +13,8 @@
 // 
 // 
 // Scanner
+//
+// From external/tagsoup's src/org/ccil/cowan/tagsoup/Scanner.java at android-17.0.0_r2, unmodified.
 
 package org.ccil.cowan.tagsoup;
 import java.io.IOException;

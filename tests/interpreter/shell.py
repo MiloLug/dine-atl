@@ -29,7 +29,7 @@ OPEN = logged(
     "^shell: open mailto-host links open mailto:dine@example.com$",
     "^shell: open market null$",
     r"^shell: open market-start ActivityNotFoundException No Activity found to handle Intent.*"
-    r"market://details\?id=dev\.dine\.shell",
+    r"market://details/\.\.\.",
     "^shell: open own-file atl/atl.viewer$",
     "^shell: open own-file-host files open <files>/note.txt text/plain$",
     "^shell: open pipe-file atl/atl.viewer$",
@@ -42,8 +42,7 @@ OPEN = logged(
     r"^shell: open result 7 0 null links open https://example\.com/c$",
 )
 
-SEND = (r"Intent \[component=null, extras=Bundle\[\{android\.intent\.extra\.TEXT=dine text\}\], "
-        r"action=android\.intent\.action\.SEND, type=text/plain, uri=null\]")
+SEND = r"Intent \{ act=android\.intent\.action\.SEND typ=text/plain \(has extras\) \}"
 NO_SUBJECT = r"share subject null\|"
 NO_TEXT = r"\|share text null$"
 PIPE = r"share file <cache>/atl-shell/{}/pipe\.txt text/plain pipe\.txt"   # a directory per open and share
@@ -131,7 +130,7 @@ SCENARIOS = [
             r"application/vnd\.cinderella 8$",
             "^shell: open machine-https null$",
             r"^shell: open machine-https-start ActivityNotFoundException No Activity found to handle Intent.*"
-            r"https://example\.com/a",
+            r"https://example\.com/\.\.\.",
             "^shell: none links query$",
             "^shell: none files query$",
             "^shell: share machine null$",

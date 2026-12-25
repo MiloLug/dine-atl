@@ -100,8 +100,12 @@ public class ResolutionTest extends android.test.InstrumentationTestCase {
 		return names.isEmpty() ? null : names.get(0);
 	}
 
+	private static Intent inNewTask(Intent intent) {
+		return new Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+	}
+
 	private void start(Intent intent) {
-		context.startActivity(new Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+		context.startActivity(inNewTask(intent));
 	}
 
 	private ActivityNotFoundException startFails(Intent intent) {
@@ -126,11 +130,11 @@ public class ResolutionTest extends android.test.InstrumentationTestCase {
 	public void testALinkTheHostDoesntOpenThrows() throws Exception {
 		Intent https = view("https://example.com/a");
 		assertNull(resolved(https));
-		assertEquals("No Activity found to handle " + https, startFails(https).getMessage());
+		assertEquals("No Activity found to handle " + inNewTask(https), startFails(https).getMessage());
 		opens(false, "https");
 		Intent market = view("market://details?id=dev.dine");
 		assertNull(resolved(market));
-		assertEquals("No Activity found to handle " + market, startFails(market).getMessage());
+		assertEquals("No Activity found to handle " + inNewTask(market), startFails(market).getMessage());
 		Thread.sleep(SETTLE_MS);
 		assertEquals("", ATLTestHooks.shellLog());
 	}
@@ -221,7 +225,7 @@ public class ResolutionTest extends android.test.InstrumentationTestCase {
 		Intent hidden = new Intent("dev.dine.framework.shell.HIDDEN");
 		assertEquals(PKG + "/" + PKG + ".Hidden", name(pm().resolveActivity(hidden, 0)));
 		assertNull(resolved(hidden));
-		assertEquals("No Activity found to handle " + hidden, startFails(hidden).getMessage());
+		assertEquals("No Activity found to handle " + inNewTask(hidden), startFails(hidden).getMessage());
 	}
 
 	// an app that built its own chooser from queryIntentActivities names the host's entry

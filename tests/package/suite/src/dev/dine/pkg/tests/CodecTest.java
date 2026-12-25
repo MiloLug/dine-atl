@@ -56,6 +56,23 @@ public class CodecTest extends android.test.InstrumentationTestCase {
 		roundTrip(parse("app"));
 	}
 
+	public void testTheAppFixtureHasEveryStoredKind() {
+		PackageParser.Package pkg = parse("app");
+		assertEquals(1, pkg.instrumentation.size());
+		assertEquals(1, pkg.configPreferences.size());
+		assertEquals(java.util.Arrays.asList("android.test.runner"), pkg.usesOptionalLibraries);
+	}
+
+	// its meta-data has the Play services version, and it has no manifest
+	public void testGeneratedStub() throws Exception {
+		java.lang.reflect.Method make = Class.forName("android.atl.ATLGStub").getDeclaredMethod("parse", String.class);
+		make.setAccessible(true);
+		PackageParser.Package stub = (PackageParser.Package)make.invoke(null, "com.google.android.gms");
+		PackageParser.Package decoded = PackageCodec.unmarshall(PackageCodec.marshall(stub));
+		assertEquals(12451000, decoded.applicationInfo.metaData.getInt("com.google.android.gms.version"));
+		roundTrip(stub);
+	}
+
 	public void testUnsigned() {
 		roundTrip(parse("plain"));
 	}

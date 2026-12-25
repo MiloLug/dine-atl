@@ -12,11 +12,16 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * From core/java/android/content/pm/ManifestDigest.java at android-4.4.4_r2, modified.
  */
 
 package android.content.pm;
 
+import android.os.Parcel;
+import android.os.Parcelable;
 import android.util.Slog;
+
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -24,6 +29,7 @@ import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+
 import libcore.io.IoUtils;
 
 /**
@@ -32,91 +38,108 @@ import libcore.io.IoUtils;
  *
  * @hide
  */
-public class ManifestDigest {
-	private static final String TAG = "ManifestDigest";
+public class ManifestDigest implements Parcelable {
+    private static final String TAG = "ManifestDigest";
 
-	/**
-	 * The digest of the manifest in our preferred order.
-	 */
-	private final byte[] mDigest;
+    /** The digest of the manifest in our preferred order. */
+    private final byte[] mDigest;
 
-	/**
-	 * What we print out first when toString() is called.
-	 */
-	private static final String TO_STRING_PREFIX = "ManifestDigest {mDigest=";
+    /** What we print out first when toString() is called. */
+    private static final String TO_STRING_PREFIX = "ManifestDigest {mDigest=";
 
-	/**
-	 * Digest algorithm to use.
-	 */
-	private static final String DIGEST_ALGORITHM = "SHA-256";
+    /** Digest algorithm to use. */
+    private static final String DIGEST_ALGORITHM = "SHA-256";
 
-	ManifestDigest(byte[] digest) {
-		mDigest = digest;
-	}
+    ManifestDigest(byte[] digest) {
+        mDigest = digest;
+    }
 
-	static ManifestDigest fromInputStream(InputStream fileIs) {
-		if (fileIs == null) {
-			return null;
-		}
+    private ManifestDigest(Parcel source) {
+        mDigest = source.createByteArray();
+    }
 
-		final MessageDigest md;
-		try {
-			md = MessageDigest.getInstance(DIGEST_ALGORITHM);
-		} catch (NoSuchAlgorithmException e) {
-			throw new RuntimeException(DIGEST_ALGORITHM + " must be available", e);
-		}
+    static ManifestDigest fromInputStream(InputStream fileIs) {
+        if (fileIs == null) {
+            return null;
+        }
 
-		final DigestInputStream dis = new DigestInputStream(new BufferedInputStream(fileIs), md);
-		try {
-			byte[] readBuffer = new byte[8192];
-			while (dis.read(readBuffer, 0, readBuffer.length) != -1) {
-				// not using
-			}
-		} catch (IOException e) {
-			Slog.w(TAG, "Could not read manifest");
-			return null;
-		} finally {
-			IoUtils.closeQuietly(dis);
-		}
+        final MessageDigest md;
+        try {
+            md = MessageDigest.getInstance(DIGEST_ALGORITHM);
+        } catch (NoSuchAlgorithmException e) {
+            throw new RuntimeException(DIGEST_ALGORITHM + " must be available", e);
+        }
 
-		final byte[] digest = md.digest();
-		return new ManifestDigest(digest);
-	}
+        final DigestInputStream dis = new DigestInputStream(new BufferedInputStream(fileIs), md);
+        try {
+            byte[] readBuffer = new byte[8192];
+            while (dis.read(readBuffer, 0, readBuffer.length) != -1) {
+                // not using
+            }
+        } catch (IOException e) {
+            Slog.w(TAG, "Could not read manifest");
+            return null;
+        } finally {
+            IoUtils.closeQuietly(dis);
+        }
 
-	public int describeContents() {
-		return 0;
-	}
+        final byte[] digest = md.digest();
+        return new ManifestDigest(digest);
+    }
 
-	@Override
-	public boolean equals(Object o) {
-		if (!(o instanceof ManifestDigest)) {
-			return false;
-		}
+    @Override
+    public int describeContents() {
+        return 0;
+    }
 
-		final ManifestDigest other = (ManifestDigest)o;
+    @Override
+    public boolean equals(Object o) {
+        if (!(o instanceof ManifestDigest)) {
+            return false;
+        }
 
-		return this == other || Arrays.equals(mDigest, other.mDigest);
-	}
+        final ManifestDigest other = (ManifestDigest) o;
 
-	@Override
-	public int hashCode() {
-		return Arrays.hashCode(mDigest);
-	}
+        return this == other || Arrays.equals(mDigest, other.mDigest);
+    }
 
-	@Override
-	public String toString() {
-		final StringBuilder sb = new StringBuilder(TO_STRING_PREFIX.length() + (mDigest.length * 3) + 1);
+    @Override
+    public int hashCode() {
+        return Arrays.hashCode(mDigest);
+    }
 
-		sb.append(TO_STRING_PREFIX);
+    @Override
+    public String toString() {
+        final StringBuilder sb = new StringBuilder(TO_STRING_PREFIX.length()
+                + (mDigest.length * 3) + 1);
 
-		final int N = mDigest.length;
-		for (int i = 0; i < N; i++) {
-			final byte b = mDigest[i];
-			sb.append(String.format("%02x", b));
-			sb.append(',');
-		}
-		sb.append('}');
+        sb.append(TO_STRING_PREFIX);
 
-		return sb.toString();
-	}
+        final int N = mDigest.length;
+        for (int i = 0; i < N; i++) {
+            final byte b = mDigest[i];
+            sb.append(Character.forDigit((b >> 4) & 0xf, 16)).append(Character.forDigit(b & 0xf, 16));
+            sb.append(',');
+        }
+        sb.append('}');
+
+        return sb.toString();
+    }
+
+    @Override
+    public void writeToParcel(Parcel dest, int flags) {
+        dest.writeByteArray(mDigest);
+    }
+
+    public static final Parcelable.Creator<ManifestDigest> CREATOR
+            = new Parcelable.Creator<ManifestDigest>() {
+        public ManifestDigest createFromParcel(Parcel source) {
+            return new ManifestDigest(source);
+        }
+
+        public ManifestDigest[] newArray(int size) {
+            return new ManifestDigest[size];
+        }
+    };
+
 }

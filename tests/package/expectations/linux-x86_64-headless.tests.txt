@@ -37,9 +37,16 @@ dev.dine.pkg.tests.ClassLoadingTest#testDelegateLastClassLoader
 dev.dine.pkg.tests.CodecTest#testApp
 dev.dine.pkg.tests.CodecTest#testExt
 dev.dine.pkg.tests.CodecTest#testFieldsHash
+dev.dine.pkg.tests.CodecTest#testGeneratedStub
 dev.dine.pkg.tests.CodecTest#testSpoof
 dev.dine.pkg.tests.CodecTest#testSystem
+dev.dine.pkg.tests.CodecTest#testTheAppFixtureHasEveryStoredKind
 dev.dine.pkg.tests.CodecTest#testUnsigned
+dev.dine.pkg.tests.InstalledNowTest#testAManifestWithNothingToRunIsRefused
+dev.dine.pkg.tests.InstalledNowTest#testAQueryMakesNoApplication
+dev.dine.pkg.tests.InstalledNowTest#testAnAppNamesItsOwnInstaller
+dev.dine.pkg.tests.InstalledNowTest#testAnUninstallIsSeen
+dev.dine.pkg.tests.InstalledNowTest#testAnUpdateIsSeen
 dev.dine.pkg.tests.KeystoreTest#testInstallOverAStubClears
 dev.dine.pkg.tests.KeystoreTest#testNewInstallClears
 dev.dine.pkg.tests.KeystoreTest#testReplaceKeeps
@@ -98,3 +105,5 @@ scenario:session_provider_conflict
 scenario:session_update
 scenario:spoof_allow
 scenario:spoof_deny
+scenario:status_uninstall
+scenario:status_uninstall_refused

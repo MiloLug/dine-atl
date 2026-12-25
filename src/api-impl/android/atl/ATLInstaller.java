@@ -163,7 +163,7 @@ public final class ATLInstaller {
 		metrics.setToDefaults();
 		PackageParser parser = new PackageParser(apk.getPath());
 		PackageParser.Package pkg = parser.parsePackage(apk, apk.getPath(), metrics, 0);
-		if (pkg == null)
+		if (pkg == null || parser.getParseError() != PackageManager.INSTALL_SUCCEEDED)
 			throw new IOException(apk.getName() + " is no valid APK (" + parser.getParseError() + ")");
 		parser.collectCertificates(pkg, 0);
 		return pkg;

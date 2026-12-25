@@ -255,6 +255,10 @@ public final class ATLRegistry {
 		db.execSQL("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", new Object[] {key, value});
 	}
 
+	public synchronized void setInstaller(String name, String installer) {
+		db.execSQL("UPDATE packages SET installer = ? WHERE name = ?", new Object[] {installer, name});
+	}
+
 	// from here to authorities(): for a writer, inside beginWrite
 
 	private long take(String key) {

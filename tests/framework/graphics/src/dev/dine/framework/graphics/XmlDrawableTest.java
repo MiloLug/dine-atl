@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.Rect;
+import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.AnimatedRotateDrawable;
 import android.graphics.drawable.AnimatedStateListDrawable;
 import android.graphics.drawable.AnimatedVectorDrawable;
@@ -24,6 +25,14 @@ import android.os.SystemClock;
 public class XmlDrawableTest extends android.test.InstrumentationTestCase {
 	private Resources resources() {
 		return getInstrumentation().getTargetContext().getResources();
+	}
+
+	// its drawable is in drawable-v33 only
+	public void testAMonochromeLayerFromALaterReleaseIsIgnored() {
+		AdaptiveIconDrawable icon = (AdaptiveIconDrawable)resources().getDrawable(R.drawable.adaptive_monochrome);
+		assertNotNull(icon.getBackground());
+		assertNotNull(icon.getForeground());
+		assertNull(icon.getMonochrome());
 	}
 
 	public void testLevelList() {

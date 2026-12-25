@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  * From core/java/android/content/ClipData.java at android-security-10.0.0_r75, modified for ATL:
- * no parceling, proto dumps or cross-process URI preparation; an item's intent prints whole.
+ * no parceled icon, proto dumps or cross-process URI preparation; an item's intent prints whole.
  */
 
 package android.content;
@@ -28,6 +28,7 @@ import android.content.res.AssetFileDescriptor;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Parcel;
 import android.os.Parcelable;
 import android.text.Html;
 import android.text.Spannable;
@@ -999,4 +1000,45 @@ public class ClipData implements Parcelable {
         }
     }
 
+    /* Copyright (C) 2010 The Android Open Source Project: the parceling, without the icon, which nothing sets */
+    @Override
+    public void writeToParcel(Parcel dest, int flags) {
+        mClipDescription.writeToParcel(dest, flags);
+        final int N = mItems.size();
+        dest.writeInt(N);
+        for (int i=0; i<N; i++) {
+            Item item = mItems.get(i);
+            TextUtils.writeToParcel(item.mText, dest, flags);
+            dest.writeString(item.mHtmlText);
+            dest.writeTypedObject(item.mIntent, flags);
+            Uri.writeToParcel(dest, item.mUri);
+        }
+    }
+
+    ClipData(Parcel in) {
+        mClipDescription = new ClipDescription(in);
+        mIcon = null;
+        mItems = new ArrayList<Item>();
+        final int N = in.readInt();
+        for (int i=0; i<N; i++) {
+            CharSequence text = TextUtils.CHAR_SEQUENCE_CREATOR.createFromParcel(in);
+            String htmlText = in.readString();
+            Intent intent = in.readTypedObject(Intent.CREATOR);
+            Uri uri = Uri.CREATOR.createFromParcel(in);
+            mItems.add(new Item(text, htmlText, intent, uri));
+        }
+    }
+
+    public static final Parcelable.Creator<ClipData> CREATOR =
+        new Parcelable.Creator<ClipData>() {
+            @Override
+            public ClipData createFromParcel(Parcel source) {
+                return new ClipData(source);
+            }
+
+            @Override
+            public ClipData[] newArray(int size) {
+                return new ClipData[size];
+            }
+        };
 }

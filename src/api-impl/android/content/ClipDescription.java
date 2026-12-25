@@ -14,13 +14,15 @@
  * limitations under the License.
  *
  * From core/java/android/content/ClipDescription.java at android-security-10.0.0_r75, modified
- * for ATL: no parceling or proto dumps; later API levels' constants.
+ * for ATL: no proto dumps; later API levels' constants.
  */
 
 package android.content;
 
+import android.os.Parcel;
 import android.os.Parcelable;
 import android.os.PersistableBundle;
+import android.text.TextUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -355,4 +357,32 @@ public class ClipDescription implements Parcelable {
         return !first;
     }
 
+    /* Copyright (C) 2010 The Android Open Source Project: the parceling */
+    @Override
+    public void writeToParcel(Parcel dest, int flags) {
+        TextUtils.writeToParcel(mLabel, dest, flags);
+        dest.writeStringList(mMimeTypes);
+        dest.writePersistableBundle(mExtras);
+        dest.writeLong(mTimeStamp);
+    }
+
+    ClipDescription(Parcel in) {
+        mLabel = TextUtils.CHAR_SEQUENCE_CREATOR.createFromParcel(in);
+        mMimeTypes = in.createStringArrayList();
+        mExtras = in.readPersistableBundle();
+        mTimeStamp = in.readLong();
+    }
+
+    public static final Parcelable.Creator<ClipDescription> CREATOR =
+        new Parcelable.Creator<ClipDescription>() {
+            @Override
+            public ClipDescription createFromParcel(Parcel source) {
+                return new ClipDescription(source);
+            }
+
+            @Override
+            public ClipDescription[] newArray(int size) {
+                return new ClipDescription[size];
+            }
+        };
 }

@@ -36,6 +36,7 @@ dialog:mixed
 dialog:modal
 dialog:modal-c
 dialog:progress
+dialog:replaced
 dialog:stack
 dialog:view
 dialog:view-c
@@ -45,11 +46,13 @@ dialog:watch
 draw:main
 frames:main
 keyboard:dialogbottom
+keyboard:dialogmodes
 keyboard:dialogover
 keyboard:dialogpan
 keyboard:dialogresize
 keyboard:dialogtall
 keyboard:dialogvisible
+keyboard:modes
 keyboard:pan
 keyboard:pan-480
 keyboard:panscroll
@@ -120,6 +123,3 @@ windows:popup
 windows:state
 windows:state-480
 windows:toast
-keyboard:dialogmodes
-keyboard:modes
-dialog:replaced

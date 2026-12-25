@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.IntentSender;
 import android.content.pm.PackageInstaller;
 import android.net.Uri;
 import android.os.Bundle;
@@ -56,6 +57,10 @@ public class Main extends Activity {
 				case "intent-uninstall":
 				case "self-uninstall":
 					uninstall(Intent.ACTION_UNINSTALL_PACKAGE, argument);
+					break;
+				case "status-uninstall":
+					listenForStatus();
+					getPackageManager().getPackageInstaller().uninstall(argument, statusSender(1));
 					break;
 				case "intent-delete":
 					uninstall(Intent.ACTION_DELETE, argument);
@@ -108,13 +113,13 @@ public class Main extends Activity {
 		}, new IntentFilter(Intent.ACTION_PACKAGE_ADDED));
 	}
 
-	private void session(File apk, String name) throws Exception {
+	private void listenForStatus() {
 		registerReceiver(new BroadcastReceiver() {
 			@Override
 			public void onReceive(Context context, Intent intent) {
 				int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, 99);
 				log("status " + status + " " + intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME));
-				if (status == PackageInstaller.STATUS_SUCCESS)
+				if (status == PackageInstaller.STATUS_SUCCESS && !kind.equals("status-uninstall"))
 					logInstaller(intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME));
 				if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
 					Intent confirm = (Intent)intent.getParcelableExtra(Intent.EXTRA_INTENT);
@@ -125,6 +130,14 @@ public class Main extends Activity {
 				}
 			}
 		}, new IntentFilter(STATUS));
+	}
+
+	private IntentSender statusSender(int code) {
+		return PendingIntent.getBroadcast(this, code, new Intent(STATUS).setPackage(getPackageName()), 0).getIntentSender();
+	}
+
+	private void session(File apk, String name) throws Exception {
+		listenForStatus();
 		PackageInstaller installer = getPackageManager().getPackageInstaller();
 		int id = installer.createSession(new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL));
 		PackageInstaller.Session session = installer.openSession(id);
@@ -134,8 +147,7 @@ public class Main extends Activity {
 				out.write(buffer, 0, n);
 			session.fsync(out);
 		}
-		Intent status = new Intent(STATUS).setPackage(getPackageName());
-		session.commit(PendingIntent.getBroadcast(this, id, status, 0).getIntentSender());
+		session.commit(statusSender(id));
 	}
 
 	@Override

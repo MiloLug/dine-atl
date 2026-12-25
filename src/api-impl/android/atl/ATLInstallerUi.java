@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentSender;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
@@ -93,8 +94,9 @@ public final class ATLInstallerUi {
 			case Intent.ACTION_DELETE: {
 				if (uri == null || !"package".equals(uri.getScheme()))
 					return false;
+				IntentSender callback = intent.getParcelableExtra(PackageInstaller.EXTRA_CALLBACK);
 				Request request = new Request(app, intent, caller, requestCode);
-				request.main.post(() -> askUninstall(request, uri.getSchemeSpecificPart()));
+				request.main.post(() -> askUninstall(request, uri.getSchemeSpecificPart(), callback));
 				return true;
 			}
 			case PackageInstaller.ACTION_CONFIRM_INSTALL: {
@@ -248,21 +250,28 @@ public final class ATLInstallerUi {
 		endOld(result.packageName);
 	}
 
-	private static void askUninstall(Request request, String name) {
+	// callback: PackageInstaller.uninstall's receiver, or null
+	private static void askUninstall(Request request, String name, IntentSender callback) {
 		PackageParser.Package pkg = ATLRegistry.get().pkg(name);
 		if (pkg == null) {
 			Log.w(TAG, "no package " + name + " to uninstall");
 			request.finish(Activity.RESULT_FIRST_USER, null);
+			if (callback != null)
+				PackageInstaller.sendNotInstalled(callback, name);
 			return;
 		}
 		ask(request, label(pkg), "Do you want to uninstall this app?", "Uninstall", "Cancel", accepted -> {
 			if (!accepted) {
 				request.finish(Activity.RESULT_CANCELED, null);
+				if (callback != null)
+					PackageInstaller.sendUninstallStatus(callback, name, null);
 				return;
 			}
 			ATLInstaller.Result result = ATLInstaller.uninstall(name);
 			boolean success = result.status == PackageInstaller.STATUS_SUCCESS;
 			request.finish(success ? Activity.RESULT_OK : Activity.RESULT_FIRST_USER, null);
+			if (callback != null)
+				PackageInstaller.sendUninstallStatus(callback, name, result);
 			if (!success)
 				return;
 			broadcast(Intent.ACTION_PACKAGE_REMOVED, result, intent -> intent.putExtra(Intent.EXTRA_DATA_REMOVED, true));

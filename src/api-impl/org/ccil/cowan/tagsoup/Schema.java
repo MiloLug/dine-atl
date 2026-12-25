@@ -13,6 +13,8 @@
 // 
 // 
 // Model of document
+//
+// From external/tagsoup's src/org/ccil/cowan/tagsoup/Schema.java at android-17.0.0_r2, unmodified.
 
 package org.ccil.cowan.tagsoup;
 import java.util.HashMap;

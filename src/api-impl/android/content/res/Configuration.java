@@ -32,6 +32,7 @@ import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.view.View;
 
+import java.lang.annotation.Native;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.Locale;
@@ -171,7 +172,7 @@ public final class Configuration implements Parcelable, Comparable<Configuration
     public int colorMode;
 
     /** Constant for {@link #screenLayout}: bits that encode the size. */
-    public static final int SCREENLAYOUT_SIZE_MASK = 0x0f;
+    @Native public static final int SCREENLAYOUT_SIZE_MASK = 0x0f;
     /** Constant for {@link #screenLayout}: a {@link #SCREENLAYOUT_SIZE_MASK}
      * value indicating that no size has been set. */
     public static final int SCREENLAYOUT_SIZE_UNDEFINED = 0x00;
@@ -182,7 +183,7 @@ public final class Configuration implements Parcelable, Comparable<Configuration
      * resource qualifier.
      * See <a href="{@docRoot}guide/practices/screens_support.html">Supporting
      * Multiple Screens</a> for more information. */
-    public static final int SCREENLAYOUT_SIZE_SMALL = 0x01;
+    @Native public static final int SCREENLAYOUT_SIZE_SMALL = 0x01;
     /** Constant for {@link #screenLayout}: a {@link #SCREENLAYOUT_SIZE_MASK}
      * value indicating the screen is at least approximately 320x470 dp units,
      * corresponds to the
@@ -190,7 +191,7 @@ public final class Configuration implements Parcelable, Comparable<Configuration
      * resource qualifier.
      * See <a href="{@docRoot}guide/practices/screens_support.html">Supporting
      * Multiple Screens</a> for more information. */
-    public static final int SCREENLAYOUT_SIZE_NORMAL = 0x02;
+    @Native public static final int SCREENLAYOUT_SIZE_NORMAL = 0x02;
     /** Constant for {@link #screenLayout}: a {@link #SCREENLAYOUT_SIZE_MASK}
      * value indicating the screen is at least approximately 480x640 dp units,
      * corresponds to the
@@ -198,7 +199,7 @@ public final class Configuration implements Parcelable, Comparable<Configuration
      * resource qualifier.
      * See <a href="{@docRoot}guide/practices/screens_support.html">Supporting
      * Multiple Screens</a> for more information. */
-    public static final int SCREENLAYOUT_SIZE_LARGE = 0x03;
+    @Native public static final int SCREENLAYOUT_SIZE_LARGE = 0x03;
     /** Constant for {@link #screenLayout}: a {@link #SCREENLAYOUT_SIZE_MASK}
      * value indicating the screen is at least approximately 720x960 dp units,
      * corresponds to the
@@ -206,10 +207,10 @@ public final class Configuration implements Parcelable, Comparable<Configuration
      * resource qualifier.
      * See <a href="{@docRoot}guide/practices/screens_support.html">Supporting
      * Multiple Screens</a> for more information.*/
-    public static final int SCREENLAYOUT_SIZE_XLARGE = 0x04;
+    @Native public static final int SCREENLAYOUT_SIZE_XLARGE = 0x04;
 
     /** Constant for {@link #screenLayout}: bits that encode the aspect ratio. */
-    public static final int SCREENLAYOUT_LONG_MASK = 0x30;
+    @Native public static final int SCREENLAYOUT_LONG_MASK = 0x30;
     /** Constant for {@link #screenLayout}: a {@link #SCREENLAYOUT_LONG_MASK}
      * value indicating that no size has been set. */
     public static final int SCREENLAYOUT_LONG_UNDEFINED = 0x00;
@@ -217,12 +218,12 @@ public final class Configuration implements Parcelable, Comparable<Configuration
      * value that corresponds to the
      * <a href="{@docRoot}guide/topics/resources/providing-resources.html#ScreenAspectQualifier">notlong</a>
      * resource qualifier. */
-    public static final int SCREENLAYOUT_LONG_NO = 0x10;
+    @Native public static final int SCREENLAYOUT_LONG_NO = 0x10;
     /** Constant for {@link #screenLayout}: a {@link #SCREENLAYOUT_LONG_MASK}
      * value that corresponds to the
      * <a href="{@docRoot}guide/topics/resources/providing-resources.html#ScreenAspectQualifier">long</a>
      * resource qualifier. */
-    public static final int SCREENLAYOUT_LONG_YES = 0x20;
+    @Native public static final int SCREENLAYOUT_LONG_YES = 0x20;
 
     /** Constant for {@link #screenLayout}: bits that encode the layout direction. */
     public static final int SCREENLAYOUT_LAYOUTDIR_MASK = 0xC0;
@@ -432,11 +433,11 @@ public final class Configuration implements Parcelable, Comparable<Configuration
     /** Constant for {@link #keyboard}, value corresponding to the
      * <a href="{@docRoot}guide/topics/resources/providing-resources.html#ImeQualifier">nokeys</a>
      * resource qualifier. */
-    public static final int KEYBOARD_NOKEYS = 1;
+    @Native public static final int KEYBOARD_NOKEYS = 1;
     /** Constant for {@link #keyboard}, value corresponding to the
      * <a href="{@docRoot}guide/topics/resources/providing-resources.html#ImeQualifier">qwerty</a>
      * resource qualifier. */
-    public static final int KEYBOARD_QWERTY = 2;
+    @Native public static final int KEYBOARD_QWERTY = 2;
     /** Constant for {@link #keyboard}, value corresponding to the
      * <a href="{@docRoot}guide/topics/resources/providing-resources.html#ImeQualifier">12key</a>
      * resource qualifier. */
@@ -454,7 +455,7 @@ public final class Configuration implements Parcelable, Comparable<Configuration
     /** Constant for {@link #keyboardHidden}, value corresponding to the
      * <a href="{@docRoot}guide/topics/resources/providing-resources.html#KeyboardAvailQualifier">keysexposed</a>
      * resource qualifier. */
-    public static final int KEYBOARDHIDDEN_NO = 1;
+    @Native public static final int KEYBOARDHIDDEN_NO = 1;
     /** Constant for {@link #keyboardHidden}, value corresponding to the
      * <a href="{@docRoot}guide/topics/resources/providing-resources.html#KeyboardAvailQualifier">keyshidden</a>
      * resource qualifier. */
@@ -479,10 +480,10 @@ public final class Configuration implements Parcelable, Comparable<Configuration
     public static final int HARDKEYBOARDHIDDEN_UNDEFINED = 0;
     /** Constant for {@link #hardKeyboardHidden}, value corresponding to the
      * physical keyboard being exposed. */
-    public static final int HARDKEYBOARDHIDDEN_NO = 1;
+    @Native public static final int HARDKEYBOARDHIDDEN_NO = 1;
     /** Constant for {@link #hardKeyboardHidden}, value corresponding to the
      * physical keyboard being hidden. */
-    public static final int HARDKEYBOARDHIDDEN_YES = 2;
+    @Native public static final int HARDKEYBOARDHIDDEN_YES = 2;
 
     /**
      * A flag indicating whether the hard keyboard has been hidden.  This will
@@ -577,7 +578,7 @@ public final class Configuration implements Parcelable, Comparable<Configuration
      * value that corresponds to
      * <a href="{@docRoot}guide/topics/resources/providing-resources.html#UiModeQualifier">no
      * UI mode</a> resource qualifier specified. */
-    public static final int UI_MODE_TYPE_NORMAL = 0x01;
+    @Native public static final int UI_MODE_TYPE_NORMAL = 0x01;
     /** Constant for {@link #uiMode}: a {@link #UI_MODE_TYPE_MASK}
      * value that corresponds to the
      * <a href="{@docRoot}guide/topics/resources/providing-resources.html#UiModeQualifier">desk</a>
@@ -610,7 +611,7 @@ public final class Configuration implements Parcelable, Comparable<Configuration
     public static final int UI_MODE_TYPE_VR_HEADSET = 0x07;
 
     /** Constant for {@link #uiMode}: bits that encode the night mode. */
-    public static final int UI_MODE_NIGHT_MASK = 0x30;
+    @Native public static final int UI_MODE_NIGHT_MASK = 0x30;
     /** Constant for {@link #uiMode}: a {@link #UI_MODE_NIGHT_MASK}
      * value indicating that no mode type has been set. */
     public static final int UI_MODE_NIGHT_UNDEFINED = 0x00;
