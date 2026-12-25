@@ -6,5 +6,7 @@
 		<item quantity="one">%d apple</item>
 		<item quantity="other">%d apples</item>
 	</plurals>
+	<string name="alias">@string/greeting</string>
+	<string name="alias_of_alias">@string/alias</string>
 	<style name="Sample"/>
 </resources>

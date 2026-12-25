@@ -1017,7 +1017,9 @@ dev.dine.framework.permissionslegacy.SettingsWriteTest#testSystemRefusesWithoutT
 dev.dine.framework.permissionslegacy.StepSensorsTest#testADenialWithholdsAgain
 dev.dine.framework.permissionslegacy.StepSensorsTest#testWithheldUntilTheGrant
 dev.dine.framework.platform.AssetManagerTest#testACookieOpensItsOwnApk
+dev.dine.framework.platform.AssetManagerTest#testAValueNamesTheResourceItCameFrom
 dev.dine.framework.platform.AssetManagerTest#testExtractingToAShortName
+dev.dine.framework.platform.AssetManagerTest#testLocalesAreThoseOfTheResources
 dev.dine.framework.platform.AssetManagerTest#testMissingFilesThrowFileNotFound
 dev.dine.framework.platform.AssetManagerTest#testSkipMarkAndResetReadTheRightBytes
 dev.dine.framework.platform.ContentObserverTest#testOnItsHandler

@@ -612,7 +612,7 @@ JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetLo
 		}
 		free(locales[i]);
 	}
-	// the array itself is C++'s new[]: C can't free it (ATL-308)
+	free(locales);
 	return array;
 }
 

@@ -11,6 +11,8 @@ import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
+import java.util.Arrays;
+import java.util.List;
 import org.xmlpull.v1.XmlPullParser;
 
 // res/raw/digits.txt holds "0123456789"
@@ -104,5 +106,28 @@ public class AssetManagerTest extends android.test.InstrumentationTestCase {
 		AssetManager assets = resources.getAssets();
 		assertEquals("android", manifestPackage(assets.openXmlResourceParser(framework, "AndroidManifest.xml")));
 		assertEquals("dev.dine.framework.platform", manifestPackage(assets.openXmlResourceParser(own, "AndroidManifest.xml")));
+	}
+
+	private void assertValue(int id, boolean resolve, int type, int resourceId) {
+		TypedValue value = new TypedValue();
+		context().getResources().getValue(id, value, resolve);
+		assertEquals(type, value.type);
+		assertEquals(resourceId, value.resourceId);
+	}
+
+	// resourceId is the resource that held the value: the last one a reference led to
+	public void testAValueNamesTheResourceItCameFrom() {
+		assertValue(R.string.greeting, true, TypedValue.TYPE_STRING, R.string.greeting);
+		assertValue(R.string.alias, true, TypedValue.TYPE_STRING, R.string.greeting);
+		assertValue(R.string.alias_of_alias, true, TypedValue.TYPE_STRING, R.string.greeting);
+		assertValue(R.string.alias, false, TypedValue.TYPE_REFERENCE, R.string.alias);
+		assertEquals("hello", context().getString(R.string.alias_of_alias));
+	}
+
+	// res/values-de
+	public void testLocalesAreThoseOfTheResources() {
+		List<String> locales = Arrays.asList(context().getAssets().getLocales());
+		assertTrue(locales.toString(), locales.contains("de"));
+		assertFalse(locales.toString(), locales.contains(null));
 	}
 }
