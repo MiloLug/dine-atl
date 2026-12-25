@@ -4,9 +4,12 @@
 
 #include <gio/gio.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #define MPRIS "org.mpris.MediaPlayer2."
@@ -74,22 +77,54 @@ static void acquired(GDBusConnection *bus, const char *name, gpointer ready)
 
 static void lost(GDBusConnection *bus, const char *name, gpointer ready)
 {
+	fprintf(stderr, "fake_notifications: no session bus, or one with a notification server\n");
 	_exit(1);
 }
 
-static void serve(int ready)
+static bool alone(GDBusConnection *bus)
+{
+	GVariant *reply = g_dbus_connection_call_sync(bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames",
+	                                              NULL, G_VARIANT_TYPE("(as)"), G_DBUS_CALL_FLAGS_NONE, -1, NULL, NULL);
+	if (!reply)
+		return true;
+	char **names;
+	bool others = false;
+	g_variant_get(reply, "(^as)", &names);
+	for (char **name = names; *name; name++)
+		others |= **name == ':' && !g_str_equal(*name, g_dbus_connection_get_unique_name(bus));
+	g_strfreev(names);
+	g_variant_unref(reply);
+	return !others;
+}
+
+// The bus tells of a client's end only after it has passed on all that the client sent.
+static void ended(GPid pid, int status, gpointer bus)
+{
+	for (int i = 0; i < 200 && !alone(bus); i++)
+		g_usleep(10000);
+	while (g_main_context_iteration(NULL, FALSE))
+		;
+	if (WIFSIGNALED(status)) {
+		signal(WTERMSIG(status), SIG_DFL);
+		raise(WTERMSIG(status));
+	}
+	exit(WEXITSTATUS(status));
+}
+
+static void serve(int ready, pid_t command)
 {
 	static const GDBusInterfaceVTable vtable = {.method_call = called};
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	GDBusConnection *bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
 	if (!bus)
-		_exit(1);
+		lost(NULL, NULL, NULL);
 	GDBusNodeInfo *info = g_dbus_node_info_new_for_xml(xml, NULL);
 	g_dbus_connection_register_object(bus, "/org/freedesktop/Notifications", info->interfaces[0], &vtable, NULL, NULL, NULL);
 	g_dbus_connection_signal_subscribe(bus, "org.freedesktop.DBus", "org.freedesktop.DBus", "NameOwnerChanged",
 	                                   "/org/freedesktop/DBus", NULL, G_DBUS_SIGNAL_FLAGS_NONE, owner_changed, NULL, NULL);
 	g_bus_own_name_on_connection(bus, "org.freedesktop.Notifications", G_BUS_NAME_OWNER_FLAGS_DO_NOT_QUEUE, acquired, lost,
 	                             GINT_TO_POINTER(ready), NULL);
+	g_child_watch_add(command, ended, bus);
 	g_main_loop_run(g_main_loop_new(NULL, FALSE));
 }
 
@@ -99,19 +134,19 @@ int main(int argc, char **argv)
 	char byte;
 	if (argc < 2 || pipe(ready))
 		return 2;
-	pid_t parent = getpid();
-	if (!fork()) {
+	pid_t parent = getpid(), command = fork();
+	if (command < 0)
+		return 2;
+	if (command) {
 		close(ready[0]);
-		prctl(PR_SET_PDEATHSIG, SIGTERM); // COMMAND takes the parent's pid
-		if (getppid() == parent)
-			serve(ready[1]);
-		_exit(1);
+		serve(ready[1], command);
 	}
 	close(ready[1]);
-	if (read(ready[0], &byte, 1) != 1) {
-		fprintf(stderr, "fake_notifications: no session bus, or one with a notification server\n");
+	prctl(PR_SET_PDEATHSIG, SIGKILL); // COMMAND must not outlive its desktop
+	if (getppid() != parent)
 		return 1;
-	}
+	if (read(ready[0], &byte, 1) != 1)
+		return 1;
 	close(ready[0]);
 	execvp(argv[1], argv + 1);
 	perror(argv[1]);
