@@ -25,7 +25,6 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 // AOSP's AndroidKeyStore: keystore keys reach the workaround provider's ciphers and MACs, every
@@ -135,7 +134,7 @@ public class KeyStoreTest extends android.test.InstrumentationTestCase {
 
 		Cipher plain = Cipher.getInstance("AES/GCM/NoPadding");
 		plain.init(Cipher.DECRYPT_MODE, new SecretKeySpec(AES_BYTES, "AES"), new GCMParameterSpec(128, iv));
-		assertEquals("BC", plain.getProvider().getName());
+		assertEquals("AndroidOpenSSL", plain.getProvider().getName());
 		assertTrue(Arrays.equals(PLAIN, plain.doFinal(sealed)));
 
 		Cipher open = Cipher.getInstance("AES/GCM/NoPadding");
@@ -149,7 +148,7 @@ public class KeyStoreTest extends android.test.InstrumentationTestCase {
 		assertEquals(WORKAROUND, keystore.getProvider().getName());
 		Mac plain = Mac.getInstance("HmacSHA256");
 		plain.init(new SecretKeySpec(AES_BYTES, "HmacSHA256"));
-		assertEquals("BC", plain.getProvider().getName());
+		assertEquals("AndroidOpenSSL", plain.getProvider().getName());
 		assertTrue(Arrays.equals(plain.doFinal(PLAIN), keystore.doFinal(PLAIN)));
 	}
 
@@ -184,13 +183,7 @@ public class KeyStoreTest extends android.test.InstrumentationTestCase {
 			assertEquals(transformations[i], ivs[i], cipher.getIV() == null ? 0 : cipher.getIV().length);
 			byte[] sealed = cipher.doFinal(PLAIN);
 			Cipher open = Cipher.getInstance(transformations[i]);
-			// not getParameters(): no provider here has AES or GCM AlgorithmParameters
-			if (ivs[i] == 0)
-				open.init(Cipher.DECRYPT_MODE, key);
-			else if (ivs[i] == 12)
-				open.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, cipher.getIV()));
-			else
-				open.init(Cipher.DECRYPT_MODE, key, new IvParameterSpec(cipher.getIV()));
+			open.init(Cipher.DECRYPT_MODE, key, cipher.getParameters());
 			assertTrue(transformations[i], Arrays.equals(PLAIN, open.doFinal(sealed)));
 		}
 	}
@@ -315,12 +308,12 @@ public class KeyStoreTest extends android.test.InstrumentationTestCase {
 		                   .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
 		                   .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
 		                   .build());
-		Cipher bc = Cipher.getInstance("AES/GCM/NoPadding");
+		Cipher openssl = Cipher.getInstance("AES/GCM/NoPadding");
 		byte[] iv = new byte[12];
 		new SecureRandom().nextBytes(iv);
-		bc.init(Cipher.ENCRYPT_MODE, plainKey, new GCMParameterSpec(128, iv));
-		assertEquals("BC", bc.getProvider().getName());
-		byte[] sealed = bc.doFinal(PLAIN);
+		openssl.init(Cipher.ENCRYPT_MODE, plainKey, new GCMParameterSpec(128, iv));
+		assertEquals("AndroidOpenSSL", openssl.getProvider().getName());
+		byte[] sealed = openssl.doFinal(PLAIN);
 		Cipher open = Cipher.getInstance("AES/GCM/NoPadding");
 		open.init(Cipher.DECRYPT_MODE, store.getKey(IMPORTED, null), new GCMParameterSpec(128, iv));
 		assertEquals(WORKAROUND, open.getProvider().getName());

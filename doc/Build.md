@@ -50,18 +50,6 @@ sudo apk add build-base meson java-common openjdk8-jdk \
 You can now skip the Additional Dependencies section and continue with the build steps from below.
 
 ## Additional Dependencies
-### wolfSSL
-If your distro ships wolfSSL with JNI enabled already, you can just install the package and skip this step.
-```sh
-git clone https://github.com/wolfSSL/wolfssl.git
-cd wolfssl
-git checkout v5.8.2-stable
-autoreconf -i
-./configure --enable-shared --disable-opensslall --disable-opensslextra --enable-aescbc-length-checks --enable-curve25519 --enable-ed25519 --enable-ed25519-stream --enable-oldtls --enable-base64encode --enable-tlsx --enable-scrypt --disable-examples --enable-crl --enable-jni --enable-sessioncerts
-make
-sudo make install
-```
-
 ### bionic_translation
 If your distro ships this already (e.g. `bionic_translation` on Alpine), you can just install the package and skip this step.
 ```sh

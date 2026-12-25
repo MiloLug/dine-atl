@@ -532,6 +532,7 @@ name another project.
 | `view/` `WindowInsetsAnimation`, `WindowInsetsAnimationControlListener`, `WindowInsetsAnimationController` | the same files in `core/java/android/view/` at `android-11.0.0_r48` | the whole files |
 | `view/inputmethod/` `ExtractedText`, `InputConnection`, `InputConnectionInspector`, `InputConnectionWrapper` | the same files in `core/java/android/view/inputmethod/` | the whole files |
 | `webkit/` `ClientCertRequest`, `ConsoleMessage`, `CookieSyncManager`, `HttpAuthHandler`, `JsPromptResult`, `JsResult`, `PermissionRequest`, `RenderProcessGoneDetail`, `SafeBrowsingResponse`, `ServiceWorkerWebSettings`, `SslErrorHandler`, `WebResourceError` | the same files in `core/java/android/webkit/` at `android-17.0.0_r2` | the whole files |
+| `net/http/X509TrustManagerExtensions.java` | `core/java/android/net/http/X509TrustManagerExtensions.java` at `android-17.0.0_r2` | the whole file, by method lookup only; no verified chain is a rejection; no user-added roots; no `setNetworkSecurityPolicy` |
 | `net/http/` `SslError` | the same files in `core/java/android/net/http/` at `android-17.0.0_r2` | the whole files |
 | `util/` `LogPrinter` | the same files in `core/java/android/util/` | the whole files |
 | `../com/android/internal/inputmethod/` `SubtypeLocaleUtils` | the same files in `core/java/com/android/internal/inputmethod/` | the whole files |

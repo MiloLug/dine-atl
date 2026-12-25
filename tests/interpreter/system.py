@@ -53,7 +53,7 @@ KEYSTORE = logged(
     "^system: keystore contains true false$",
     "^system: keystore created recent true$",
     "^system: keystore deleted contains false key null size 1$",
-    "^system: keystore plain-key BC$",
+    "^system: keystore plain-key AndroidOpenSSL$",
 )
 
 ACCOUNTS = logged(
