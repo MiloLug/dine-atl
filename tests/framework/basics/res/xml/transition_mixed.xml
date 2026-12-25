@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AnimatorTest: changeTransform and arcMotion have no class -->
+<transitionSet xmlns:android="http://schemas.android.com/apk/res/android">
+	<changeTransform><targets><target android:targetName="a"/></targets></changeTransform>
+	<slide android:slideEdge="left"/>
+	<changeBounds><arcMotion/></changeBounds>
+</transitionSet>

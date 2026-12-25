@@ -37,6 +37,8 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   signal until a take; event order across sensors and flushes; a burst kept whole; a full queue
   dropping its oldest over all its sensors; a disabled sensor's waiting events; a failed post; app
   end and free); source `tests/device/sensors_test.c`.
+- `gfx-gsk-ninepatch` (gtk): a nine-patch gives GSK the same slice textures at every size, each with its
+  own texels, until the bitmap's pixels change; source `tests/gfx/ninepatch_test.c`.
 - `libandroid-trace`: every `ATrace_*` function callable, tracing off; source
   `tests/libandroid/trace_test.c`.
 - `libandroid-looper` (gtk): the NDK looper on the glib main loop (an fd added to the main

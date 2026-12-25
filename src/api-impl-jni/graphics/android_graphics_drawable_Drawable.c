@@ -1,82 +1,107 @@
-#include <gdk/gdk.h>
-
+/* SPDX-License-Identifier: MIT */
+#include "src/api-impl-jni/defines.h"
+#include "src/api-impl-jni/util.h"
 #include "src/shared/test_hooks.h"
+#include "src/slots/gfx.h"
 
-#include "../defines.h"
-#include "../util.h"
-#include "jni_calls.h"
-#include "../generated_headers/android_graphics_drawable_Drawable.h"
 #include "java_paintable.h"
+#include "jni_calls.h"
 
 struct _JavaPaintable {
 	GObject parent_instance;
-	jobject drawable;
+	jweak drawable;
 };
 
-static void java_paintable_snapshot(GdkPaintable *gdk_paintable, GdkSnapshot *snapshot, double width, double height)
+/* GTK calls from the thread's base JNI frame, so each callback works in a frame of its own. NULL,
+ * and no frame: the Drawable was collected. */
+static jobject enter_drawable(JNIEnv *env, GdkPaintable *paintable)
 {
-	JNIEnv *env = get_jni_env();
-	JavaPaintable *paintable = JAVA_PAINTABLE(gdk_paintable);
-	jobject canvas = jc_ATLCanvas_new(env, _INTPTR(snapshot), (int)width, (int)height);
-	jc_Drawable_setBounds(env, paintable->drawable, 0, 0, (int)width, (int)height);
-	if (!(*env)->ExceptionCheck(env))
-		jc_Drawable_draw(env, paintable->drawable, canvas);
-	exit_on_exception(env);
-	(*env)->DeleteLocalRef(env, canvas);
+	(*env)->PushLocalFrame(env, 8);
+	jobject drawable = (*env)->NewLocalRef(env, JAVA_PAINTABLE(paintable)->drawable);
+	if (!drawable)
+		(*env)->PopLocalFrame(env, NULL);
+	return drawable;
 }
 
-static int java_paintable_get_intrinsic_width(GdkPaintable *gdk_paintable)
+static void leave_drawable(JNIEnv *env)
 {
-	JNIEnv *env = get_jni_env();
-	JavaPaintable *paintable = JAVA_PAINTABLE(gdk_paintable);
-	int width = jc_Drawable_getIntrinsicWidth(env, paintable->drawable);
 	exit_on_exception(env);
-	return width > 0 ? width : 0;
+	(*env)->PopLocalFrame(env, NULL);
 }
 
-static int java_paintable_get_intrinsic_height(GdkPaintable *gdk_paintable)
+static void java_paintable_snapshot(GdkPaintable *paintable, GdkSnapshot *snapshot, double width, double height)
 {
 	JNIEnv *env = get_jni_env();
-	JavaPaintable *paintable = JAVA_PAINTABLE(gdk_paintable);
-	int height = jc_Drawable_getIntrinsicHeight(env, paintable->drawable);
+	jobject drawable = enter_drawable(env, paintable);
+	if (!drawable)
+		return;
+	struct gfx_canvas *canvas = (struct gfx_canvas *)snapshot;
+	gfx_canvas_save(canvas);
+	jobject java_canvas = jc_ATLCanvas_new(env, _INTPTR(canvas), width, height);
 	exit_on_exception(env);
-	return height > 0 ? height : 0;
+	jc_Drawable_setBounds(env, drawable, 0, 0, width, height);
+	exit_on_exception(env);
+	jc_Drawable_draw(env, drawable, java_canvas);
+	leave_drawable(env);
+	gfx_canvas_restore(canvas);
 }
 
-static void java_paintable_init(JavaPaintable *java_paintable)
+static int intrinsic_size(GdkPaintable *paintable, jint (*get)(JNIEnv *env, jobject drawable))
 {
+	JNIEnv *env = get_jni_env();
+	jobject drawable = enter_drawable(env, paintable);
+	if (!drawable)
+		return 0;
+	jint size = get(env, drawable);
+	leave_drawable(env);
+	return MAX(size, 0);
+}
+
+static jint intrinsic_width(JNIEnv *env, jobject drawable)
+{
+	return jc_Drawable_getIntrinsicWidth(env, drawable);
+}
+
+static jint intrinsic_height(JNIEnv *env, jobject drawable)
+{
+	return jc_Drawable_getIntrinsicHeight(env, drawable);
+}
+
+static int java_paintable_get_intrinsic_width(GdkPaintable *paintable)
+{
+	return intrinsic_size(paintable, intrinsic_width);
+}
+
+static int java_paintable_get_intrinsic_height(GdkPaintable *paintable)
+{
+	return intrinsic_size(paintable, intrinsic_height);
 }
 
 static void java_paintable_paintable_init(GdkPaintableInterface *iface)
 {
 	iface->snapshot = java_paintable_snapshot;
-	iface->get_intrinsic_height = java_paintable_get_intrinsic_height;
 	iface->get_intrinsic_width = java_paintable_get_intrinsic_width;
+	iface->get_intrinsic_height = java_paintable_get_intrinsic_height;
 }
 
 G_DEFINE_TYPE_WITH_CODE(JavaPaintable, java_paintable, G_TYPE_OBJECT,
                         G_IMPLEMENT_INTERFACE(GDK_TYPE_PAINTABLE, java_paintable_paintable_init))
 
-static void java_paintable_dispose(GObject *object)
-{
-	JavaPaintable *java_paintable = JAVA_PAINTABLE(object);
-	JNIEnv *env = get_jni_env();
-	if (java_paintable->drawable)
-		_WEAK_UNREF(java_paintable->drawable);
-	java_paintable->drawable = NULL;
-	G_OBJECT_CLASS(java_paintable_parent_class)->dispose(object);
-}
-
 static void java_paintable_finalize(GObject *object)
 {
+	JNIEnv *env = get_jni_env();
+	_WEAK_UNREF(JAVA_PAINTABLE(object)->drawable);
 	atl_test_drawable_freed(G_OBJECT_TYPE_NAME(object));
 	G_OBJECT_CLASS(java_paintable_parent_class)->finalize(object);
 }
 
 static void java_paintable_class_init(JavaPaintableClass *class)
 {
-	G_OBJECT_CLASS(class)->dispose = java_paintable_dispose;
 	G_OBJECT_CLASS(class)->finalize = java_paintable_finalize;
+}
+
+static void java_paintable_init(JavaPaintable *paintable)
+{
 }
 
 GdkPaintable *java_paintable_new(jweak drawable)
@@ -85,4 +110,3 @@ GdkPaintable *java_paintable_new(jweak drawable)
 	paintable->drawable = drawable;
 	return GDK_PAINTABLE(paintable);
 }
-

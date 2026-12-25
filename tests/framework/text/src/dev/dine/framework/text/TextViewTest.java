@@ -9,11 +9,14 @@ import android.text.Spannable;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.SpannableStringBuilder;
+import android.text.style.ClickableSpan;
 import android.text.style.StyleSpan;
 import android.text.style.UnderlineSpan;
 import android.os.SystemClock;
 import android.util.TypedValue;
 import android.text.TextUtils;
+import android.view.MotionEvent;
+import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.TextView;
@@ -763,6 +766,41 @@ public class TextViewTest extends android.test.InstrumentationTestCase {
 			}
 		});
 		assertEquals("[true, true, true, false, false, false]", Arrays.toString(got));
+	}
+
+	public void testATapOnALinkClicksItAndOneBesideItDoesNot() {
+		final List<String> clicks = new ArrayList<String>();
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				TextView view = new TextView(context());
+				SpannableString text = new SpannableString("plain\nlinked");
+				text.setSpan(new ClickableSpan() {
+					@Override
+					public void onClick(View widget) {
+						clicks.add("click");
+					}
+				}, 6, 12, 0);
+				view.setText(text, TextView.BufferType.SPANNABLE);
+				view.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+				view.setPadding(7, 5, 0, 0);
+				view.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), 0);
+				view.layout(0, 0, 300, view.getMeasuredHeight());
+				Layout layout = view.getLayout();
+				float x = 7 + layout.getPrimaryHorizontal(9);
+				tap(view, x, 5 + (layout.getLineTop(0) + layout.getLineBottom(0)) / 2);
+				clicks.add("|");
+				tap(view, x, 5 + (layout.getLineTop(1) + layout.getLineBottom(1)) / 2);
+			}
+		});
+		assertEquals("[|, click]", clicks.toString());
+	}
+
+	private static void tap(View view, float x, float y) {
+		for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+			MotionEvent event = MotionEvent.obtain(0, 0, action, x, y, 0);
+			view.onTouchEvent(event);
+			event.recycle();
+		}
 	}
 
 	public void testATextFieldStaysFocusableWithoutAMovementMethod() {

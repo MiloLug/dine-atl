@@ -159,7 +159,6 @@ name another project.
 | `widget/Toast.java` | `core/java/android/widget/Toast.java` | the API, `makeText` with its message view, `setText`, TN's Looper rule and window parameters |
 | `widget/Toast.java` | `services/core/java/com/android/server/notification/NotificationManagerService.java` | the toast delays (`SHORT_DELAY`, `LONG_DELAY`) |
 | `widget/PopupMenu.java` | `core/java/com/android/internal/view/menu/MenuBuilder.java`, `MenuItemImpl.java`, `SubMenuBuilder.java` | `performIdentifierAction`; `invoke`'s order: the item's listener, then the menu's; a submenu's `setIcon` forwarded to its item |
-| `graphics/drawable/StateListDrawable.java` | `graphics/java/android/graphics/drawable/StateListDrawable.java` | `getStateCount`, `getStateDrawable` |
 | `view/Window.java` | `core/java/com/android/internal/policy/DecorView.java` | `onMeasure`'s least width of a floating window (`windowMinWidthMajor`/`Minor`), as `minWidth` for records' layout to apply; `setWindowBackground`'s padding from the background |
 | `view/Window.java` | `services/core/java/com/android/server/inputmethod/InputMethodManagerService.java` | `startInputOrWindowGainedFocusInternalLocked`'s switch on the soft input state, as `applySoftInputState`; `InputMethodUtils.isSoftInputModeStateVisibleAllowed`'s editor rule, for every target SDK |
 | `src/shared/windows.c` | `services/core/java/com/android/server/wm/DisplayPolicy.java` | `layoutWindowLw`'s parent and display frames of a window of a fullscreen task (`window_frames`), `offsetInputMethodWindowLw`'s cut of the content frame at the keyboard (`content_frame`) |
@@ -173,7 +172,7 @@ name another project.
 | `view/LayoutInflater.java` | `core/java/android/view/LayoutInflater.java` | the whole file; no precompiled layouts; the constructor cache is the app's; error positions without the source resource |
 | `com/android/internal/policy/PhoneLayoutInflater.java` (under `src/api-impl/`) | `core/java/com/android/internal/policy/PhoneLayoutInflater.java` | the whole file |
 | `text/TextUtils.java` | `core/java/android/text/TextUtils.java` | the whole file; text is parceled without its spans and measured by the paint alone (:=general-todo::ATL-330=:); `listEllipsize` doesn't bidi-wrap by locale; no `formatSelectedCount` |
-| `animation/` `PropertyValuesHolder`, `Keyframes`, `KeyframeSet`, `IntKeyframeSet`, `FloatKeyframeSet`, `TypeConverter`, `BidirectionalTypeConverter`, `IntEvaluator`, `IntArrayEvaluator`, `FloatArrayEvaluator` | the same files in `core/java/android/animation/` | the whole files; reflection for `PropertyValuesHolder`'s natives; no `Path` forms |
+| `animation/` `PropertyValuesHolder`, `Keyframes`, `KeyframeSet`, `IntKeyframeSet`, `FloatKeyframeSet`, `TypeConverter`, `BidirectionalTypeConverter`, `IntEvaluator`, `IntArrayEvaluator`, `FloatArrayEvaluator` | the same files in `core/java/android/animation/` | the whole files; reflection for `PropertyValuesHolder`'s natives |
 | `util/` `SuperNotCalledException`, `LogWriter`, `IntProperty` | the same files in `core/java/android/util/` | the whole files |
 | `atl/ATLPermissions.java` | `packages/apps/PackageInstaller`: `src/com/android/packageinstaller/permission/ui/GrantPermissionsActivity.java`, `src/com/android/packageinstaller/permission/model/AppPermissionGroup.java`, `res/values/strings.xml` (identical at `android-10.0.0_r47`) | the walk over the requested groups (a user-fixed group skipped, a group with a grant granted with no question), the affected permissions with the ones split from them, the question's buttons ("Deny & don’t ask again" once the group was denied) and their texts, the flags each answer sets and clears; a legacy app's own request cancelled |
 | `atl/ATLPermissions.java` | `core/res/res/values/strings.xml` | `permgrouprequest_location`, `permgrouprequest_activityRecognition` and `permgrouprequest_microphone`, without the label's bold |
@@ -198,9 +197,7 @@ name another project.
 | `graphics/drawable/ScaleDrawable.java` | `graphics/java/android/graphics/drawable/ScaleDrawable.java` | the whole file without documentation, theme attributes and `getOpacity` |
 | `graphics/drawable/RotateDrawable.java` | `graphics/java/android/graphics/drawable/RotateDrawable.java` | the whole file without documentation and theme attributes |
 | `graphics/drawable/Drawable.java` | `graphics/java/android/graphics/drawable/Drawable.java`, `DrawableInflater.java` | the whole file without documentation; `DrawableInflater`'s tag table; a concrete class whose native paintable the toolkits show |
-| `graphics/drawable/ColorDrawable.java` | `graphics/java/android/graphics/drawable/ColorDrawable.java` | `inflate`'s color |
 | `../../shared/ninepatch.c` (under `src/`) | `core/jni/android/graphics/NinePatchPeeker.cpp` (2011), `libs/androidfw/ResourceTypes.cpp` (2008), `core/jni/android/graphics/NinePatch.cpp` (2006) | `NinePatchPeeker::readChunk`; `Res_png_9patch`'s `deserialize`, `fill9patchOffsets` and `fileToDevice`; `validateNinePatchChunk` |
-| `graphics/drawable/AdaptiveIconDrawable.java` | `graphics/java/android/graphics/drawable/AdaptiveIconDrawable.java` | an AOSP copy; `draw` and the layers' bounds (1.5 times the icon, in its own space) as AOSP's again |
 | `app/Dialog.java` | `core/java/android/app/Dialog.java` | `dispatchTouchEvent`, `dispatchKeyEvent`, `onKeyDown`, `onKeyUp`, `onBackPressed`; the constructor's `dialogTheme` wrapper and `Gravity.CENTER`; `onTouchEvent`; `dismiss`, `dismissDialog`, `hide`, `isShowing` and `cancel` |
 | `app/AlertDialog.java` | `core/java/android/app/AlertDialog.java` | `resolveDialogTheme` without the `THEME_*` constants; the Builder's and AlertDialog's public API (content set up in `onCreate`, as AlertController installs it; its views' ids; `FLAG_ALT_FOCUSABLE_IM` for an alert without a field) |
 | `app/Instrumentation.java` | `core/java/android/app/Instrumentation.java` | `startActivitySync`'s order (copy the intent, resolve, refuse another process, set the component) and the text of its two messages, a package standing for the process; the blocks marked in the file. Its resolution is looser (:=bug-tracker::ATL-181=: in `notes/bug-tracker.md`) |
@@ -218,18 +215,13 @@ name another project.
 | `app/ProgressDialog.java` | `core/java/android/app/ProgressDialog.java` | the public API and `show`'s order of setters; the spinner style spins |
 | `widget/ScrollView.java` | `core/java/android/widget/ScrollView.java` | `scrollTo` and `clamp`, scrolling a focused child or a rectangle into view (`computeScrollDeltaToGetChildRectOnScreen`), `onSizeChanged`'s scroll to a focused child that showed |
 | `widget/HorizontalScrollView.java` | `core/java/android/widget/HorizontalScrollView.java` | the same across |
-| `graphics/drawable/DrawableContainer.java` | `graphics/java/android/graphics/drawable/DrawableContainer.java` | `getCurrent`, `selectDrawable` without fades, `initializeDrawableForDisplay` (visibility, state, bounds, layout direction), `setConstantState`, `getConstantState`, `mutate`, `cloneConstantState`, the `Drawable.Callback` forwarding, `onBoundsChange`; `DrawableContainerState`'s copy constructor with its child futures, `getChild`, `getChildren`, `addChild`, `createAllFutures`, `prepareDrawable`, `mutate`, `canConstantState`; `getPadding` with `DrawableContainerState`'s `variablePadding` and `getConstantPadding` |
-| `graphics/drawable/StateListDrawable.java` | `graphics/java/android/graphics/drawable/StateListDrawable.java` | `cloneConstantState`, `StateListState.newDrawable`, the `variablePadding` attribute (upstream ATL's copy has the rest) |
-| `graphics/drawable/ColorDrawable.java` | `graphics/java/android/graphics/drawable/ColorDrawable.java` | `draw`, `ColorState` for the color alone, `mutate`, `setColor`'s invalidate |
-| `graphics/drawable/LayerDrawable.java` | `graphics/java/android/graphics/drawable/LayerDrawable.java` | `ChildDrawable(orig, owner, res)`'s share of a child without a constant state, in `LayerState`'s copy constructor; the padding modes (`getPadding`, the layers' bounds, the intrinsic size with its -1 for a layer without one), the layer-list's own padding attributes, `setPaddingMode`, `getPaddingMode` |
-| `graphics/drawable/AnimationDrawable.java` | `graphics/java/android/graphics/drawable/AnimationDrawable.java` | the `variablePadding` attribute (upstream ATL's copy has the rest) |
 | `widget/ImageView.java` | `core/java/android/widget/ImageView.java` | the whole file, without documentation, accessibility, view debug hooks, `isOpaque`, the pre-N stream density compatibility and `ImageDecoder` (a URI's drawable comes from `Drawable.createFromStream`); a toolkit image node shows the drawable, and `onDraw`'s body is `atlDrawContent`; the target SDK checks are asked per view |
 | `widget/CompoundButton.java` | `core/java/android/widget/CompoundButton.java` | `toggle`, `performClick`, `setChecked`, `onCreateDrawableState` |
 | `widget/RadioButton.java` | `core/java/android/widget/RadioButton.java` | `toggle` |
 | `text/Editable.java` | `core/java/android/text/Editable.java` | the whole file |
 | `text/Html.java` | `core/java/android/text/Html.java` | the whole file; a missing image is an empty `ColorDrawable` |
 | `src/api-impl/org/ccil/cowan/tagsoup/` | `external/tagsoup`: `src/org/ccil/cowan/tagsoup/` | the 12 files Html's parser needs, unchanged (TagSoup's own Apache 2.0 headers; its NOTICE is the license text alone) |
-| `text/style/` | `core/java/android/text/style/` | `CharacterStyle`, `MetricAffectingSpan`, `ForegroundColorSpan`, `BackgroundColorSpan`, `UnderlineSpan`, `StrikethroughSpan`, `ScaleXSpan`, `SuperscriptSpan`, `SubscriptSpan`, `LocaleSpan`, `StyleSpan`, `TypefaceSpan`, `TextAppearanceSpan`, `ClickableSpan`, `URLSpan`: their constructors, getters and `updateDrawState` / `updateMeasureState`, without parcelling; `AlignmentSpan`, `BulletSpan`, `QuoteSpan` without drawing |
+| `text/style/` | `core/java/android/text/style/` | `CharacterStyle`, `MetricAffectingSpan`, `ForegroundColorSpan`, `BackgroundColorSpan`, `UnderlineSpan`, `StrikethroughSpan`, `ScaleXSpan`, `SuperscriptSpan`, `SubscriptSpan`, `StyleSpan`, `ClickableSpan`, `URLSpan`: their constructors, getters and `updateDrawState` / `updateMeasureState`, without parcelling; `AlignmentSpan`, `BulletSpan`, `QuoteSpan` without drawing |
 | `text/InputType.java` | `core/java/android/text/InputType.java` | the whole file |
 | `text/InputFilter.java` | `core/java/android/text/InputFilter.java` | the whole file; `AllCaps` upper-cases with `String.toUpperCase` (no ICU `CaseMap`) and keeps spans only when the length stays |
 | `view/inputmethod/EditorInfo.java` | `core/java/android/view/inputmethod/EditorInfo.java` | the `IME_*` constants, `implements InputType` |
@@ -391,7 +383,6 @@ name another project.
 | `../com/google/android/gles_jni/GLImpl.java` | `opengl/java/com/google/android/gles_jni/GLImpl.java` at `android-17.0.0_r2` | the whole file; no `allowIndirectBuffers`, extension fields or native class initializer |
 | `graphics/drawable/` `AnimatedRotateDrawable`, `ClipDrawable`, `InsetDrawable`, `PictureDrawable` | the same files in `graphics/java/android/graphics/drawable/` at `android-17.0.0_r2` | the whole files |
 | `graphics/drawable/` `AnimatedVectorDrawable`, `LevelListDrawable`, `TransitionDrawable` | the same files in `graphics/java/android/graphics/drawable/` at `android-6.0.1_r81` | the whole files |
-| `graphics/drawable/ColorStateListDrawable.java` | `graphics/java/android/graphics/drawable/ColorStateListDrawable.java` at `android-17.0.0_r2` | the whole file |
 | `graphics/drawable/AnimatedStateListDrawable.java` | `graphics/java/android/graphics/drawable/AnimatedStateListDrawable.java` at `android-17.0.0_r2` | the constant state and its constructor |
 | `text/` `BidiFormatter`, `TextWatcher` | the same files in `core/java/android/text/` at `android-17.0.0_r2` | the whole files |
 | `text/method/MetaKeyKeyListener.java` | `core/java/android/text/method/MetaKeyKeyListener.java` at `android-17.0.0_r2` | the whole file |
@@ -432,6 +423,62 @@ name another project.
 | `graphics/Canvas.java` | `graphics/java/android/graphics/{Canvas,BaseCanvas}.java` | argument checks and the blocks marked in the file |
 | `graphics/{Paint,Picture}.java` | the same names | the blocks marked in the files |
 | `src/shared/android_graphics_Path_curves.c` | `core/jni/android/graphics/Path.cpp` | `approximate` |
+| `animation/AnimationHandler.java` | `core/java/android/animation/AnimationHandler.java` at `android-16.0.0_r4` | the whole file; no commit callbacks |
+| `animation/Animator.java` | `core/java/android/animation/Animator.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `animation/AnimatorInflater.java` | `core/java/android/animation/AnimatorInflater.java` at `android-17.0.0_r2` | the whole file; path values are 6.0.1's `PathParser` types |
+| `animation/AnimatorSet.java` | `core/java/android/animation/AnimatorSet.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `animation/ObjectAnimator.java` | `core/java/android/animation/ObjectAnimator.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `animation/ValueAnimator.java` | `core/java/android/animation/ValueAnimator.java` at `android-17.0.0_r2` | the whole file; no commit of the start time |
+| `graphics/drawable/AdaptiveIconDrawable.java` | `graphics/java/android/graphics/drawable/AdaptiveIconDrawable.java` at `android-15.0.0_r36` | the whole file; no `getSourceDrawableResId` |
+| `graphics/drawable/AnimationDrawable.java` | `graphics/java/android/graphics/drawable/AnimationDrawable.java` at `android-17.0.0_r2` | the whole file |
+| `graphics/drawable/ColorDrawable.java` | `graphics/java/android/graphics/drawable/ColorDrawable.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `graphics/drawable/ColorStateListDrawable.java` | `graphics/java/android/graphics/drawable/ColorStateListDrawable.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `graphics/drawable/DrawableContainer.java` | `graphics/java/android/graphics/drawable/DrawableContainer.java` at `android-17.0.0_r2` | the whole file; the shown child reaches the toolkit through `native_selectChild` |
+| `graphics/drawable/DrawableWrapper.java` | `graphics/java/android/graphics/drawable/DrawableWrapper.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `graphics/drawable/GradientDrawable.java` | `graphics/java/android/graphics/drawable/GradientDrawable.java` at `android-15.0.0_r36` | the whole file; a layer only for alpha |
+| `graphics/drawable/LayerDrawable.java` | `graphics/java/android/graphics/drawable/LayerDrawable.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `graphics/drawable/NinePatchDrawable.java` | `graphics/java/android/graphics/drawable/NinePatchDrawable.java` at `android-8.1.0_r81` | the whole file; drawn by the toolkit; no mirroring |
+| `graphics/drawable/RippleDrawable.java` | `graphics/java/android/graphics/drawable/RippleDrawable.java` at `android-11.0.0_r48` | the whole file; the ripple and the hover background are never drawn |
+| `graphics/drawable/ShapeDrawable.java` | `graphics/java/android/graphics/drawable/ShapeDrawable.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `graphics/drawable/StateListDrawable.java` | `graphics/java/android/graphics/drawable/StateListDrawable.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `graphics/drawable/VectorDrawable.java` | `graphics/java/android/graphics/drawable/VectorDrawable.java` at `android-6.0.1_r81` | the whole file; adapted to our API |
+| `text/BoringLayout.java` | `core/java/android/text/BoringLayout.java` | the whole file; over our `StaticLayout` |
+| `text/Layout.java` | `core/java/android/text/Layout.java` | `getLineForVertical`, `getLineForOffset`, the line end rules and `getParagraphAlignment`; the rest is ours |
+| `text/ParcelableSpan.java` | `core/java/android/text/ParcelableSpan.java` at `android-17.0.0_r2` | the whole file; default methods that throw |
+| `text/SpannableStringBuilder.java` | `core/java/android/text/SpannableStringBuilder.java` at `android-17.0.0_r2` | the whole file; no `GraphicsOperations` |
+| `text/StaticLayout.java` | `core/java/android/text/StaticLayout.java` | the metrics and spacing of a line, which lines get an ellipsis, `LineHeightSpan`; the rest is ours |
+| `text/format/DateFormat.java` | `core/java/android/text/format/DateFormat.java` at `android-11.0.0_r48` | the whole file; no calls for another user |
+| `text/format/Formatter.java` | `core/java/android/text/format/Formatter.java` at `android-7.1.2_r39` | the whole file; units of 1000 with fixed names; no `formatShortElapsedTime` |
+| `text/format/Time.java` | `core/java/android/text/format/Time.java` at `android-8.1.0_r81` | the whole file; zones through `WallTime` |
+| `text/method/BaseMovementMethod.java` | `core/java/android/text/method/BaseMovementMethod.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `text/method/LinkMovementMethod.java` | `core/java/android/text/method/LinkMovementMethod.java` at `android-8.1.0_r81` | the whole file |
+| `text/method/PasswordTransformationMethod.java` | `core/java/android/text/method/PasswordTransformationMethod.java` at `android-13.0.0_r84` | the whole file; hides every character at once |
+| `text/method/ScrollingMovementMethod.java` | `core/java/android/text/method/ScrollingMovementMethod.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `text/method/TextKeyListener.java` | `core/java/android/text/method/TextKeyListener.java` at `android-13.0.0_r84` | the whole file; adapted to our API |
+| `text/style/LeadingMarginSpan.java` | `core/java/android/text/style/LeadingMarginSpan.java` at `android-17.0.0_r2` | the whole file; default methods that throw |
+| `text/style/LocaleSpan.java` | `core/java/android/text/style/LocaleSpan.java` at `android-17.0.0_r2` | the whole file; no effect: `Paint` has no locales |
+| `text/style/SuggestionSpan.java` | `core/java/android/text/style/SuggestionSpan.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `text/style/TextAppearanceSpan.java` | `core/java/android/text/style/TextAppearanceSpan.java` at `android-7.1.2_r39` | the whole file; colors can't be read from a parcel |
+| `text/style/TypefaceSpan.java` | `core/java/android/text/style/TypefaceSpan.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `text/util/Linkify.java` | `core/java/android/text/util/Linkify.java` at `android-17.0.0_r2` | the whole file; no phone numbers, map addresses or `EventLog` |
+| `transition/Slide.java` | `core/java/android/transition/Slide.java` at `android-17.0.0_r2` | the whole file; constructors, edge and XML only |
+| `transition/TransitionInflater.java` | `core/java/android/transition/TransitionInflater.java` at `android-17.0.0_r2` | the whole file; tags without a class here are left out; no transition managers |
+| `view/animation/AccelerateInterpolator.java` | `core/java/android/view/animation/AccelerateInterpolator.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `view/animation/AnimationSet.java` | `core/java/android/view/animation/AnimationSet.java` at `android-11.0.0_r48` | the whole file; adapted to our API |
+| `view/animation/AnimationUtils.java` | `core/java/android/view/animation/AnimationUtils.java` at `android-13.0.0_r84` | the whole file; adapted to our API |
+| `view/animation/DecelerateInterpolator.java` | `core/java/android/view/animation/DecelerateInterpolator.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `view/animation/LinearInterpolator.java` | `core/java/android/view/animation/LinearInterpolator.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `view/animation/PathInterpolator.java` | `core/java/android/view/animation/PathInterpolator.java` at `android-7.1.2_r39` | the whole file |
+| `graphics/LeakyTypefaceStorage.java` | `graphics/java/android/graphics/LeakyTypefaceStorage.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `text/format/TimeFormatter.java` | `core/java/android/text/format/TimeFormatter.java` at `android-8.1.0_r81` | the whole file; zones through `WallTime`; no localized patterns beyond libcore's |
+| `text/method/MultiTapKeyListener.java` | `core/java/android/text/method/MultiTapKeyListener.java` at `android-13.0.0_r84` | the whole file |
+| `text/method/QwertyKeyListener.java` | `core/java/android/text/method/QwertyKeyListener.java` at `android-13.0.0_r84` | the whole file; no `CharacterPickerDialog` |
+| `text/method/Touch.java` | `core/java/android/text/method/Touch.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `util/PathParser.java` | `core/java/android/util/PathParser.java` at `android-6.0.1_r81` | the whole file; adapted to our API |
+| `util/TimeFormatException.java` | `core/java/android/util/TimeFormatException.java` at `android-8.1.0_r81` | the whole file |
+| `view/animation/AnticipateOvershootInterpolator.java` | `core/java/android/view/animation/AnticipateOvershootInterpolator.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `view/animation/BounceInterpolator.java` | `core/java/android/view/animation/BounceInterpolator.java` at `android-17.0.0_r2` | the whole file; adapted to our API |
+| `animation/PathKeyframes.java` | `core/java/android/animation/PathKeyframes.java` at `android-17.0.0_r2` | the whole file |
 
 `content/pm/PlatformPermissions.java`'s `TABLE` is this command's output, run in `dine-atl/`:
 

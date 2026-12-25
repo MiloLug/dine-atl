@@ -7,221 +7,45 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_text_Layout_BREAK_STRATEGY_SIMPLE
+#define android_text_Layout_BREAK_STRATEGY_SIMPLE 0L
+#undef android_text_Layout_BREAK_STRATEGY_HIGH_QUALITY
+#define android_text_Layout_BREAK_STRATEGY_HIGH_QUALITY 1L
+#undef android_text_Layout_BREAK_STRATEGY_BALANCED
+#define android_text_Layout_BREAK_STRATEGY_BALANCED 2L
+#undef android_text_Layout_HYPHENATION_FREQUENCY_NONE
+#define android_text_Layout_HYPHENATION_FREQUENCY_NONE 0L
+#undef android_text_Layout_HYPHENATION_FREQUENCY_NORMAL
+#define android_text_Layout_HYPHENATION_FREQUENCY_NORMAL 1L
+#undef android_text_Layout_HYPHENATION_FREQUENCY_FULL
+#define android_text_Layout_HYPHENATION_FREQUENCY_FULL 2L
+#undef android_text_Layout_JUSTIFICATION_MODE_NONE
+#define android_text_Layout_JUSTIFICATION_MODE_NONE 0L
+#undef android_text_Layout_JUSTIFICATION_MODE_INTER_WORD
+#define android_text_Layout_JUSTIFICATION_MODE_INTER_WORD 1L
+#undef android_text_Layout_DEFAULT_LINESPACING_MULTIPLIER
+#define android_text_Layout_DEFAULT_LINESPACING_MULTIPLIER 1.0f
+#undef android_text_Layout_DEFAULT_LINESPACING_ADDITION
+#define android_text_Layout_DEFAULT_LINESPACING_ADDITION 0.0f
+#undef android_text_Layout_DIR_LEFT_TO_RIGHT
+#define android_text_Layout_DIR_LEFT_TO_RIGHT 1L
+#undef android_text_Layout_DIR_RIGHT_TO_LEFT
+#define android_text_Layout_DIR_RIGHT_TO_LEFT -1L
 /*
  * Class:     android_text_Layout
- * Method:    native_constructor
- * Signature: (Ljava/lang/String;JII)J
+ * Method:    nativeCarets
+ * Signature: (JLjava/lang/String;)[F
  */
-JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor
-  (JNIEnv *, jclass, jstring, jlong, jint, jint);
+JNIEXPORT jfloatArray JNICALL Java_android_text_Layout_nativeCarets
+  (JNIEnv *, jclass, jlong, jstring);
 
 /*
  * Class:     android_text_Layout
- * Method:    native_set_width
- * Signature: (JI)V
+ * Method:    nativeLineEnds
+ * Signature: (JLjava/lang/String;F)[I
  */
-JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1width
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_width
- * Signature: (J)I
- */
-JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1width
-  (JNIEnv *, jobject, jlong);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_height
- * Signature: (J)I
- */
-JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1height
-  (JNIEnv *, jobject, jlong);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_line_count
- * Signature: (J)I
- */
-JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1count
-  (JNIEnv *, jobject, jlong);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_line_start
- * Signature: (JI)I
- */
-JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1start
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_line_end
- * Signature: (JI)I
- */
-JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1end
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_line_top
- * Signature: (JI)I
- */
-JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1top
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_line_bottom
- * Signature: (JI)I
- */
-JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1bottom
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_line_left
- * Signature: (JI)F
- */
-JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1line_1left
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_line_right
- * Signature: (JI)F
- */
-JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1line_1right
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_line_width
- * Signature: (JI)F
- */
-JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1line_1width
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_line_baseline
- * Signature: (JI)I
- */
-JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1baseline
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_line_ascent
- * Signature: (JI)I
- */
-JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1ascent
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_line_descent
- * Signature: (JI)I
- */
-JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1descent
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_line_for_vertical
- * Signature: (JI)I
- */
-JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1vertical
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_set_ellipsize
- * Signature: (JIF)V
- */
-JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1ellipsize
-  (JNIEnv *, jobject, jlong, jint, jfloat);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_ellipsis_start
- * Signature: (JI)I
- */
-JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1ellipsis_1start
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_ellipsis_count
- * Signature: (JI)I
- */
-JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1ellipsis_1count
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_draw
- * Signature: (JJJ)V
- */
-JNIEXPORT void JNICALL Java_android_text_Layout_native_1draw
-  (JNIEnv *, jobject, jlong, jlong, jlong);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_draw_custom_canvas
- * Signature: (JLandroid/graphics/Canvas;Landroid/graphics/Paint;)V
- */
-JNIEXPORT void JNICALL Java_android_text_Layout_native_1draw_1custom_1canvas
-  (JNIEnv *, jobject, jlong, jobject, jobject);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_line_for_offset
- * Signature: (JI)I
- */
-JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1offset
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_primary_horizontal
- * Signature: (JI)F
- */
-JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1primary_1horizontal
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_secondary_horizontal
- * Signature: (JI)F
- */
-JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1secondary_1horizontal
-  (JNIEnv *, jobject, jlong, jint);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_offset_for_horizontal
- * Signature: (JIF)I
- */
-JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1offset_1for_1horizontal
-  (JNIEnv *, jobject, jlong, jint, jfloat);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_get_desired_width
- * Signature: (J)F
- */
-JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1desired_1width
-  (JNIEnv *, jclass, jlong);
-
-/*
- * Class:     android_text_Layout
- * Method:    native_free
- * Signature: (J)V
- */
-JNIEXPORT void JNICALL Java_android_text_Layout_native_1free
-  (JNIEnv *, jclass, jlong);
+JNIEXPORT jintArray JNICALL Java_android_text_Layout_nativeLineEnds
+  (JNIEnv *, jclass, jlong, jstring, jfloat);
 
 #ifdef __cplusplus
 }

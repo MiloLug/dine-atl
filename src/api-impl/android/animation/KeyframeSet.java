@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *
- * From core/java/android/animation/KeyframeSet.java at android-security-10.0.0_r75, modified for
- * ATL: no path keyframes (Path has no approximate).
+ * From core/java/android/animation/KeyframeSet.java at android-security-10.0.0_r75, unmodified.
  */
 
 package android.animation;
@@ -22,6 +21,7 @@ package android.animation;
 import android.animation.Keyframe.FloatKeyframe;
 import android.animation.Keyframe.IntKeyframe;
 import android.animation.Keyframe.ObjectKeyframe;
+import android.graphics.Path;
 import android.util.Log;
 
 import java.util.Arrays;
@@ -144,6 +144,14 @@ public class KeyframeSet implements Keyframes {
             }
         }
         return new KeyframeSet(keyframes);
+    }
+
+    public static PathKeyframes ofPath(Path path) {
+        return new PathKeyframes(path);
+    }
+
+    public static PathKeyframes ofPath(Path path, float error) {
+        return new PathKeyframes(path, error);
     }
 
     /**

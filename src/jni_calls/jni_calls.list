@@ -145,8 +145,6 @@ android.graphics.Bitmap
   field native_bitmap
 android.graphics.Bitmap$Config
   field android_memory_format
-android.graphics.Canvas
-  drawText(CharSequence, int, int, float, float, Paint)
 android.graphics.Paint$FontMetrics
   field top
   field ascent

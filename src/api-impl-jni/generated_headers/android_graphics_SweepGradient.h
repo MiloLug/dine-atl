@@ -7,10 +7,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#undef android_graphics_SweepGradient_TYPE_COLORS_AND_POSITIONS
-#define android_graphics_SweepGradient_TYPE_COLORS_AND_POSITIONS 1L
-#undef android_graphics_SweepGradient_TYPE_COLOR_START_AND_COLOR_END
-#define android_graphics_SweepGradient_TYPE_COLOR_START_AND_COLOR_END 2L
 /*
  * Class:     android_graphics_SweepGradient
  * Method:    nativeCreate

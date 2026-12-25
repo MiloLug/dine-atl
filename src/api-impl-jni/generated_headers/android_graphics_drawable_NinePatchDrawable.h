@@ -7,6 +7,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_graphics_drawable_NinePatchDrawable_DEFAULT_DITHER
+#define android_graphics_drawable_NinePatchDrawable_DEFAULT_DITHER 0L
 /*
  * Class:     android_graphics_drawable_NinePatchDrawable
  * Method:    nativeCreate

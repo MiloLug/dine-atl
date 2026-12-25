@@ -74,6 +74,28 @@ public class AnimationTest extends android.test.InstrumentationTestCase {
 		activity.finish();
 	}
 
+	public void testAViewsSetStartsAndEndsOnce() throws Exception {
+		Intent intent = new Intent(getInstrumentation().getTargetContext(), WindowActivity.class);
+		final WindowActivity activity = (WindowActivity)getInstrumentation().startActivitySync(intent);
+		getInstrumentation().waitForIdleSync();
+		onMain(new Runnable() {
+			public void run() {
+				View view = new View(activity);
+				activity.root.addView(view, new FrameLayout.LayoutParams(40, 30));
+				AnimationSet animation = new AnimationSet(true);
+				animation.addAnimation(new AlphaAnimation(0f, 1f));
+				animation.addAnimation(new RotateAnimation(0f, 90f));
+				animation.setDuration(100);
+				animation.setAnimationListener(listener);
+				view.startAnimation(animation);
+			}
+		});
+		assertTrue(log(), ended.await(WAIT_S, TimeUnit.SECONDS));
+		Thread.sleep(200); // a second end would come late
+		assertEquals("[start, end]", log());
+		activity.finish();
+	}
+
 	public void testAListenerSetAfterStartHearsIt() throws Exception {
 		onMain(new Runnable() {
 			public void run() {

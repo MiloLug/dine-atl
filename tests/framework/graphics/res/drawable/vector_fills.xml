@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- top left: by state, top right: a hole by the even-odd rule, below: a gradient -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="20px" android:height="20px" android:viewportWidth="20" android:viewportHeight="20">
+	<path android:fillColor="@color/switched" android:pathData="M0,0h10v10h-10z"/>
+	<path android:fillColor="#ff808080" android:fillType="evenOdd" android:pathData="M10,0h10v10h-10z M13,3h4v4h-4z"/>
+	<path android:fillColor="@color/ramp" android:pathData="M0,10h20v10h-20z"/>
+</vector>

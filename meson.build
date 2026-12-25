@@ -970,6 +970,11 @@ if not apple
         'args': shared_args,
         'deps': [art_headers, gio],
       },
+      'gfx-gsk-ninepatch': {
+        'test': 'tests/gfx/ninepatch_test.c',
+        'with': ['src/backends/gfx/gsk/ninepatch.c', 'src/shared/ninepatch.c'],
+        'deps': [gtk, libm, threads],
+      },
       'media-codec-data': {
         'test': 'tests/media/codec_data_test.c',
         'with': ['src/api-impl-jni/media/codec_data.c'],
