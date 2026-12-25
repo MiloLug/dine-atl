@@ -7,10 +7,12 @@ import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ProviderInfo;
 import android.content.pm.ServiceInfo;
 import android.content.pm.Signature;
 import android.graphics.drawable.Drawable;
 import android.os.Parcel;
+import java.util.List;
 
 /** PackageManager's answers about an app without an icon, and its info objects in a parcel. */
 public class PackageManagerTest extends android.test.InstrumentationTestCase {
@@ -59,6 +61,50 @@ public class PackageManagerTest extends android.test.InstrumentationTestCase {
 	public void testTheGlesVersion() {
 		ActivityManager activities = (ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
 		assertEquals("3.0", activities.getDeviceConfigurationInfo().getGlEsVersion());
+	}
+
+	private String receiverProcess(String name) throws Exception {
+		String packageName = context.getPackageName();
+		return manager.getReceiverInfo(new ComponentName(packageName, packageName + name), 0).processName;
+	}
+
+	// the manifest's application names no process
+	public void testTheProcessIsNamedAfterThePackage() throws Exception {
+		String packageName = context.getPackageName();
+		assertEquals(packageName, context.getApplicationInfo().processName);
+		assertEquals(packageName, manager.getApplicationInfo(packageName, 0).processName);
+		assertEquals(packageName, manager.getActivityInfo(new ComponentName(context, TopActivity.class), 0).processName);
+		assertEquals(packageName, manager.getServiceInfo(new ComponentName(context, EchoService.class), 0).processName);
+		assertEquals(packageName, manager.getProviderInfo(new ComponentName(context, TwoNamesProvider.class), 0).processName);
+		assertEquals(packageName, receiverProcess(".DefaultProcess"));
+	}
+
+	public void testAComponentsOwnProcess() throws Exception {
+		assertEquals(context.getPackageName() + ":private", receiverProcess(".PrivateProcess"));
+		assertEquals("dev.dine.framework.shared", receiverProcess(".GlobalProcess"));
+	}
+
+	public void testProvidersOfAProcess() {
+		String packageName = context.getPackageName();
+		int uid = context.getApplicationInfo().uid;
+		List<ProviderInfo> providers = manager.queryContentProviders(packageName, uid, 0);
+		assertEquals(1, providers.size());
+		assertEquals(packageName + ".TwoNamesProvider", providers.get(0).name);
+	}
+
+	public void testTheRunningProcess() {
+		List<ActivityManager.RunningAppProcessInfo> running =
+		    ((ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE)).getRunningAppProcesses();
+		assertEquals(1, running.size());
+		assertEquals(context.getPackageName(), running.get(0).processName);
+		assertEquals(context.getPackageName(), getInstrumentation().getProcessName());
+		final ActivityManager.RunningAppProcessInfo state = new ActivityManager.RunningAppProcessInfo();
+		getInstrumentation().runOnMainSync(new Runnable() {
+			public void run() {
+				ActivityManager.getMyMemoryState(state);
+			}
+		});
+		assertEquals(context.getPackageName(), state.processName);
 	}
 
 	public void testAnActivityInfoParcels() throws Exception {

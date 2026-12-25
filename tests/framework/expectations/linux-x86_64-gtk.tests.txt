@@ -133,11 +133,15 @@ dev.dine.framework.basics.MemoryFileTest#testSizeOfItsDescriptor
 dev.dine.framework.basics.MemoryFileTest#testStreams
 dev.dine.framework.basics.MessageTest#testRecyclingAMessageInUseThrowsFromTarget21On
 dev.dine.framework.basics.PackageManagerTest#testAComponentWithoutAnApplicationParcels
+dev.dine.framework.basics.PackageManagerTest#testAComponentsOwnProcess
 dev.dine.framework.basics.PackageManagerTest#testAnActivityInfoParcels
 dev.dine.framework.basics.PackageManagerTest#testAnAppWithoutAnIconGetsTheDefaultOne
 dev.dine.framework.basics.PackageManagerTest#testAnAppsSubclass
+dev.dine.framework.basics.PackageManagerTest#testProvidersOfAProcess
 dev.dine.framework.basics.PackageManagerTest#testSeveralSignersMatchNoCertificate
 dev.dine.framework.basics.PackageManagerTest#testTheGlesVersion
+dev.dine.framework.basics.PackageManagerTest#testTheProcessIsNamedAfterThePackage
+dev.dine.framework.basics.PackageManagerTest#testTheRunningProcess
 dev.dine.framework.basics.ParcelTest#testABinderComesBackAsItself
 dev.dine.framework.basics.ParcelTest#testASubclassCarriesAParcelableThroughItsPrimitives
 dev.dine.framework.basics.ParcelTest#testAUriRoundTrips

@@ -252,5 +252,6 @@ public class QueryTest extends android.test.InstrumentationTestCase {
 	// the harness set this row to an older parse version
 	public void testStaleRowParsedAgain() throws Exception {
 		assertEquals(1, pm().getPackageInfo(EXT, 0).versionCode);
+		assertEquals(EXT, pm().getApplicationInfo(EXT, 0).processName);
 	}
 }

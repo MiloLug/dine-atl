@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 package android.atl;
 
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageParser;
@@ -157,7 +158,7 @@ public final class ATLInstaller {
 		}
 	}
 
-	/** The APK's manifest and certificates; an unsigned APK has no signatures. */
+	/** The APK's package as installed, without paths and uid; an unsigned APK has no signatures. */
 	static PackageParser.Package parse(File apk) throws IOException {
 		DisplayMetrics metrics = new DisplayMetrics();
 		metrics.setToDefaults();
@@ -166,7 +167,26 @@ public final class ATLInstaller {
 		if (pkg == null || parser.getParseError() != PackageManager.INSTALL_SUCCEEDED)
 			throw new IOException(apk.getName() + " is no valid APK (" + parser.getParseError() + ")");
 		parser.collectCertificates(pkg, 0);
+		fillProcessNames(pkg);
 		return pkg;
+	}
+
+	// PackageParser leaves an undeclared process null; Android's package manager names it when it scans the package
+	private static void fillProcessNames(PackageParser.Package pkg) {
+		ApplicationInfo app = pkg.applicationInfo;
+		app.processName = processName(app.packageName, app.processName);
+		for (PackageParser.Activity activity : pkg.activities)
+			activity.info.processName = processName(app.processName, activity.info.processName);
+		for (PackageParser.Activity receiver : pkg.receivers)
+			receiver.info.processName = processName(app.processName, receiver.info.processName);
+		for (PackageParser.Service service : pkg.services)
+			service.info.processName = processName(app.processName, service.info.processName);
+		for (PackageParser.Provider provider : pkg.providers)
+			provider.info.processName = processName(app.processName, provider.info.processName);
+	}
+
+	private static String processName(String defaultName, String declared) {
+		return declared != null ? declared : defaultName;
 	}
 
 	/** Copies the APKs, the base first. */

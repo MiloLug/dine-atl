@@ -23,11 +23,11 @@ import java.util.TreeSet;
  */
 public final class PackageCodec {
 	/**
-	 * The version of the bytes and of what the parser makes of a manifest. Raise it with every change
+	 * The version of the bytes and of what ATLInstaller.parse makes of a manifest. Raise it with every change
 	 * of either, of a listed class or of its parcel code, or of Parcel's layout: rows with another
 	 * number are parsed again, rows with the same one are trusted.
 	 */
-	public static final int PARSE_VERSION = 6;
+	public static final int PARSE_VERSION = 7;
 
 	/** {@link #fieldsHash()} of the current classes. A new field is stored or added to SKIPPED. */
 	public static final String FIELDS_HASH = "044a353e131ebca8044b2eed054668d7c45ae8d493d0626db626252aa1c454ab";

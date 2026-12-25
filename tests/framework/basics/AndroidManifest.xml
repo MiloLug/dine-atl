@@ -27,5 +27,9 @@
 			</intent-filter>
 		</service>
 		<provider android:name=".TwoNamesProvider" android:authorities="dev.dine.framework.basics.one;dev.dine.framework.basics.two"/>
+		<!-- PackageManagerTest reads their process names; nothing sends to them and they have no class -->
+		<receiver android:name=".DefaultProcess"/>
+		<receiver android:name=".PrivateProcess" android:process=":private"/>
+		<receiver android:name=".GlobalProcess" android:process="dev.dine.framework.shared"/>
 	</application>
 </manifest>
