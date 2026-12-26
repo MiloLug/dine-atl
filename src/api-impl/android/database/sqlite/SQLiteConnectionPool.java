@@ -19,6 +19,7 @@
 package android.database.sqlite;
 
 import dalvik.system.CloseGuard;
+import dalvik.system.VMRuntime;
 
 import android.database.sqlite.SQLiteDebug.DbStats;
 import android.os.CancellationSignal;
@@ -687,10 +688,14 @@ public final class SQLiteConnectionPool implements Closeable {
                         }
                         throw ex; // rethrow!
                     }
+                    if (VMRuntime.leavesWait(false)) {
+                        cancelConnectionWaiterLocked(waiter);
+                        throw new ThreadDeath();
+                    }
 
                     final long now = SystemClock.uptimeMillis();
                     if (now < nextBusyTimeoutTime) {
-                        busyTimeoutMillis = now - nextBusyTimeoutTime;
+                        busyTimeoutMillis = nextBusyTimeoutTime - now;
                     } else {
                         logConnectionPoolBusyLocked(now - waiter.mStartTime, connectionFlags);
                         busyTimeoutMillis = CONNECTION_POOL_BUSY_MILLIS;
