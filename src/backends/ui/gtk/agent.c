@@ -492,7 +492,7 @@ static void feed_pointer(void *data)
 }
 
 struct ask {
-	struct action *action; // the main thread's once ok
+	struct action *action;
 	bool ok, off_screen;
 };
 
@@ -514,16 +514,18 @@ static void ask_action(void *data)
 	g_free(before);
 	before = g_strdup(labels->str);
 	g_clear_pointer(&result, g_free);
-	g_idle_add_full(G_PRIORITY_DEFAULT, run_action, action, NULL);
 }
 
 static void ask(int fd, struct action *action)
 {
 	struct ask ask = {.action = action};
 	on_main(ask_action, &ask);
-	if (!ask.ok)
-		action_free(action);
 	reply(fd, ask.ok ? "{\"ok\":true}" : ask.off_screen ? OFF_SCREEN : "{\"error\":\"the screen changed since the last ls\"}");
+	// After the reply: the action may end the process. It runs for a client that is gone, too.
+	if (ask.ok)
+		g_idle_add_full(G_PRIORITY_DEFAULT, run_action, action, NULL);
+	else
+		action_free(action);
 }
 
 struct snapshot {
