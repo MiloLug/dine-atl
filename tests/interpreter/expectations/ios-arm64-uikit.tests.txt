@@ -16,6 +16,7 @@ dialog:progress-ios
 dialog:stack-ios
 dialog:view-ios
 draw:stay
+failures:report
 frames:move
 frames:passes-ios
 installer:app-context

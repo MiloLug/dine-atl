@@ -48,6 +48,8 @@ dialog:view-outside
 dialog:view-tap
 dialog:watch
 draw:main
+failures:full-heap
+failures:report
 frames:main
 keyboard:dialogbottom
 keyboard:dialogmodes

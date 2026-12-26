@@ -80,6 +80,13 @@ dev.dine.framework.basics.DrawErrorTest#testDrawErrorInAShownWindow
 dev.dine.framework.basics.DrawRequestTest#testAHide
 dev.dine.framework.basics.DrawRequestTest#testALayoutRequest
 dev.dine.framework.basics.DrawRequestTest#testAShow
+dev.dine.framework.basics.FailureTest#testALibraryThatIsntThere
+dev.dine.framework.basics.FailureTest#testANativeMethodWithoutCode
+dev.dine.framework.basics.FailureTest#testAnException
+dev.dine.framework.basics.FailureTest#testCausesInACircle
+dev.dine.framework.basics.FailureTest#testCausesWithoutAnEnd
+dev.dine.framework.basics.FailureTest#testExceptionsWhoseOwnCodeThrows
+dev.dine.framework.basics.FailureTest#testOutOfMemoryAmongTheCauses
 dev.dine.framework.basics.FileDescriptorTest#testAShorterTextLeavesNoOldTail
 dev.dine.framework.basics.FileDescriptorTest#testReadWriteKeepsTheRest
 dev.dine.framework.basics.InflaterTest#testAFactoryIsAskedForEachView

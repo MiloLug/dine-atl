@@ -4,7 +4,7 @@
     "reason": "gtk shows notifications: settings:notifications posts them on a private bus"
   },
   "dev.dine.framework.basics.LooperTest#testIdleHandlersRunAfterThePendingLayout": {
-    "expect": "fail",
-    "reason": "ATL-128: GTK lays out from its frame clock, which the loop can't see as waiting work"
+    "expect": "flaky",
+    "reason": "ATL-128: GTK lays out from its frame clock, which the loop can't see as waiting work; passes now and then"
   }
 }

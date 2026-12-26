@@ -11,7 +11,7 @@ there is Dine's. Its dev builds can set others for a test.
 
 | Variable | Values | Effect | Builds |
 |---|---|---|---|
-| `DINE_PREFIX` | a folder, absolute or relative to the working directory; empty counts as unset | where installed packages (`apps/`, `registry.sqlite`) and their data (`data/`) are; made when missing. Unset: `$HOME/.dine` | all |
+| `DINE_PREFIX` | a folder, absolute or relative to the working directory; empty counts as unset | where installed packages (`apps/`, `registry.sqlite`), their data (`data/`) and the reports of the apps that failed (`reports/`, the newest 20) are; made when missing. Unset: `$HOME/.dine` | all |
 | `HOME` | a folder | only for the default of `DINE_PREFIX`; with neither, ATL stops with an error | all |
 | `RUN_FROM_BUILDDIR` | set | the jars, `framework-res.apk` and the native library come from the working directory, which has to be the build folder, not from the installation | gtk, headless, headless-one |
 | `ATL_SKIP_NATIVES_EXTRACTION` | set | the libraries in the APK's `lib/` aren't unpacked into the app's data at the start; those already there are used | gtk |

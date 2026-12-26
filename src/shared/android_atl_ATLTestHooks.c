@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -11,6 +12,7 @@
 #include "src/shared/permissions_reset.h"
 #include "src/shared/bitmap.h"
 #include "src/shared/device_hooks.h"
+#include "src/shared/failure_exception.h"
 #include "src/shared/media_hooks.h"
 #include "src/shared/speech_service.h"
 #include "src/shared/sensor_service.h"
@@ -420,4 +422,35 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_writePermissionsReset(JNIEn
 {
 	if (atl_permissions_reset(get_prefix_dir()))
 		perror("permissions reset");
+}
+
+JNIEXPORT jobjectArray JNICALL Java_android_atl_ATLTestHooks_describeFailure(JNIEnv *env, jclass class, jthrowable exception)
+{
+	struct atl_failed_exception failed = atl_failure_describe(env, exception);
+	jobjectArray texts = (*env)->NewObjectArray(env, 3, jc_class(env, JC_CLASS_String), NULL);
+	(*env)->SetObjectArrayElement(env, texts, 0, _JSTRING(atl_failure_id(failed.code)));
+	(*env)->SetObjectArrayElement(env, texts, 1, utf8_to_jstring(env, failed.summary));
+	(*env)->SetObjectArrayElement(env, texts, 2, utf8_to_jstring(env, failed.details));
+	atl_failed_exception_free(&failed);
+	return texts;
+}
+
+static char last_failure_report[PATH_MAX];
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_reportFailure(JNIEnv *env, jclass class, jthrowable exception)
+{
+	struct atl_app *app = atl_app_current();
+	struct atl_failed_exception failed = atl_failure_describe(env, exception);
+	struct atl_failure failure = {
+		.code = failed.code, .app = app->label, .package = app->package, .version = app->version, .thread = "main",
+		.summary = failed.summary, .details = failed.details,
+	};
+	if (!atl_failure_report(&failure, last_failure_report, sizeof(last_failure_report)))
+		*last_failure_report = '\0';
+	atl_failed_exception_free(&failed);
+}
+
+JNIEXPORT jstring JNICALL Java_android_atl_ATLTestHooks_lastFailureReport(JNIEnv *env, jclass class)
+{
+	return *last_failure_report ? utf8_to_jstring(env, last_failure_report) : NULL;
 }

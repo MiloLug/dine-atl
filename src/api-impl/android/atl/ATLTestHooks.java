@@ -309,6 +309,18 @@ public final class ATLTestHooks {
 	public static native ATLLoadedApp attachedApp();
 	private static native void endAppNative(long app);
 
+	/* What a failure's report says of an uncaught exception: its code, its summary, its stack trace. */
+	public static native String[] describeFailure(Throwable exception);
+	/* The report of it as the calling thread's app's failure. It makes no Java object of its own, so
+	 * the heap may be full; lastFailureReport is the path of the last one, null when it wasn't written. */
+	public static native void reportFailure(Throwable exception);
+	public static native String lastFailureReport();
+	/* Until the next report, or an app's start: its stack trace then needs room in the heap. */
+	public static void dropFailureReserve() {
+		requireHooks();
+		ATLFailures.reserve = null;
+	}
+
 	// runtime permissions: the Java ones call it first, as this class ships in every build
 	private static native void requireHooks();
 	private static final java.util.HashMap<String, java.util.ArrayDeque<String>> permission_answers = new java.util.HashMap<>();

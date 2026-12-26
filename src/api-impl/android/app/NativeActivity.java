@@ -140,7 +140,8 @@ public class NativeActivity extends Activity implements SurfaceHolder.Callback2,
 
         if (!library.exists()) {
             throw new IllegalArgumentException("Unable to find native library " + libname +
-                                               " at " + library);
+                                               " at " + library,
+                                               new UnsatisfiedLinkError(library + " doesn't exist"));
         }
         String path = library.getPath();
         

@@ -20,6 +20,8 @@ dialog:modal
 dialog:progress
 dialog:view
 draw:main
+failures:no-library
+failures:report
 input:controls-touch
 input:hidden-activity
 input:key-codes

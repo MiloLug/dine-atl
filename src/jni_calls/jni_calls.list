@@ -50,6 +50,13 @@ android.atl.ATLCanvas
   new(long, int, int)
 android.atl.ATLClipboard
   hostChanged
+android.atl.ATLFailures
+  takeReserve
+  label
+  version
+  outOfMemory
+  lacksNativeCode
+  describe
 android.atl.ATLInstaller
   prepareApp
   cliInstall
@@ -414,6 +421,8 @@ java.lang.Thread
 java.lang.ThreadGroup
   field embedderTag
   field mainThreadGroup
+java.lang.Throwable
+  getMessage
 java.nio.Buffer
   array
   arrayOffset

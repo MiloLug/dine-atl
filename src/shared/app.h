@@ -42,6 +42,9 @@ struct atl_app {
 	char *package;        // NULL until atl_app_bind
 	char *apk_class_path; // its APKs, the base first
 	char *data_dir;
+	// for a failure's report, read ahead: a failing app may be past reading its resources
+	char *label;
+	char *version; // NULL: the manifest has none
 	const struct atl_embedded_listener *listener; // the embedded host's, or NULL
 
 	// activity.c's

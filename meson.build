@@ -250,6 +250,8 @@ shared_sources = files(
   'src/shared/clipboard_service.c',
   'src/shared/connectivity_service.c',
   'src/shared/device_delivery.c',
+  'src/shared/failure.c',
+  'src/shared/failure_exception.c',
   'src/shared/fd_path.c',
   'src/shared/input.c',
   'src/shared/insets.c',
@@ -272,6 +274,7 @@ shared_sources = files(
   'src/shared/startup.c',
   'src/shared/text.c',
   'src/shared/upcall.c',
+  'src/shared/utf8.c',
   'src/shared/vibrator_service.c',
   'src/shared/windows.c',
 )
@@ -759,6 +762,13 @@ if not apple
       'with': ['src/shared/vibrator_service.c'],
       'args': [no_hooks, '-DDEVICE_VIBRATOR_ON_MAX_MS=1000'],
       'deps': [threads],
+    },
+    'failure': {
+      'test': 'tests/shared/failure_test.c',
+      'with': ['src/shared/failure.c', 'src/shared/utf8.c'],
+      'args': ['-fsanitize=address,undefined'],
+      'link_args': ['-fsanitize=address,undefined'],
+      'deps': [jni, threads],
     },
     'libandroid-configuration': {
       'test': 'tests/libandroid/configuration_test.c',

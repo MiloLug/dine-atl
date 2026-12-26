@@ -112,6 +112,10 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   escaped, the log's overflow; picks waiting for their answer, oldest first, cancelled when the test
   shell goes; its tokens given back to it, the machine's to the machine); source
   `tests/shell/hooks_test.c`.
+- `failure`: every failure code's title and message and every button's label in English and Spanish; the log
+  line and the report under AddressSanitizer: its lines, texts that are missing, broken UTF-8, control characters,
+  long names, messages and stack traces, the newest 20 kept also with a clock set back, reports of several threads
+  at once, a full disk and a prefix that can't be written; source `tests/shared/failure_test.c`.
 - `shell-fd-path`: `atl_fd_path` (a regular file's path; none for a pipe, a directory, a deleted
   file or a name that now belongs to another file); source `tests/shell/fd_path_test.c`.
 - `shell-picked-files`: the picked files' grants (ids from the clock, only the app a grant went to

@@ -6,6 +6,7 @@ device-location
 device-none
 device-sensors
 device-vibrator
+failure
 libandroid-configuration
 libandroid-sensor
 libandroid-trace

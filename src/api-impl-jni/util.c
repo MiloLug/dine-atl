@@ -11,12 +11,12 @@
 #include <unistd.h>
 
 #include "src/shared/app.h"
+#include "src/shared/utf8.h"
 #include "jni_calls.h"
 
 #include "util.h"
 
 #define ANDROID_NAMESPACE "http://schemas.android.com/apk/res/android"
-#define REPLACEMENT       0xFFFD
 #define UNCAUGHT_STATUS   10   // what an uncaught exception ends an Android process with
 #define LOG_LINE_SIZE     1024 // LOG_BUF_SIZE of liblog's __android_log_print
 
@@ -27,26 +27,6 @@ JNIEnv *get_jni_env(void)
 	JNIEnv *env = NULL;
 	(*jvm)->GetEnv(jvm, (void **)&env, JNI_VERSION_1_6);
 	return env;
-}
-
-static char *put_utf8(char *out, uint32_t c)
-{
-	if (c < 0x80) {
-		*out++ = c;
-	} else if (c < 0x800) {
-		*out++ = 0xC0 | c >> 6;
-		*out++ = 0x80 | (c & 0x3F);
-	} else if (c < 0x10000) {
-		*out++ = 0xE0 | c >> 12;
-		*out++ = 0x80 | (c >> 6 & 0x3F);
-		*out++ = 0x80 | (c & 0x3F);
-	} else {
-		*out++ = 0xF0 | c >> 18;
-		*out++ = 0x80 | (c >> 12 & 0x3F);
-		*out++ = 0x80 | (c >> 6 & 0x3F);
-		*out++ = 0x80 | (c & 0x3F);
-	}
-	return out;
 }
 
 char *jstring_to_utf8(JNIEnv *env, jstring string)
@@ -66,54 +46,13 @@ char *jstring_to_utf8(JNIEnv *env, jstring string)
 			if (high && i + 1 < length && units[i + 1] >= 0xDC00 && units[i + 1] < 0xE000)
 				c = 0x10000 + ((c - 0xD800) << 10) + (units[++i] - 0xDC00);
 			else if (c == 0 || (c >= 0xD800 && c < 0xE000))
-				c = REPLACEMENT;
-			out = put_utf8(out, c);
+				c = UTF8_REPLACEMENT;
+			out = utf8_put(out, c);
 		}
 		*out = '\0';
 	}
 	(*env)->ReleaseStringChars(env, string, units);
 	return utf8;
-}
-
-/* The code point at *in, which moves past it. A malformed sequence is one U+FFFD up to the first byte
- * that can't belong to it, so the terminator is never passed. */
-static uint32_t next_code_point(const unsigned char **in)
-{
-	unsigned char lead = *(*in)++;
-	if (lead < 0x80)
-		return lead;
-	// the second byte's range leaves out overlong forms, surrogates and what is above U+10FFFF
-	unsigned char low = 0x80, high = 0xBF;
-	int more;
-	uint32_t c;
-	if (lead >= 0xC2 && lead <= 0xDF) {
-		more = 1;
-		c = lead & 0x1F;
-	} else if (lead >= 0xE0 && lead <= 0xEF) {
-		more = 2;
-		c = lead & 0x0F;
-		if (lead == 0xE0)
-			low = 0xA0;
-		else if (lead == 0xED)
-			high = 0x9F;
-	} else if (lead >= 0xF0 && lead <= 0xF4) {
-		more = 3;
-		c = lead & 0x07;
-		if (lead == 0xF0)
-			low = 0x90;
-		else if (lead == 0xF4)
-			high = 0x8F;
-	} else {
-		return REPLACEMENT;
-	}
-	for (; more; more--) {
-		if (**in < low || **in > high)
-			return REPLACEMENT;
-		c = c << 6 | (*(*in)++ & 0x3F);
-		low = 0x80;
-		high = 0xBF;
-	}
-	return c;
 }
 
 jstring utf8_to_jstring(JNIEnv *env, const char *utf8)
@@ -128,7 +67,7 @@ jstring utf8_to_jstring(JNIEnv *env, const char *utf8)
 	}
 	size_t length = 0;
 	for (const unsigned char *in = (const unsigned char *)utf8; *in;) {
-		uint32_t c = next_code_point(&in);
+		uint32_t c = utf8_next(&in);
 		if (c >= 0x10000) {
 			c -= 0x10000;
 			units[length++] = 0xD800 + (c >> 10);

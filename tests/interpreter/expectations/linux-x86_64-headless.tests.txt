@@ -44,6 +44,8 @@ dialog:view-outside
 dialog:view-tap
 dialog:watch
 draw:main
+failures:full-heap
+failures:report
 frames:main
 jit:main
 keyboard:dialogbottom

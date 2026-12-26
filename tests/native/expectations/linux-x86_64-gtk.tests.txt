@@ -11,6 +11,7 @@ device-none
 device-portal
 device-sensors
 device-vibrator
+failure
 gfx-gsk-ninepatch
 libandroid-configuration
 libandroid-egl

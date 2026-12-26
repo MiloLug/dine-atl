@@ -535,6 +535,30 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_endAppNative
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    describeFailure
+ * Signature: (Ljava/lang/Throwable;)[Ljava/lang/String;
+ */
+JNIEXPORT jobjectArray JNICALL Java_android_atl_ATLTestHooks_describeFailure
+  (JNIEnv *, jclass, jthrowable);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    reportFailure
+ * Signature: (Ljava/lang/Throwable;)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_reportFailure
+  (JNIEnv *, jclass, jthrowable);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    lastFailureReport
+ * Signature: ()Ljava/lang/String;
+ */
+JNIEXPORT jstring JNICALL Java_android_atl_ATLTestHooks_lastFailureReport
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    requireHooks
  * Signature: ()V
  */

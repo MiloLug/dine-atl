@@ -52,6 +52,20 @@ static char *copy_string(JNIEnv *env, jstring string)
 	return copy;
 }
 
+static void bind_failure_texts(JNIEnv *env, struct atl_app *app, jobject record)
+{
+	jstring label = jc_ATLFailures_label(env, record);
+	exit_on_exception(env);
+	app->label = jstring_to_utf8(env, label);
+	(*env)->DeleteLocalRef(env, label);
+	jstring version = jc_ATLFailures_version(env, record);
+	exit_on_exception(env);
+	app->version = jstring_to_utf8(env, version);
+	(*env)->DeleteLocalRef(env, version);
+	jc_ATLFailures_takeReserve(env);
+	exit_on_exception(env);
+}
+
 void atl_app_bind(JNIEnv *env, struct atl_app *app, jobject record)
 {
 	app->record = _REF(record);
@@ -64,6 +78,7 @@ void atl_app_bind(JNIEnv *env, struct atl_app *app, jobject record)
 	jstring data_dir = jc_ATLLoadedApp_dataDir(env, record);
 	exit_on_exception(env);
 	app->data_dir = copy_string(env, data_dir);
+	bind_failure_texts(env, app, record);
 	// a thread or a child group copies the tag when it is made: before the app's first of either
 	jobject group = jc_get_ATLLoadedApp_group(env, record);
 	jc_set_ThreadGroup_embedderTag(env, group, _INTPTR(app));
