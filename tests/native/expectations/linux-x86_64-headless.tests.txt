@@ -27,3 +27,4 @@ shell-none
 shell-picked-files
 system-hooks
 system-none
+ui-records

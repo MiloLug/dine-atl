@@ -127,6 +127,8 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   desktop's setting alone, on a fake settings portal on a private bus; source `tests/ui/color_scheme_test.c`.
 - `ui-redraw` (gtk): a redraw asked for by a GTK widget under views that draw through Java, each child drawn once,
   also when the parent draws its children one by one or leaves one out; source `tests/ui/redraw_test.c`.
+- `ui-records`: headless's and iOS's window records when a NULL view comes from a thread whose app has ended, and after a
+  close, also one inside a layout pass: no hook of the backend is called; source `tests/ui/records_test.c`.
 - `ui-title-bar` (gtk): the title bar's text colour for the app's status bar colour over its window
   background: the light flag for an opaque colour, else by what is seen, else the theme's; source
   `tests/ui/title_bar_test.c`.

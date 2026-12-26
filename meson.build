@@ -285,6 +285,7 @@ if test_hooks
     'src/shared/media_hooks.c',
     'src/shared/shell_hooks.c',
     'src/shared/system_hooks.c',
+    'src/shared/test_fail.c',
     'src/shared/test_hooks.c',
   )
 endif
@@ -726,7 +727,7 @@ if not apple
     'device-delivery': {
       'test': 'tests/device/delivery_test.c',
       'with': ['src/shared/device_delivery.c', jni_calls_c, 'src/jni_calls/jni_calls_rt.c'],
-      'deps': [jni, jni_generated, threads],
+      'deps': [art_headers, jni, jni_generated, threads],
     },
     'device-hooks': {
       'test': 'tests/device/hooks_test.c',
@@ -892,6 +893,12 @@ if not apple
         'src/backends/system/none/wallpaper.c',
       ],
       'deps': [threads],
+    },
+    'ui-records': {
+      'test': 'tests/ui/records_test.c',
+      'with': ['src/backends/ui/records/ui.c', 'src/shared/pointers.c'],
+      'args': [no_hooks],
+      'deps': [jni, threads],
     },
   }
 

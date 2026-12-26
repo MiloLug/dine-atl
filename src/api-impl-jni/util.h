@@ -33,8 +33,12 @@ char *get_prefix_dir(void);
 struct loop_main *prepare_main_looper(JNIEnv *env);
 
 /* A pending exception goes to the thread's uncaught handler. Once that returns or throws, the process
- * ends with status 10; no shutdown hook runs. */
+ * ends with status 10; no shutdown hook runs. After atl_fail_used() (:=MA3::T22=: always, with several apps in the
+ * process) it is reported, the thread is marked stopping, and this returns with nothing pending; but not from
+ * under a shared class's initializer, so hold no lock. */
 void exit_on_exception(JNIEnv *env);
+// on a thread of no app: the exception is app's, whose threads are marked; NULL: no app's
+void exit_on_exception_of(JNIEnv *env, struct atl_app *app);
 /* Prints and clears a pending exception; whether there was one. */
 bool clear_app_exception(JNIEnv *env);
 

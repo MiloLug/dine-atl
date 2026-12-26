@@ -69,10 +69,13 @@ void atl_upcall_display_changed(const struct ui_display *display)
 	atl_display_apply(env, NULL, display);
 	// and each app's copy
 	jobjectArray apps = jc_ATLLoadedAppManager_loaded(env);
+	exit_on_exception(env);
 	jobject system = jc_ATLLoadedApp_getSystemApplication(env);
+	exit_on_exception(env);
 	jobject system_config = jc_get_ATLLoadedApp_config(env, system);
 	atl_display_apply(env, system_config, display);
-	for (jsize i = 0; i < (*env)->GetArrayLength(env, apps); i++) {
+	jsize n_apps = ATL_ONE_PROCESS && !apps ? 0 : (*env)->GetArrayLength(env, apps);
+	for (jsize i = 0; i < n_apps; i++) {
 		jobject app = (*env)->GetObjectArrayElement(env, apps, i);
 		jobject config = jc_get_ATLLoadedApp_config(env, app);
 		atl_display_apply(env, config, display);
@@ -104,13 +107,15 @@ void atl_upcall_view_measure(struct atl_ref *view, int width_spec, int height_sp
 int atl_upcall_view_get_measured(struct atl_ref *view, bool vertical)
 {
 	JNIEnv *env = get_jni_env();
-	return vertical ? jc_View_getMeasuredHeight(env, (jobject)view) : jc_View_getMeasuredWidth(env, (jobject)view);
+	int size = vertical ? jc_View_getMeasuredHeight(env, (jobject)view) : jc_View_getMeasuredWidth(env, (jobject)view);
+	return clear_app_exception(env) ? 0 : size;
 }
 
 int atl_upcall_view_get_suggested_min(struct atl_ref *view, bool vertical)
 {
 	JNIEnv *env = get_jni_env();
-	return vertical ? jc_View_getSuggestedMinimumHeight(env, (jobject)view) : jc_View_getSuggestedMinimumWidth(env, (jobject)view);
+	int size = vertical ? jc_View_getSuggestedMinimumHeight(env, (jobject)view) : jc_View_getSuggestedMinimumWidth(env, (jobject)view);
+	return clear_app_exception(env) ? 0 : size;
 }
 
 void atl_upcall_view_get_old_specs(struct atl_ref *view, int *width_spec, int *height_spec)

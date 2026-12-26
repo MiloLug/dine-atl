@@ -50,23 +50,24 @@ static void *deliver(void *data)
 		job->next = NULL;
 		job->queued = false;
 		void (*free_job)(JNIEnv *env, struct atl_device_delivery_job *job) = job->free_job;
+		struct atl_app *app = job->app; // free_job frees the job
 		pthread_mutex_unlock(&lock);
 		(*env)->PushLocalFrame(env, LOCAL_REFS);
 		if (free_job)
 			free_job(env, job);
 		else
 			job->run(env, job);
-		exit_on_exception(env);
+		exit_on_exception_of(env, app);
 		(*env)->PopLocalFrame(env, NULL);
 		pthread_mutex_lock(&lock);
 	}
 	return NULL;
 }
 
-void atl_device_delivery_init(JNIEnv *env, struct atl_device_delivery_job *job,
+void atl_device_delivery_init(JNIEnv *env, struct atl_device_delivery_job *job, struct atl_app *app,
                               void (*run)(JNIEnv *env, struct atl_device_delivery_job *job))
 {
-	*job = (struct atl_device_delivery_job){.run = run};
+	*job = (struct atl_device_delivery_job){.run = run, .app = app};
 	pthread_mutex_lock(&start_lock);
 	if (!started) {
 		started = true;

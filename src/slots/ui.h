@@ -267,6 +267,10 @@ void ui_window_set_frame(struct ui_window *window, const struct ui_frame *frame)
 #ifdef ATL_TEST_HOOKS
 /* The shown activity's view tree: a "viewtree: " line per view, then "viewtree: end". */
 void ui_window_dump(struct ui_window *window, FILE *out);
+#if ATL_ONE_PROCESS
+/* Whether a layout or draw pass waits in the app's loop. On the app's main thread. */
+bool ui_window_pass_waits(struct ui_window *window);
+#endif
 #endif
 
 /* An AlertDialog's native alert; its results go to atl_upcall_dialog_result, and only

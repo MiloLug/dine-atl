@@ -22,7 +22,7 @@ this run's dump; review the diff before committing it.
 | Target | Build | Expectations | Verbs |
 |---|---|---|---|
 | headless | `out/linux/build/dine-atl-headless`, driven through the cli host's `-c` (`tools/py/dine/headless.py`, which `tools/dine dbg --target headless` shares) | `linux-x86_64-headless` | `back`, `minimize`, `restore`, `insets`, `size`, `night`, `tap`, `touch`, `key`, `text`, `answer`, `dump` |
-| headless-one | `out/linux/build/dine-atl-headless-one`, the same host built for several apps in one process; the same `-c`, where `@<n> <verb>` names the app | `linux-x86_64-headless-one` | as headless |
+| headless-one | `out/linux/build/dine-atl-headless-one`, the same host built for several apps in one process; the same `-c`, where `@<n> <verb>` names the app | `linux-x86_64-headless-one` | as headless, `fail` |
 | gtk | `out/linux/build/dine-atl`, driven through its debug agent's socket (`src/backends/ui/gtk/agent.c`, `tools/py/dine/gtkdrive.py`), one row at a time | `linux-x86_64-gtk` | `back`, `touch`, `activate`, `insert`, `gdkkey`, `state`, `settle`, `ls`, `dump` |
 | ios | Dine's dev build on the phone, a fresh Dine per row (one VM per process): the APK starts through Dine's dev control (`apps/Dine/Sources/Dine/Dev/DevControl.swift`, `tools/py/dine/iosdrive.py`), input goes through uidrive's agent, output is the debug server's syslog capture | `ios-arm64-uikit` | `back`, `minimize`, `restore`, `start`, `away`, `activate`, `declined`, `insert`, `tap`, `drag`, `press`, `appearance`, `ls`, `dump` |
 
@@ -98,6 +98,12 @@ SCENARIOS = [
   header bar included), and a dump gives no points. A point fills two arguments of any verb.
   `keep(name, value)` resolves a value once into `ctx.kept`, `kept(name, dx, dy)` reads it back:
   a point taken before the screen changes.
+- `Sweep(name, start, kind, before, path, at_least)` (`fail.py`, headless-one) is one row of many processes: the first
+  one counts the methods and constructors C calls on the `path`, and must find `at_least` of them. Then each call fails
+  in a run of its own: it throws (`throw`), or the app ends in it (`stop`). C has to go on and the app has to end in order.
+  `before` are the steps up to the path; None puts the path at the app's start. A failed row names each number and
+  call that failed; a run that passed leaves no directory. Of the calls that run due messages (`Looper.loop`) only the
+  first of each step counts, since how many the messages take varies. A call that comes in another order is tried again, twice.
 - `ctx.reply` is the target's reply to the last command (gtk's agent JSON; headless: none).
 - Steps:
 
@@ -106,6 +112,7 @@ SCENARIOS = [
 | `back()`, `minimize()`, `restore()`, `insets(*dp)`, `size(w, h)`, `night(on)`, `tap(text)`, `answer(label)` | sends the verb |
 | `touch(action, pointer, x, y)`, `key(action, code, meta, unicode)`, `text(op, *args)` | sends the input line; `text commit\|compose` escape a newline and a backslash |
 | `activate(label)`, `insert(hint, text, key)`, `gdkkey(action, keyval, keycode, state)`, `state(label)`, `settle(ms)` | gtk: the agent's verbs (a view's tap, an EditText's focus or a dialog button's activation; text into the field with that hint, `key` pressed after it; a GDK key event; the element's `sensitive` and `focused`; the wait for the last action) |
+| `fail(n, kind)`, `fail("settle")`, `fail("end")` | headless-one: the n-th call from here on fails; waits until the app's main thread is quiet; that, and then the window closes |
 | `on(n, step)` | headless-one, ios: the command, poll, dump or `ends` for app n |
 | `start(apk, activity, title)`, `away(seconds)`, `declined(label)`, `drag(start, end, ms)`, `press(key)`, `appearance(style)`, `gone(label)` | ios: the next app; iOS's Settings in front of Dine for that long, then Dine again; an activation the element must decline; a finger's drag; a keyboard key (`uidrive.client.KEYS`); `light`, `dark` or `system`; polls `ls` until the label is off the screen |
 | `replied(**fields)` | the reply to the last command has these fields |
@@ -130,7 +137,7 @@ SCENARIOS = [
   running then; the runner kills it and fails the row on a fault anywhere in its output (a Java
   stack line, `UnsatisfiedLinkError`, `JNI DETECTED ERROR`, `Runtime aborting`, the uncaught
   handler, a `dump: busy` line: the dump waited 1 s, for a due Java message on headless, for the main
-  loop's ready work on gtk).
+  loop's ready work on gtk; an `atl: fail: busy` line: the main thread wasn't quiet within 5 s).
 - A line the cli host refused (`commands: …; not "<line>"`) or an agent error reply (`usage: …`,
   `the screen changed since the last ls`) fails the row at once.
 - A wanted line waits 30 s; a row has 60 s, then it is graded `timeout`.

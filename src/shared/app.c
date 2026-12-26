@@ -113,17 +113,15 @@ jobject atl_app_application(JNIEnv *env, struct atl_app *app)
 struct atl_app *atl_app_of(JNIEnv *env, jobject context)
 {
 	jobject record = jc_Context_atl_process_app(env, context);
-	if (clear_app_exception(env) || !record)
-		return NULL;
-	struct atl_app *app = _PTR(jc_get_ATLLoadedApp_native_app(env, record));
+	struct atl_app *app = clear_app_exception(env) || !record ? NULL : _PTR(jc_get_ATLLoadedApp_native_app(env, record));
 	(*env)->DeleteLocalRef(env, record);
-	return app;
+	return app || !ATL_ONE_PROCESS ? app : atl_app_current();
 }
 
 struct atl_app *atl_app_of_window(JNIEnv *env, jobject window)
 {
 	jobject context = jc_get_Window_context(env, window);
-	struct atl_app *app = context ? atl_app_of(env, context) : NULL;
+	struct atl_app *app = context ? atl_app_of(env, context) : ATL_ONE_PROCESS ? atl_app_current() : NULL;
 	(*env)->DeleteLocalRef(env, context);
 	return app;
 }

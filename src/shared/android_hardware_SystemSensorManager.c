@@ -38,7 +38,7 @@ JNIEXPORT jboolean JNICALL Java_android_hardware_SystemSensorManager_nativeGetSe
 	jc_set_Sensor_mMaxDelay(env, java_sensor, sensor->max_delay_us);
 	jc_set_Sensor_mFlags(env, java_sensor, sensor_service_reporting_mode(sensor) << 1); // sensors_base.h's REPORTING_MODE_SHIFT
 	jc_set_Sensor_mRequiredPermission(env, java_sensor, permission);
-	if (!jc_Sensor_setType(env, java_sensor, sensor->type))
+	if (!jc_Sensor_setType(env, java_sensor, sensor->type) && !(*env)->ExceptionCheck(env))
 		jc_set_Sensor_mStringType(env, java_sensor, none);
 	(*env)->DeleteLocalRef(env, name);
 	(*env)->DeleteLocalRef(env, vendor);
@@ -86,9 +86,9 @@ JNIEXPORT jlong JNICALL Java_android_hardware_SystemSensorManager_00024BaseEvent
 	struct java_queue *java_queue = calloc(1, sizeof(*java_queue));
 	if (!java_queue)
 		abort();
-	atl_device_delivery_init(env, &java_queue->job, post);
-	java_queue->queue = _WEAK_REF(queue);
 	struct atl_app *app = _PTR(jc_get_ATLLoadedApp_native_app(env, record));
+	atl_device_delivery_init(env, &java_queue->job, app, post);
+	java_queue->queue = _WEAK_REF(queue);
 	return _INTPTR(sensor_service_queue_new(app, signal_queue, release_queue, java_queue));
 }
 

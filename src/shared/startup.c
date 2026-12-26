@@ -168,6 +168,11 @@ int atl_vm_init(JNIEnv *env, const struct atl_window_config *window)
 	if (failed(env))
 		return -1;
 	(*env)->DeleteLocalRef(env, jc_get_Uri_EMPTY(env));
+	if (failed(env))
+		return -1;
+#if ATL_ONE_PROCESS
+	jcrt_find_classes(env); // a lookup of a stopping thread would fail
+#endif
 	for (size_t i = 0; ATL_ONE_PROCESS && i < sizeof(initialized_early) / sizeof(*initialized_early); i++) {
 		jstring name = utf8_to_jstring(env, initialized_early[i]);
 		(*env)->DeleteLocalRef(env, jc_JavaClass_forName(env, name, JNI_TRUE, loader));
@@ -176,7 +181,7 @@ int atl_vm_init(JNIEnv *env, const struct atl_window_config *window)
 			return -1;
 	}
 	(*env)->DeleteLocalRef(env, loader);
-	return failed(env) ? -1 : 0;
+	return 0;
 }
 
 #ifndef __APPLE__

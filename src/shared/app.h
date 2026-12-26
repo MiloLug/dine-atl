@@ -96,7 +96,8 @@ void atl_app_take_attaches(JNIEnv *env, struct atl_app *app);
 /* The app's Application, a local ref. */
 jobject atl_app_application(JNIEnv *env, struct atl_app *app);
 /* The running app a Context lives in (Context.atl_process_app), or a Java Window's through its
- * Context. */
+ * Context. With several apps in a process the calling thread's when they give none, as after a failure:
+ * then NULL only on a thread of no app. */
 struct atl_app *atl_app_of(JNIEnv *env, jobject context);
 struct atl_app *atl_app_of_window(JNIEnv *env, jobject window);
 /* The calling thread's app, NULL for a thread of no app. */

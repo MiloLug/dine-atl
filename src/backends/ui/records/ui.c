@@ -169,7 +169,7 @@ static void draw_frame(struct ui_window *window)
  * there. */
 static void next_frame(struct ui_window *window)
 {
-	if (window->frame_pending)
+	if (window->closed || window->frame_pending)
 		return;
 	window->frame_pending = true;
 	atl_upcall_frame_request(window);
@@ -200,15 +200,22 @@ static void layout_pass(void *data)
 {
 	struct ui_window *window = data;
 	window->pass_posted = false;
+	if (window->closed)
+		return;
 	traverse(window);
-	records_layout_done(window);
+	if (!window->closed)
+		records_layout_done(window);
 }
 
 void ui_window_frame(struct ui_window *window)
 {
 	window->frame_pending = false;
+	if (window->closed)
+		return;
 	bool laid_out = window->layout_pending;
 	traverse(window);
+	if (window->closed)
+		return;
 	if (laid_out)
 		records_layout_done(window);
 	else
@@ -218,14 +225,17 @@ void ui_window_frame(struct ui_window *window)
 void records_draw_pass(struct ui_window *window)
 {
 	window->draw_pending = false;
+	if (window->closed)
+		return;
 	if (!window->layout_pending) // else the layout pass draws
 		traverse(window);
-	records_draw_done(window);
+	if (!window->closed)
+		records_draw_done(window);
 }
 
 static void schedule_draw(struct ui_window *window)
 {
-	if (window->draw_pending || window->layout_pending)
+	if (window->closed || window->draw_pending || window->layout_pending)
 		return;
 	window->draw_pending = true;
 	records_draw_wanted(window);
@@ -235,7 +245,7 @@ static void schedule_draw(struct ui_window *window)
 static void schedule_layout(struct ui_window *window)
 {
 	window->layout_pending = true;
-	if (window->in_pass || window->pass_posted || window->frame_pending)
+	if (window->closed || window->in_pass || window->pass_posted || window->frame_pending)
 		return;
 	window->pass_posted = true;
 	loop_main_post(atl_app_loop(window->app), layout_pass, window);
@@ -338,6 +348,8 @@ static void drop_touch(struct ui_window *window)
 
 void ui_window_set_roots(struct ui_window *window, const struct ui_root *roots, size_t n)
 {
+	if (window->closed)
+		return;
 	if (window->touched && root_of(window, window->touched)) { // a window over the activity
 		bool stays = false;
 		for (size_t i = 0; i < n; i++)
@@ -364,11 +376,14 @@ void ui_window_clear_background(struct ui_window *window) {}
 
 void ui_window_add_activity(struct ui_window *window, struct ui_view *root)
 {
-	records_root_added(window, root);
+	if (root && !window->closed)
+		records_root_added(window, root);
 }
 
 void ui_window_show_activity(struct ui_window *window, struct ui_view *root)
 {
+	if (!root || window->closed)
+		return;
 	// the activity that stops being shown is hidden (Dine has no translucent one under another)
 	if (window->touched && window->touched != root && !root_of(window, window->touched))
 		drop_touch(window);
@@ -379,6 +394,8 @@ void ui_window_show_activity(struct ui_window *window, struct ui_view *root)
 
 void ui_window_remove_activity(struct ui_window *window, struct ui_view *root)
 {
+	if (!root || window->closed)
+		return;
 	if (window->shown == root)
 		window->shown = NULL;
 	if (window->touched == root)
@@ -390,7 +407,7 @@ void ui_window_set_back_enabled(struct ui_window *window, bool enabled) {}
 
 void ui_window_set_frame(struct ui_window *window, const struct ui_frame *frame)
 {
-	if (ui_frame_equal(&window->frame, frame))
+	if (window->closed || ui_frame_equal(&window->frame, frame))
 		return;
 	window->frame = *frame;
 	records_frame_changed(window);
@@ -398,6 +415,9 @@ void ui_window_set_frame(struct ui_window *window, const struct ui_frame *frame)
 
 void ui_window_close(struct ui_window *window)
 {
+	if (window->closed)
+		return;
+	window->closed = true;
 	records_window_closed(window);
 	atl_app_end(window->app);
 }

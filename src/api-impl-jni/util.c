@@ -4,13 +4,21 @@
  * core/jni/android_opengl_GLES20.cpp at android-security-10.0.0_r75, Apache License 2.0; see
  * licensing/AOSP.md.
  */
+#define _GNU_SOURCE // pthread_getname_np
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
+#if ATL_ONE_PROCESS
+#include <art_embedder.h>
+#include <pthread.h>
+#endif
+
 #include "src/shared/app.h"
+#include "src/shared/failure_exception.h"
+#include "src/shared/test_fail.h"
 #include "src/shared/utf8.h"
 #include "jni_calls.h"
 
@@ -114,12 +122,50 @@ void extract_from_apk(struct atl_app *app, const char *path, const char *target)
 	(*env)->DeleteLocalRef(env, apks);
 }
 
-void exit_on_exception(JNIEnv *env)
+#if ATL_ONE_PROCESS
+// false: the app's threads can't be stopped
+static bool stop_app(JNIEnv *env, struct atl_app *app)
+{
+	if (app == atl_app_current())
+		return art_stop_current_thread();
+	jobject group = jc_get_ATLLoadedApp_group(env, app->record);
+	bool stopped = art_stop_app(env, group);
+	(*env)->DeleteLocalRef(env, group);
+	return stopped;
+}
+
+static bool end_failed_app(JNIEnv *env, struct atl_app *app, jthrowable exception)
+{
+	if (art_thread_is_stopping())
+		return true;
+	struct atl_failed_exception failed = atl_failure_describe(env, exception);
+	if (!art_thread_is_stopping()) { // else its Java ended the app meanwhile
+		char thread[64] = "";
+		pthread_getname_np(pthread_self(), thread, sizeof(thread));
+		char report[4096];
+		atl_failure_report(&(struct atl_failure){
+			.code = failed.code, .app = app->label, .package = app->package, .version = app->version, .thread = thread,
+			.summary = failed.summary, .details = failed.details,
+		}, report, sizeof(report));
+	}
+	atl_failed_exception_free(&failed);
+	return stop_app(env, app); // last: it may not return
+}
+#endif
+
+void exit_on_exception_of(JNIEnv *env, struct atl_app *app)
 {
 	jthrowable exception = (*env)->ExceptionOccurred(env);
 	if (!exception)
 		return;
 	(*env)->ExceptionClear(env);
+#if ATL_ONE_PROCESS
+	// :=MA3::T22=: for every failure, not only the hook's, and through the app's uncaught handler first
+	if (app && atl_fail_used() && end_failed_app(env, app, exception)) {
+		(*env)->DeleteLocalRef(env, exception);
+		return;
+	}
+#endif
 	jc_Thread_dispatchUncaughtException(env, jc_Thread_currentThread(env), exception);
 	if ((*env)->ExceptionCheck(env)) {
 		fprintf(stderr, "error: the uncaught exception handler threw:\n");
@@ -127,6 +173,11 @@ void exit_on_exception(JNIEnv *env)
 	}
 	fflush(stdout);
 	_exit(UNCAUGHT_STATUS); // System.exit would wait for the app's shutdown hooks
+}
+
+void exit_on_exception(JNIEnv *env)
+{
+	exit_on_exception_of(env, atl_app_current());
 }
 
 bool clear_app_exception(JNIEnv *env)
@@ -162,10 +213,10 @@ void *get_nio_buffer(JNIEnv *env, jobject buffer, jarray *array_ref, jbyte **arr
 		return _PTR(address + (position << shift));
 
 	jarray base = (jarray)jc_Buffer_array(env, buffer);
-	if ((*env)->ExceptionCheck(env))
+	if (!base)
 		return NULL;
 	jlong offset = jc_Buffer_arrayOffset(env, buffer);
-	*array = (*env)->GetPrimitiveArrayCritical(env, base, NULL);
+	*array = (*env)->ExceptionCheck(env) ? NULL : (*env)->GetPrimitiveArrayCritical(env, base, NULL);
 	if (!*array) {
 		(*env)->DeleteLocalRef(env, base);
 		return NULL;

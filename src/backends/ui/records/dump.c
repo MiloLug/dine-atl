@@ -149,3 +149,10 @@ void records_test_frame_drawn(const struct timespec *start, const struct timespe
 		frames = 0;
 	}
 }
+
+#if ATL_ONE_PROCESS
+bool ui_window_pass_waits(struct ui_window *window)
+{
+	return window->pass_posted || window->draw_pending;
+}
+#endif

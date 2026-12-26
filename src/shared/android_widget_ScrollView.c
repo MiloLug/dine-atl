@@ -13,6 +13,8 @@ static jlong scroll_new(JNIEnv *env, jobject this, bool horizontal)
 	struct ui_view_traits traits;
 	atl_view_traits_get(env, this, &traits);
 	char *name = atl_view_class_name(env, this);
+	if (!name)
+		return 0;
 	struct ui_view *view = ui_scroll_new((struct atl_ref *)_WEAK_REF(this), name, &traits, horizontal);
 	free(name);
 	return _INTPTR(view);

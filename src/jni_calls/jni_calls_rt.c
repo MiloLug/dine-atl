@@ -5,6 +5,24 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if ATL_ONE_PROCESS
+#include <art_embedder.h>
+#endif
+
+/* Whether the thread's app has ended; what its end left pending is cleared. */
+static bool stopping(JNIEnv *env)
+{
+#if ATL_ONE_PROCESS
+    if (!art_thread_is_stopping())
+        return false;
+    (*env)->ExceptionClear(env);
+    return true;
+#else
+    (void)env;
+    return false;
+#endif
+}
+
 static void fail(JNIEnv *env, const char *class_name, const char *name, const char *descriptor)
 {
     static const char format[] = "jni_calls: cannot resolve %s %s %s";
@@ -66,8 +84,11 @@ void *jcrt_find_member(JNIEnv *env, int member_id)
         id = (*env)->GetStaticFieldID(env, cls, member->name, member->descriptor);
         break;
     }
-    if (!id)
+    if (!id) {
+        if (stopping(env)) /* the lookup initializes the class, which runs Java */
+            return NULL;
         fail(env, jcrt_classes[member->class_id].name, member->name, member->descriptor);
+    }
     __atomic_store_n(&member->id, id, __ATOMIC_RELEASE);
     return id;
 }
@@ -75,14 +96,54 @@ void *jcrt_find_member(JNIEnv *env, int member_id)
 bool jcrt_overrides(JNIEnv *env, jobject object, int member_id)
 {
     const struct jcrt_member *member = &jcrt_members[member_id];
-    if (member->kind != JCRT_VIRTUAL_METHOD)
+    if (member->kind != JCRT_VIRTUAL_METHOD || stopping(env))
         return false;
 
     void *listed = jcrt_find_member(env, member_id);
+    if (!listed)
+        return false;
     jclass cls = (*env)->GetObjectClass(env, object);
     void *actual = (*env)->GetMethodID(env, cls, member->name, member->descriptor);
-    if (!actual)
+    if (!actual && !stopping(env))
         fail(env, jcrt_classes[member->class_id].name, member->name, member->descriptor);
     (*env)->DeleteLocalRef(env, cls);
-    return actual != listed;
+    return actual && actual != listed;
 }
+
+#if ATL_ONE_PROCESS
+#ifdef ATL_TEST_HOOKS
+bool (*jcrt_call_hook)(JNIEnv *env, const char *class_name, const char *name);
+#endif
+
+void *jcrt_enter(JNIEnv *env, int member_id)
+{
+    if (stopping(env))
+        return NULL;
+    void *id = jcrt_find_member(env, member_id);
+#ifdef ATL_TEST_HOOKS
+    const struct jcrt_member *member = &jcrt_members[member_id];
+    if (id && jcrt_call_hook && !jcrt_call_hook(env, jcrt_classes[member->class_id].name, member->name))
+        return NULL;
+#endif
+    return id;
+}
+
+bool jcrt_leave(JNIEnv *env)
+{
+    if (!art_thread_is_stopping() || !(*env)->ExceptionCheck(env))
+        return true;
+    (*env)->ExceptionClear(env);
+    return false;
+}
+
+void *jcrt_find_field(JNIEnv *env, int member_id, jobject object)
+{
+    return !object && stopping(env) ? NULL : jcrt_find_member(env, member_id);
+}
+
+void jcrt_find_classes(JNIEnv *env)
+{
+    for (int i = 0; i < jcrt_class_count; i++)
+        find_class(env, i, "", "");
+}
+#endif

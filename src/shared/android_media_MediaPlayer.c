@@ -113,7 +113,7 @@ JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1setup(JNIEnv *env,
 	struct java_player *java_player = calloc(1, sizeof(*java_player));
 	if (!java_player)
 		abort();
-	atl_device_delivery_init(env, &java_player->job, post_events);
+	atl_device_delivery_init(env, &java_player->job, atl_app_current(), post_events);
 	java_player->weak = _REF(weak);
 	java_player->player = media_player_service_create(atl_app_current(), signal_events, java_player);
 	if (!java_player->player) {

@@ -95,6 +95,7 @@ struct ui_window {
 	bool frames_moved; // a view laid out or moved since the frames last went out (a list's scroll or fill)
 	bool in_pass;      // a pass runs: a layout it is asked for only waits, and its end sends the frames
 	bool ready;
+	bool closed;       // ui_window_close came: no hook of the window is called any more
 	struct ui_frame frame;
 	struct ui_dialog_state *dialog; // an alert's (ui_dialog_new); NULL for the app's window
 	/* The windows over the shown activity (ui_window_set_roots), laid out and drawn in the app

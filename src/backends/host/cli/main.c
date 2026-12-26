@@ -18,6 +18,7 @@
 #include "src/shared/host_linux.h"
 #include "src/shared/nav.h"
 #include "src/shared/startup.h"
+#include "src/shared/test_fail.h"
 #include "src/shared/test_hooks.h"
 #include "src/slots/loop.h"
 #include "src/slots/ui.h"
@@ -164,6 +165,8 @@ static void command(void *data, char *line)
 		atl_nav_set_night(app, line[6] == '1' ? /*UI_MODE_NIGHT_YES*/ 0x20 : /*UI_MODE_NIGHT_NO*/ 0x10);
 	else if (!strcmp(line, "dump"))
 		atl_test_dump(app);
+	else if (!strncmp(line, "fail ", 5) && atl_fail_command(app, line + 5))
+		;
 	else if (!strncmp(line, "tap ", 4))
 		headless_tap(app->window, line + 4);
 	else if (!strncmp(line, "answer ", 7))
@@ -171,8 +174,9 @@ static void command(void *data, char *line)
 	else if (!parse_touch(app->window, line) && !parse_key(app->window, line) && !parse_text(app->window, line))
 		fprintf(stderr, "commands: back, minimize, restore, insets <12 or 20 dp>, size <width> <height> (dp), night 0|1, dump, tap <text>, answer <label>, touch down|move|up|cancel <id> <x> <y>, "
 		                "key down|up|cancel <code> [<meta> [<unicode>]], text commit|compose <text>, text delete <before> <after>, "
-		                "text select <start> <end>, text tap <x> <y>, text action|dismiss|hold|release; not \"%s\"\n",
-		        line);
+		                "text select <start> <end>, text tap <x> <y>, text action|dismiss|hold|release"
+		                "%s; not \"%s\"\n",
+		        ATL_ONE_PROCESS ? ", fail <n> throw|stop, fail settle|end (test builds)" : "", line);
 }
 
 /* Lines of fd, one at a time; the loop slot has no fd watch. read(2), not getline: stdio holds stdin's lock
@@ -317,6 +321,7 @@ static void *run_app(void *data)
 		exit(1);
 	}
 	app_started(cli);
+	atl_fail_at_start();
 	atl_app_create(env, app, ui_window_new(app, NULL));
 	if (commands)
 		start_reader(read_commands, cli);
@@ -328,6 +333,7 @@ static void *run_app(void *data)
 		(*env)->DeleteLocalRef(env, main_activity);
 	}
 	loop_main_run(app->loop);
+	atl_fail_print();
 	// ART aborts the process when a thread it knows exits attached
 	(*vm)->DetachCurrentThread(vm);
 	app_ended(cli, app->package, 0);

@@ -63,8 +63,8 @@ JNIEXPORT void JNICALL Java_android_net_ConnectivityManager_nativeWatch(JNIEnv *
 	struct java_watch *java_watch = calloc(1, sizeof(*java_watch));
 	if (!java_watch)
 		abort();
-	atl_device_delivery_init(env, &java_watch->job, network_changed);
-	java_watch->manager = _REF(manager);
 	struct atl_app *app = _PTR(jc_get_ATLLoadedApp_native_app(env, record));
+	atl_device_delivery_init(env, &java_watch->job, app, network_changed);
+	java_watch->manager = _REF(manager);
 	connectivity_service_watch(app, signal_watch, release_watch, java_watch);
 }

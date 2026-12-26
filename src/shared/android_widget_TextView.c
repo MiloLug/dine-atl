@@ -33,6 +33,8 @@ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor(JNIEnv 
 	struct ui_view_traits traits;
 	atl_view_traits_get(env, this, &traits);
 	char *name = atl_view_class_name(env, this);
+	if (!name)
+		return 0;
 	struct ui_view *view = ui_text_new((struct atl_ref *)_WEAK_REF(this), name, &traits, NULL);
 	free(name);
 	return _INTPTR(view);

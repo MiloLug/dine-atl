@@ -99,12 +99,21 @@ The build generates `jni_calls.h` from the list and the class files (`build-aux/
 member stops it with the line of the list, and a wrong number of arguments doesn't compile.
 
 - No exception may be pending when a wrapper is called. One that the Java method throws stays pending.
+- With several apps in one process, an app can end while C runs for it. Once `art_thread_is_stopping()`, a method or constructor
+  wrapper gives 0 or NULL on its threads, without a call into Java and without an exception; field wrappers go
+  on working, and give 0 for a NULL object. So check a result before you use it, also after
+  `exit_on_exception`: `if (ATL_ONE_PROCESS && !window)`.
 - `jc_class` returns a reference that the table owns: don't delete it.
 - `jc_overrides(env, view, JC_View_onDraw)` says whether the object's class has its own version of a method.
 
 After a call that may throw, `exit_on_exception` (`src/api-impl-jni/util.h`) treats the exception as uncaught
-by the app: it prints it and ends the process with exit code 10. Where Android would go on,
-`clear_app_exception` prints and clears it.
+by the app: it prints it and ends the process with exit code 10. (:=MA3::T22=: with several apps in one process it will
+end only the app and return, with the thread stopping; so far it does that only under the `ATL_FAIL` hook.) Where Android would go on,
+`clear_app_exception` prints and clears it. In a native that Java called, release what you hold and return
+with the exception pending: the caller may catch it.
+
+`tests/interpreter/fail.py` makes each such call fail on the usual paths of an app. When you add C that calls
+Java elsewhere, add its path there.
 
 `tools/dine test unit` checks these rules: it fails on a raw lookup in the C code and on a member in the list
 that no C code uses.

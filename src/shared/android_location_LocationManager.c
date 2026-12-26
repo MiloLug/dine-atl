@@ -106,9 +106,10 @@ JNIEXPORT jlong JNICALL Java_android_location_LocationManager_nativeRequest(JNIE
 	struct java_record *java_record = calloc(1, sizeof(*java_record));
 	if (!java_record)
 		abort();
-	atl_device_delivery_init(env, &java_record->job, post);
+	struct atl_app *native_app = _PTR(jc_get_ATLLoadedApp_native_app(env, app));
+	atl_device_delivery_init(env, &java_record->job, native_app, post);
 	java_record->record = _REF(record);
-	struct location_request *request = location_service_request(_PTR(jc_get_ATLLoadedApp_native_app(env, app)), (uint32_t)mask, interval_ms, distance_m, single, withheld,
+	struct location_request *request = location_service_request(native_app, (uint32_t)mask, interval_ms, distance_m, single, withheld,
 	                                                            signal_record, release_record, java_record);
 	if (!request) { // no release follows
 		_UNREF(java_record->record);

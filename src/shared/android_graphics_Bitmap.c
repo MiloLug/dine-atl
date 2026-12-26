@@ -89,7 +89,8 @@ JNIEXPORT void JNICALL Java_android_graphics_Bitmap_native_1copy_1to_1buffer(JNI
 	jarray array_ref;
 	jbyte *array;
 	uint8_t *bytes = get_nio_buffer(env, buffer, &array_ref, &array);
-	bitmap_pack(_PTR(bitmap), bytes, row_bytes);
+	if (bytes)
+		bitmap_pack(_PTR(bitmap), bytes, row_bytes);
 	release_nio_buffer(env, array_ref, array);
 }
 
@@ -98,7 +99,8 @@ JNIEXPORT void JNICALL Java_android_graphics_Bitmap_native_1copy_1from_1buffer(J
 	jarray array_ref;
 	jbyte *array;
 	const uint8_t *bytes = get_nio_buffer(env, buffer, &array_ref, &array);
-	bitmap_unpack(_PTR(bitmap), bytes, row_bytes);
+	if (bytes)
+		bitmap_unpack(_PTR(bitmap), bytes, row_bytes);
 	release_nio_buffer(env, array_ref, array);
 }
 

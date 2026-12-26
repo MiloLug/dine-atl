@@ -40,8 +40,11 @@ static jobject motion_event_new(JNIEnv *env, const struct atl_touch *touch)
 // one of ATLInput's static methods
 typedef jboolean input_entry(JNIEnv *env, jobject root, jobject event);
 
+// event: NULL when Java didn't make it
 static bool call_entry(JNIEnv *env, input_entry *entry, jobject root, jobject event)
 {
+	if (clear_app_exception(env) || !event)
+		return false;
 	jboolean handled = entry(env, root, event);
 	if (clear_app_exception(env))
 		return false;
@@ -107,7 +110,8 @@ bool atl_upcall_key(struct atl_ref *root, const struct atl_key *key)
 		jobject event = jc_KeyEvent_new(env, (jlong)key->down_time, (jlong)key->time, key->action, key->code,
 		                                key->repeat, key->meta, VIRTUAL_KEYBOARD, 0,
 		                                key->canceled ? KEY_FLAG_CANCELED : 0, SOURCE_KEYBOARD);
-		jc_set_KeyEvent_unicodeValue(env, event, key_character(key->unicode));
+		if (event)
+			jc_set_KeyEvent_unicodeValue(env, event, key_character(key->unicode));
 		handled = call_entry(env, jc_ATLInput_key, root_obj, event);
 	}
 	(*env)->PopLocalFrame(env, NULL);

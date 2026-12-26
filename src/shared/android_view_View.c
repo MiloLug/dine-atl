@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "src/api-impl-jni/defines.h"
+#include "src/api-impl-jni/util.h"
 #include "src/api-impl-jni/generated_headers/android_view_View.h"
 #include "jni_calls.h"
 #include "src/slots/loop.h"
@@ -27,11 +28,11 @@ char *atl_view_class_name(JNIEnv *env, jobject view)
 {
 	jclass class = _CLASS(view);
 	jstring name = jc_JavaClass_getName(env, class);
-	const char *chars = (*env)->GetStringUTFChars(env, name, NULL);
-	char *copy = strdup(chars);
-	(*env)->ReleaseStringUTFChars(env, name, chars);
+	char *copy = jstring_to_utf8(env, name);
 	(*env)->DeleteLocalRef(env, name);
 	(*env)->DeleteLocalRef(env, class);
+	if (ATL_ONE_PROCESS && !copy && !(*env)->ExceptionCheck(env))
+		return strdup(""); // a stopping thread's constructor goes on, with a node
 	return copy;
 }
 
@@ -40,6 +41,8 @@ JNIEXPORT jlong JNICALL Java_android_view_View_native_1constructor(JNIEnv *env, 
 	struct ui_view_traits traits;
 	atl_view_traits_get(env, this, &traits);
 	char *name = atl_view_class_name(env, this);
+	if (!name)
+		return 0;
 	struct ui_view *view = ui_view_new((struct atl_ref *)_WEAK_REF(this), name, &traits);
 	free(name);
 	return _INTPTR(view);
@@ -151,6 +154,8 @@ static int edge_px(float a, float b, float c, float scale)
 JNIEXPORT void JNICALL Java_android_view_View_getWindowVisibleDisplayFrame(JNIEnv *env, jobject this, jobject rect)
 {
 	jobject context = jc_View_getContext(env, this);
+	if ((*env)->ExceptionCheck(env))
+		return;
 	struct atl_app *app = atl_app_of(env, context);
 	(*env)->DeleteLocalRef(env, context);
 	struct ui_window *window = app ? atl_app_window(app) : NULL;

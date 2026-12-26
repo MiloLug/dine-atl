@@ -62,6 +62,7 @@ Only builds with the meson option `test_hooks` read these; it is on by default. 
 | Variable | Values | Effect | Builds |
 |---|---|---|---|
 | `ATL_DIALOG_ANSWERS` | labels, separated by `;`; `!cancel` cancels | answers the alerts and menus of each app in order: a button, a list row or a menu item with that label. An alert or menu without a matching answer ends the process with exit code 1. Empty counts as unset | gtk, headless |
+| `ATL_FAIL` | `<n> throw` or `<n> stop` | the n-th Java method or constructor that C calls on the app's main thread, from the start on, throws or has the app end in it; 0 prints the calls instead; which calls count: `src/shared/test_fail.h` | headless-one |
 | `ATL_DUMP_VIEWTREE` | set | prints the view tree at the window's first layout, and lines when dialogs and drawables are freed; headless and iOS also when views are | all |
 | `ATL_DUMP_DISPLAYLIST` | set | prints a view's display list after each of its draws | headless, iOS |
 | `ATL_DBG_AGENT` | a path for a socket | starts the agent through which `tools/dine dbg` and the tests read and drive the UI, and lets any process of the user attach a debugger | gtk |
