@@ -13,7 +13,7 @@ there is Dine's. Its dev builds can set others for a test.
 |---|---|---|---|
 | `DINE_PREFIX` | a folder, absolute or relative to the working directory; empty counts as unset | where installed packages (`apps/`, `registry.sqlite`) and their data (`data/`) are; made when missing. Unset: `$HOME/.dine` | all |
 | `HOME` | a folder | only for the default of `DINE_PREFIX`; with neither, ATL stops with an error | all |
-| `RUN_FROM_BUILDDIR` | set | the jars, `framework-res.apk` and the native library come from the working directory, which has to be the build folder, not from the installation | gtk, headless |
+| `RUN_FROM_BUILDDIR` | set | the jars, `framework-res.apk` and the native library come from the working directory, which has to be the build folder, not from the installation | gtk, headless, headless-one |
 | `ATL_SKIP_NATIVES_EXTRACTION` | set | the libraries in the APK's `lib/` aren't unpacked into the app's data at the start; those already there are used | gtk |
 | `BIONIC_LD_LIBRARY_PATH` | folders, separated by `:` | where the app's native libraries are searched, after the app's data folder | gtk |
 | `FLATPAK_ID` | set, by Flatpak | `--install` writes no D-Bus service file | gtk |
@@ -52,7 +52,7 @@ service file.
 
 | Variable | Values | Effect | Builds |
 |---|---|---|---|
-| `JDWP_LISTEN` | a port | the VM waits at its start for a Java debugger on that port | gtk, headless |
+| `JDWP_LISTEN` | a port | the VM waits at its start for a Java debugger on that port | gtk, headless, headless-one |
 
 ## Test hooks
 

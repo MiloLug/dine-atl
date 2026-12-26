@@ -14,6 +14,9 @@ public final class ATLLoadedAppManager {
 
 	private ATLLoadedAppManager() {}
 
+	/** Whether several apps can run in this process: the build's process_mode. */
+	public static native boolean isOneProcess();
+
 	private static boolean isSystem(String packageName) {
 		return "android".equals(packageName) || "atl".equals(packageName);
 	}

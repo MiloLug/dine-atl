@@ -305,6 +305,8 @@ public final class ATLTestHooks {
 		endAppNative(app.native_app);
 	}
 	private static native long newAppNative(ATLLoadedApp record);
+	/* The app that a native thread gets when it attaches to the VM and names no thread group; null: none. */
+	public static native ATLLoadedApp attachedApp();
 	private static native void endAppNative(long app);
 
 	// runtime permissions: the Java ones call it first, as this class ships in every build

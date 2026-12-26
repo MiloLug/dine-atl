@@ -519,6 +519,14 @@ JNIEXPORT jlong JNICALL Java_android_atl_ATLTestHooks_newAppNative
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    attachedApp
+ * Signature: ()Landroid/atl/ATLLoadedApp;
+ */
+JNIEXPORT jobject JNICALL Java_android_atl_ATLTestHooks_attachedApp
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    endAppNative
  * Signature: (J)V
  */

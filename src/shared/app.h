@@ -86,8 +86,8 @@ struct atl_window_insets atl_app_insets(struct atl_app *app);
 void atl_app_bind(JNIEnv *env, struct atl_app *app, jobject record);
 /* Moves the calling thread into app's thread group. -1 on error, after printing it. */
 int atl_app_join(JNIEnv *env, struct atl_app *app);
-/* Threads that attach through JNI without a group belong to app: for hosts that run one app per
- * process. */
+/* Threads that attach through JNI without a group belong to app: in the per-process mode only,
+ * since the VM keeps the first app given for good. */
 void atl_app_take_attaches(JNIEnv *env, struct atl_app *app);
 /* The app's Application, a local ref. */
 jobject atl_app_application(JNIEnv *env, struct atl_app *app);

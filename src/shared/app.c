@@ -7,6 +7,7 @@
 
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_atl_ATLLoadedApp.h"
+#include "src/api-impl-jni/generated_headers/android_atl_ATLLoadedAppManager.h"
 #include "src/api-impl-jni/util.h"
 #include "jni_calls.h"
 
@@ -180,7 +181,31 @@ JNIEXPORT jobject JNICALL Java_android_atl_ATLLoadedApp_ofCurrentThread(JNIEnv *
 	return app ? (*env)->NewLocalRef(env, app->record) : NULL;
 }
 
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLLoadedAppManager_isOneProcess(JNIEnv *env, jclass class)
+{
+	return ATL_ONE_PROCESS;
+}
+
 #ifdef ATL_TEST_HOOKS
+static void *attach_without_group(void *app)
+{
+	JNIEnv *env;
+	if ((*jvm)->AttachCurrentThread(jvm, (void *)&env, NULL) != JNI_OK)
+		abort();
+	*(struct atl_app **)app = atl_app_current();
+	(*jvm)->DetachCurrentThread(jvm);
+	return NULL;
+}
+
+JNIEXPORT jobject JNICALL Java_android_atl_ATLTestHooks_attachedApp(JNIEnv *env, jclass class)
+{
+	struct atl_app *app;
+	pthread_t thread;
+	if (pthread_create(&thread, NULL, attach_without_group, &app) || pthread_join(thread, NULL))
+		abort();
+	return app ? (*env)->NewLocalRef(env, app->record) : NULL;
+}
+
 JNIEXPORT jlong JNICALL Java_android_atl_ATLTestHooks_newAppNative(JNIEnv *env, jclass class, jobject record)
 {
 	struct atl_app *app = atl_app_new();

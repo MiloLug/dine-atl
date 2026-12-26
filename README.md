@@ -19,7 +19,7 @@ start with `../` lead into the superproject:
 The code started as a fork of
 [android_translation_layer](https://gitlab.com/android_translation_layer/android_translation_layer) (ATL), a
 layer for Linux desktops on GTK. In the fork, toolkit and OS code sits behind exchangeable backends, and there
-are two more builds, headless and iOS. Upstream isn't merged any more:
+are more builds, headless and iOS. Upstream isn't merged any more:
 [`../notes/decisions.md`](../notes/decisions.md) says how its changes are taken.
 
 ## Builds
@@ -28,6 +28,7 @@ are two more builds, headless and iOS. Upstream isn't merged any more:
 |---|---|---|---|
 | gtk | a Linux desktop: apps in GTK 4 windows | `tools/dine linux build atl` | `out/linux/build/dine-atl`, installed to `out/linux/prefix` |
 | headless | tests: no display, no toolkit | `tools/dine linux build atl-headless` | `out/linux/build/dine-atl-headless`, not installed |
+| headless-one | tests: the headless build for several apps in one process | `tools/dine linux build atl-headless-one` | `out/linux/build/dine-atl-headless-one`, not installed; its jars are links to the headless build's |
 | iOS | a static library that the app Dine links | `tools/dine ios build-atl` | `out/ios/build/dine-atl`, installed to `out/ios` |
 
 Run the commands in the superproject's root. `tools/dine linux build` without a stage also builds what ATL
@@ -50,7 +51,7 @@ says where the APK comes from.
 
 ## Test
 
-From the superproject's root, after both Linux builds:
+From the superproject's root, after the Linux builds:
 
 ```sh
 tools/dine test native         # the build's own C tests

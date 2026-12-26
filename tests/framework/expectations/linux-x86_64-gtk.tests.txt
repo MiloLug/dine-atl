@@ -168,6 +168,9 @@ dev.dine.framework.basics.PermissionTest#testRequestIsAnsweredAfterItReturns
 dev.dine.framework.basics.PreferencesTest#testApplyNeverWaitsForASync
 dev.dine.framework.basics.PreferencesTest#testListenersHearOfEachChangeOnTheMainThread
 dev.dine.framework.basics.PreferencesTest#testOneInstanceUnderConcurrentFirstUse
+dev.dine.framework.basics.ProcessModeTest#testJavaReadsTheMode
+dev.dine.framework.basics.ProcessModeTest#testNativeThreadsWithoutAGroupHaveAnAppInThePerProcessModeOnly
+dev.dine.framework.basics.ProcessModeTest#testTheOneProcessModeHasNoJit
 dev.dine.framework.basics.PropertyTest#testOfAMissingNameThrows
 dev.dine.framework.basics.PropertyTest#testOfReadsAndWritesThroughTheAccessors
 dev.dine.framework.basics.PropertyTest#testOfWithoutASetterIsReadOnly

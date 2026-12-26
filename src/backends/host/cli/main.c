@@ -20,10 +20,15 @@
 #include "src/slots/loop.h"
 #include "src/slots/ui.h"
 
-/* Plain C entry for builds without a desktop toolkit: apps in one VM, each with its main activity
- * or an instrumentation; or an install or uninstall into the prefix. */
+/* Plain C entry for builds without a desktop toolkit: an app, in the one-process mode several, each
+ * with its main activity or an instrumentation; or an install or uninstall into the prefix. */
 
-#define USAGE "usage: %s [-b] [-c] [-d DPI] [-X JVM_OPTION]... [-l ACTIVITY | --instrument CLASS] APK... [{-l ACTIVITY | --instrument CLASS} APK...]...\n" \
+#if ATL_ONE_PROCESS
+#define MORE_APPS " [{-l ACTIVITY | --instrument CLASS} APK...]..."
+#else
+#define MORE_APPS ""
+#endif
+#define USAGE "usage: %s [-b] [-c] [-d DPI] [-X JVM_OPTION]... [-l ACTIVITY | --instrument CLASS] APK..." MORE_APPS "\n" \
               "       %s [-b] [-c] [-d DPI] [-X JVM_OPTION]... [-l ACTIVITY | --instrument CLASS] --package PACKAGE\n"                                \
               "       %s --install [--allow-fake-signature] [-X JVM_OPTION]... APK...\n"                                                           \
               "       %s --uninstall PACKAGE [-X JVM_OPTION]...\n"
@@ -265,7 +270,7 @@ int main(int argc, char **argv)
 #endif
 
 	struct atl_window_config window = {ATL_WINDOW_WIDTH_DEFAULT, ATL_WINDOW_HEIGHT_DEFAULT, ATL_DENSITY_DPI_DEFAULT, UI_DISPLAY_UNKNOWN};
-	char **jvm_options = calloc(argc, sizeof(*jvm_options));
+	char **jvm_options = calloc(argc + 2, sizeof(*jvm_options));
 	int n_jvm_options = 0;
 	bool install = false;
 	bool home_first = false; // -b: Home comes before the apps start
@@ -331,6 +336,10 @@ int main(int argc, char **argv)
 		}
 	}
 	bool app = !install && !uninstall;
+	if (!ATL_ONE_PROCESS && app && n_apps > 1) {
+		fprintf(stderr, "error: this build runs one app per process; several run in the one-process build (tools/dine linux build atl-headless-one)\n");
+		return 1;
+	}
 	bool openers = false, apkless = false;
 	for (int i = 0; i < n_apps; i++) {
 		openers |= apps[i].activity || apps[i].instrumentation;
@@ -346,6 +355,10 @@ int main(int argc, char **argv)
 	if (usage) {
 		fprintf(stderr, USAGE, argv[0], argv[0], argv[0], argv[0]);
 		return 1;
+	}
+	if (ATL_ONE_PROCESS) { // after the user's: of an option given twice, ART takes the last
+		jvm_options[n_jvm_options++] = "-Xint";
+		jvm_options[n_jvm_options++] = "-Xusejit:false";
 	}
 
 	struct atl_paths paths;
@@ -369,8 +382,7 @@ int main(int argc, char **argv)
 		if (atl_app_prepare(env, apps[i].app, apps[i].apks, apps[i].napks, package) < 0)
 			atl_exit(env, 1);
 	}
-	// design.md: groupless attaches have the host's app only while it runs one
-	if (n_apps == 1)
+	if (!ATL_ONE_PROCESS)
 		atl_app_take_attaches(env, apps[0].app);
 
 	pthread_attr_t attr;

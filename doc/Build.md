@@ -10,9 +10,10 @@ superproject's root.
 [`docs/first-run.md`](../../docs/first-run.md) has the packages and the setup of a new PC. Then:
 
 ```sh
-tools/dine linux build                  # all of it: bionic, art, opensles, atl, atl-headless
+tools/dine linux build                  # all of it: bionic, art, opensles, atl, atl-headless, atl-headless-one
 tools/dine linux build atl              # the gtk build, installed to out/linux/prefix
 tools/dine linux build atl-headless     # the headless build, not installed
+tools/dine linux build atl-headless-one # the headless build for several apps in one process
 tools/dine ios build-atl                # the iOS build, after `ios build-art` and `linux build atl`
 ```
 
@@ -20,14 +21,15 @@ tools/dine ios build-atl                # the iOS build, after `ios build-art` a
 |---|---|
 | gtk | `out/linux/build/dine-atl` |
 | headless | `out/linux/build/dine-atl-headless` |
+| headless-one | `out/linux/build/dine-atl-headless-one` |
 | iOS | `out/ios/build/dine-atl` |
 
 `tools/dine` sets the gtk folder up once; to change its options after that, use `meson configure` or delete
-the folder. The other two get their options on every run. The iOS build has the test hooks unless
+the folder. The others get their options on every run. The iOS build has the test hooks unless
 `DINE_RELEASE=1` is set.
 
-**Never run two builds of one checkout at the same time.** Each Linux build writes the JNI headers into the
-source tree, `src/api-impl-jni/generated_headers/`, and the iOS build reads them there.
+**Never run two builds of one checkout at the same time.** The gtk and headless builds write the JNI headers into the
+source tree, `src/api-impl-jni/generated_headers/`, and the other two read them there.
 
 ## Dependencies
 
@@ -35,11 +37,11 @@ meson 1.8 or newer, ninja, a C compiler, `pkg-config`, and by build:
 
 | Build | Needs |
 |---|---|
-| gtk and headless | `dine-art`, installed, with its `art-standalone.pc`; `bionic_translation`, installed; a JDK (`javac` and the JNI headers); `d8`; `aapt2`; `zip` and `zipalign`; Python 3.12 or newer; SQLite; ICU |
+| gtk, headless and headless-one | `dine-art`, installed, with its `art-standalone.pc`; `bionic_translation`, installed; a JDK (`javac` and the JNI headers); `d8`; `aapt2`; `zip` and `zipalign`; Python 3.12 or newer; SQLite; ICU |
 | gtk | GTK 4.22 or newer, GLib and GIO, graphene, libportal, libgudev, libsecret, libsoup 3, WebKitGTK 6.0, GStreamer's app library, FFmpeg (libavcodec 59.24 or newer), ALSA, speech-dispatcher, GLib's code generators, EGL, GL, Vulkan, OpenXR, libdrm, Wayland with `wayland-scanner`, fontconfig |
 | gtk, optional | gtk4-layer-shell: with it the build has the keyboard viewer ([`KeyboardViewer.md`](KeyboardViewer.md)) |
 | gtk, for its tests, but needed at each setup | X11, wayland-egl, `dbus-run-session` |
-| headless | cairo, libpng, libwebp; graphene as a subproject |
+| headless, headless-one | cairo, libpng, libwebp; graphene as a subproject |
 | iOS | clang with an iOS SDK, dine-art's iOS build; graphene and stb as subprojects |
 
 The subprojects are git wraps in `subprojects/`: the first setup downloads those that aren't there, which
@@ -69,6 +71,10 @@ meson setup out/linux/build/my-headless dine-atl --prefix="$DINE_LINUX_PREFIX" -
 meson compile -C out/linux/build/my-headless
 ```
 
+For several apps in one process add `-Dprocess_mode=one-process -Djni_calls_dir=$PWD/out/linux/build/my-headless`.
+That build compiles no Java. To run it from its folder, link the headless build's jars and
+`res/framework-res/framework-res.apk` into the same places there.
+
 `meson test -C <build folder>` runs the C tests; `tools/dine test native` runs the same ones and compares the
 result with the expected one.
 
@@ -81,6 +87,7 @@ an installed gtk build.
 | Option | Values, the default first | Chooses |
 |---|---|---|
 | `host` | `gtk`, `cli`, `embedded` | what starts the VM and the apps |
+| `process_mode` | `auto`, `per-process`, `one-process` | whether a process runs one app or several. Each `host` supports one or both: `gtk` per-process today (:=general-todo::ATL-479=: adds one-process), `cli` both, `embedded` one-process. `auto` is the first of them; meson stops at one that the host doesn't have |
 | `loop` | `glib`, `poll`, `cfrunloop` | the event loop of the Android main thread |
 | `ui` | `gtk`, `headless`, `uikit` | windows, view nodes, input |
 | `gfx` | `gsk`, `record`, `coregraphics` | drawing, bitmaps, text |
@@ -89,10 +96,10 @@ an installed gtk build.
 | `shell` | `desktop-linux`, `ios`, `none` | opening links and files, sharing, the file picker |
 | `media` | `desktop-linux`, `ios`, `none` | sound, players, codecs |
 | `test_hooks` | `true`, `false` | the hooks that the test suites use (`Envs.md`, "Test hooks") |
-| `jni_calls_dir` | empty; a folder | cross builds only: where the gtk build's `jni_calls.h` and `jni_calls.c` are |
+| `jni_calls_dir` | empty; a folder | where another build's `jni_calls.h` and `jni_calls.c` are: this one then compiles no Java. Cross builds need it |
 
 The defaults are the gtk build. The backends aren't free to mix: meson stops at a combination that doesn't
-work. Only the three sets that `tools/dine` uses are built and tested.
+work. Only the sets that `tools/dine` uses are built and tested.
 
 ## Outputs
 

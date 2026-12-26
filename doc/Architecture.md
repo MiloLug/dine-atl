@@ -42,11 +42,15 @@ Java or C code in the app's own process here, or the host's service.
 The host is what starts the VM and the apps. It is a slot like the others (`src/slots/host.h`), and also holds
 the entry point:
 
-| Host | Entry | Apps in one VM |
+| Host | Entry | Process modes |
 |---|---|---|
-| `gtk` | `src/main-executable/main.c`, a `GtkApplication` | one |
-| `cli` | `src/backends/host/cli/main.c`, for the headless build | one or more |
-| `embedded` | `src/backends/host/embedded/atl_embedded.h`, a C API; the app that embeds ATL owns the VM. On iOS this is Dine | one or more |
+| `gtk` | `src/main-executable/main.c`, a `GtkApplication` | per-process today (:=general-todo::ATL-479=: adds one-process) |
+| `cli` | `src/backends/host/cli/main.c`, for the headless builds | per-process, one-process |
+| `embedded` | `src/backends/host/embedded/atl_embedded.h`, a C API; the app that embeds ATL owns the VM. On iOS this is Dine | one-process |
+
+The process mode is chosen when ATL is built (the meson option `process_mode`): one app per process, or several
+in one VM. C reads `ATL_ONE_PROCESS`, 0 or 1. Java asks `ATLLoadedAppManager.isOneProcess()`, since all builds share one
+`api-impl.jar`.
 
 Every host goes through the same steps, which are in `src/shared/startup.c`:
 
@@ -61,7 +65,7 @@ Every host goes through the same steps, which are in `src/shared/startup.c`:
    `Application`, then the content providers, call `Application.onCreate`, then create and start the first
    activity, or the instrumentation.
 
-State of an app belongs to its `ATLLoadedApp`, never to a static field, since the VM may run several apps.
+State of an app belongs to its `ATLLoadedApp`, never to a static field, since in the one-process mode the VM runs several apps.
 Every thread an app starts is in the app's thread group, and ART hands C the app of the calling thread
 (`atl_app_current`).
 

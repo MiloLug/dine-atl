@@ -2,6 +2,8 @@
 # Backend per slot; the defaults are the Linux desktop build.
 option('host', type: 'combo', choices: ['gtk', 'cli', 'embedded'], value: 'gtk',
        description: 'Process entry and app launch')
+option('process_mode', type: 'combo', choices: ['auto', 'per-process', 'one-process'], value: 'auto',
+       description: 'Apps in a process: one, or any number; auto: the first mode the host supports')
 option('loop', type: 'combo', choices: ['glib', 'poll', 'cfrunloop'], value: 'glib',
        description: 'Android main-thread loop integration')
 option('ui', type: 'combo', choices: ['gtk', 'headless', 'uikit'], value: 'gtk',
@@ -18,7 +20,7 @@ option('media', type: 'combo', choices: ['desktop-linux', 'ios', 'none'], value:
        description: 'Sound: output and input streams, decoded sounds, the audio session and the volume')
 
 option('jni_calls_dir', type: 'string', value: '',
-       description: 'Cross builds: the directory with the native build\'s jni_calls.h and jni_calls.c')
+       description: 'The directory with another build\'s jni_calls.h and jni_calls.c: this one then compiles no Java. A cross build needs it')
 
 option('test_hooks', type: 'boolean', value: true,
        description: 'Hooks for test scripts: ATL_DIALOG_ANSWERS, ATL_DUMP_VIEWTREE, ATL_DUMP_DISPLAYLIST and (gtk) ATL_DBG_AGENT')

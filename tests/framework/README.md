@@ -5,7 +5,7 @@
 `tools/dine test framework` (after `tools/dine linux build`; engine `tests/harness/framework.py`).
 `--gtk` runs them on the gtk build instead, one suite at a time; it needs a display, and
 `tools/dine test framework --gtk` gives it a hidden one. `--one-vm` runs the suites as apps side
-by side in one headless VM, graded against the headless expectations plus a `suite:one-vm` row
+by side in one VM of the one-process headless build (headless-one), graded against the headless expectations plus a `suite:one-vm` row
 for the shared run.
 
 - Each `<suite>/` is a test APK (`AndroidManifest.xml`, `src/**/*.java`) built by
@@ -20,5 +20,7 @@ for the shared run.
   expected to fail, and the `.tests.txt` beside each the tests a whole run executes. The rules,
   and what `--update-expectations` records, are in the superproject's `tests/harness/README.md`
   "Baselines".
+- Runs set `DINE_TEST_PROCESS_MODE` to the build's process mode, which `ProcessModeTest` compares with
+  what Java and C have.
 - Runs set `MALLOC_PERTURB_`: freed memory is filled, which makes a use-after-free more likely to
   fail a test.

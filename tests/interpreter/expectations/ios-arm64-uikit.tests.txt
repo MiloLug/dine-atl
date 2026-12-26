@@ -35,6 +35,7 @@ media:speech-ios
 nav:immersive-ios
 nav:insets-loop-ios
 nav:main-ios
+process:one-process
 settings:main-ios
 shell:main-ios
 shell:picker-ios

@@ -9,6 +9,7 @@ cli:provider_conflict
 cli:reparse
 cli:replace
 cli:replace_generated
+cli:second_app
 cli:sweep
 cli:uninstall
 cli:uninstall_failure

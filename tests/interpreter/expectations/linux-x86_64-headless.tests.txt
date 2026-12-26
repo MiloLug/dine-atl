@@ -101,6 +101,7 @@ permissions:legacy-host-again
 permissions:legacy-location
 permissions:legacy-review
 permissions:legacy-splash
+process:per-process
 settings:main
 shell:main
 shell:service

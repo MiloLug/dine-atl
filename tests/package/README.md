@@ -16,7 +16,7 @@ check runs in a prefix of its own (`DINE_PREFIX`).
 - `keys/`: two test keystores (`a.p12`, `b.p12`, password `dine-test`), our own; a fixture with a
   key in `FIXTURES` is v1-signed with it, since ATL reads no v2 or v3 signature block; the others
   are unsigned for ATL (a test needs that).
-- Rows `cli:*`: installs, uninstalls and runs through the CLI, graded on exit codes, the registry's
+- Rows `cli:*`: installs, uninstalls, runs and a refused second app through the CLI, graded on exit codes, the registry's
   rows (read with Python's `sqlite3`) and the files in the prefix.
 - `suite/`: a JUnit APK run with `--instrument` after the harness installs its fixtures; its rows are
   `<Class>#<test>`, with `suite:junit` for the run itself and `cli:reparse`, graded in the same

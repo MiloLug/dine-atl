@@ -23,7 +23,7 @@ release, also one newer than the API level that ATL reports.
 2. Port it, or write it. A public method that can't work here does what Android documents for a device without
    the feature.
 3. Keep state that belongs to an app in the app's own objects (`android.atl.ATLLoadedApp` leads to them), not
-   in static fields: the headless and iOS builds run several apps in one VM.
+   in static fields: the headless-one and iOS builds run several apps in one VM.
 4. Build with `tools/dine linux build atl`.
 
 Stand-ins for Google's code don't go there. A class that replaces one in the APK goes into `src/ghax`, code of

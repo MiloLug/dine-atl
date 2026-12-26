@@ -43,6 +43,19 @@ foreach slot, backend : {'device': device, 'system': system, 'shell': shell, 'me
   endif
 endforeach
 
+# host: the process modes it supports, the default first
+process_modes = {
+  'gtk': ['per-process'], # today; :=general-todo::ATL-479=: adds one-process
+  'cli': ['per-process', 'one-process'],
+  'embedded': ['one-process'],
+}[host]
+process_mode = get_option('process_mode')
+if process_mode == 'auto'
+  process_mode = process_modes[0]
+elif process_mode not in process_modes
+  error(f'host=@host@ has no process_mode=@process_mode@, only ' + ' and '.join(process_modes))
+endif
+
 languages = ['c']
 if ui == 'uikit'
   add_languages('objc', native: false)
@@ -52,6 +65,8 @@ endif
 if test_hooks
   add_project_arguments('-DATL_TEST_HOOKS', language: languages)
 endif
+
+add_project_arguments('-DATL_ONE_PROCESS=' + (process_mode == 'one-process' ? '1' : '0'), language: languages)
 
 threads = dependency('threads')
 libm = cc.find_library('m', required: false)
@@ -98,11 +113,11 @@ dex_dir = get_option('libdir') / 'java/dex/android_translation_layer'
 natives_dir = dex_dir / 'natives'
 art_rpath = prefix / get_option('libdir') / 'art'
 
-if meson.is_cross_build()
-  jni_calls_dir = get_option('jni_calls_dir')
-  if jni_calls_dir == ''
-    error('a cross build takes jni_calls.h and jni_calls.c from a native build: set jni_calls_dir')
-  endif
+jni_calls_dir = get_option('jni_calls_dir')
+if meson.is_cross_build() and jni_calls_dir == ''
+  error('a cross build takes jni_calls.h and jni_calls.c from a native build: set jni_calls_dir')
+endif
+if jni_calls_dir != ''
   jni_calls_c = files(jni_calls_dir / 'jni_calls.c')
   jni_generated = declare_dependency(
     include_directories: [include_directories(jni_calls_dir), jni_calls_rt])
