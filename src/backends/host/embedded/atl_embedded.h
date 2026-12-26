@@ -11,7 +11,7 @@ extern "C" {
 #endif
 
 /* ATL inside an app that owns the VM. The embedder creates the one VM with its boot class path,
- * VM-wide flags and atl_embedded_vm_options, then atl_embedded_vm_init. Per app it makes the app's
+ * its own flags and atl_embedded_vm_options, then atl_embedded_vm_init. Per app it makes the app's
  * handle with atl_embedded_app_new (nav.h takes it, also before the start) and calls
  * atl_embedded_main on a thread attached to the VM, which becomes that app's Android main thread.
  * The prefix (registry, apps, data) is DINE_PREFIX. */

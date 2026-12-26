@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 package dev.dine.framework.basics;
 
+import android.atl.ATLLoadedApp;
+import android.atl.ATLTestHooks;
 import android.os.Looper;
+import java.lang.ref.CleanupDomain;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import junit.framework.TestCase;
@@ -37,18 +40,44 @@ public class CleanupTest extends TestCase {
 	// made on a thread of no app: the class's loader names the app
 	public void testFinalizerOfAnObjectMadeOutsideTheApp() throws Exception {
 		final CountDownLatch done = new CountDownLatch(1);
-		ThreadGroup root = Thread.currentThread().getThreadGroup();
-		while (root.getParent() != null)
-			root = root.getParent();
-		Thread maker = new Thread(root, new Runnable() {
+		final ATLLoadedApp[] app = new ATLLoadedApp[1];
+		// libcore's hidden constructor for a thread of no app
+		Thread maker = new Thread(new Runnable() {
 			public void run() {
+				app[0] = ATLLoadedApp.ofCurrentThread();
 				makeFinalizable(done);
 			}
-		});
+		}, "no app", 0);
 		maker.start();
 		maker.join();
+		assertNull(app[0]);
 		collectUntil(done);
 		assertEquals("dev.dine.framework.basics", finalizedIn);
+	}
+
+	// a group made before the app's start hands its domain on
+	public void testThreadsOfAnAppThatHasNotStartedHaveItsDomain() throws Exception {
+		ATLLoadedApp other = ATLTestHooks.newApp(ATLLoadedApp.ofCurrentThread().pkg);
+		try {
+			CleanupDomain domain = domainIn(other.group);
+			assertNotNull(domain);
+			assertNotSame(Thread.currentCleanupDomain(), domain);
+			assertSame(domain, domainIn(new ThreadGroup(other.group, "sub")));
+		} finally {
+			ATLTestHooks.endApp(other);
+		}
+	}
+
+	private static CleanupDomain domainIn(ThreadGroup group) throws InterruptedException {
+		final CleanupDomain[] domain = new CleanupDomain[1];
+		Thread thread = new Thread(group, new Runnable() {
+			public void run() {
+				domain[0] = Thread.currentCleanupDomain();
+			}
+		});
+		thread.start();
+		thread.join();
+		return domain[0];
 	}
 
 	public void testCleanerRunsInTheApp() throws Exception {

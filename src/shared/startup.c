@@ -105,7 +105,7 @@ char *get_prefix_dir(void)
 
 JavaVMOption *atl_vm_options(const struct atl_paths *paths, int *count)
 {
-	JavaVMOption *options = calloc(2, sizeof(*options));
+	JavaVMOption *options = calloc(3, sizeof(*options));
 	if (!options)
 		return NULL;
 	*count = 0;
@@ -113,6 +113,8 @@ JavaVMOption *atl_vm_options(const struct atl_paths *paths, int *count)
 	                                          paths->instrumentation_jar ? ":" : "", paths->instrumentation_jar ?: "");
 	if (paths->library_dir)
 		options[(*count)++].optionString = format("-Djava.library.path=%s", paths->library_dir);
+	if (ATL_ONE_PROCESS)
+		options[(*count)++].optionString = strdup("-Xone-process");
 	return options;
 }
 

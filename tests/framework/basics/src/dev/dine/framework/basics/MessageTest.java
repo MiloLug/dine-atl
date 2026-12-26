@@ -27,14 +27,12 @@ public class MessageTest extends android.test.InstrumentationTestCase {
 		try {
 			info.targetSdkVersion = 20;
 			assertFalse(recycleThrows(queued));
-			ThreadGroup root = Thread.currentThread().getThreadGroup();
-			while (root.getParent() != null)
-				root = root.getParent();
-			Thread ofNoApp = new Thread(root, new Runnable() {
+			// libcore's hidden constructor for a thread of no app
+			Thread ofNoApp = new Thread(new Runnable() {
 				public void run() {
 					threw[0] = ATLLoadedApp.ofCurrentThread() == null && recycleThrows(queued);
 				}
-			});
+			}, "no app", 0);
 			ofNoApp.start();
 			ofNoApp.join();
 			assertTrue("on a thread of no app", threw[0]);

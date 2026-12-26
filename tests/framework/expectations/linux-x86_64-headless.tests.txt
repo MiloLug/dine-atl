@@ -57,6 +57,7 @@ dev.dine.framework.basics.BinderTest#testTransactReachesOnTransactWithTheParcels
 dev.dine.framework.basics.CleanupTest#testCleanerRunsInTheApp
 dev.dine.framework.basics.CleanupTest#testFinalizerOfAnObjectMadeOutsideTheApp
 dev.dine.framework.basics.CleanupTest#testFinalizerRunsInTheApp
+dev.dine.framework.basics.CleanupTest#testThreadsOfAnAppThatHasNotStartedHaveItsDomain
 dev.dine.framework.basics.ContextTest#testABoundServiceDoesNotKeepItsConnection
 dev.dine.framework.basics.ContextTest#testANullOverrideThrows
 dev.dine.framework.basics.ContextTest#testATypedArrayNamesTheConfigurationItDependsOn

@@ -70,6 +70,7 @@ public final class ATLLoadedApp {
 	public final Resources default_resources;
 	/** The app's threads; C tags it with the app's struct atl_app (ofCurrentThread). */
 	public final ThreadGroup group;
+	private final CleanupDomain cleanup_domain;
 	/** 0 until a host runs the app; ATLInstaller sets it under the record's lock. */
 	long native_app;
 	final HashMap<Integer, ATLPermissions.Request> permission_requests = new HashMap<>();
@@ -130,6 +131,7 @@ public final class ATLLoadedApp {
 		while (root.getParent() != null)
 			root = root.getParent();
 		this.group = new ThreadGroup(root, pkg.packageName);
+		this.cleanup_domain = new CleanupDomain(group); // now: a subgroup copies it when it is made
 		live_resources.add(new Tracked(defaultResources, true));
 	}
 
@@ -302,7 +304,7 @@ public final class ATLLoadedApp {
 	public Application start(long window) {
 		started = true;
 		if (class_loader instanceof ATLClassLoader)
-			((ATLClassLoader)class_loader).domain = new CleanupDomain(group);
+			((ATLClassLoader)class_loader).domain = cleanup_domain;
 		Application app = getApplication();
 		app.native_window = window;
 		ContentProvider.createContentProviders(this);

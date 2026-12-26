@@ -51,6 +51,20 @@ public class PackageContextTest extends android.test.InstrumentationTestCase {
 		assertSame(creator.getMainLooper(), creator.createPackageContext("android", 0).getMainLooper());
 	}
 
+	// the package doesn't run: the app that uses its classes cleans up their objects
+	public void testObjectsOfItsClassesAreFinalizedInTheCreator() throws Exception {
+		Class<?> ext = ext().getClassLoader().loadClass(EXT + ".Ext");
+		ext.getMethod("makeFinalizable").invoke(null);
+		Object in = null;
+		for (int i = 0; i < 50 && in == null; i++) {
+			Runtime.getRuntime().gc();
+			System.runFinalization();
+			Thread.sleep(50);
+			in = ext.getField("finalizedIn").get(null);
+		}
+		assertEquals(getInstrumentation().getTargetContext().getPackageName(), in);
+	}
+
 	// no other test touches extb's files: its files dir doesn't exist before this call
 	public void testFileOutputMakesTheFilesDir() throws Exception {
 		Context extb = getInstrumentation().getTargetContext().createPackageContext("dev.dine.pkg.extb", 0);

@@ -32,8 +32,8 @@ extern struct atl_window_config atl_screen;
 int atl_open_prefix(void);
 /* atl_open_prefix plus the jars of a Linux install or build dir. Exits on error. */
 void atl_prepare(struct atl_paths *paths, bool instrument);
-/* ATL's options for JNI_CreateJavaVM, without VM-wide ones such as -Xcheck:jni; NULL on error.
- * Free with atl_vm_options_free once the VM exists. */
+/* ATL's options for JNI_CreateJavaVM, without debug and speed ones such as -Xcheck:jni;
+ * NULL on error. Free with atl_vm_options_free once the VM exists. */
 JavaVMOption *atl_vm_options(const struct atl_paths *paths, int *count);
 void atl_vm_options_free(JavaVMOption *options, int count);
 /* Creates the VM, then atl_vm_init. Exits on error. */

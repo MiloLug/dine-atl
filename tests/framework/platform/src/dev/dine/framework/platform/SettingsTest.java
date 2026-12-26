@@ -51,15 +51,12 @@ public class SettingsTest extends android.test.InstrumentationTestCase {
 
 	// as a native thread that attaches without a group, where the VM has several apps
 	public void testInputMethodsOnAThreadOfNoApp() throws Exception {
-		ThreadGroup root = Thread.currentThread().getThreadGroup();
-		while (root.getParent() != null)
-			root = root.getParent();
 		FutureTask<String> read = new FutureTask<>(() -> {
 			assertNull(ATLLoadedApp.ofCurrentThread());
 			return Settings.Secure.getString(resolver, Settings.Secure.DEFAULT_INPUT_METHOD)
 				+ "|" + Settings.Secure.getString(resolver, Settings.Secure.ENABLED_INPUT_METHODS);
 		});
-		new Thread(root, read).start();
+		new Thread(read, "no app", 0).start(); // libcore's hidden constructor for a thread of no app
 		assertEquals("|", read.get());
 	}
 
