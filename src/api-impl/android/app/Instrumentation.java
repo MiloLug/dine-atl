@@ -49,8 +49,6 @@ public class Instrumentation {
     public static final String REPORT_KEY_STREAMRESULT = "stream";
     private static final String RUNNER_ABORTED = "Test run aborted due to unexpected exception: ";
 
-    private static boolean sReporterInstalled; // guarded by the class
-
     private ATLLoadedApp mApp;
     private String mTargetPackage;
     private Handler mMainHandler;
@@ -61,8 +59,10 @@ public class Instrumentation {
 
     /** From C, on the main thread of an app whose Application has started. */
     private static Instrumentation create(ATLLoadedApp app, String className, Intent intent) throws Exception {
-        app.instrumented = true;
-        installReporter();
+        if (!app.instrumented) {
+            app.instrumented = true;
+            installReporter();
+        }
         Instrumentation instrumentation = null;
         try {
             String target = targetPackage(app, className);
@@ -101,11 +101,8 @@ public class Instrumentation {
         }
     }
 
-    private static synchronized void installReporter() {
-        if (sReporterInstalled) {
-            return;
-        }
-        sReporterInstalled = true;
+    // With several apps in one process each has a default handler of its own.
+    private static void installReporter() {
         Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, e) -> {
             ATLLoadedApp app = ATLLoadedApp.ofCurrentThread();

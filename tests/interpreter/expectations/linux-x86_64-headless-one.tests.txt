@@ -9,6 +9,7 @@ config:night-480
 config:plain
 controls:bare-color
 controls:main
+crash:builtin-hook
 crash:create
 crash:destroy
 crash:draw

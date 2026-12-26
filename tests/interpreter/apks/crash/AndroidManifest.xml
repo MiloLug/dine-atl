@@ -20,5 +20,6 @@
 		<activity android:name=".HandlerActivity"/>
 		<activity android:name=".ThrowingHandlerActivity"/>
 		<activity android:name=".HookActivity"/>
+		<activity android:name=".BuiltinHookActivity"/>
 	</application>
 </manifest>

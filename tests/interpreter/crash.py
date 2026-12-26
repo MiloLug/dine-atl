@@ -5,7 +5,8 @@ onPause and onDestroy inside a finish) ends ATL through the thread's uncaught ha
 no CheckJNI abort; one where ATL prints the exception and goes on (a view's onMeasure, its onDraw)
 leaves the app running to a later message and ATL exits 0; an app's own uncaught handler that
 returns still ends ATL with exit 10, and the built-in one doesn't run; so does one that throws, with its
-exception in the log, and one that returns while a shutdown hook waits for the dying thread."""
+exception in the log, and one that returns while a shutdown hook waits for the dying thread. The built-in
+handler runs no shutdown hook."""
 
 import re
 
@@ -13,7 +14,7 @@ from scenario import Scenario, Start, ends, logged, source
 
 CRASH = source("crash")
 TRACE = r"^\tat "
-HANDLER = "hacky_uncaught_exception_handler"
+HANDLER = "FATAL EXCEPTION: "
 CHECKJNI = r"^crash checkjni true$"
 
 
@@ -52,5 +53,10 @@ SCENARIOS = [
     Scenario("hook", start("HookActivity"), forbid=("JNI DETECTED ERROR", HANDLER), steps=[
         ends(10),
         logged(CHECKJNI, r"^crash handled crash with a hook$"),
+    ]),
+    Scenario("builtin-hook", start("BuiltinHookActivity"), allow=(TRACE, HANDLER),
+             forbid=("JNI DETECTED ERROR", "crash hook ran"), steps=[
+        ends(10),
+        logged(CHECKJNI, "^FATAL EXCEPTION: main$", r"IllegalStateException: crash with a hook, no handler$"),
     ]),
 ]

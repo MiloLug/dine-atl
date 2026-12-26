@@ -66,7 +66,7 @@ SCENARIOS = [
         check(without_reserve),
     ]),
     Scenario("no-library", Start(FAILURES, "android/app/NativeActivity"), targets=("gtk",),
-             allow=(TRACE, "UnsatisfiedLinkError", "hacky_uncaught_exception_handler"), steps=[
+             allow=(TRACE, "UnsatisfiedLinkError", "FATAL EXCEPTION: "), steps=[
         ends(10),
         logged("IllegalArgumentException: Unable to find native library absent at ",
                r"UnsatisfiedLinkError: .*/libabsent\.so doesn't exist$"),
