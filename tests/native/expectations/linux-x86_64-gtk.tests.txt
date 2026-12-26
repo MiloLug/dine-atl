@@ -45,6 +45,7 @@ shell-picked-files
 system-hooks
 system-none
 ui-color-scheme
+ui-crash-window
 ui-records
 ui-redraw
 ui-title-bar

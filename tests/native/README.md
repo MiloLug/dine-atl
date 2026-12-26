@@ -125,6 +125,10 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
 
 - `ui-color-scheme` (gtk): GTK's light or dark look by the shown theme's text colour, and the app's night by the
   desktop's setting alone, on a fake settings portal on a private bus; source `tests/ui/color_scheme_test.c`.
+- `ui-crash-window` (gtk): the crash window's texts by the environment's language, the report's text shown and
+  copied, also one with broken UTF-8, and why one can't be read; the process it is started in: its arguments, the
+  environment from the app's start, its wait for the app's end, no descriptor of the app but the one it waits on, also when the app has none
+  left, and a start that fails; source `tests/ui/crash_window_test.c`.
 - `ui-redraw` (gtk): a redraw asked for by a GTK widget under views that draw through Java, each child drawn once,
   also when the parent draws its children one by one or leaves one out; source `tests/ui/redraw_test.c`.
 - `ui-records`: headless's and iOS's window records when a NULL view comes from a thread whose app has ended, and after a

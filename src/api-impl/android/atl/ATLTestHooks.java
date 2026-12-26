@@ -315,6 +315,8 @@ public final class ATLTestHooks {
 	 * the heap may be full; lastFailureReport is the path of the last one, null when it wasn't written. */
 	public static native void reportFailure(Throwable exception);
 	public static native String lastFailureReport();
+	/* gtk: the crash window over this report, once the process has ended; false: turned off, or it can't be started. */
+	public static native boolean showCrashWindow(String report);
 	/* Until the next report, or an app's start: its stack trace then needs room in the heap. */
 	public static void dropFailureReserve() {
 		requireHooks();

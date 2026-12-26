@@ -37,13 +37,14 @@ there is Dine's. Its dev builds can set others for a test.
 |---|---|---|---|
 | `ATL_DISABLE_WINDOW_DECORATIONS` | `0` or `false`: off; anything else: on | on: the window has no title bar; off: it has one. Unset: it has one when the desktop's button layout has a close, minimize or maximize button | gtk |
 | `ATL_FORCE_FULLSCREEN` | set | the window starts in fullscreen | gtk |
+| `ATL_CRASH_WINDOW` | `0` or `false`: off; anything else: on | on, also when unset: a window that tells of a crash, with the report's text, may open once the app's process has ended; until :=MA3::T22=: only a test hook opens it. Read at the start: the app can't change it | gtk |
 | `ATL_DIRECT_EGL` | set | EGL draws into a native surface under the window, not into textures that GTK shows | gtk |
 | `ATL_UGLY_ENABLE_LOCATION` | set | the desktop's answer to an app that wants the location is yes. Unset: no | gtk |
 | `ATL_UGLY_ENABLE_MICROPHONE` | set | the same for the microphone | gtk |
 | `ATL_UGLY_ENABLE_WEBVIEW` | set | a `WebView` is a WebKitGTK view. Unset: an empty view | gtk |
 
 An app that was installed with `--install` starts from the desktop with the values that these had at the
-install: `ATL_DISABLE_WINDOW_DECORATIONS`, `ATL_FORCE_FULLSCREEN`, `ATL_IS_AUTOMOTIVE`, `ATL_IS_TELEVISION`,
+install: `ATL_CRASH_WINDOW`, `ATL_DISABLE_WINDOW_DECORATIONS`, `ATL_FORCE_FULLSCREEN`, `ATL_IS_AUTOMOTIVE`, `ATL_IS_TELEVISION`,
 `ATL_IS_WATCH`, the three `ATL_UGLY_ENABLE_*`, `DINE_PREFIX` (as an absolute path), `LD_LIBRARY_PATH` and
 `RUN_FROM_BUILDDIR` (with the working directory). They are written into its desktop entry and its D-Bus
 service file.
@@ -65,7 +66,7 @@ Only builds with the meson option `test_hooks` read these; it is on by default. 
 | `ATL_FAIL` | `<n> throw` or `<n> stop` | the n-th Java method or constructor that C calls on the app's main thread, from the start on, throws or has the app end in it; 0 prints the calls instead; which calls count: `src/shared/test_fail.h` | headless-one |
 | `ATL_DUMP_VIEWTREE` | set | prints the view tree at the window's first layout, and lines when dialogs and drawables are freed; headless and iOS also when views are | all |
 | `ATL_DUMP_DISPLAYLIST` | set | prints a view's display list after each of its draws | headless, iOS |
-| `ATL_DBG_AGENT` | a path for a socket | starts the agent through which `tools/dine dbg` and the tests read and drive the UI, and lets any process of the user attach a debugger | gtk |
+| `ATL_DBG_AGENT` | a path for a socket | starts the agent through which `tools/dine dbg` and the tests read and drive the UI, and lets any process of the user attach a debugger. The crash window's process has its own at that path with `.crash-window` at its end | gtk |
 | `ATL_DBG_ATTACH` | set | lets any process of the user attach a debugger | headless |
 | `ATL_TEST_MEDIA_SINK` | `realtime` | sound goes to a silent output that runs at the real speed | all |
 | `ATL_TEST_PLAYER_STALL_MS` | milliseconds | how long a player may wait for data before it fails | iOS |

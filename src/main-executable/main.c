@@ -15,6 +15,7 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/util.h"
 #include "src/backends/gfx/gsk/text.h"
+#include "src/backends/host/gtk/crash_window.h"
 #include "src/backends/host/gtk/host_gtk.h"
 #include "src/backends/ui/gtk/gtk_ui.h"
 #include "src/shared/app.h"
@@ -206,7 +207,7 @@ static void append_argument(GString *command, const char *argument, bool field_c
 static char *run_command(const char *package, bool entry)
 {
 	static const char *const kept[] = {
-		"ATL_DISABLE_WINDOW_DECORATIONS", "ATL_FORCE_FULLSCREEN", "ATL_IS_AUTOMOTIVE", "ATL_IS_TELEVISION", "ATL_IS_WATCH", "ATL_UGLY_ENABLE_LOCATION",
+		"ATL_CRASH_WINDOW", "ATL_DISABLE_WINDOW_DECORATIONS", "ATL_FORCE_FULLSCREEN", "ATL_IS_AUTOMOTIVE", "ATL_IS_TELEVISION", "ATL_IS_WATCH", "ATL_UGLY_ENABLE_LOCATION",
 		"ATL_UGLY_ENABLE_MICROPHONE", "ATL_UGLY_ENABLE_WEBVIEW", "DINE_PREFIX", "LD_LIBRARY_PATH", "RUN_FROM_BUILDDIR",
 	};
 	char *env_program = g_find_program_in_path("env"); // dbus-daemon runs no name from PATH
@@ -658,6 +659,9 @@ static void open_files(GApplication *application, GFile **files, int count, cons
 
 int main(int argc, char **argv)
 {
+	if (argc > 1 && g_str_equal(argv[1], CRASH_WINDOW_OPTION))
+		return crash_window_main(argc - 2, argv + 2);
+	crash_window_init();
 	atl_linux_host_init();
 	setlocale(LC_ALL, ""); // GLib converts the options' values from the locale
 #ifdef ATL_TEST_HOOKS

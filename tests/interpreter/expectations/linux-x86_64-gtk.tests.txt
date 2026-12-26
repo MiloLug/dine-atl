@@ -20,6 +20,11 @@ dialog:modal
 dialog:progress
 dialog:view
 draw:main
+failures:crash-window
+failures:crash-window-hung-exit
+failures:crash-window-off
+failures:crash-window-spanish
+failures:crash-window-unreadable
 failures:no-library
 failures:report
 input:controls-touch

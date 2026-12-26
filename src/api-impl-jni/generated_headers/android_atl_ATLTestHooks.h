@@ -559,6 +559,14 @@ JNIEXPORT jstring JNICALL Java_android_atl_ATLTestHooks_lastFailureReport
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    showCrashWindow
+ * Signature: (Ljava/lang/String;)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLTestHooks_showCrashWindow
+  (JNIEnv *, jclass, jstring);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    requireHooks
  * Signature: ()V
  */

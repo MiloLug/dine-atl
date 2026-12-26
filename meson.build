@@ -400,6 +400,7 @@ else
   backends += {'host': [files(
     'src/backends/host/gtk/android_atl_GVariantBuilderParcel.c',
     'src/backends/host/gtk/android_atl_GVariantIterParcel.c',
+    'src/backends/host/gtk/crash_window.c',
     'src/backends/host/gtk/host.c',
     'src/backends/host/gtk/intents.c',
   ), [gtk, jni, jni_generated]]}
@@ -1021,6 +1022,12 @@ if not apple
         'with': ['src/backends/ui/gtk/display.c', 'src/backends/ui/gtk/title_bar.c'],
         'deps': [gtk, jni, libm, threads],
         'bus': 'tests/device/portal-bus.conf',
+      },
+      'ui-crash-window': {
+        'test': 'tests/ui/crash_window_test.c',
+        'with': ['src/backends/host/gtk/crash_window.c', 'src/shared/failure.c', 'src/shared/utf8.c'],
+        'args': [no_hooks, '-DAPP_END_MS=60000'],
+        'deps': [gtk, jni, threads],
       },
       'ui-redraw': {
         'test': 'tests/ui/redraw_test.c',
