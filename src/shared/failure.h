@@ -45,6 +45,7 @@ enum atl_failure_label {
 	ATL_LABEL_QUIT, // Dine
 	ATL_LABEL_DETAILS,
 	ATL_LABEL_COPY,
+	ATL_LABEL_COPIED, // in its place after it, and read aloud
 	ATL_FAILURE_LABELS,
 };
 const char *atl_failure_label(enum atl_failure_label label, const char *language);

@@ -582,7 +582,7 @@ if host == 'embedded'
     link_whole: product_parts,
     install: true,
   )
-  embedded_headers = files('src/backends/host/embedded/atl_embedded.h', 'src/shared/nav.h')
+  embedded_headers = files('src/backends/host/embedded/atl_embedded.h', 'src/shared/nav.h', 'src/shared/failure.h')
   if ui == 'uikit'
     embedded_headers += files('src/backends/ui/uikit/surface.h')
   endif

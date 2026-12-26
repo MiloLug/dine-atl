@@ -224,18 +224,19 @@ static UIAlertController *build(ATLDialog *dialog)
 	return controller;
 }
 
+// of the window that holds the apps, which isn't always the key one: the host may show windows of its own above it
 static UIViewController *top_controller(void)
 {
-	UIWindow *key = nil;
+	UIWindow *apps = nil;
 	for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
 		if (![scene isKindOfClass:UIWindowScene.class])
 			continue;
 		for (UIWindow *window in ((UIWindowScene *)scene).windows) {
-			if (window.isKeyWindow)
-				key = window;
+			if (window.windowLevel == UIWindowLevelNormal)
+				apps = window;
 		}
 	}
-	UIViewController *top = key.rootViewController;
+	UIViewController *top = apps.rootViewController;
 	while (top.presentedViewController && !top.presentedViewController.isBeingDismissed)
 		top = top.presentedViewController;
 	return top;

@@ -13,8 +13,7 @@
 #import "toast.h"
 
 /* A Toast's text as a glass capsule in a window of its own above the alerts, as Android shows
- * toasts over dialogs: it takes no touches and never becomes key, so the alerts still present from
- * the key window. One capsule per app surface. */
+ * toasts over dialogs: it takes no touches and never becomes key. One capsule per app surface. */
 
 @interface ATLToastWindow : UIWindow
 @end

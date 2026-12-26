@@ -104,6 +104,7 @@ static const char *const labels[ATL_FAILURE_LABELS][LANGUAGES] = {
 	[ATL_LABEL_QUIT] = {"Quit Dine", "Salir de Dine"},
 	[ATL_LABEL_DETAILS] = {"Details", "Detalles"},
 	[ATL_LABEL_COPY] = {"Copy", "Copiar"},
+	[ATL_LABEL_COPIED] = {"Copied", "Copiado"},
 };
 
 static enum language language_of(const char *name)
