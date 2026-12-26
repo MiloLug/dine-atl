@@ -55,8 +55,10 @@ On ios:
 - An app's end is artbridge's `atl (app )?main returned N`; the row's output ends at the next `nav:
   container dismissed exit`, or 2 s after it. `nav: app ended <name> <status>` says which app it was. A Dine whose process is gone at the end fails the
   row. Other subsystems' lines of Dine's process (UIKit's, uidrive's) count for the faults alone.
-- A row has 120 s, a wanted line 60 s. A launch that fails twice, or an agent request usbmux
-  doesn't deliver twice, stops the run with nothing graded (exit 2).
+- A row has 120 s, a wanted line 60 s. A request that usbmux didn't deliver goes out once more, with a note in
+  the row's log; undelivered twice it stops the run with nothing graded (exit 2), as a launch that fails twice does. A
+  request to Dine's control that was sent and got no reply fails the row, and every thread's stack is in
+  `stacks-<pid>` beside its log. The row's first `start` relaunches Dine once in either case, before the run stops.
 
 ## Format
 

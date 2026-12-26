@@ -19,6 +19,7 @@ draw:stay
 failures:report
 frames:move
 frames:passes-ios
+initializers:early
 installer:app-context
 keyboard:dialogbottom-ios
 keyboard:resize-ios

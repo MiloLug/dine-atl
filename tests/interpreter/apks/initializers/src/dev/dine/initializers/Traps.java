@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT
+package dev.dine.initializers;
+
+import android.app.Application;
+import android.content.Context;
+import dalvik.system.DexFile;
+import java.io.File;
+import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Puts the app's own classes wherever shared code takes one, then initializes every class of api-impl: in the
+ * first code of the app that runs, since a class initialized before that can't meet them.
+ */
+public class Traps extends Application {
+	@Override
+	protected void attachBaseContext(Context base) {
+		super.attachBaseContext(base);
+		try {
+			String jar = System.getProperty("java.class.path").split(File.pathSeparator)[0];
+			List<String> names = Collections.list(new DexFile(jar).entries());
+			System.out.println("initializers: " + names.size() + " classes of " + new File(jar).getName());
+			// dine-art's own trap app; a class without a package can't be named here
+			Runnable app = (Runnable)Class.forName("App").getConstructor(String[].class).newInstance((Object)names.toArray(new String[0]));
+			app.run();
+			System.out.println("initializers: done");
+		} catch (ReflectiveOperationException | IOException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+}

@@ -70,6 +70,7 @@ fail:start-throw
 failures:full-heap
 failures:report
 frames:main
+initializers:early
 keyboard:dialogbottom
 keyboard:dialogmodes
 keyboard:dialogover

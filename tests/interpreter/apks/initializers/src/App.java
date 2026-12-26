@@ -1,0 +1,1 @@
+../../../../../../dine-art/tests/runtime/authored/dine-0024-shared-initializers/src-ex/App.java

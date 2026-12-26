@@ -47,6 +47,7 @@ draw:main
 failures:full-heap
 failures:report
 frames:main
+initializers:traps
 jit:main
 keyboard:dialogbottom
 keyboard:dialogmodes
