@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: MIT
 package dev.dine.pkg.tests;
 
+import android.app.Service;
+import android.atl.ATLLoadedApp;
+import android.atl.ATLLoadedAppManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.res.Resources;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.database.sqlite.SQLiteDatabase;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.lang.reflect.Field;
 import java.util.Arrays;
 
-/** A context of another installed package: its own data and code, its creator's running app (main Looper); no Application while the package isn't running. */
+/** A context of another installed package: its own data and code, its creator's running app (main Looper); no Application until a component of it runs there. */
 public class PackageContextTest extends android.test.InstrumentationTestCase {
 	private static final String EXT = "dev.dine.pkg.ext";
 
@@ -24,6 +30,45 @@ public class PackageContextTest extends android.test.InstrumentationTestCase {
 
 	public void testNoApplicationWhileNotRunning() throws Exception {
 		assertNull(ext().getApplicationContext());
+	}
+
+	public void testContextsOfAPackageShareItsCode() throws Exception {
+		assertSame(ext().getClassLoader().loadClass(EXT + ".Ext"), ext().getClassLoader().loadClass(EXT + ".Ext"));
+	}
+
+	public void testAStandInHasTheSystemsResources() throws Exception {
+		Context creator = getInstrumentation().getTargetContext();
+		String gms = "com.google.android.gms";
+		assertSame(Resources.getSystem(), creator.getPackageManager().getResourcesForApplication(gms));
+		String loader = creator.createPackageContext(gms, Context.CONTEXT_INCLUDE_CODE).getClassLoader().toString();
+		assertTrue(loader, loader.contains("gstub.jar"));
+		assertFalse(loader, loader.contains("ghax.jar"));
+	}
+
+	public void testResourcesOpenNoCode() throws Exception {
+		Context creator = getInstrumentation().getTargetContext();
+		String pkg = "dev.dine.pkg.spoof";
+		creator.createPackageContext(pkg, 0).getResources();
+		creator.getPackageManager().getResourcesForApplication(pkg);
+		Field loader = ATLLoadedApp.class.getDeclaredField("class_loader");
+		loader.setAccessible(true);
+		assertNull(loader.get(ATLLoadedApp.ofCurrentThreadOrThrow().other(pkg)));
+	}
+
+	// extb, since ext has no Application in testNoApplicationWhileNotRunning
+	public void testAStartedServiceLivesInTheCreator() throws Exception {
+		Context creator = getInstrumentation().getTargetContext();
+		Context extb = creator.createPackageContext("dev.dine.pkg.extb", Context.CONTEXT_INCLUDE_CODE);
+		String name = EXT + ".ExtService";
+		assertNotNull(creator.startService(new Intent().setClassName("dev.dine.pkg.extb", name)));
+		getInstrumentation().waitForIdleSync();
+		Service service = (Service)extb.getClassLoader().loadClass(name).getField("started").get(null);
+		assertSame(creator.getMainLooper(), service.getMainLooper());
+		Context application = extb.getApplicationContext();
+		assertNotNull(application);
+		assertSame(application, service.getApplicationContext());
+		assertEquals("dev.dine.pkg.extb", application.getPackageName());
+		assertSame(creator.getMainLooper(), application.getMainLooper());
 	}
 
 	public void testFilesDirIsThePackages() throws Exception {
@@ -51,10 +96,27 @@ public class PackageContextTest extends android.test.InstrumentationTestCase {
 		assertSame(creator.getMainLooper(), creator.createPackageContext("android", 0).getMainLooper());
 	}
 
-	// the package doesn't run: the app that uses its classes cleans up their objects
+	// a display change updates the configuration of each record
+	public void testItsRecordIsListed() throws Exception {
+		ext();
+		assertTrue(Arrays.asList(ATLLoadedAppManager.records()).contains(ATLLoadedApp.ofCurrentThreadOrThrow().other(EXT)));
+	}
+
+	// the app that uses the package's classes cleans up their objects, also those that a thread of no app makes
 	public void testObjectsOfItsClassesAreFinalizedInTheCreator() throws Exception {
 		Class<?> ext = ext().getClassLoader().loadClass(EXT + ".Ext");
-		ext.getMethod("makeFinalizable").invoke(null);
+		ThreadGroup outside = Thread.currentThread().getThreadGroup();
+		while (outside.getParent() != null)
+			outside = outside.getParent();
+		Thread maker = new Thread(outside, () -> {
+			try {
+				ext.getMethod("makeFinalizable").invoke(null);
+			} catch (ReflectiveOperationException e) {
+				throw new IllegalStateException(e);
+			}
+		});
+		maker.start();
+		maker.join();
 		Object in = null;
 		for (int i = 0; i < 50 && in == null; i++) {
 			Runtime.getRuntime().gc();

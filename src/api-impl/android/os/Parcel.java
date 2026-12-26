@@ -963,7 +963,7 @@ public class Parcel {
 
 	private static ClassLoader defaultLoader() {
 		ATLLoadedApp app = ATLLoadedApp.ofCurrentThread();
-		return (app != null && app.class_loader != null) ? app.class_loader : Parcel.class.getClassLoader();
+		return app != null ? app.classLoader() : Parcel.class.getClassLoader();
 	}
 
 	public final void writeBundle(Bundle val) {

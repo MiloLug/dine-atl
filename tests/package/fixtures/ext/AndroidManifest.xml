@@ -6,5 +6,6 @@
 	<uses-feature android:name="dine.test.extension" android:required="true"/>
 	<application android:label="package ext" android:hasCode="true">
 		<meta-data android:name="dine.test.ext.class" android:value=".Ext"/>
+		<service android:name=".ExtService"/>
 	</application>
 </manifest>

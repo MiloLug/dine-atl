@@ -56,19 +56,21 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * One Android package loaded into the VM: its code, resources and Application, and the state
- * other classes keep per app (never in statics: one VM runs several apps).
+ * One Android package in one run of an app: its code, resources and Application, and the state
+ * other classes keep per app (never in statics: one VM runs several apps). A run has a record of its
+ * own package and one of each other package it uses, as each Android process has its own LoadedApk.
  */
 public final class ATLLoadedApp {
 	private static final String TAG = "ATLLoadedApp";
 
 	public final PackageParser.Package pkg;
 	public final int effective_sdk_compat;
-	public final ClassLoader class_loader;
 	/** C updates it in place on display changes. */
 	public final Configuration config;
 	public final Resources default_resources;
-	/** The app's threads; C tags it with the app's struct atl_app (ofCurrentThread). */
+	/** The run's record of its own package: this one, or for another package that of the app that uses it. */
+	public final ATLLoadedApp process;
+	/** The run's threads; C tags it with the app's struct atl_app (ofCurrentThread). */
 	public final ThreadGroup group;
 	private final CleanupDomain cleanup_domain;
 	/** 0 until a host runs the app; ATLInstaller sets it under the record's lock. */
@@ -87,8 +89,8 @@ public final class ATLLoadedApp {
 	public final Map<Integer, JobInfo> pending_jobs = new ConcurrentHashMap<>();
 	public final IdentityHashMap<Class<? extends JobService>, JobService> job_services = new IdentityHashMap<>();
 	public final HashMap<String, Constructor<? extends View>> view_constructors = new HashMap<>();
-	/** Another app's main thread writes it through a package context. */
 	public final Map<String, Constructor> preference_constructors = new ConcurrentHashMap<>();
+	public final Map<String, Constructor> transition_constructors = new ConcurrentHashMap<>();
 	public final InputMethodManager input_method = new InputMethodManager();
 	public volatile Activity focused_activity;
 	private final ArrayList<Activity> activities = new ArrayList<>(); // guarded by itself
@@ -106,6 +108,8 @@ public final class ATLLoadedApp {
 	// every Resources made for the app, in a fixed order: they share one asset manager (applyNight)
 	private final ArrayList<Tracked> live_resources = new ArrayList<>();
 	private final Object lock = new Object();
+	private volatile ClassLoader class_loader;
+	private final HashMap<String, ATLLoadedApp> others = new HashMap<>(); // guarded by itself; empty in a record of another package
 	private volatile SystemSensorManager sensor_manager;
 	private volatile LocationManager location_manager;
 	private volatile SystemVibrator vibrator;
@@ -121,17 +125,24 @@ public final class ATLLoadedApp {
 	private Application attaching;
 	private final HashMap<String, RunningService> running_services = new HashMap<>();
 
-	ATLLoadedApp(PackageParser.Package pkg, ClassLoader classLoader, Configuration config, Resources defaultResources) {
+	// process: null for a run's own package
+	private ATLLoadedApp(PackageParser.Package pkg, ATLLoadedApp process, Configuration config, Resources defaultResources) {
 		this.pkg = pkg;
 		this.effective_sdk_compat = Math.min(pkg.applicationInfo.targetSdkVersion, Build.VERSION.SDK_INT);
-		this.class_loader = classLoader;
 		this.config = config;
 		this.default_resources = defaultResources;
-		ThreadGroup root = Thread.currentThread().getThreadGroup();
-		while (root.getParent() != null)
-			root = root.getParent();
-		this.group = new ThreadGroup(root, pkg.packageName);
-		this.cleanup_domain = new CleanupDomain(group); // now: a subgroup copies it when it is made
+		if (process != null) {
+			this.process = process;
+			this.group = process.group;
+			this.cleanup_domain = process.cleanup_domain;
+		} else {
+			this.process = this;
+			ThreadGroup root = Thread.currentThread().getThreadGroup();
+			while (root.getParent() != null)
+				root = root.getParent();
+			this.group = new ThreadGroup(root, pkg.packageName);
+			this.cleanup_domain = new CleanupDomain(group); // now: a subgroup copies it when it is made
+		}
 		live_resources.add(new Tracked(defaultResources, true));
 	}
 
@@ -165,7 +176,7 @@ public final class ATLLoadedApp {
 			if (pkg == null)
 				throw new IllegalStateException("can't parse framework-res.apk's manifest: " + error[0]);
 			pkg.applicationInfo.flags |= ApplicationInfo.FLAG_SYSTEM;
-			return new ATLLoadedApp(pkg, ATLLoadedApp.class.getClassLoader(), new Configuration(Context.sys_config), system);
+			return new ATLLoadedApp(pkg, null, new Configuration(Context.sys_config), system);
 		}
 	}
 
@@ -174,18 +185,75 @@ public final class ATLLoadedApp {
 		return SystemApplication.RECORD;
 	}
 
-	/** ATL's natives come first on the library path, so ATL's library wins over an app's of the same name. */
+	/** A new run of the package. */
 	public static ATLLoadedApp load(PackageParser.Package pkg) {
+		return load(pkg, null);
+	}
+
+	private static ATLLoadedApp load(PackageParser.Package pkg, ATLLoadedApp process) {
+		Configuration config = new Configuration(Context.sys_config);
+		Resources resources = ATLGStub.isStandIn(pkg.applicationInfo)
+		                          ? Resources.getSystem()
+		                          : new Resources(new AssetManager(assetPath(classPath(pkg.applicationInfo)), null), null, config);
+		return new ATLLoadedApp(pkg, process, config, resources);
+	}
+
+	/**
+	 * The run's record of a package, made at the first call from what is installed then; null when it
+	 * isn't installed. The system application's record is one for the VM.
+	 */
+	public ATLLoadedApp other(String packageName) {
+		if (packageName == null)
+			return null;
+		if (packageName.equals(process.pkg.packageName))
+			return process;
+		if (ATLLoadedAppManager.isSystem(packageName))
+			return getSystemApplication();
+		HashMap<String, ATLLoadedApp> others = process.others;
+		synchronized (others) {
+			ATLLoadedApp other = others.get(packageName);
+			if (other == null) {
+				PackageParser.Package pkg = ATLRegistry.get().pkg(packageName);
+				if (pkg == null)
+					return null;
+				other = load(pkg, process);
+				others.put(packageName, other);
+			}
+			return other;
+		}
+	}
+
+	ATLLoadedApp[] others() {
+		synchronized (others) {
+			return others.values().toArray(new ATLLoadedApp[0]);
+		}
+	}
+
+	/** Made at the first call: a record used for its resources only opens no code. */
+	public ClassLoader classLoader() {
+		ClassLoader loader = class_loader;
+		if (loader == null) {
+			synchronized (lock) {
+				if ((loader = class_loader) == null)
+					class_loader = loader = makeClassLoader();
+			}
+		}
+		return loader;
+	}
+
+	// ATL's natives come first on the library path, so ATL's library wins over an app's of the same name
+	private ClassLoader makeClassLoader() {
+		if (ATLLoadedAppManager.isSystem(pkg.packageName))
+			return ATLLoadedApp.class.getClassLoader();
 		ApplicationInfo info = pkg.applicationInfo;
+		if (ATLGStub.isStandIn(info))
+			return new ATLClassLoader(ATLPaths.gstub_jar.getPath(), null, cleanup_domain);
 		String code = classPath(info);
 		String dexPath = ATLToggles.ATL_GHAX ? ATLPaths.ghax_jar.getPath() + File.pathSeparator + code : code;
 		String libraryPath = System.getProperty("java.library.path", "");
 		if (info.nativeLibraryDir != null)
 			libraryPath = libraryPath.isEmpty() ? info.nativeLibraryDir : libraryPath + File.pathSeparator + info.nativeLibraryDir;
-		ClassLoader loader = new ATLClassLoader(dexPath, libraryPath, ATLLoadedApp.class.getClassLoader());
-		Configuration config = new Configuration(Context.sys_config);
-		Resources resources = new Resources(new AssetManager(assetPath(code), null), null, config);
-		return new ATLLoadedApp(pkg, loader, config, resources);
+		return new ATLClassLoader(dexPath, libraryPath, cleanup_domain);
 	}
 
 	public static String classPath(ApplicationInfo info) {
@@ -264,7 +332,7 @@ public final class ATLLoadedApp {
 				// not on getApplication's context: the application may be attaching
 				if ((manager = account_manager) == null)
 					account_manager = manager = new AccountManager(
-					    new ContextImpl(default_resources, this, this, pkg.applicationInfo.theme), accounts);
+					    new ContextImpl(default_resources, this, process, pkg.applicationInfo.theme), accounts);
 			}
 		}
 		return manager;
@@ -303,8 +371,6 @@ public final class ATLLoadedApp {
 	/** Providers before Application.onCreate, as AOSP's bind. */
 	public Application start(long window) {
 		started = true;
-		if (class_loader instanceof ATLClassLoader)
-			((ATLClassLoader)class_loader).domain = cleanup_domain;
 		Application app = getApplication();
 		app.native_window = window;
 		ContentProvider.createContentProviders(this);
@@ -439,13 +505,7 @@ public final class ATLLoadedApp {
 		resources.updateConfiguration(config, resources.getDisplayMetrics());
 	}
 
-	/** From night.c on the app's main thread. An activity not covering uiMode keeps its configuration (AOSP recreates it). */
-	private boolean applyNight(int night, Activity[] activities) {
-		setNight(Context.sys_config, night);
-		setNight(getSystemApplication().config, night);
-		setNight(Resources.getSystem(), night);
-		boolean changed = (config.uiMode & Configuration.UI_MODE_NIGHT_MASK) != night;
-		setNight(config, night);
+	private List<Resources> nightFollowers() {
 		List<Resources> followers = new ArrayList<>();
 		synchronized (live_resources) {
 			for (Tracked tracked : live_resources) {
@@ -454,6 +514,22 @@ public final class ATLLoadedApp {
 					followers.add(resources);
 			}
 		}
+		return followers;
+	}
+
+	/** From night.c on the app's main thread. An activity not covering uiMode keeps its configuration (AOSP recreates it). */
+	private boolean applyNight(int night, Activity[] activities) {
+		setNight(Context.sys_config, night);
+		setNight(getSystemApplication().config, night);
+		setNight(Resources.getSystem(), night);
+		boolean changed = (config.uiMode & Configuration.UI_MODE_NIGHT_MASK) != night;
+		for (ATLLoadedApp other : others()) {
+			setNight(other.config, night);
+			for (Resources resources : other.nightFollowers())
+				setNight(resources, night);
+		}
+		setNight(config, night);
+		List<Resources> followers = nightFollowers();
 		// the asset manager keeps the configuration of the Resources updated last: an activity's when its night
 		// changes, for AConfiguration (:=general-todo::ATL-290=:)
 		for (Activity activity : activities)
@@ -490,13 +566,13 @@ public final class ATLLoadedApp {
 				return attaching;
 			try {
 				String className = pkg.applicationInfo.className;
-				app = className != null ? (Application)Class.forName(className, true, class_loader).getConstructor().newInstance() : new Application();
+				app = className != null ? (Application)Class.forName(className, true, classLoader()).getConstructor().newInstance() : new Application();
 			} catch (ReflectiveOperationException e) {
 				throw new RuntimeException("Unable to instantiate application " + pkg.applicationInfo.className, e);
 			}
 			attaching = app;
 			try {
-				app.atl_attach_base_context(new ContextImpl(createDefaultResources(), this, this, pkg.applicationInfo.theme));
+				app.atl_attach_base_context(new ContextImpl(createDefaultResources(), this, process, pkg.applicationInfo.theme));
 			} finally {
 				attaching = null;
 			}
@@ -505,18 +581,24 @@ public final class ATLLoadedApp {
 		}
 	}
 
+	/** Null until the package's code runs: from start on, in a record of another package from its first component on. */
+	public Application applicationContext() {
+		return started ? getApplication() : application;
+	}
+
 	public long getNativeWindow() {
 		Application app = application;
 		return app != null ? app.native_window : 0;
 	}
 
 	public Class<?> loadClass(String className) throws ClassNotFoundException {
-		return Class.forName(className, false, class_loader);
+		return Class.forName(className, false, classLoader());
 	}
 
 	/** Not in the manifest: the default theme. */
 	public Activity createActivity(String className, Intent intent, ATLLoadedApp processApp) throws ReflectiveOperationException {
 		intent.setComponent(new ComponentName(pkg.packageName, className));
+		getApplication();
 		Activity activity = (Activity)loadClass(className).getConstructor().newInstance();
 		activity.intent = intent;
 		ActivityInfo info = activityInfo(className);
@@ -594,6 +676,7 @@ public final class ATLLoadedApp {
 		synchronized (running_services) {
 			RunningService running = running_services.get(className);
 			if (running == null) {
+				getApplication();
 				Service service = (Service)loadClass(className).getConstructor().newInstance();
 				// the application theme, AOSP's the default (:=general-todo::ATL-289=:)
 				service.atl_attach_base_context(new ContextImpl(createDefaultResources(), this, processApp, pkg.applicationInfo.theme));

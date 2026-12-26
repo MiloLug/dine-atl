@@ -6,7 +6,6 @@ package android.app;
 import android.app.job.JobScheduler;
 import android.atl.ATLInstallerUi;
 import android.atl.ATLLoadedApp;
-import android.atl.ATLLoadedAppManager;
 import android.atl.ATLShell;
 import android.bluetooth.BluetoothManager;
 import android.content.ActivityNotFoundException;
@@ -68,7 +67,7 @@ public final class ContextImpl extends Context {
 	private Resources.Theme mTheme;
 
 	public ContextImpl(Resources resources, ATLLoadedApp loadedApp, ATLLoadedApp processApp, int themeResource) {
-		this(resources, loadedApp, processApp, loadedApp.class_loader, 0, false, themeResource, null);
+		this(resources, loadedApp, processApp, loadedApp.classLoader(), 0, false, themeResource, null);
 	}
 
 	private ContextImpl(Resources resources, ATLLoadedApp loadedApp, ATLLoadedApp processApp, ClassLoader classLoader,
@@ -280,10 +279,10 @@ public final class ContextImpl extends Context {
 	public Context createPackageContext(String packageName, int flags) throws PackageManager.NameNotFoundException {
 		if (packageName.equals(getPackageName()))
 			return this;
-		ATLLoadedApp app = ATLLoadedAppManager.getAppFromPackageName(packageName);
+		ATLLoadedApp app = processApp.other(packageName);
 		if (app == null)
 			throw new PackageManager.NameNotFoundException("Application package " + packageName + " not found");
-		ClassLoader loader = (flags & CONTEXT_INCLUDE_CODE) != 0 ? app.class_loader : null;
+		ClassLoader loader = (flags & CONTEXT_INCLUDE_CODE) != 0 ? app.classLoader() : null;
 		if (app == ATLLoadedApp.getSystemApplication())
 			return new ContextImpl(Resources.getSystem(), app, processApp, loader, flags, false,
 			                       Resources.selectDefaultTheme(0, Build.VERSION.SDK_INT), null);
@@ -317,7 +316,7 @@ public final class ContextImpl extends Context {
 
 	private ATLLoadedApp serviceTarget(Intent intent) {
 		String pkg = targetPackage(intent);
-		return pkg == null ? loadedApp : ATLLoadedAppManager.getAppFromPackageName(pkg);
+		return pkg == null ? loadedApp : processApp.other(pkg);
 	}
 
 	private static String targetPackage(Intent intent) {

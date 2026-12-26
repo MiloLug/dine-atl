@@ -26,6 +26,7 @@ import android.os.Looper;
 import android.os.Message;
 import android.util.Log;
 
+import java.lang.ref.PerApp;
 import java.lang.ref.WeakReference;
 
 /**
@@ -43,7 +44,42 @@ public abstract class AsyncQueryHandler extends Handler {
 
     /* package */ final WeakReference<ContentResolver> mResolver;
 
-    private static Looper sLooper = null;
+    private static final PerApp<Worker> WORKER = new PerApp<Worker>() {
+        @Override
+        protected Worker make() {
+            return new Worker();
+        }
+
+        @Override
+        protected void close(Worker worker) {
+            worker.close();
+        }
+    };
+
+    /** The thread of one app's queries, started at the first use. */
+    private static final class Worker {
+        private Looper mLooper;
+        private boolean mClosed;
+
+        synchronized Looper looper() {
+            if (mLooper == null && !mClosed) {
+                HandlerThread thread = new HandlerThread("AsyncQueryWorker");
+                thread.start();
+                mLooper = thread.getLooper(); // null when the app's end stopped the thread
+            }
+            if (mLooper == null) {
+                throw new IllegalStateException("the app has ended");
+            }
+            return mLooper;
+        }
+
+        synchronized void close() {
+            mClosed = true;
+            if (mLooper != null) {
+                mLooper.quit();
+            }
+        }
+    }
 
     private Handler mWorkerThreadHandler;
 
@@ -126,15 +162,7 @@ public abstract class AsyncQueryHandler extends Handler {
     public AsyncQueryHandler(ContentResolver cr) {
         super();
         mResolver = new WeakReference<ContentResolver>(cr);
-        synchronized (AsyncQueryHandler.class) {
-            if (sLooper == null) {
-                HandlerThread thread = new HandlerThread("AsyncQueryWorker");
-                thread.start();
-
-                sLooper = thread.getLooper();
-            }
-        }
-        mWorkerThreadHandler = createHandler(sLooper);
+        mWorkerThreadHandler = createHandler(WORKER.get().looper());
     }
 
     protected Handler createHandler(Looper looper) {

@@ -5,13 +5,15 @@ the other, and the process ends with the first status that isn't 0."""
 from pathlib import Path
 
 from scenario import (Apk, Scenario, Start, absent, activate, answer, appearance, back, check, declined, dump, ends,
-                      gone, logged, minimize, on, only, restore, shows, source, start, tap, wait)
+                      gone, logged, minimize, night, on, only, restore, shows, source, start, tap, wait)
 
 DIALOG, WIDGETS = source("dialog"), source("widgets")
 LATE = Start(DIALOG, "dev/dine/dialog/LateActivity")   # its alert's "No" keeps it open, Back ends the app
 TEXT = Start(WIDGETS, "dev/dine/widgets/TextActivity")
 LATE_SHOWN = 'dialog: (show title=|presented )"Late test"'
 BOTH = ("headless-one", "ios")
+OWNER = Start(source("code"), "dev/dine/code/MainActivity")
+USER = Start(source("codeuser"), "dev/dine/codeuser/MainActivity")   # loads the owner's code
 SECOND = "^atl app start$"   # artbridge's, for an app after the first
 
 
@@ -54,6 +56,23 @@ def fill_in_dump(there: bool):
     return dump(check=fn)
 
 
+def stub_classes(ctx) -> str | None:
+    """gstub.jar's code too is each app's own."""
+    of = {who: {m.string for m in ctx.matches(f"^{who}: stub class ")} for who in ("owner", "user")}
+    classes = [next(iter(lines)).split()[-1] for lines in of.values() if len(lines) == 1]
+    return None if len(set(classes)) == 2 else f"stub classes: {of}"
+
+
+def code_shared() -> list:
+    """Both have the code: each its own statics, class lock, constructors and query thread."""
+    return [wait("^owner: view own, transition own, application made$", "^owner: query done$", "^user: ready$"),
+            logged("^owner: query on its thread$"),
+            on(1, tap("keep")), wait("^owner: counted to 3, keeps the lock$"),
+            on(2, tap("use")), wait("^user: counted to 1$", "^user: query done$"),
+            logged("^user: view own, transition own, application none$", "^user: query on its thread$"),
+            check(stub_classes)]
+
+
 def still_filled(app: int) -> list:
     """The widgets app goes on: it answers with the text only it was given."""
     return [only("ios", on(app, shows("show"))), on(app, tap("show")), wait('^text show "filled" ')]
@@ -93,6 +112,19 @@ SCENARIOS = [
         on(2, ends(0)),
         *late_ends(1, ("headless-one",)),
         ends(0),
+    ]),
+    Scenario("code-owner-ends", (OWNER, USER), targets=("headless-one",), steps=[
+        *code_shared(),
+        on(1, back()), on(1, ends(0)),
+        on(2, night(True)),
+        on(2, tap("use")), wait("^user: counted to 2$", "^late class of ATLClassLoader$",
+                                "^user: night true, for a new context true$"),
+    ]),
+    Scenario("code-user-ends", (OWNER, USER), targets=("headless-one",), steps=[
+        *code_shared(),
+        on(2, back()), on(2, ends(0)),
+        on(1, tap("look")), wait("^owner: view own, transition own, application made$", "^late class of ATLClassLoader$",
+                                 "^owner: query done$"),
     ]),
     # an APK that can't be loaded: its app alone ends, with 1
     Scenario("unreadable", (Start(Apk("not-an-apk", file=Path(__file__)), "none/None"), LATE), targets=("headless-one",),

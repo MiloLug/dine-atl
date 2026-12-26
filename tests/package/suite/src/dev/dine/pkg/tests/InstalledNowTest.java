@@ -4,7 +4,6 @@ package dev.dine.pkg.tests;
 import android.Manifest;
 import android.atl.ATLInstaller;
 import android.atl.ATLLoadedApp;
-import android.atl.ATLLoadedAppManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -16,7 +15,7 @@ import android.net.Uri;
 import java.io.IOException;
 import java.lang.reflect.Field;
 
-/** What PackageManager says of a package that this process loaded before it was updated or uninstalled. */
+/** What PackageManager says of a package that this app loaded before it was updated or uninstalled. */
 public class InstalledNowTest extends android.test.InstrumentationTestCase {
 	private static final String SHOWN = "dev.dine.pkg.shown";
 
@@ -30,7 +29,10 @@ public class InstalledNowTest extends android.test.InstrumentationTestCase {
 		pm = context.getPackageManager();
 		install("shown");
 		assertEquals(10, pm.getApplicationIcon(SHOWN).getIntrinsicWidth());
-		assertNotNull("not loaded", ATLLoadedAppManager.peekAppFromPackageName(SHOWN));
+	}
+
+	private static ATLLoadedApp loaded(String pkg) {
+		return ATLLoadedApp.ofCurrentThreadOrThrow().other(pkg);
 	}
 
 	@Override
@@ -59,7 +61,8 @@ public class InstalledNowTest extends android.test.InstrumentationTestCase {
 		assertEquals(expected.sourceDir, next.activityInfo.applicationInfo.sourceDir);
 		assertEquals(PackageManager.PERMISSION_GRANTED, pm.checkPermission(Manifest.permission.INTERNET, SHOWN));
 		// not the loaded version's; both versions have the same values
-		assertNotSame(ATLLoadedAppManager.peekAppFromPackageName(SHOWN).default_resources, pm.getResourcesForApplication(SHOWN));
+		assertFalse(expected.sourceDir.equals(loaded(SHOWN).pkg.applicationInfo.sourceDir));
+		assertNotSame(loaded(SHOWN).default_resources, pm.getResourcesForApplication(SHOWN));
 		assertEquals(20, pm.getApplicationIcon(SHOWN).getIntrinsicWidth());
 		assertEquals(20, pm.getActivityIcon(new ComponentName(SHOWN, SHOWN + ".Next")).getIntrinsicWidth());
 	}
@@ -93,7 +96,7 @@ public class InstalledNowTest extends android.test.InstrumentationTestCase {
 		// getApplicationContext() answers null for a package that isn't running, made or not
 		Field application = ATLLoadedApp.class.getDeclaredField("application");
 		application.setAccessible(true);
-		assertNull(application.get(ATLLoadedAppManager.peekAppFromPackageName("dev.dine.pkg.spoofdeny")));
+		assertNull(application.get(other.get_atl_loaded_app()));
 	}
 
 	public void testAManifestWithNothingToRunIsRefused() {

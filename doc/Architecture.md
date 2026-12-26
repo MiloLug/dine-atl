@@ -66,6 +66,9 @@ Every host goes through the same steps, which are in `src/shared/startup.c`:
    activity, or the instrumentation.
 
 State of an app belongs to its `ATLLoadedApp`, never to a static field, since in the one-process mode the VM runs several apps.
+Another package whose code or resources the app uses (`createPackageContext`, a service of that package) gets an
+`ATLLoadedApp` of its own in each app that uses it (`ATLLoadedApp.other`), as each Android process has its own `LoadedApk`:
+its classes, statics and `Application` are not those of the package's own run.
 Every thread an app starts is in the app's thread group, and ART hands C the app of the calling thread
 (`atl_app_current`).
 

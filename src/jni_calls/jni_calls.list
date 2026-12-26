@@ -76,7 +76,7 @@ android.atl.ATLLoadedApp
   field native_app
   field open_menu
 android.atl.ATLLoadedAppManager
-  loaded
+  records
 android.atl.ATLPermissions
   accessDone
 android.atl.ATLPush

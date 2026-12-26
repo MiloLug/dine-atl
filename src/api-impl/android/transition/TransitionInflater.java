@@ -21,7 +21,6 @@ package android.transition;
 import android.content.Context;
 import android.content.res.TypedArray;
 import android.content.res.XmlResourceParser;
-import android.util.ArrayMap;
 import android.util.AttributeSet;
 import android.util.Xml;
 import android.view.InflateException;
@@ -36,6 +35,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 /**
  * This class inflates scenes and transitions from resource files.
@@ -49,8 +49,6 @@ public class TransitionInflater {
 
     private static final Class<?>[] sConstructorSignature = new Class[] {
             Context.class, AttributeSet.class};
-    private final static ArrayMap<String, Constructor> sConstructors =
-            new ArrayMap<String, Constructor>();
 
     /** Tags that Android knows and that have no class here. They load as no transition. */
     private static final List<String> NO_CLASS = Arrays.asList("explode", "changeImageTransform",
@@ -165,19 +163,16 @@ public class TransitionInflater {
         }
 
         try {
-            synchronized (sConstructors) {
-                Constructor constructor = sConstructors.get(className);
-                if (constructor == null) {
-                    Class c = mContext.getClassLoader().loadClass(className)
-                            .asSubclass(expectedType);
-                    if (c != null) {
-                        constructor = c.getConstructor(sConstructorSignature);
-                        constructor.setAccessible(true);
-                        sConstructors.put(className, constructor);
-                    }
-                }
-                return constructor.newInstance(mContext, attrs);
+            Map<String, Constructor> constructors =
+                    mContext.get_atl_loaded_app().transition_constructors;
+            Constructor constructor = constructors.get(className);
+            if (constructor == null) {
+                Class c = mContext.getClassLoader().loadClass(className).asSubclass(expectedType);
+                constructor = c.getConstructor(sConstructorSignature);
+                constructor.setAccessible(true);
+                constructors.put(className, constructor);
             }
+            return constructor.newInstance(mContext, attrs);
         } catch (InstantiationException e) {
             throw new InflateException("Could not instantiate " + expectedType + " class " +
                     className, e);

@@ -37,8 +37,8 @@ JUDGED = {
     # strings split, encoded or parsed: only charsets of the VM's own, no charset provider is asked
     "android.atl.ATLMediaCodec", "android.atl.ATLPaths", "android.os.Build", "android.os.storage.StorageManager",
     "android.security.keystore.KeyGenParameterSpec",
-    # a class loader and a parser of shared classes, by their names
-    "android.atl.ATLGStub$Loader", "android.util.Xml$XmlSerializerFactory",
+    # a parser of shared classes, by its name
+    "android.util.Xml$XmlSerializerFactory",
     # a time zone of its own, never the default one
     "android.hardware.GeomagneticField",
     # locales by their tags

@@ -95,7 +95,7 @@ public class Instrumentation {
     private static void addPackage(ATLLoadedApp app, String packageName) throws Exception {
         ApplicationInfo info = app.getPackageManager().getApplicationInfo(packageName, 0);
         String classPath = ATLLoadedApp.classPath(info);
-        ((BaseDexClassLoader) app.class_loader).addDexPath(classPath);
+        ((BaseDexClassLoader) app.classLoader()).addDexPath(classPath);
         for (String apk : classPath.split(File.pathSeparator)) {
             app.default_resources.getAssets().addAssetPath(apk);
         }

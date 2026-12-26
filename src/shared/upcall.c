@@ -67,8 +67,8 @@ void atl_upcall_display_changed(const struct ui_display *display)
 	JNIEnv *env = get_jni_env();
 	(*env)->PushLocalFrame(env, 16); // backends call it from the base JNI frame
 	atl_display_apply(env, NULL, display);
-	// and each app's copy
-	jobjectArray apps = jc_ATLLoadedAppManager_loaded(env);
+	// and each record's copy
+	jobjectArray apps = jc_ATLLoadedAppManager_records(env);
 	exit_on_exception(env);
 	jobject system = jc_ATLLoadedApp_getSystemApplication(env);
 	exit_on_exception(env);

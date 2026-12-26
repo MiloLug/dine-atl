@@ -33,7 +33,6 @@ import android.app.ActivityManager;
 import android.app.admin.DevicePolicyManager;
 import android.atl.ATLInstaller;
 import android.atl.ATLLoadedApp;
-import android.atl.ATLLoadedAppManager;
 import android.atl.ATLPermissions;
 import android.atl.ATLPush;
 import android.atl.ATLRegistry;
@@ -5188,15 +5187,21 @@ public class PackageManager {
         final PackageParser.Package pkg = installed(app.packageName);
         final String path = app.publicSourceDir != null || pkg == null
                 ? app.publicSourceDir : pkg.applicationInfo.publicSourceDir;
-        if (pkg != null && Objects.equals(path, pkg.applicationInfo.publicSourceDir)) {
-            final ATLLoadedApp loaded = ATLLoadedAppManager.getAppFromPackageName(app.packageName);
+        if (pkg != null && path == null) {
+            return Resources.getSystem(); // the system application
+        }
+        final ATLLoadedApp run = run();
+        if (run != null && pkg != null
+                && Objects.equals(path, pkg.applicationInfo.publicSourceDir)) {
+            final ATLLoadedApp loaded = run.other(app.packageName);
             if (loaded != null
                     && Objects.equals(path, loaded.pkg.applicationInfo.publicSourceDir)) {
                 return loaded.default_resources;
             }
         }
         // An APK that is not installed, whose reader set the paths in the ApplicationInfo that
-        // getPackageArchiveInfo gives, or an update of a package that is loaded in its old version.
+        // getPackageArchiveInfo gives, an update of a package that is loaded in its old version, or
+        // any package on a thread of no app.
         if (path != null && new File(path).isFile()) {
             final StringBuilder paths = new StringBuilder(path);
             if (app.splitPublicSourceDirs != null) {
@@ -5785,6 +5790,12 @@ public class PackageManager {
     public boolean hasSigningCertificate(
             int uid, @NonNull byte[] certificate, @CertificateInputType int type) {
         return hasCertificate(signatures(uid), certificate, type);
+    }
+
+    /** The run that asks; the system application's manager serves all of them. Null on a thread of none. */
+    private ATLLoadedApp run() {
+        return mApp != null && mApp != ATLLoadedApp.getSystemApplication()
+                ? mApp.process : ATLLoadedApp.ofCurrentThread();
     }
 
     private static boolean isSystem(String packageName) {

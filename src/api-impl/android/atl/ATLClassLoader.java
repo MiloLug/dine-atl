@@ -4,12 +4,13 @@ package android.atl;
 import dalvik.system.PathClassLoader;
 import java.lang.ref.CleanupDomain;
 
-/** An app's class loader: its classes' objects are finalized and cleaned on the app's cleanup thread. */
+/** A package's code in one run of an app: its classes' objects are finalized and cleaned on the run's cleanup thread. */
 final class ATLClassLoader extends PathClassLoader implements CleanupDomain.Owner {
-	volatile CleanupDomain domain; // the app's from its start (ATLLoadedApp.start); null while the package is only loaded
+	private final CleanupDomain domain;
 
-	ATLClassLoader(String dexPath, String librarySearchPath, ClassLoader parent) {
-		super(dexPath, librarySearchPath, parent);
+	ATLClassLoader(String dexPath, String librarySearchPath, CleanupDomain domain) {
+		super(dexPath, librarySearchPath, ATLClassLoader.class.getClassLoader());
+		this.domain = domain;
 	}
 
 	@Override

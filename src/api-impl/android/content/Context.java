@@ -282,8 +282,7 @@ public abstract class Context {
 	}
 
 	public Context getApplicationContext() {
-		ATLLoadedApp app = get_atl_loaded_app();
-		return app.started ? app.getApplication() : null;
+		return get_atl_loaded_app().applicationContext();
 	}
 
 	public void registerComponentCallbacks(ComponentCallbacks callback) {

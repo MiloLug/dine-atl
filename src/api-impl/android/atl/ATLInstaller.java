@@ -485,7 +485,7 @@ public final class ATLInstaller {
 				name = result.packageName;
 			}
 		}
-		ATLLoadedApp app = ATLLoadedAppManager.getAppFromPackageName(name);
+		ATLLoadedApp app = ATLLoadedAppManager.prepare(name);
 		if (app == null)
 			throw new IOException("can't load " + name);
 		synchronized (app) {

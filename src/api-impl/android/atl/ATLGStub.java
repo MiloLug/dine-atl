@@ -5,7 +5,6 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageParser;
 import android.os.Build;
 import android.os.Bundle;
-import dalvik.system.PathClassLoader;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -24,12 +23,8 @@ final class ATLGStub {
 
 	private ATLGStub() {}
 
-	private static final class Loader {
-		static final ClassLoader SHARED = new PathClassLoader(ATLPaths.gstub_jar.getPath(), ATLGStub.class.getClassLoader());
-	}
-
-	static ClassLoader classLoader() {
-		return Loader.SHARED;
+	static boolean isStandIn(ApplicationInfo info) {
+		return ATLPaths.gstub_jar.getPath().equals(info.sourceDir);
 	}
 
 	/** As PackageParser would give it, without paths and uid. */
