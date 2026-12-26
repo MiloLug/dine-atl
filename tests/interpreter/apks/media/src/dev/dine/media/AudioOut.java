@@ -21,6 +21,7 @@ class AudioOut {
 	private final AudioManager audio;
 	private final Handler handler;
 	private final Runnable next;
+	private static AudioTrack marked; // until its marker: a playing track is held by nothing else
 
 	AudioOut(AudioManager audio, Handler handler, Runnable next) {
 		this.audio = audio;
@@ -140,6 +141,7 @@ class AudioOut {
 				MainActivity.log("out marker head-reached " + (t.getPlaybackHeadPosition() >= 4800) + " after "
 				                 + (SystemClock.uptimeMillis() - start) + " ms on-main " + (Looper.myLooper() == Looper.getMainLooper()));
 				t.release();
+				marked = null;
 				// last: it changes the device's passes, which the marker's time shouldn't see
 				new Thread(() -> {
 					bigPasses();
@@ -150,6 +152,7 @@ class AudioOut {
 			@Override
 			public void onPeriodicNotification(AudioTrack t) {}
 		});
+		marked = track;
 		track.play();
 	}
 }
