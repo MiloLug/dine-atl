@@ -135,6 +135,13 @@ static bool failed(JNIEnv *env)
 	return true;
 }
 
+/* Their initializers may call code an app has put into shared state (the default TimeZone, the security
+ * providers). Between several apps they run before the first one, so that no app's code runs in them. */
+static const char *const initialized_early[] = {
+	"android.media.ExifInterface",
+	"android.security.keystore.AndroidKeyStoreKeyGeneratorSpi",
+};
+
 /* The order counts. DisplayMetrics reads the density once, at its initialization. Context and Uri are
  * initialized before a second thread runs Java: Uri's initializer needs a subclass, whose own needs
  * Uri, so two threads that begin at either end would wait for each other. */
@@ -151,7 +158,6 @@ int atl_vm_init(JNIEnv *env, const struct atl_window_config *window)
 	jc_Runtime_loadLibrary(env, runtime, library, loader);
 	(*env)->DeleteLocalRef(env, library);
 	(*env)->DeleteLocalRef(env, runtime);
-	(*env)->DeleteLocalRef(env, loader);
 	if (failed(env))
 		return -1;
 
@@ -162,6 +168,14 @@ int atl_vm_init(JNIEnv *env, const struct atl_window_config *window)
 	if (failed(env))
 		return -1;
 	(*env)->DeleteLocalRef(env, jc_get_Uri_EMPTY(env));
+	for (size_t i = 0; ATL_ONE_PROCESS && i < sizeof(initialized_early) / sizeof(*initialized_early); i++) {
+		jstring name = utf8_to_jstring(env, initialized_early[i]);
+		(*env)->DeleteLocalRef(env, jc_JavaClass_forName(env, name, JNI_TRUE, loader));
+		(*env)->DeleteLocalRef(env, name);
+		if (failed(env))
+			return -1;
+	}
+	(*env)->DeleteLocalRef(env, loader);
 	return failed(env) ? -1 : 0;
 }
 

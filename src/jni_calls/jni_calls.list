@@ -406,6 +406,7 @@ java.io.FileDescriptor
 java.lang.CharSequence
   toString
 java.lang.Class as JavaClass
+  forName(String, boolean, ClassLoader)
   getName
   getClassLoader()
 java.lang.Object
