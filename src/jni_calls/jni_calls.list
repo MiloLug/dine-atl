@@ -57,6 +57,7 @@ android.atl.ATLInstaller
 android.atl.ATLKeystore$Entry
   new
 android.atl.ATLLoadedApp
+  packageName
   classPath()
   dataDir
   getApplication

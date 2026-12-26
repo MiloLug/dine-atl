@@ -9,10 +9,10 @@ the D-Bus config of rows that need a bus of their own. `desktop/fake_notificatio
 compiles, is the notification server of `settings:notifications`: no row may post to the user's desktop.
 
 ```sh
-tools/dine test interpreter [--gtk | --ios] [-f REGEX] [--update-expectations] [--update-goldens]
+tools/dine test interpreter [--gtk | --one-process | --ios] [-f REGEX] [--update-expectations] [--update-goldens]
 ```
 
-`--gtk` runs the gtk target on a hidden display. `--ios` runs the ios rows in Dine on the phone: a
+`--gtk` runs the gtk target on a hidden display. `--one-process` runs the headless-one target. `--ios` runs the ios rows in Dine on the phone: a
 dev build installed by `tools/dine ios run`, and the debug server, which the runner starts when none
 runs. `-f` filters on row names. `--update-goldens` writes each golden a scenario compares against from
 this run's dump; review the diff before committing it.
@@ -22,10 +22,13 @@ this run's dump; review the diff before committing it.
 | Target | Build | Expectations | Verbs |
 |---|---|---|---|
 | headless | `out/linux/build/dine-atl-headless`, driven through the cli host's `-c` (`tools/py/dine/headless.py`, which `tools/dine dbg --target headless` shares) | `linux-x86_64-headless` | `back`, `minimize`, `restore`, `insets`, `size`, `night`, `tap`, `touch`, `key`, `text`, `answer`, `dump` |
+| headless-one | `out/linux/build/dine-atl-headless-one`, the same host built for several apps in one process; the same `-c`, where `@<n> <verb>` names the app | `linux-x86_64-headless-one` | as headless |
 | gtk | `out/linux/build/dine-atl`, driven through its debug agent's socket (`src/backends/ui/gtk/agent.c`, `tools/py/dine/gtkdrive.py`), one row at a time | `linux-x86_64-gtk` | `back`, `touch`, `activate`, `insert`, `gdkkey`, `state`, `settle`, `ls`, `dump` |
 | ios | Dine's dev build on the phone, a fresh Dine per row (one VM per process): the APK starts through Dine's dev control (`apps/Dine/Sources/Dine/Dev/DevControl.swift`, `tools/py/dine/iosdrive.py`), input goes through uidrive's agent, output is the debug server's syslog capture | `ios-arm64-uikit` | `back`, `minimize`, `restore`, `start`, `away`, `activate`, `declined`, `insert`, `tap`, `drag`, `press`, `appearance`, `ls`, `dump` |
 
-A scenario lists its targets (default `headless`); a step whose verb its target lacks fails the row
+A scenario lists its targets (default `headless`). One that lists `headless` runs on headless-one too, where its
+`only("headless", …)` items hold as well; `one_process=False` keeps out a row that is about the per-process mode, with
+the reason beside it. A step whose verb its target lacks fails the row
 before ATL starts, `only`'s targets and the closing `dump` included, as does a `Start` with `dpi` or
 `back` on gtk, whose command line has neither. A scenario about the host's
 exact values (insets in dp, sizes, `-b`, 480 dpi) names one target. A scenario whose subject is the
@@ -36,8 +39,10 @@ step that holds on those targets alone. On gtk, scripted dialog answers come fro
 On ios:
 - `start` and the system verbs run Dine's own paths: the atl tiles' start, the gestures' Back and
   Home, the apps list's return (`restore()` opens the list and takes its "back to app"). A control
-  start gets a fresh `DINE_PREFIX` per launch. `restore(apk)` brings a running APK back through its
-  start, as its tile does, and `start(apk, activity, title)` starts a second app beside the first.
+  start gets a fresh `DINE_PREFIX` per launch. `on(n, restore())` brings app n back through its
+  tile's start, and `start(apk, activity, title)` starts the next app amid the steps.
+- What a person can't do on Dine's screen fails: Back, minimize and input for an app that isn't in front, and a
+  start or restore while another app is. `on(n, dump())` and the log steps reach an app in the back too.
 - A reply means the verb was asked for: a step after a system verb waits for what it did (`nav:
   container dismissed home` and `- onStop - yay!` after a minimize).
 - `activate`, `declined`, `insert`, `shows`, `gone` and `field` pick the element with exactly that
@@ -48,7 +53,7 @@ On ios:
   `expect` and the classes take relayed lines only, and Swift and artbridge lines go through
   `wait(...)`, which takes its patterns in any order.
 - An app's end is artbridge's `atl (app )?main returned N`; the row's output ends at the next `nav:
-  container dismissed exit`, or 2 s after it. A Dine whose process is gone at the end fails the
+  container dismissed exit`, or 2 s after it. `nav: app ended <name> <status>` says which app it was. A Dine whose process is gone at the end fails the
   row. Other subsystems' lines of Dine's process (UIKit's, uidrive's) count for the faults alone.
 - A row has 120 s, a wanted line 60 s. A launch that fails twice, or an agent request usbmux
   doesn't deliver twice, stops the run with nothing graded (exit 2).
@@ -71,6 +76,11 @@ SCENARIOS = [
 ```
 
 - A row is `<module>:<scenario>` (`nav:main`), one ATL process with its own `DINE_PREFIX`.
+- A tuple of `Start`s runs an app each in that process (headless-one and ios). `on(n, step)` sends a command, a poll or
+  a dump to app n, from 1 in the order of the starts; a step without it goes to app 1. `on(n, ends(status))` is app
+  n's end while the others go on. The process's options (`env`, `dpi`, `back`, `vm_args`, `wrap`) go into the
+  first `Start`. On headless-one all apps are in front at once. On ios each app but the last is
+  sent Home, once it resumed, before the next one starts, so the last is in front when the steps begin.
 - `Start(apk, activity, dpi=None, back=False, env={}, vm_args=(), jit=False, wrap=())`: `back` is `-b`
   (minimize before the start), `vm_args` go to ART as `-X` options, `jit` leaves out the
   `-X -Xint` every other row starts with, `wrap` comes before ATL's argv
@@ -78,7 +88,7 @@ SCENARIOS = [
 - `lines` are the line classes `expect` and `seek` see: a prefix, a compiled regex searched in the
   line, or `tag(name)`, the app's log lines with that log tag; `viewtree: end` is always one of them. A line's log prefix (`I/nav     (1234): `) is
   dropped before it is compared.
-- `Scenario(..., forbid=(), allow=(), serial=False)`: `forbid` adds regexes the whole log must not
+- `Scenario(..., forbid=(), allow=(), serial=False, one_process=True)`: `forbid` adds regexes the whole log must not
   match; `allow` lets through the fault lines the row's checks need (crash's trace and handler);
   a `serial` row runs alone, after the others (timing bounds).
 - A command argument or an expected line may be computed: a callable of the run's `Ctx` (`lines`
@@ -96,7 +106,8 @@ SCENARIOS = [
 | `back()`, `minimize()`, `restore()`, `insets(*dp)`, `size(w, h)`, `night(on)`, `tap(text)`, `answer(label)` | sends the verb |
 | `touch(action, pointer, x, y)`, `key(action, code, meta, unicode)`, `text(op, *args)` | sends the input line; `text commit\|compose` escape a newline and a backslash |
 | `activate(label)`, `insert(hint, text, key)`, `gdkkey(action, keyval, keycode, state)`, `state(label)`, `settle(ms)` | gtk: the agent's verbs (a view's tap, an EditText's focus or a dialog button's activation; text into the field with that hint, `key` pressed after it; a GDK key event; the element's `sensitive` and `focused`; the wait for the last action) |
-| `start(apk, activity, title)`, `restore(apk)`, `away(seconds)`, `declined(label)`, `drag(start, end, ms)`, `press(key)`, `appearance(style)`, `gone(label)` | ios: a second app; a running app brought back; iOS's Settings in front of Dine for that long, then Dine again; an activation the element must decline; a finger's drag; a keyboard key (`uidrive.client.KEYS`); `light`, `dark` or `system`; polls `ls` until the label is off the screen |
+| `on(n, step)` | headless-one, ios: the command, poll, dump or `ends` for app n |
+| `start(apk, activity, title)`, `away(seconds)`, `declined(label)`, `drag(start, end, ms)`, `press(key)`, `appearance(style)`, `gone(label)` | ios: the next app; iOS's Settings in front of Dine for that long, then Dine again; an activation the element must decline; a finger's drag; a keyboard key (`uidrive.client.KEYS`); `light`, `dark` or `system`; polls `ls` until the label is off the screen |
 | `replied(**fields)` | the reply to the last command has these fields |
 | `poll(cmd, ok, timeout, what)`, `shows(label)`, `field(hint, text)` | sends the query until `ok(reply)`, at most `timeout` s; `shows` and `field` poll `ls` for a label or a field's "hint: text" |
 | `expect(*lines)` | the next lines of the classes are exactly these, in this order; an item may be a compiled regex |
@@ -109,10 +120,10 @@ SCENARIOS = [
 | `tree(golden, check, name)` | the same for the next dump without sending one (the first layout's under `ATL_DUMP_VIEWTREE`); lines of the classes inside it are read past |
 | `golden(file, pattern)` | each raw line's first match of `pattern`, over the lines read so far, equals `goldens/<file>`'s lines |
 | `pause(s)` | reads on for `s` seconds; ATL must not end meanwhile |
-| `ends(status)` | ATL ends by itself with this exit status; a line of the classes after the last step fails it; only `logged`, `absent`, `check` and `golden` may follow |
+| `ends(status)` | ATL ends by itself with this exit status, with several apps that of the first one to end with another than 0; a line of the classes after the last step fails it; only `logged`, `absent`, `check` and `golden` may follow |
 
 - A command that must do nothing is checked by the next command's lines coming first.
-- After the last step a scenario without `ends` sends `dump` (gtk's agent prints it once the main
+- After the last step a scenario without `ends` sends `dump`, with several apps one to each that no `on(n, ends())` ended (gtk's agent prints it once the main
   loop has no ready work; on ios Dine's control asks ATL's test hooks for it, and the runner reads
   to artbridge's `artbridge: dump done` behind it): its `viewtree: end` must be the next
   line of the classes, so a checked line after the last expected one fails. ATL must still be

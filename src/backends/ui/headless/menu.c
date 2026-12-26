@@ -27,6 +27,7 @@ void *ui_menu_show(struct ui_window *window, struct ui_view *anchor, const struc
 {
 	struct headless_menu *shown = calloc(1, sizeof(*shown));
 	shown->menu = menu;
+	flockfile(stdout); // whole, beside other apps' main threads
 	printf("menu: show %d\n", n);
 	for (int i = 0; i < n; i++) {
 		const struct ui_menu_item *item = &items[i];
@@ -37,6 +38,7 @@ void *ui_menu_show(struct ui_window *window, struct ui_view *anchor, const struc
 		       item->has_submenu ? " submenu" : "");
 	}
 	fflush(stdout);
+	funlockfile(stdout);
 	int index;
 	if (atl_menu_scripted(items, n, &index))
 		answer(shown, index);

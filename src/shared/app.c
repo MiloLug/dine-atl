@@ -55,6 +55,9 @@ static char *copy_string(JNIEnv *env, jstring string)
 void atl_app_bind(JNIEnv *env, struct atl_app *app, jobject record)
 {
 	app->record = _REF(record);
+	jstring package = jc_ATLLoadedApp_packageName(env, record);
+	exit_on_exception(env);
+	app->package = copy_string(env, package);
 	jstring class_path = jc_ATLLoadedApp_classPath(env, record);
 	exit_on_exception(env);
 	app->apk_class_path = copy_string(env, class_path);

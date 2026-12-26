@@ -101,11 +101,13 @@ void records_test_view_freed(const struct ui_view *view)
 {
 	if (!getenv("ATL_DUMP_VIEWTREE"))
 		return;
+	flockfile(stdout); // whole, beside other apps' main threads
 	printf("viewfreed: %s", view->class_name);
 	if (view->kind == NODE_TEXT)
 		printf(" \"%s\"", view->text);
 	putchar('\n');
 	fflush(stdout);
+	funlockfile(stdout);
 }
 
 void records_test_view_drawn(const struct ui_view *view)

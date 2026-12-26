@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: MIT */
+#define _GNU_SOURCE // pipe2
 #include <errno.h>
+#include <fcntl.h>
 #include <getopt.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -143,8 +145,9 @@ static bool parse_text(struct ui_window *window, const char *line)
 	return false;
 }
 
-static void command(struct atl_app *app, char *line)
+static void command(void *data, char *line)
 {
+	struct atl_app *app = data;
 	struct atl_window_insets insets;
 	float width, height;
 	if (!strcmp(line, "back"))
@@ -172,18 +175,17 @@ static void command(struct atl_app *app, char *line)
 		        line);
 }
 
-// -c: system navigation and input from stdin for the app (data), one command per line; the loop
-// slot has no fd watch. read(2), not getline: stdio holds stdin's lock while it waits, and exit()
-// takes every stream's lock to flush it, so an app exiting between lines would hang (:=bug-tracker::ATL-188=:)
-static void *read_commands(void *data)
+/* Lines of fd, one at a time; the loop slot has no fd watch. read(2), not getline: stdio holds stdin's lock
+ * while it waits, and exit() takes every stream's lock to flush it, so an app exiting between lines
+ * would hang (:=bug-tracker::ATL-188=:) */
+static void read_lines(int fd, void (*take)(void *data, char *line), void *data)
 {
-	struct atl_app *app = data;
 	char *buf = NULL;
 	size_t size = 0, len = 0;
 	for (;;) {
 		if (len + 1 >= size)
 			buf = realloc(buf, size = size ? size * 2 : 1024);
-		ssize_t n = read(STDIN_FILENO, buf + len, size - len - 1);
+		ssize_t n = read(fd, buf + len, size - len - 1);
 		if (n <= 0) {
 			if (n < 0 && errno == EINTR)
 				continue;
@@ -193,7 +195,7 @@ static void *read_commands(void *data)
 		char *start = buf, *end;
 		while ((end = memchr(start, '\n', buf + len - start))) {
 			*end = '\0';
-			command(app, start);
+			take(data, start);
 			start = end + 1;
 		}
 		len -= start - buf;
@@ -201,10 +203,9 @@ static void *read_commands(void *data)
 	}
 	if (len) { // a last line with no newline, as getline returns it
 		buf[len] = '\0';
-		command(app, buf);
+		take(data, buf);
 	}
 	free(buf);
-	return NULL;
 }
 
 static void start_instrumentation(JNIEnv *env, struct atl_app *app, const char *class_name)
@@ -226,10 +227,84 @@ struct cli_app {
 	const char *instrumentation; // NULL: none
 	struct atl_app *app;
 	pthread_t thread;
+	int commands[2]; // one-process -c: a pipe of its lines: an app slow to take one holds up the others only once it is full
+	bool ended;      // under ends_lock
 };
 
 static JavaVM *vm;
 static bool commands;
+static struct cli_app *apps;
+static int n_apps;
+static pthread_mutex_t ends_lock = PTHREAD_MUTEX_INITIALIZER;
+static int exit_status; // of the first app that ended with another than 0; under ends_lock
+
+static void app_started(const struct cli_app *cli)
+{
+	if (!ATL_ONE_PROCESS)
+		return;
+	printf("atl: app %d started: %s\n", (int)(cli - apps) + 1, cli->app->package);
+	fflush(stdout);
+}
+
+// name: its package, or what a start that failed was given
+static void app_ended(struct cli_app *cli, const char *name, int status)
+{
+	pthread_mutex_lock(&ends_lock);
+	cli->ended = true;
+	if (!exit_status)
+		exit_status = status;
+	pthread_mutex_unlock(&ends_lock);
+	if (!ATL_ONE_PROCESS)
+		return;
+	printf("atl: app %d ended: %s %d\n", (int)(cli - apps) + 1, name, status);
+	fflush(stdout);
+}
+
+// "@<n> <command>" for app n, from 1; without "@<n>" for app 1
+static void route(void *data, char *line)
+{
+	int n = 1, skip = 0;
+	const char *rest = line;
+	if (*line == '@') {
+		if (sscanf(line, "@%d %n", &n, &skip) != 1 || !skip || n < 1 || n > n_apps) {
+			fprintf(stderr, "commands: no such app, of %d; not \"%s\"\n", n_apps, line);
+			return;
+		}
+		rest += skip;
+	}
+	struct cli_app *cli = &apps[n - 1];
+	pthread_mutex_lock(&ends_lock);
+	bool ended = cli->ended;
+	pthread_mutex_unlock(&ends_lock);
+	if (ended)
+		fprintf(stderr, "commands: app %d has ended; not \"%s\"\n", n, line);
+	else
+		dprintf(cli->commands[1], "%s\n", rest);
+}
+
+static void *read_stdin(void *data)
+{
+	read_lines(STDIN_FILENO, route, NULL);
+	return NULL;
+}
+
+// -c: system navigation and input for the app (data), one command per line
+static void *read_commands(void *data)
+{
+	struct cli_app *cli = data;
+	read_lines(ATL_ONE_PROCESS ? cli->commands[0] : STDIN_FILENO, command, cli->app);
+	return NULL;
+}
+
+static void start_reader(void *(*reader)(void *data), void *data)
+{
+	pthread_t thread;
+	if (pthread_create(&thread, NULL, reader, data)) {
+		fprintf(stderr, "error: can't start a thread for commands\n");
+		exit(1);
+	}
+	pthread_detach(thread);
+}
 
 static void *run_app(void *data)
 {
@@ -241,12 +316,10 @@ static void *run_app(void *data)
 		fprintf(stderr, "error: can't attach the thread of %s\n", cli->apks ? cli->apks[0] : "the app");
 		exit(1);
 	}
+	app_started(cli);
 	atl_app_create(env, app, ui_window_new(app, NULL));
-	if (commands) {
-		pthread_t reader;
-		pthread_create(&reader, NULL, read_commands, app);
-		pthread_detach(reader);
-	}
+	if (commands)
+		start_reader(read_commands, cli);
 	if (cli->instrumentation) {
 		start_instrumentation(env, app, cli->instrumentation);
 	} else {
@@ -257,6 +330,7 @@ static void *run_app(void *data)
 	loop_main_run(app->loop);
 	// ART aborts the process when a thread it knows exits attached
 	(*vm)->DetachCurrentThread(vm);
+	app_ended(cli, app->package, 0);
 	return NULL;
 }
 
@@ -277,8 +351,7 @@ int main(int argc, char **argv)
 	bool allow_fake_signature = false;
 	const char *uninstall = NULL;
 	const char *package = NULL;
-	struct cli_app *apps = calloc(argc, sizeof(*apps));
-	int n_apps = 0;
+	apps = calloc(argc, sizeof(*apps));
 	bool usage = false;
 	static const struct option long_options[] = {
 		{"instrument", required_argument, NULL, 'I'},
@@ -350,8 +423,7 @@ int main(int argc, char **argv)
 	else
 		usage |= apkless;
 	usage |= (n_apps > 0 && !package) + (package != NULL) + (uninstall != NULL) != 1 || (install && !n_apps) ||
-	         (!app && (commands || openers || home_first)) || (install && n_apps > 1) || (allow_fake_signature && !install) ||
-	         (commands && n_apps > 1);
+	         (!app && (commands || openers || home_first)) || (install && n_apps > 1) || (allow_fake_signature && !install);
 	if (usage) {
 		fprintf(stderr, USAGE, argv[0], argv[0], argv[0], argv[0]);
 		return 1;
@@ -380,24 +452,32 @@ int main(int argc, char **argv)
 		if (home_first)
 			atl_nav_home(apps[i].app);
 		if (atl_app_prepare(env, apps[i].app, apps[i].apks, apps[i].napks, package) < 0)
-			atl_exit(env, 1);
+			app_ended(&apps[i], package ?: apps[i].apks[0], 1);
+		else if (ATL_ONE_PROCESS && commands && pipe2(apps[i].commands, O_CLOEXEC))
+			abort();
 	}
-	if (!ATL_ONE_PROCESS)
+	if (ATL_ONE_PROCESS && commands)
+		start_reader(read_stdin, NULL);
+	if (!ATL_ONE_PROCESS && !apps[0].ended)
 		atl_app_take_attaches(env, apps[0].app);
 
 	pthread_attr_t attr;
 	pthread_attr_init(&attr);
 	pthread_attr_setstacksize(&attr, APP_THREAD_STACK);
 	for (int i = 0; i < n_apps; i++) {
+		if (apps[i].ended)
+			continue;
 		if (pthread_create(&apps[i].thread, &attr, run_app, &apps[i])) {
 			fprintf(stderr, "error: can't start an app's thread\n");
 			atl_exit(env, 1);
 		}
 	}
 	pthread_attr_destroy(&attr);
-	for (int i = 0; i < n_apps; i++)
-		pthread_join(apps[i].thread, NULL);
+	for (int i = 0; i < n_apps; i++) {
+		if (apps[i].thread)
+			pthread_join(apps[i].thread, NULL);
+	}
 
-	atl_exit(env, 0);
+	atl_exit(env, exit_status);
 	return 0;
 }

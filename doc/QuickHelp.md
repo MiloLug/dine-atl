@@ -179,7 +179,7 @@ DINE_PREFIX=$PWD/out/linux/appdata android-translation-layer third_party/apks/de
 `-l com/example/demo_application/MainActivity`. `--help` lists the other options.
 
 The headless build runs from its build folder. With `-c` it takes commands on stdin; an unknown one, such as
-`help`, prints the list:
+`help`, prints the list. In headless-one `@2 back` goes to the second app of the command line, `back` to the first:
 
 ```sh
 source env.sh

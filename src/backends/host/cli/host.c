@@ -39,12 +39,14 @@ static void print_spans(const struct atl_span *spans, int count)
 
 void host_gesture_exclusion_changed(struct atl_app *app, const struct atl_gesture_exclusion *exclusion)
 {
+	flockfile(stdout); // whole, beside other apps' main threads
 	printf("host: exclusion left ");
 	print_spans(exclusion->left, exclusion->left_count);
 	printf(" right ");
 	print_spans(exclusion->right, exclusion->right_count);
 	printf("\n");
 	fflush(stdout);
+	funlockfile(stdout);
 }
 
 // its thread returns from loop_main_run; the process ends after the last app (main.c)

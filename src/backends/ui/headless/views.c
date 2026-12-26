@@ -62,6 +62,7 @@ void records_view_freed(struct ui_view *view)
 void records_frame_changed(struct ui_window *window)
 {
 	const struct ui_frame *frame = &window->frame;
+	flockfile(stdout); // whole, beside other apps' main threads
 	if (frame->has_color)
 		printf("window: frame #%08x%s", frame->color, frame->light ? " light" : "");
 	else
@@ -69,6 +70,7 @@ void records_frame_changed(struct ui_window *window)
 	printf("%s%s%s%s\n", frame->fullscreen ? " fullscreen" : "", frame->cover_top ? " cover-top" : "",
 	       frame->hide_navigation ? " hide-navigation" : "", frame->immersive ? " immersive" : "");
 	fflush(stdout);
+	funlockfile(stdout);
 }
 
 // a paragraph's width and line count, broken as a Layout breaks it

@@ -317,6 +317,10 @@ public final class ATLLoadedApp {
 		return classPath(pkg.applicationInfo);
 	}
 
+	public String packageName() {
+		return pkg.packageName;
+	}
+
 	public String dataDir() {
 		return pkg.applicationInfo.dataDir;
 	}

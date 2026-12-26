@@ -39,6 +39,7 @@ struct atl_app {
 	struct ui_window *window;
 	void *ui; // the ui backend's state for the app, or NULL
 	struct speech_app *speech; // speech_service.c's, NULL until the app speaks or ends
+	char *package;        // NULL until atl_app_bind
 	char *apk_class_path; // its APKs, the base first
 	char *data_dir;
 	const struct atl_embedded_listener *listener; // the embedded host's, or NULL

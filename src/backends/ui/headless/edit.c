@@ -32,6 +32,7 @@ static __thread struct held_report *held;
 // a newline as \n, to keep one line
 static void print_state(const struct ui_view *view)
 {
+	flockfile(stdout); // whole, beside other apps' main threads
 	printf("edit: \"");
 	for (const char *c = view->text; *c; c++) {
 		if (*c == '\n')
@@ -41,6 +42,7 @@ static void print_state(const struct ui_view *view)
 	}
 	printf("\" %d,%d\n", view->sel_start, view->sel_end);
 	fflush(stdout);
+	funlockfile(stdout);
 }
 
 // the names follow the enums in ui.h

@@ -1,3 +1,5 @@
+apps:first-ends
+apps:second-ends
 apps:two-apps
 config:appearance
 controls:main-ios

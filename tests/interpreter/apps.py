@@ -1,10 +1,17 @@
 # SPDX-License-Identifier: MIT
-"""Two apps in Dine's one VM: each gets its own answers, a night change reaches both, one's end leaves the other."""
+"""Two apps in one VM: each gets its own commands and answers, a night change reaches both, one's end leaves
+the other, and the process ends with the first status that isn't 0."""
 
-from scenario import (Scenario, Start, absent, activate, appearance, back, check, declined, gone, minimize, restore,
-                      shows, source, start, wait)
+from pathlib import Path
+
+from scenario import (Apk, Scenario, Start, absent, activate, answer, appearance, back, check, declined, dump, ends,
+                      gone, logged, minimize, on, only, restore, shows, source, start, tap, wait)
 
 DIALOG, WIDGETS = source("dialog"), source("widgets")
+LATE = Start(DIALOG, "dev/dine/dialog/LateActivity")   # its alert's "No" keeps it open, Back ends the app
+TEXT = Start(WIDGETS, "dev/dine/widgets/TextActivity")
+LATE_SHOWN = 'dialog: (show title=|presented )"Late test"'
+BOTH = ("headless-one", "ios")
 SECOND = "^atl app start$"   # artbridge's, for an app after the first
 
 
@@ -18,7 +25,85 @@ def once(*patterns: str):
     return check(fn)
 
 
+def home(app: int) -> list:
+    return [on(app, minimize()), only("headless-one", wait("- onStop - yay!")),
+            only("ios", wait("nav: container dismissed home", "- onStop - yay!"))]
+
+
+def late_ends(app: int, targets: tuple[str, ...] = BOTH) -> list:
+    """The dialog app takes a click of its own, then Back ends it."""
+    # dump waits for due messages: the alert's onShow gives "No" its listener
+    clicks = {"headless-one": [on(app, dump()), on(app, answer("No")), wait("late no kept")],
+              # UIKit replaces the alert once "Later" is hidden
+              "ios": [on(app, shows("No")), on(app, activate("No")), wait("late no kept", LATE_SHOWN)]}
+    return [*(only(t, step) for t in targets for step in clicks[t]), on(app, back()), wait("late done"), on(app, ends(0))]
+
+
+def fills(app: int, targets: tuple[str, ...] = BOTH) -> list:
+    # "text after": the app's last line, so none is torn by the other's dump (:=bug-tracker::ATL-191=:)
+    steps = [only("ios", on(app, shows("fill"))), only(targets, on(app, tap("fill"))),
+             only(targets, wait("^text fill$", '^text after "filled"$'))]
+    return steps if "ios" in targets else steps[1:]
+
+
+def fill_in_dump(there: bool):
+    """The dump is of the widgets app (there), or of the other one."""
+    def fn(ctx) -> str | None:
+        found = any(node.text == "fill" for node in ctx.tree.nodes)
+        return None if found == there else f'the dump has {"no" if there else "a"} view "fill"'
+    return dump(check=fn)
+
+
+def still_filled(app: int) -> list:
+    """The widgets app goes on: it answers with the text only it was given."""
+    return [only("ios", on(app, shows("show"))), on(app, tap("show")), wait('^text show "filled" ')]
+
+
 SCENARIOS = [
+    # each click is one the other app has no view for, so a command that went to the wrong one waits forever. On
+    # ios the second app is in front first, and the first made the VM
+    Scenario("first-ends", (LATE, TEXT), targets=BOTH, steps=[
+        only("headless-one", wait(LATE_SHOWN, "^text shown$")),
+        only("ios", wait("^text shown$")),
+        *fills(2),
+        *home(2),
+        on(1, restore()),
+        only("ios", wait(LATE_SHOWN)),
+        on(2, fill_in_dump(True)),   # an app that isn't in front answers too
+        on(1, fill_in_dump(False)),
+        *late_ends(1),
+        on(2, restore()),
+        only("ios", wait("nav: container shown widgets")),
+        wait("^text shown$"),
+        *still_filled(2),
+    ]),
+    Scenario("second-ends", (TEXT, LATE), targets=BOTH, steps=[
+        only("headless-one", wait(LATE_SHOWN, "^text shown$")),
+        *fills(1, ("headless-one",)),
+        only("ios", wait(LATE_SHOWN)),
+        *late_ends(2),
+        on(1, restore()),
+        only("ios", wait("nav: container shown widgets")),
+        *fills(1),
+        *still_filled(1),
+    ]),
+    Scenario("both-end", (LATE, Start(source("process"), "dev/dine/process/MainActivity")),
+             targets=("headless-one",), steps=[
+        wait(LATE_SHOWN),
+        on(2, ends(0)),
+        *late_ends(1, ("headless-one",)),
+        ends(0),
+    ]),
+    # an APK that can't be loaded: its app alone ends, with 1
+    Scenario("unreadable", (Start(Apk("not-an-apk", file=Path(__file__)), "none/None"), LATE), targets=("headless-one",),
+             allow=(r"^\tat android\.atl\.ATLInstaller\.",), steps=[
+        wait(LATE_SHOWN),
+        on(1, ends(1)),
+        logged("Exception: .* is no valid APK", r"^atl: app 1 ended: /.*/apps\.py 1$",
+               r"^atl: app 2 started: dev\.dine\.dialog$"),
+        *late_ends(2, ("headless-one",)),
+        ends(1),
+    ]),
     # forbid: the second's Close reaching the first's alert, which has no click listener left after "No"
     Scenario("two-apps", Start(DIALOG, "dev/dine/dialog/LateActivity"), targets=("ios",),
              forbid=("late onClick",), steps=[
@@ -31,15 +116,15 @@ SCENARIOS = [
         wait("nav: container dismissed home", "- onStop - yay!"),
         start(WIDGETS, "dev/dine/widgets/TextActivity", "text"),
         wait(SECOND, "nav: container shown text", "text shown"),
-        *map(shows, ("name", "fill")),
+        *(on(2, shows(label)) for label in ("name", "fill")),
         absent("runs already"),   # the second is a new app, not the first brought back
-        activate("long alert"),
-        *map(shows, ("Long", "Close")),
-        activate("Close"),
+        on(2, activate("long alert")),
+        *(on(2, shows(label)) for label in ("Long", "Close")),
+        on(2, activate("Close")),
         wait("text long closed"),
-        minimize(),
+        on(2, minimize()),
         wait("nav: container dismissed home", "- onStop - yay!"),
-        restore(DIALOG),
+        on(1, restore()),
         wait("nav: dialog runs already: front", "nav: container shown dialog", 'dialog: presented "Late test"'),
         *map(shows, ("Yes", "No")),
         gone("fill"),
@@ -52,15 +137,16 @@ SCENARIOS = [
         appearance("system"),
         back(),
         wait("late done", "nav: container dismissed exit", "atl main returned 0"),
-        restore(WIDGETS),
+        on(1, ends(0)),
+        on(2, restore()),
         wait("nav: text runs already: front", "nav: container shown text"),
-        *map(shows, ("name", "fill")),
-        activate("show"),
+        *(on(2, shows(label)) for label in ("name", "fill")),
+        on(2, activate("show")),
         wait('text show ""'),
         # the second starts and its alert closes once, and the first ends once: the restores, the declined Yes and
         # the second's Close repeat none of them
         once(SECOND, "text long closed", "late done"),
-        minimize(),
+        on(2, minimize()),
         wait("nav: container dismissed home", "- onStop - yay!"),
     ]),
 ]

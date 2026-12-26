@@ -96,6 +96,7 @@ static const char *const progress_names[] = {"", "spinner", "bar"};
 
 void ui_dialog_show(struct ui_window *dialog, const struct ui_alert *alert)
 {
+	flockfile(stdout); // whole, beside other apps' main threads
 	printf("dialog: show");
 	if (alert->panel)
 		printf(" panel%s", alert->light ? " light" : "");
@@ -133,6 +134,7 @@ void ui_dialog_show(struct ui_window *dialog, const struct ui_alert *alert)
 	}
 	printf("%s\n", alert->cancelable ? " cancelable" : "");
 	fflush(stdout);
+	funlockfile(stdout);
 
 	struct ui_dialog_state *state = dialog->dialog;
 	atl_alert_clear(&state->alert);

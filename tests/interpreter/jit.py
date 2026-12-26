@@ -15,8 +15,9 @@ def compiled_first(ctx) -> str | None:
 
 
 SCENARIOS = [
+    # one_process: that build never compiles, only its interpreter can stop an app's threads
     Scenario("main", Start(source("jit"), "dev/dine/jit/MainActivity", jit=True, vm_args=("-verbose:jit",)),
-             targets=("headless", "gtk"), steps=[
+             targets=("headless", "gtk"), one_process=False, steps=[
         ends(0),
         logged("^jit null checks 100$", "^jit overflows 3$", "^jit sums 20$"),
         check(compiled_first),
