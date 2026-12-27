@@ -14,6 +14,7 @@ LATE = Start(source("dialog"), "dev/dine/dialog/LateActivity")
 LATE_SHOWN = 'dialog: presented "Late test"'
 ENDING = r"^atl: app 1 ending: dev\.dine\.ends$"
 ENDED = r"^atl: app 1 ended: dev\.dine\.ends "
+ATTACH = r"java\.lang\.RuntimeException: Unable to instantiate application dev\.dine\.ends\.StepApplication: "
 ISE = r"java\.lang\.IllegalStateException: "
 FAILS = fails("A01", f"{ISE}later", "main")   # "alert crash", "toast crash"
 NO_HOOK = "^ends hook runs$"
@@ -52,7 +53,8 @@ INSTANTIATE = r"java\.lang\.RuntimeException: Unable to instantiate activity Com
 
 def ends_at(how: str, step: str, before: tuple) -> Scenario:
     """The app crashes or exits at step of its start; what comes after that step doesn't run."""
-    end = fails("A01", f"{INSTANTIATE if step == 'constructor' else ''}{ISE}in {step}", "main") if how == "crash" else ends(3)
+    around = {"attach": ATTACH, "constructor": INSTANTIATE}.get(step, "")
+    end = fails("A01", f"{around}{ISE}in {step}", "main") if how == "crash" else ends(3)
     return Scenario(f"{how}-{step}", (Start(source("ends"), "dev/dine/ends/MainActivity", env={"ENDS_AT": f"{how} {step}"}), WATCH),
                     targets=("headless-one",), forbid=("^ends ready$",), steps=[
         wait("^watch ready$"), on(1, end), on(2, tap("finish")), on(2, ends(0)), ends(end.status), steps_were((*before, step))])
@@ -120,7 +122,7 @@ SCENARIOS = [
     *(held(step, ()) for step in ("prepare", "bound", "join", "looper")),
     held("application", STEPS[:3]), held("activity", STEPS[:4]),
     *(ends_at(how, step, STEPS[:i]) for how in ("crash", "exit") for i, step in enumerate(STEPS)
-      if (how, step) != ("crash", "provider")),   # ATL prints that one and goes on
+      if (how, step) != ("crash", "provider")),   # ATL prints that one and goes on (:=bug-tracker::ATL-498=:)
     ends_beside("closed", None, 0),
     # its shutdown hooks don't run
     ends_beside("closed-stuck", "main stuck", 0, r'^atl: the thread "main" of dev\.dine\.ends is left over$',

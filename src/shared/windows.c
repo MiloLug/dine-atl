@@ -60,7 +60,7 @@ static jobject window_local(JNIEnv *env, struct atl_subwindow *window)
 
 static void window_called(JNIEnv *env, jobject java_window)
 {
-	clear_app_exception(env);
+	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, java_window);
 }
 
@@ -115,8 +115,10 @@ static void push_roots(struct atl_app *app)
 	free(roots);
 }
 
-void windows_update(JNIEnv *env, struct atl_app *app)
+// dismissed: NULL, or the window whose dismiss() this is: what its views throw goes to that call, as on Android
+static void update(JNIEnv *env, struct atl_app *app, const struct atl_subwindow *dismissed)
 {
+	jthrowable thrown = NULL;
 	for (struct atl_subwindow *window = app->subwindows; window; window = window->next) {
 		bool visible = shows(env, app, window);
 		if (window->visible == visible)
@@ -126,11 +128,20 @@ void windows_update(JNIEnv *env, struct atl_app *app)
 		jobject java_window = window_local(env, window);
 		if (java_window) {
 			jc_Window_atlSetVisible(env, java_window, visible);
+			if (window == dismissed && !visible && (thrown = (*env)->ExceptionOccurred(env)))
+				(*env)->ExceptionClear(env);
 			window_called(env, java_window);
 		}
 	}
 	push_roots(app);
 	windows_state_changed(app);
+	if (thrown)
+		(*env)->Throw(env, thrown);
+}
+
+void windows_update(JNIEnv *env, struct atl_app *app)
+{
+	update(env, app, NULL);
 }
 
 struct atl_window_state *windows_state(struct atl_subwindow *window)
@@ -395,7 +406,7 @@ JNIEXPORT jboolean JNICALL Java_android_view_Window_nativeHideSubwindow(JNIEnv *
 	} else {
 		window->hidden = true;
 	}
-	windows_update(env, window->app);
+	update(env, window->app, remove ? window : NULL);
 	return true;
 }
 

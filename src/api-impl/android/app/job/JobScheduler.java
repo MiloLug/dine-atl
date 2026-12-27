@@ -126,8 +126,8 @@ public class JobScheduler {
                 } else {
                     started = bind();
                 }
-            } catch (ReflectiveOperationException e) {
-                throw new RuntimeException("Unable to start job service " + mInfo.getService().toShortString(), e);
+            } catch (ClassNotFoundException e) {
+                throw ATLLoadedApp.unable("instantiate service " + mInfo.getService().getClassName(), e);
             } finally {
                 if (!started) {
                     finish(false);
@@ -139,10 +139,14 @@ public class JobScheduler {
             JobService service = mApp.job_services.get(serviceClass);
             if (service == null) {
                 String className = serviceClass.getName();
-                service = (JobService) mApp.newComponent(className, "service " + className);
-                service.atl_attach_base_context(new ContextImpl(mApp.createDefaultResources(), mApp, mApp,
-                        mApp.pkg.applicationInfo.theme));
-                service.onCreate();
+                service = mApp.newComponent(className, "service " + className, made -> (JobService) made);
+                try {
+                    service.atl_attach_base_context(new ContextImpl(mApp.createDefaultResources(), mApp, mApp,
+                            mApp.pkg.applicationInfo.theme));
+                    service.onCreate();
+                } catch (Exception e) {
+                    throw ATLLoadedApp.unable("create service " + className, e);
+                }
                 mApp.job_services.put(serviceClass, service);
             }
             return service;

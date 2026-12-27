@@ -29,7 +29,6 @@ static void tell_java(JNIEnv *env, struct atl_menu *menu, int index)
 {
 	menu->answered = true;
 	jc_PopupMenu_atlMenuResult(env, menu->popup, index);
-	clear_app_exception(env);
 }
 
 // the backend's one answer: after a Java dismissal it only frees
@@ -38,8 +37,10 @@ static void answer_posted(void *data)
 	struct posted_answer *answer = data;
 	struct atl_menu *menu = answer->menu;
 	JNIEnv *env = get_jni_env();
-	if (!menu->answered)
+	if (!menu->answered) {
 		tell_java(env, menu, answer->index);
+		exit_on_exception(env);
+	}
 	struct atl_menu **link = &menu->app->menus;
 	while (*link != menu)
 		link = &(*link)->next;
@@ -108,7 +109,7 @@ JNIEXPORT jlong JNICALL Java_android_widget_PopupMenu_nativeShow(JNIEnv *env, jo
 	return _INTPTR(menu);
 }
 
-// before the backend's answer: Java hears of its dismissal at once, the backend's answer then frees
+// Java hears of its dismissal here, and what its listener throws is dismiss()'s; the backend's answer then only frees
 JNIEXPORT void JNICALL Java_android_widget_PopupMenu_nativeClose(JNIEnv *env, jobject this, jlong ptr)
 {
 	struct atl_menu *menu = _PTR(ptr);

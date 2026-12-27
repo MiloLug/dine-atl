@@ -44,7 +44,6 @@ bool atl_upcall_looper_message_waits(void);
  * portal sends night per app (atl_nav_set_night). */
 void atl_upcall_display_changed(const struct ui_display *display);
 
-/* View.measure; an exception is printed and cleared. */
 void atl_upcall_view_measure(struct atl_ref *view, int width_spec, int height_spec);
 int atl_upcall_view_get_measured(struct atl_ref *view, bool vertical);
 int atl_upcall_view_get_suggested_min(struct atl_ref *view, bool vertical);
@@ -69,7 +68,7 @@ struct ui_window *atl_app_window(struct atl_app *app);
 /* The app's window got its first layout: the activities regain focus. */
 void atl_upcall_window_ready(struct atl_app *app);
 /* A dialog's button (DialogInterface.BUTTON_*), item index or UI_DIALOG_CANCEL. Returns whether the
- * dialog is still drawn afterwards; false after an exception, which is printed and cleared. */
+ * dialog is still drawn afterwards. */
 bool atl_upcall_dialog_result(struct atl_ref *dialog, int which);
 /* The toolkit's own activation of a control (iOS accessibility): View.performClick, as AOSP's
  * ACTION_CLICK, only for a clickable view. */

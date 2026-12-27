@@ -101,21 +101,23 @@ void atl_upcall_view_measure(struct atl_ref *view, int width_spec, int height_sp
 {
 	JNIEnv *env = get_jni_env();
 	jc_View_measure(env, (jobject)view, width_spec, height_spec);
-	clear_app_exception(env);
+	exit_on_exception(env);
 }
 
 int atl_upcall_view_get_measured(struct atl_ref *view, bool vertical)
 {
 	JNIEnv *env = get_jni_env();
 	int size = vertical ? jc_View_getMeasuredHeight(env, (jobject)view) : jc_View_getMeasuredWidth(env, (jobject)view);
-	return clear_app_exception(env) ? 0 : size;
+	exit_on_exception(env);
+	return size;
 }
 
 int atl_upcall_view_get_suggested_min(struct atl_ref *view, bool vertical)
 {
 	JNIEnv *env = get_jni_env();
 	int size = vertical ? jc_View_getSuggestedMinimumHeight(env, (jobject)view) : jc_View_getSuggestedMinimumWidth(env, (jobject)view);
-	return clear_app_exception(env) ? 0 : size;
+	exit_on_exception(env);
+	return size;
 }
 
 void atl_upcall_view_get_old_specs(struct atl_ref *view, int *width_spec, int *height_spec)
@@ -139,7 +141,7 @@ void atl_upcall_view_draw(struct atl_ref *view, struct gfx_canvas *canvas)
 	if (!view_obj) // collected; its free is posted
 		return;
 	jc_View_atlDraw(env, view_obj, _INTPTR(canvas));
-	clear_app_exception(env);
+	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, view_obj);
 }
 
@@ -166,7 +168,7 @@ void atl_upcall_global_layout(struct atl_ref *observer)
 	if (!observer_obj)
 		return;
 	jc_ViewTreeObserver_atlDispatchOnGlobalLayout(env, observer_obj);
-	clear_app_exception(env);
+	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, observer_obj);
 }
 
@@ -177,8 +179,7 @@ bool atl_upcall_pre_draw(struct atl_ref *observer)
 	if (!observer_obj)
 		return false;
 	bool cancelled = jc_ViewTreeObserver_atlDispatchOnPreDraw(env, observer_obj);
-	if (clear_app_exception(env))
-		cancelled = false;
+	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, observer_obj);
 	return cancelled;
 }
@@ -197,8 +198,7 @@ bool atl_upcall_dialog_result(struct atl_ref *dialog, int which)
 	if (!dialog_obj) // collected after its close
 		return false;
 	bool drawn = jc_Dialog_atlDialogResult(env, dialog_obj, which);
-	if (clear_app_exception(env))
-		drawn = false;
+	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, dialog_obj);
 	return drawn;
 }
@@ -211,6 +211,6 @@ void atl_upcall_click(struct atl_ref *view)
 		return;
 	if (jc_View_isClickable(env, view_obj) && !(*env)->ExceptionCheck(env))
 		jc_View_performClick(env, view_obj);
-	clear_app_exception(env);
+	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, view_obj);
 }

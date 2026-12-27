@@ -109,9 +109,10 @@ member stops it with the line of the list, and a wrong number of arguments doesn
 After a call that may throw, `exit_on_exception` (`src/api-impl-jni/util.h`) treats the exception as uncaught
 by the app: its uncaught exception handler runs, a report is written, and the app ends with status 10. With one app in
 the process the call doesn't return. With several it returns, with the thread stopping and the exception cleared: check
-results as above. A thread of no app goes on, after a report. Where Android would go on,
-`clear_app_exception` prints and clears it. In a native that Java called, release what you hold and return
-with the exception pending: the caller may catch it.
+results as above. A thread of no app goes on, after a report. Where Android logs the exception and goes on,
+as for a SQL function, `clear_app_exception` prints and clears it. In a native that Java called, release what you hold
+and return with the exception pending: the caller may catch it. When that native calls the app back, the exception goes
+to the caller only if Android's does (`PopupMenu.dismiss()`); a callback that Android runs from the main loop ends the app.
 
 An app ends through `src/shared/app_end.h` only: `atl_app_end` for a normal end, `atl_app_failed` for an exception.
 The first end counts, and later ones change nothing. With several apps in one process a thread of ATL then stops the
@@ -240,5 +241,5 @@ Lines without that form come from C code. Some to know:
   once.
 - `java.lang.UnsatisfiedLinkError`: the build has no such native. Many natives are in the gtk build only.
 - `atl: app exception cleared:`: an exception that Java code threw to C, with its stack trace; the app goes
-  on.
+  on. Android logs that one too, or it comes from ATL's own code.
 - Exit code 10: an exception that the app didn't catch. Its stack trace is above.

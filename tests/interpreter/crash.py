@@ -2,15 +2,19 @@
 """The crash APK (apks/crash/), with CheckJNI on: an activity per kind of failure (KINDS), which fails by itself after
 its start and has a thread that only the app's end stops.
 
+CALLBACKS are the failures that need input: callbacks of views and windows, and components that can't be made. Each is
+a label of CallbacksActivity. An exception that Android gives to the caller of `dismiss()` is caught there (CAUGHT).
+
 A kind's row alone is one app in its process. `beside-<kind>` has the watch APK in the same process: only the app that
 fails ends, no thread of it stays, and the watch app answers. In `beside-back` it fails in the back, with a dialog
 open. `twenty` is all kinds in a row in one process, then a further app starts."""
 
+import dataclasses
 import re
 from dataclasses import dataclass
 
-from scenario import (APKS, Apk, Ends, Scenario, Start, absent, check, ends, fails, home, logged, on, only, renamed,
-                      restore, source, start, tap, wait)
+from scenario import (APKS, Apk, Ends, Scenario, Start, Wait, absent, activate, answer, at, check, dump, ends, fails, home,
+                      insert, key, logged, on, only, press, renamed, restore, source, start, tap, text, wait)
 
 CRASH = source("crash")
 WATCH = Start(source("watch"), "dev/dine/watch/MainActivity")
@@ -41,11 +45,14 @@ class Kind:
 
 
 ALONE = ("headless", "ios")
+LINUX = ("headless", "gtk")
 KINDS = [
     Kind("create", "Create", a01("crash in onCreate"), alone=ALONE),
     Kind("resume", "Resume", a01("crash in onResume"), alone=ALONE),
     Kind("post", "Post", a01("crash in a posted Runnable"), alone=ALONE),
     Kind("start", "Start", a01("crash in onCreate"), alone=ALONE),
+    Kind("measure", "Measure", a01("crash in onMeasure"), alone=LINUX),
+    Kind("draw", "Draw", a01("crash in onDraw"), alone=LINUX),
     Kind("layout", "Layout", a01("crash in onLayout"), alone=ALONE),
     Kind("pause", "Pause", a01("crash in onPause"), alone=ALONE),
     Kind("destroy", "Destroy", a01("crash in onDestroy"), alone=ALONE),
@@ -69,8 +76,82 @@ KINDS = [
     Kind("own-exit", "OwnExit", fails("A03", r"java\.lang\.IllegalStateException: crash under an exiting handler", status=7),
          ("^crash handled crash under an exiting handler$",), beside=("ios",)),
 ]
-# ATL prints these and goes on, where Android ends the app: :=MA3::T14=: moves them to KINDS
-SURVIVING = [("measure", "Measure", "onMeasure"), ("draw", "Draw", "onDraw")]
+
+
+ISE = r"java\.lang\.IllegalStateException: "
+INTENT = r"Intent \{ .* \}"
+NO_CLASS = r"java\.lang\.ClassNotFoundException: .*"
+KEYCODE_A = 29
+A = (0x61, 38)   # GDK keyval and hardware keycode
+
+
+@dataclass(frozen=True)
+class Callback:
+    name: str
+    end: Ends
+    headless: list
+    gtk: list
+    ios: list | None = None   # None: no row on the phone
+    env: tuple[tuple[str, str], ...] = ()
+    lines: tuple[str, ...] = ()
+
+
+def clicked(name: str, label: str, end: Ends, then: str | None = None, ios: bool = False, **kw) -> Callback:
+    """The label's click makes the failure, or shows the alert whose item `then` does."""
+    after = [] if then is None else [activate(then)]
+    shown = [] if then is None else [wait('^dialog: presented "Crash test"')]
+    return Callback(name, end, [tap(label), *([] if then is None else [wait("^dialog: show "), answer(then)])], [activate(label), *after],
+                    [activate(label), *shown, *after] if ios else None, **kw)
+
+
+def component(name: str, label: str, message: str, **kw) -> Callback:
+    return clicked(name, label, fails("A01", rf"java\.lang\.RuntimeException: {message}", "main"), **kw)
+
+
+def missing(kind: str, name: str) -> str:
+    return rf"Unable to instantiate {kind} {name}: {NO_CLASS}"
+
+
+def record(name: str) -> str:
+    return rf"ComponentInfo\{{dev\.dine\.crash/dev\.dine\.crash\.{name}\}}"
+
+
+NO_ACTIVITY = (rf"Unable to instantiate activity {record('NoActivity')}: java\.lang\.ClassCastException: "
+               r"dev\.dine\.crash\.NoActivity cannot be cast to android\.app\.Activity")
+CREATE = rf"Unable to create service dev\.dine\.crash\.CreateService: {ISE}crash in a service"
+CALLBACKS = [
+    clicked("click", "click", a01("crash in a click"), ios=True),
+    # gtk's agent taps through Java's touch dispatch; its touch would answer only after the app's end
+    Callback("touch", a01("crash in a touch"), [tap("touch")], [activate("touch")], [tap("touch")]),
+    Callback("key", a01("crash in a key"), [key("down", KEYCODE_A)], [insert("key", "x", A)], [press("a")]),
+    Callback("text", a01("crash in a text watcher"), [dump(), text("tap", at(cls="android.widget.EditText", nth=1)), text("commit", "x")],
+             [insert("text", "x")], [insert("text", "x")]),
+    clicked("dialog", "dialog", a01("crash in a dialog"), then="Red", ios=True),
+    clicked("scroll", "scroll", a01("crash in a scroll")),
+    clicked("menu", "menu", a01("crash in a menu"), env=(("ATL_DIALOG_ANSWERS", "Copy"),)),
+    clicked("global-layout", "global layout", a01("crash in a global layout")),
+    clicked("pre-draw", "pre-draw", a01("crash in a pre-draw")),
+    # the dialog's own exception is on its way to dismiss() when the popup over it ends the app
+    clicked("dismiss-both", "dismiss both", a01("crash in its popup")),
+    component("create-service", "create service", CREATE, lines=("^crash start returned$",)),
+    component("start-service", "start service", rf"Unable to start service BindService with {INTENT}: {ISE}crash in onStartCommand"),
+    component("bind-service", "bind service", rf"Unable to bind to service BindService with {INTENT}: {ISE}crash in onBind",
+              lines=("^crash bind returned$",)),
+    component("sync", "sync", CREATE),
+    component("no-class", "no class", missing("activity", record("MissingActivity"))),
+    component("no-class-top", "no class, top", missing("activity", record("MissingActivity"))),
+    component("no-activity", "no activity", NO_ACTIVITY),
+    component("no-activity-top", "no activity, top", NO_ACTIVITY),
+    component("attach", "attach", rf"Unable to start activity {record('AttachActivity')}: {ISE}crash in attachBaseContext"),
+    component("no-job", "no job", missing("service", r"dev\.dine\.crash\.MissingJob")),
+]
+READY = wait("^crash callbacks ready$")
+CAUGHT = [
+    ("dismiss-menu", "dismiss menu", [wait("^crash caught crash in a dismissed menu$")]),
+    ("dismiss-dialog", "dismiss dialog", [
+        wait("^crash caught crash in a dismissed dialog, showing false$", "^crash shown again true$"),
+        wait("^crash dialog dismissed$"), wait("^crash dialog dismissed$")]),
+]
 
 
 def event(app: int, n: int) -> list:
@@ -78,9 +159,10 @@ def event(app: int, n: int) -> list:
     return [on(app, tap("net")), wait(f"^watch event {n} {'available' if n % 2 else 'lost'}$")]
 
 
-def comes_back(events: int) -> list:
+def comes_back(events: int, targets: tuple[str, ...] = BOTH) -> list:
     """The watch app, app 1, is in front again and answers."""
-    return [on(1, restore()), only("ios", wait("nav: container shown watch")), *answers(events)]
+    shown = [only("ios", wait("nav: container shown watch"))] if "ios" in targets else []
+    return [on(1, restore()), *shown, *answers(events)]
 
 
 def answers(events: int) -> list:
@@ -112,6 +194,23 @@ def beside(kind: Kind) -> Scenario:
         *comes_back(1), *finishes(kind.end.status)])
 
 
+def alerts_closed(ctx) -> str | None:
+    shown, closed = (len(ctx.matches(f"^dialog: {what}")) for what in ("show ", "close$"))
+    return None if shown == closed else f"{shown} alerts shown, {closed} closed"
+
+
+def callback_beside(c: Callback) -> Scenario:
+    def to(target: str, steps) -> list:
+        return [only(target, step if isinstance(step, Wait) else on(2, step)) for step in steps]
+    targets = ("headless-one",) if c.ios is None else BOTH
+    return Scenario(f"beside-{c.name}", dataclasses.replace(WATCH, env=dict(c.env)), targets=targets, forbid=(HOOK_RAN, STAYS, "^crash caught"), steps=[
+        wait("^watch ready$"), *event(1, 1), *home(1, targets),
+        start(CRASH, activity("Callbacks")), only("headless-one", READY),
+        *([] if c.ios is None else [only("ios", wait(*READY.patterns, "nav: container shown crash"))]),
+        *to("headless-one", c.headless), *to("ios", c.ios or ()),
+        on(2, c.end), logged(CHECKJNI, *c.lines), *comes_back(1, targets), *finishes(c.end.status)])
+
+
 def in_a_row() -> Scenario:
     steps = [wait("^watch ready$"), *event(1, 1), *home(1), size_after("the watch app's start")]
     for n, kind in enumerate(KINDS, 1):
@@ -130,11 +229,15 @@ def in_a_row() -> Scenario:
 
 SCENARIOS = [
     *(alone(kind) for kind in KINDS if kind.alone),
-    *(Scenario(name, Start(CRASH, activity(short)), allow=(r"^\tat ",), steps=[
-        ends(0),
-        logged(CHECKJNI, f"IllegalStateException: crash in {where}$", r"^atl: app exception cleared:$", f"^crash survived {where} true$"),
-    ]) for name, short, where in SURVIVING),
+    *(Scenario(c.name, Start(CRASH, activity("Callbacks"), env=dict(c.env)), targets=LINUX, forbid=(HOOK_RAN, "^crash caught"), steps=[
+        READY, *(only("headless", step) for step in c.headless), *(only("gtk", step) for step in c.gtk),
+        c.end, logged(CHECKJNI, *c.lines)]) for c in CALLBACKS),
+    *(Scenario(name, Start(CRASH, activity("Callbacks")), targets=LINUX, steps=[
+        READY, only("headless", tap(label)), only("gtk", activate(label)), *waits, only("headless", check(alerts_closed)),
+        # it goes on: another callback ends it
+        only("headless", tap("click")), only("gtk", activate("click")), a01("crash in a click")]) for name, label, waits in CAUGHT),
     *map(beside, KINDS),
+    *map(callback_beside, CALLBACKS),
     # its dialog is open, and the watch app is in front
     Scenario("beside-back", WATCH, targets=BOTH, forbid=(STAYS,), steps=[
         wait("^watch ready$"), *event(1, 1), *home(1),

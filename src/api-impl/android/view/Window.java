@@ -747,12 +747,18 @@ public class Window {
 			was_visible = true;
 			view_tree_observer.dispatchOnWindowAttachedChange(true);
 		}
-		root.dispatchWindowVisibilityChanged(visible ? View.VISIBLE : View.GONE);
-		if (this.visible != visible) // a view changed it meanwhile
+		try {
+			root.dispatchWindowVisibilityChanged(visible ? View.VISIBLE : View.GONE);
+		} finally {
+			// also when a view threw: the caller of dismiss() may catch it
+			if (!visible && !this.visible && creator instanceof Dialog)
+				((Dialog)creator).atlWindowVisible(false);
+		}
+		if (!visible || !this.visible) // a view changed it meanwhile
 			return;
 		if (creator instanceof Dialog)
-			((Dialog)creator).atlWindowVisible(visible);
-		if (visible && this.visible && soft_input_pending) {
+			((Dialog)creator).atlWindowVisible(true);
+		if (this.visible && soft_input_pending) {
 			soft_input_pending = false;
 			atlSoftInputState(true);
 		}
@@ -809,9 +815,11 @@ public class Window {
 
 	/** Returns false when its activity's end has removed it already. */
 	public boolean atlRemoveSubwindow() {
-		boolean removed = nativeHideSubwindow(subwindow, true);
-		windowDetached();
-		return removed;
+		try {
+			return nativeHideSubwindow(subwindow, true);
+		} finally {
+			windowDetached();
+		}
 	}
 
 	private void windowDetached() {

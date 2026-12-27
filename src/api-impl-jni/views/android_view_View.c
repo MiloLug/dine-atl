@@ -59,8 +59,7 @@ static gboolean on_scroll(GtkEventControllerScroll *controller, double dx, doubl
 	graphene_point_t raw = raw_position(wrapper, wrapper->hover_x, wrapper->hover_y);
 	jobject event = jc_MotionEvent_new_scroll(env, SOURCE_MOUSE, ACTION_SCROLL, atl_uptime_ms(), wrapper->hover_x, wrapper->hover_y, raw.x, raw.y, dx, 0 - dy);
 	bool taken = jc_View_dispatchGenericMotionEvent(env, view, event);
-	if (clear_app_exception(env))
-		taken = false;
+	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, event);
 	(*env)->DeleteLocalRef(env, view);
 	return taken;
@@ -75,7 +74,7 @@ static void send_hover(WrapperWidget *wrapper, int action)
 	graphene_point_t raw = raw_position(wrapper, wrapper->hover_x, wrapper->hover_y);
 	jobject event = jc_MotionEvent_new_single(env, SOURCE_MOUSE, action, atl_uptime_ms(), wrapper->hover_x, wrapper->hover_y, raw.x, raw.y);
 	jc_View_dispatchHoverEvent(env, view, event);
-	clear_app_exception(env);
+	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, event);
 	(*env)->DeleteLocalRef(env, view);
 }

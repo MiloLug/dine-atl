@@ -47,11 +47,11 @@ typedef jboolean input_entry(JNIEnv *env, jobject root, jobject event);
 // event: NULL when Java didn't make it
 static bool call_entry(JNIEnv *env, input_entry *entry, jobject root, jobject event)
 {
-	if (clear_app_exception(env) || !event)
+	exit_on_exception(env);
+	if (!event)
 		return false;
 	jboolean handled = entry(env, root, event);
-	if (clear_app_exception(env))
-		return false;
+	exit_on_exception(env);
 	return handled;
 }
 
@@ -129,7 +129,7 @@ void atl_upcall_scrolled(struct atl_ref *view, int x, int y)
 	if (!view_obj) // collected; its node goes with the finalizer's free
 		return;
 	jc_View_atlScrolled(env, view_obj, x, y);
-	clear_app_exception(env);
+	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, view_obj);
 }
 
@@ -150,7 +150,7 @@ void atl_upcall_edit_report(struct atl_ref *view, const struct atl_edit_report *
 		if (!(*env)->ExceptionCheck(env))
 			jc_EditText_atlEdited(env, view_obj, prev, report->prev_start, report->prev_end, text, report->start, report->end,
 			                      (jint)report->seq);
-		clear_app_exception(env);
+		exit_on_exception(env);
 	}
 	(*env)->PopLocalFrame(env, NULL);
 }
@@ -162,7 +162,7 @@ void atl_upcall_edit_action(struct atl_ref *view)
 	jobject view_obj = view_local(env, view);
 	if (view_obj) {
 		jc_EditText_atlEditorAction(env, view_obj);
-		clear_app_exception(env);
+		exit_on_exception(env);
 	}
 	(*env)->PopLocalFrame(env, NULL);
 }
@@ -174,7 +174,7 @@ void atl_upcall_edit_focus(struct atl_ref *view, bool focused, bool keyboard)
 	jobject view_obj = view_local(env, view);
 	if (view_obj) {
 		jc_EditText_atlToolkitFocus(env, view_obj, focused, keyboard);
-		clear_app_exception(env);
+		exit_on_exception(env);
 	}
 	(*env)->PopLocalFrame(env, NULL);
 }

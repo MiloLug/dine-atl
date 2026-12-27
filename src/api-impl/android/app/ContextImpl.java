@@ -426,20 +426,17 @@ public final class ContextImpl extends Context {
 		Activity.nativeStartPosted(context, true);
 		new Handler(context.getMainLooper()).post(() -> {
 			Activity.nativeStartPosted(context, false);
-			try {
-				if (caller == null && (started.getFlags() & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0) {
-					Class<? extends Activity> target = app.loadClass(className).asSubclass(Activity.class);
-					Activity.atlStateNotSaved(processApp, target);
-					if (Activity.nativeResumeActivity(context, target, started))
-						return;
-				}
-				Activity activity = Activity.internalCreateActivity(app, processApp, className, nativeWindow, started);
-				if (caller != null)
-					activity.atlResultTo(caller, requestCode);
-				Activity.nativeStartActivity(activity);
-			} catch (ReflectiveOperationException e) {
-				throw new RuntimeException("Unable to start activity " + started.getComponent().toShortString(), e);
+			Class<? extends Activity> target = caller == null && (started.getFlags() & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0
+					? app.activityClass(className) : null;
+			if (target != null) {
+				Activity.atlStateNotSaved(processApp, target);
+				if (Activity.nativeResumeActivity(context, target, started))
+					return;
 			}
+			Activity activity = Activity.internalCreateActivity(app, processApp, className, nativeWindow, started);
+			if (caller != null)
+				activity.atlResultTo(caller, requestCode);
+			Activity.nativeStartActivity(activity);
 		});
 	}
 

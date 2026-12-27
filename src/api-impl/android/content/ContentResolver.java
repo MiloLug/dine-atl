@@ -717,7 +717,7 @@ public class ContentResolver {
 				return;
 			}
 			Intent intent = new Intent(SYNC_ADAPTER).setComponent(new ComponentName(app.pkg.packageName, className));
-			if (app.bindServiceLoggingFailures(intent, new SyncBinding(app, account, authority, extras)) == null)
+			if (app.bindReleasable(intent, new SyncBinding(app, account, authority, extras)) == null)
 				Log.w(TAG, "requestSync: can't bind " + className);
 		}
 

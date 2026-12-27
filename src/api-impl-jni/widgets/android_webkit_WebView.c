@@ -119,7 +119,7 @@ static void report_load(WebKitWebView *web, WebKitLoadEvent event, const char *u
 	jstring uri_string = utf8_to_jstring(env, uri);
 	if (view && !(*env)->ExceptionCheck(env))
 		jc_WebView_internalLoadChanged(env, view, event, uri_string);
-	clear_app_exception(env);
+	exit_on_exception(env);
 	(*env)->PopLocalFrame(env, NULL);
 }
 
@@ -152,8 +152,7 @@ static bool app_takes(WebKitWebView *web, const char *uri)
 	jobject view = view_of(env, web);
 	jstring uri_string = utf8_to_jstring(env, uri);
 	bool taken = view && !(*env)->ExceptionCheck(env) && jc_WebView_internalShouldOverrideUrlLoading(env, view, uri_string);
-	if (clear_app_exception(env))
-		taken = false;
+	exit_on_exception(env);
 	(*env)->PopLocalFrame(env, NULL);
 	return taken;
 }

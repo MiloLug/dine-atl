@@ -108,7 +108,7 @@ static void call(void (*method)(JNIEnv *env, jobject callback))
 	if (!current)
 		return;
 	method(env, current);
-	clear_app_exception(env);
+	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, current);
 }
 
@@ -119,7 +119,7 @@ static void seek_to(jlong ms)
 	if (!current)
 		return;
 	jc_MediaSession_Callback_onSeekTo(env, current, ms);
-	clear_app_exception(env);
+	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, current);
 }
 

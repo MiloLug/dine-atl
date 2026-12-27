@@ -56,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 /**
  * One Android package in one run of an app: its code, resources and Application, and the state
@@ -608,10 +609,12 @@ public final class ATLLoadedApp {
 			if (attaching != null)
 				return attaching;
 			String className = pkg.applicationInfo.className;
-			app = className != null ? (Application)newComponent(className, "application " + className) : new Application();
+			app = className != null ? newComponent(className, "application " + className, made -> (Application)made) : new Application();
 			attaching = app;
 			try {
 				app.atl_attach_base_context(new ContextImpl(createDefaultResources(), this, process, pkg.applicationInfo.theme));
+			} catch (Exception e) {
+				throw unable("instantiate application " + app.getClass().getName(), e);
 			} finally {
 				attaching = null;
 			}
@@ -634,31 +637,50 @@ public final class ATLLoadedApp {
 		return Class.forName(className, false, classLoader());
 	}
 
-	/* Copyright (C) 2006 The Android Open Source Project: ActivityThread's and LoadedApk's text. An Error goes out as it is, as there. */
-	public Object newComponent(String className, String what) {
-		Throwable thrown;
-		try {
-			return loadClass(className).getConstructor().newInstance();
-		} catch (InvocationTargetException e) {
-			thrown = e.getCause();
-		} catch (ReflectiveOperationException e) {
-			thrown = e;
-		}
+	/* Copyright (C) 2006 The Android Open Source Project: ActivityThread's and LoadedApk's texts. An Error goes out as it is, as there. */
+	public static RuntimeException unable(String what, Throwable thrown) {
 		if (thrown instanceof Error)
 			throw (Error)thrown;
-		throw new RuntimeException("Unable to instantiate " + what + ": " + thrown, thrown);
+		return new RuntimeException("Unable to " + what + ": " + thrown, thrown);
+	}
+
+	/** cast: to the component's type; its ClassCastException is a failure to instantiate. */
+	public <T> T newComponent(String className, String what, Function<Object, T> cast) {
+		Throwable thrown;
+		try {
+			return cast.apply(loadClass(className).getConstructor().newInstance());
+		} catch (InvocationTargetException e) {
+			thrown = e.getCause();
+		} catch (ReflectiveOperationException | ClassCastException e) {
+			thrown = e;
+		}
+		throw unable("instantiate " + what, thrown);
+	}
+
+	/** Null: missing or no Activity, which its creation reports. */
+	public Class<? extends Activity> activityClass(String className) {
+		try {
+			Class<?> found = loadClass(className);
+			return Activity.class.isAssignableFrom(found) ? found.asSubclass(Activity.class) : null;
+		} catch (ClassNotFoundException e) {
+			return null;
+		}
 	}
 
 	/** Not in the manifest: the default theme. */
 	public Activity createActivity(String className, Intent intent, ATLLoadedApp processApp) {
 		intent.setComponent(new ComponentName(pkg.packageName, className));
 		getApplication();
-		Activity activity = (Activity)newComponent(className, "activity " + intent.getComponent());
+		Activity activity = newComponent(className, "activity " + intent.getComponent(), made -> (Activity)made);
 		activity.intent = intent;
 		ActivityInfo info = activityInfo(className);
 		Resources resources = createDefaultResources();
 		int theme = Resources.selectDefaultTheme(info != null ? info.getThemeResource() : 0, effective_sdk_compat);
-		activity.atl_attach_base_context(new ContextImpl(resources, this, processApp, theme));
+		try {
+			activity.atl_attach_base_context(new ContextImpl(resources, this, processApp, theme));
+		} catch (Exception e) {
+			throw unable("start activity " + intent.getComponent(), e);
+		}
 		CharSequence title = info != null ? label(resources, info.nonLocalizedLabel, info.labelRes) : null;
 		if (title == null)
 			title = label(resources, pkg.applicationInfo.nonLocalizedLabel, pkg.applicationInfo.labelRes);
@@ -731,17 +753,17 @@ public final class ATLLoadedApp {
 			RunningService running = running_services.get(className);
 			if (running == null) {
 				getApplication();
-				Service service = (Service)newComponent(className, "service " + className);
-				// the application theme, AOSP's the default (:=general-todo::ATL-289=:)
-				service.atl_attach_base_context(new ContextImpl(createDefaultResources(), this, processApp, pkg.applicationInfo.theme));
+				Service service = newComponent(className, "service " + className, made -> (Service)made);
 				running = new RunningService(service);
-				// before onCreate, so that a stopService there finds it
-				running_services.put(className, running);
 				try {
+					// the application theme, AOSP's the default (:=general-todo::ATL-289=:)
+					service.atl_attach_base_context(new ContextImpl(createDefaultResources(), this, processApp, pkg.applicationInfo.theme));
+					// before onCreate, so that a stopService there finds it
+					running_services.put(className, running);
 					service.onCreate();
-				} catch (RuntimeException | Error e) {
+				} catch (Throwable e) {
 					running_services.remove(className, running);
-					throw e;
+					throw unable("create service " + className, e);
 				}
 				if (running_services.get(className) != running)
 					return null;
@@ -755,12 +777,12 @@ public final class ATLLoadedApp {
 		return startOrBind(intent, connection, processApp, false);
 	}
 
-	/** A bind in this app whose failures are logged, not thrown on the main looper (requestSync). */
-	public ComponentName bindServiceLoggingFailures(Intent intent, ServiceConnection connection) {
+	/** A bind in this app that {@link #unbindService} releases (requestSync). */
+	public ComponentName bindReleasable(Intent intent, ServiceConnection connection) {
 		return startOrBind(intent, connection, this, true);
 	}
 
-	private ComponentName startOrBind(Intent intent, ServiceConnection connection, ATLLoadedApp processApp, boolean logFailures) {
+	private ComponentName startOrBind(Intent intent, ServiceConnection connection, ATLLoadedApp processApp, boolean releasable) {
 		String className = serviceClass(intent);
 		Looper looper = processApp.main_looper;
 		if (className == null || looper == null)
@@ -768,38 +790,41 @@ public final class ATLLoadedApp {
 		ComponentName name = new ComponentName(pkg.packageName, className);
 		Intent delivered = new Intent(intent);
 		new Handler(looper).post(() -> {
-			try {
-				RunningService running = runningService(className, processApp);
-				if (running == null)
-					return;
-				if (connection != null) {
-					IBinder binder = running.bind(delivered);
-					synchronized (running_services) {
-						if (logFailures)
-							running.connections.add(connection);
-						else
-							running.kept = true;
-					}
-					connection.onServiceConnected(name, binder);
-				} else {
-					int startId;
-					synchronized (running_services) {
-						running.kept = true;
-						startId = ++running.last_start_id;
-					}
-					running.service.onStartCommand(delivered, 0, startId);
+			RunningService running = runningService(className, processApp);
+			if (running == null)
+				return;
+			if (connection != null) {
+				IBinder binder;
+				try {
+					binder = running.bind(delivered);
+				} catch (Exception e) {
+					throw unable("bind to service " + running.service + " with " + delivered, e);
 				}
-			} catch (RuntimeException | LinkageError e) {
-				if (!logFailures)
-					throw e;
-				Log.e(TAG, "Unable to bind service " + name.toShortString(), e);
+				synchronized (running_services) {
+					if (releasable)
+						running.connections.add(connection);
+					else
+						running.kept = true;
+				}
+				connection.onServiceConnected(name, binder);
+				return;
+			}
+			int startId;
+			synchronized (running_services) {
+				running.kept = true;
+				startId = ++running.last_start_id;
+			}
+			try {
+				running.service.onStartCommand(delivered, 0, startId);
+			} catch (Exception e) {
+				throw unable("start service " + running.service + " with " + delivered, e);
 			}
 		});
 		return name;
 	}
 
 	/**
-	 * Drops one {@link #bindServiceLoggingFailures} bind of {@code connection}, on the main looper; a service
+	 * Drops one {@link #bindReleasable} bind of {@code connection}, on the main looper; a service
 	 * left with none that isn't kept gets onDestroy (Service has no onUnbind).
 	 */
 	public void unbindService(ServiceConnection connection) {
@@ -867,7 +892,7 @@ public final class ATLLoadedApp {
 				}
 		}
 		for (String className : manifest) {
-			BroadcastReceiver receiver = (BroadcastReceiver)newComponent(className, "receiver " + className);
+			BroadcastReceiver receiver = newComponent(className, "receiver " + className, made -> (BroadcastReceiver)made);
 			receiver.onReceive(sender, intent);
 		}
 		if (component == null)

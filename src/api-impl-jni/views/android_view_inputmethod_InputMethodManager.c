@@ -48,13 +48,11 @@ static char *surrounding(JNIEnv *env, bool after)
 {
 	jobject text = after ? jc_InputConnection_getTextAfterCursor(env, im.connection, SURROUNDING_LENGTH, 0)
 	                     : jc_InputConnection_getTextBeforeCursor(env, im.connection, SURROUNDING_LENGTH, 0);
-	if (clear_app_exception(env))
-		text = NULL;
+	exit_on_exception(env);
 	jstring string = text ? jc_CharSequence_toString(env, text) : NULL;
-	if (clear_app_exception(env))
-		string = NULL;
+	exit_on_exception(env);
 	char *utf8 = jstring_to_utf8(env, string);
-	clear_app_exception(env);
+	exit_on_exception(env);
 	return utf8 ?: strdup("");
 }
 
@@ -67,7 +65,7 @@ static void on_commit(GtkIMContext *context, const char *text, gpointer data)
 	jstring string = utf8_to_jstring(env, text);
 	if (string)
 		jc_InputConnection_commitText(env, im.connection, string, 1);
-	clear_app_exception(env);
+	exit_on_exception(env);
 	(*env)->PopLocalFrame(env, NULL);
 }
 
@@ -103,7 +101,7 @@ static gboolean on_delete_surrounding(GtkIMContext *context, int offset, int cou
 	for (int i = 0; i < offset + count && *to; i++)
 		to = g_utf8_next_char(to);
 	jc_InputConnection_deleteSurroundingText(env, im.connection, atl_utf16_length(from, before + length - from), atl_utf16_length(after, to - after));
-	clear_app_exception(env);
+	exit_on_exception(env);
 	free(before);
 	free(after);
 	(*env)->PopLocalFrame(env, NULL);

@@ -280,6 +280,13 @@ static bool start_code(JNIEnv *env, struct cli_app *cli)
 	return true;
 }
 
+// of an app that will read none
+static void close_commands(struct cli_app *cli)
+{
+	if (ATL_ONE_PROCESS && commands)
+		close(cli->commands[0]);
+}
+
 static void *run_app(void *data)
 {
 	struct cli_app *cli = data;
@@ -289,6 +296,7 @@ static void *run_app(void *data)
 	JavaVMAttachArgs args = {.version = JNI_VERSION_1_6, .name = "main"};
 	if ((*vm)->AttachCurrentThread(vm, (void **)&env, &args) != JNI_OK) {
 		atl_app_start_failed(NULL, app, "its main thread can't attach to the VM");
+		close_commands(cli);
 		atl_app_main_over(app);
 		return NULL;
 	}
@@ -305,8 +313,8 @@ static void *run_app(void *data)
 				loop_main_run(app->loop);
 		}
 	}
-	if (ATL_ONE_PROCESS && commands && !reads)
-		close(cli->commands[0]);
+	if (!reads)
+		close_commands(cli);
 	atl_app_main_over(app);
 	atl_fail_print(app); // attached: the detach may let the process end
 	// ART aborts the process when a thread it knows exits attached
@@ -325,6 +333,7 @@ static void start_main_thread(JNIEnv *env, struct cli_app *cli)
 	if (pthread_create(&cli->thread, &attr, run_app, cli)) {
 		cli->thread = 0;
 		atl_app_start_failed(env, cli->app, "its main thread can't be started");
+		close_commands(cli);
 		atl_app_main_over(cli->app);
 	}
 	pthread_attr_destroy(&attr);
@@ -350,6 +359,8 @@ static void start_later(const char *line)
 	cli->number = cli_host_add(cli->app, apks[0]);
 	if (!cli->number) {
 		fprintf(stderr, "commands: every app has ended; not \"start %s\"\n", line);
+		close(cli->commands[0]);
+		close(cli->commands[1]);
 		return;
 	}
 	cli->next = later;
@@ -534,8 +545,10 @@ int main(int argc, char **argv)
 		start_reader(read_stdin, NULL);
 	for (int i = 0; i < n_apps; i++) {
 		apps[i].prepared = atl_app_prepare(env, apps[i].app, apps[i].apks, apps[i].napks, package) == 0;
-		if (!apps[i].prepared)
+		if (!apps[i].prepared) {
+			close_commands(&apps[i]);
 			atl_app_main_over(apps[i].app);
+		}
 	}
 	if (!ATL_ONE_PROCESS && apps[0].prepared)
 		atl_app_take_attaches(env, apps[0].app);

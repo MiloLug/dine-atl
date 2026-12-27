@@ -103,7 +103,7 @@ char *jstring_to_utf8(JNIEnv *env, jstring string)
 	return string ? strdup((const char *)string) : NULL;
 }
 
-void clear_app_exception(JNIEnv *env)
+void exit_on_exception(JNIEnv *env)
 {
 }
 

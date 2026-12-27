@@ -360,14 +360,21 @@ public class Dialog implements DialogInterface, Window.Callback,
         }
 
         final View decor = mDecor;
-        final boolean removed = window.atlRemoveSubwindow();
-        detach(decor);
-        mDecor = null;
+        final boolean removed;
         try {
-            onStop();
+            removed = window.atlRemoveSubwindow();
         } finally {
-            mShowing = false;
-            sendDismissMessage();
+            try {
+                detach(decor);
+            } finally {
+                mDecor = null;
+                try {
+                    onStop();
+                } finally {
+                    mShowing = false;
+                    sendDismissMessage();
+                }
+            }
         }
         if (!removed) {
             throw new IllegalArgumentException("View=" + decor + " not attached to window manager");
