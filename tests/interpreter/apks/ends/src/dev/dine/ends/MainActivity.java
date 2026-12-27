@@ -12,6 +12,7 @@ import android.util.Log;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.Toast;
+import java.util.concurrent.ForkJoinPool;
 
 /* A button for each way the app exits. Its threads' names start with "ends-". */
 public class MainActivity extends Activity {
@@ -160,6 +161,15 @@ public class MainActivity extends Activity {
 			Process.killProcess(Process.myPid());
 			log("went on after its kill");
 		});
+		add("halt", () -> {
+			hook("hook", () -> {});
+			Runtime.getRuntime().halt(5);
+			log("went on after its halt");
+		});
+		add("exit pool", () -> ForkJoinPool.commonPool().execute(() -> {
+			log("exits on " + Thread.currentThread().getName());
+			exit(3);
+		}));
 		add("exit thread", () -> thread("exit", () -> exit(3)).start());
 		add("interrupts", () -> {
 			for (int i = 0; i < 4; i++) {

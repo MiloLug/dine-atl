@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <getopt.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -178,7 +179,7 @@ static void command(void *data, char *line)
 		                "key down|up|cancel <code> [<meta> [<unicode>]], text commit|compose <text>, text delete <before> <after>, "
 		                "text select <start> <end>, text tap <x> <y>, text action|dismiss|hold|release"
 		                "%s; not \"%s\"\n",
-		        ATL_ONE_PROCESS ? ", close, fail <n> throw|stop, fail settle|end (test builds)" : "", line);
+		        ATL_ONE_PROCESS ? ", close, start <activity> <apk>, fail <n> throw|stop, fail settle|end (test builds)" : "", line);
 }
 
 /* Lines of fd, one at a time; the loop slot has no fd watch. read(2), not getline: stdio holds stdin's lock
@@ -214,9 +215,11 @@ static void read_lines(int fd, void (*take)(void *data, char *line), void *data)
 	free(buf);
 }
 
-/* One app of the command line: an -l or --instrument opens the next one, and the APKs after it are
- * its splits (APKs before the first opener belong to the first app). */
+/* One app of the command line, where an -l or --instrument opens the next one, and the APKs after it are
+ * its splits (APKs before the first opener belong to the first app); or of a `start` line. */
 struct cli_app {
+	struct cli_app *next; // of `later`
+	int number;           // from 1, in the order they were added
 	char **apks; // the base first
 	int napks;
 	const char *activity;        // NULL: the main activity
@@ -225,46 +228,22 @@ struct cli_app {
 	bool prepared;
 	pthread_t thread;
 	int commands[2]; // one-process -c: a pipe of its lines: an app slow to take one holds up the others only once it is full
+	bool closed;     // of the pipe's end that the stdin thread writes
 };
 
 static JavaVM *vm;
 static bool commands;
-static struct cli_app *apps;
+static struct cli_app *apps; // the command line's
 static int n_apps;
+static struct cli_app *later; // of `start` lines, the newest first: the stdin thread's
+static atomic_bool all_started;
 
 static void app_started(const struct cli_app *cli)
 {
 	if (!ATL_ONE_PROCESS)
 		return;
-	printf("atl: app %d started: %s\n", (int)(cli - apps) + 1, cli->app->package);
+	printf("atl: app %d started: %s\n", cli->number, cli->app->package);
 	fflush(stdout);
-}
-
-// "@<n> <command>" for app n, from 1; without "@<n>" for app 1
-static void route(void *data, char *line)
-{
-	int n = 1, skip = 0;
-	const char *rest = line;
-	if (*line == '@') {
-		if (sscanf(line, "@%d %n", &n, &skip) != 1 || !skip || n < 1 || n > n_apps) {
-			fprintf(stderr, "commands: no such app, of %d; not \"%s\"\n", n_apps, line);
-			return;
-		}
-		rest += skip;
-	}
-	struct cli_app *cli = &apps[n - 1];
-	if (cli_host_ended(cli->app))
-		fprintf(stderr, "commands: app %d has ended; not \"%s\"\n", n, line);
-	else if (!strcmp(rest, "close")) // here: the app may have no thread for commands yet, or a stuck main thread
-		atl_app_close(cli->app);
-	else
-		dprintf(cli->commands[1], "%s\n", rest);
-}
-
-static void *read_stdin(void *data)
-{
-	read_lines(STDIN_FILENO, route, NULL);
-	return NULL;
 }
 
 // -c: system navigation and input for the app (data), one command per line
@@ -272,6 +251,8 @@ static void *read_commands(void *data)
 {
 	struct cli_app *cli = data;
 	read_lines(ATL_ONE_PROCESS ? cli->commands[0] : STDIN_FILENO, command, cli->app);
+	if (ATL_ONE_PROCESS)
+		close(cli->commands[0]);
 	return NULL;
 }
 
@@ -303,6 +284,7 @@ static void *run_app(void *data)
 {
 	struct cli_app *cli = data;
 	struct atl_app *app = cli->app;
+	bool reads = false;
 	JNIEnv *env;
 	JavaVMAttachArgs args = {.version = JNI_VERSION_1_6, .name = "main"};
 	if ((*vm)->AttachCurrentThread(vm, (void **)&env, &args) != JNI_OK) {
@@ -310,18 +292,120 @@ static void *run_app(void *data)
 		atl_app_main_over(app);
 		return NULL;
 	}
-	app_started(cli);
-	atl_fail_at_start(app);
-	if (atl_app_create(env, app, ui_window_new(app, NULL))) {
-		if (commands)
-			start_reader(read_commands, cli);
-		if (start_code(env, cli))
-			loop_main_run(app->loop);
+	if (!cli->prepared) // a later one: here, since the stdin thread isn't attached
+		cli->prepared = atl_app_prepare(env, app, cli->apks, cli->napks, NULL) == 0;
+	if (cli->prepared) {
+		app_started(cli);
+		atl_fail_at_start(app);
+		if (atl_app_create(env, app, ui_window_new(app, NULL))) {
+			reads = commands;
+			if (reads)
+				start_reader(read_commands, cli);
+			if (start_code(env, cli))
+				loop_main_run(app->loop);
+		}
 	}
+	if (ATL_ONE_PROCESS && commands && !reads)
+		close(cli->commands[0]);
 	atl_app_main_over(app);
 	atl_fail_print(app); // attached: the detach may let the process end
 	// ART aborts the process when a thread it knows exits attached
 	(*vm)->DetachCurrentThread(vm);
+	return NULL;
+}
+
+// env: NULL on a thread not attached
+static void start_main_thread(JNIEnv *env, struct cli_app *cli)
+{
+	pthread_attr_t attr;
+	pthread_attr_init(&attr);
+	pthread_attr_setstacksize(&attr, APP_THREAD_STACK);
+	if (ATL_ONE_PROCESS) // nobody joins it
+		pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+	if (pthread_create(&cli->thread, &attr, run_app, cli)) {
+		cli->thread = 0;
+		atl_app_start_failed(env, cli->app, "its main thread can't be started");
+		atl_app_main_over(cli->app);
+	}
+	pthread_attr_destroy(&attr);
+}
+
+// "<activity> <apk>": one more app
+static void start_later(const char *line)
+{
+	const char *apk = strchr(line, ' ');
+	if (!apk || !apk[1] || !atomic_load(&all_started)) {
+		fprintf(stderr, "commands: start <activity> <apk>, once the command line's apps have started; not \"start %s\"\n", line);
+		return;
+	}
+	struct cli_app *cli = calloc(1, sizeof(*cli));
+	char *activity = strndup(line, apk - line);
+	char **apks = calloc(1, sizeof(*apks));
+	if (!cli || !activity || !apks || !(apks[0] = strdup(apk + 1)) || pipe2(cli->commands, O_CLOEXEC))
+		abort();
+	cli->activity = activity;
+	cli->apks = apks;
+	cli->napks = 1;
+	cli->app = atl_app_new();
+	cli->number = cli_host_add(cli->app, apks[0]);
+	if (!cli->number) {
+		fprintf(stderr, "commands: every app has ended; not \"start %s\"\n", line);
+		return;
+	}
+	cli->next = later;
+	later = cli;
+	start_main_thread(NULL, cli);
+}
+
+// NULL: none has that number
+static struct cli_app *numbered(int n)
+{
+	if (n >= 1 && n <= n_apps)
+		return &apps[n - 1];
+	struct cli_app *cli = later;
+	while (cli && cli->number != n)
+		cli = cli->next;
+	return cli;
+}
+
+// its thread for commands then ends
+static void close_if_ended(struct cli_app *cli)
+{
+	if (cli->closed || !cli_host_ended(cli->app))
+		return;
+	close(cli->commands[1]);
+	cli->closed = true;
+}
+
+// "@<n> <command>" for app n, from 1; without "@<n>" for app 1
+static void route(void *data, char *line)
+{
+	int n = 1, skip = 0;
+	const char *rest = line;
+	for (int i = 0; i < n_apps; i++)
+		close_if_ended(&apps[i]);
+	for (struct cli_app *cli = later; cli; cli = cli->next)
+		close_if_ended(cli);
+	if (!strncmp(line, "start ", 6)) {
+		start_later(line + 6);
+		return;
+	}
+	if (*line == '@' && sscanf(line, "@%d %n", &n, &skip) == 1)
+		rest += skip;
+	struct cli_app *cli = *line == '@' && !skip ? NULL : numbered(n);
+	if (!cli)
+		fprintf(stderr, "commands: no such app, of %d; not \"%s\"\n", later ? later->number : n_apps, line);
+	else if (cli_host_ended(cli->app))
+		fprintf(stderr, "commands: app %d has ended; not \"%s\"\n", n, line);
+	else if (!strcmp(rest, "close")) // here: the app may have no thread for commands yet, or a stuck main thread
+		atl_app_close(cli->app);
+	else
+		dprintf(cli->commands[1], "%s\n", rest);
+}
+
+static void *read_stdin(void *data)
+{
+	read_lines(STDIN_FILENO, route, NULL);
 	return NULL;
 }
 
@@ -440,7 +524,7 @@ int main(int argc, char **argv)
 	(*env)->GetJavaVM(env, &vm);
 	for (int i = 0; i < n_apps; i++) {
 		apps[i].app = atl_app_new();
-		cli_host_add(apps[i].app, package ?: apps[i].apks[0]);
+		apps[i].number = cli_host_add(apps[i].app, package ?: apps[i].apks[0]);
 		if (home_first)
 			atl_nav_home(apps[i].app);
 		if (ATL_ONE_PROCESS && commands && pipe2(apps[i].commands, O_CLOEXEC))
@@ -456,17 +540,11 @@ int main(int argc, char **argv)
 	if (!ATL_ONE_PROCESS && apps[0].prepared)
 		atl_app_take_attaches(env, apps[0].app);
 
-	pthread_attr_t attr;
-	pthread_attr_init(&attr);
-	pthread_attr_setstacksize(&attr, APP_THREAD_STACK);
 	for (int i = 0; i < n_apps; i++) {
-		if (apps[i].prepared && pthread_create(&apps[i].thread, &attr, run_app, &apps[i])) {
-			apps[i].thread = 0;
-			atl_app_start_failed(env, apps[i].app, "its main thread can't be started");
-			atl_app_main_over(apps[i].app);
-		}
+		if (apps[i].prepared)
+			start_main_thread(env, &apps[i]);
 	}
-	pthread_attr_destroy(&attr);
+	atomic_store(&all_started, true);
 	// with several apps a main thread that never returns keeps no process
 	if (!ATL_ONE_PROCESS && apps[0].thread)
 		pthread_join(apps[0].thread, NULL);

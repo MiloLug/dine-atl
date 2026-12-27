@@ -9,7 +9,7 @@ public class ThrowingHandlerActivity extends Activity {
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
-		CreateActivity.logCheckJni();
+		CreateActivity.begin();
 		Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
 			public void uncaughtException(Thread thread, Throwable error) {
 				throw new IllegalStateException("crash in the handler");

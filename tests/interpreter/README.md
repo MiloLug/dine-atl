@@ -23,7 +23,7 @@ this run's dump; review the diff before committing it.
 | Target | Build | Expectations | Verbs |
 |---|---|---|---|
 | headless | `out/linux/build/dine-atl-headless`, driven through the cli host's `-c` (`tools/py/dine/headless.py`, which `tools/dine dbg --target headless` shares) | `linux-x86_64-headless` | `back`, `minimize`, `restore`, `insets`, `size`, `night`, `tap`, `touch`, `key`, `text`, `answer`, `dump` |
-| headless-one | `out/linux/build/dine-atl-headless-one`, the same host built for several apps in one process; the same `-c`, where `@<n> <verb>` names the app | `linux-x86_64-headless-one` | as headless, `fail`, `close` |
+| headless-one | `out/linux/build/dine-atl-headless-one`, the same host built for several apps in one process; the same `-c`, where `@<n> <verb>` names the app | `linux-x86_64-headless-one` | as headless, `fail`, `close`, `start` |
 | gtk | `out/linux/build/dine-atl`, driven through its debug agent's socket (`src/backends/ui/gtk/agent.c`, `tools/py/dine/gtkdrive.py`), one row at a time | `linux-x86_64-gtk` | `back`, `touch`, `activate`, `insert`, `gdkkey`, `state`, `settle`, `ls`, `dump` |
 | ios | Dine's dev build on the phone, a fresh Dine per row (one VM per process): the APK starts through Dine's dev control (`apps/Dine/Sources/Dine/Dev/DevControl.swift`, `tools/py/dine/iosdrive.py`), input goes through uidrive's agent, output is the debug server's syslog capture | `ios-arm64-uikit` | `back`, `minimize`, `restore`, `close`, `start`, `away`, `activate`, `declined`, `insert`, `tap`, `drag`, `press`, `appearance`, `ls`, `dump` |
 
@@ -83,7 +83,7 @@ SCENARIOS = [
 - A tuple of `Start`s runs an app each in that process (headless-one and ios). `on(n, step)` sends a command, a poll or
   a dump to app n, from 1 in the order of the starts; a step without it goes to app 1. `on(n, ends(status))` is app
   n's end while the others go on. The process's options (`env`, `dpi`, `back`, `vm_args`, `wrap`) go into the
-  first `Start`. On headless-one all apps are in front at once. On ios each app but the last is
+  first `Start`. On headless-one all apps are in front at once, and a later `start(apk, activity)` adds one, as on ios. On ios each app but the last is
   sent Home, once it resumed, before the next one starts, so the last is in front when the steps begin.
 - `Start(apk, activity, dpi=None, back=False, env={}, vm_args=(), jit=False, wrap=())`: `back` is `-b`
   (minimize before the start), `vm_args` go to ART as `-X` options, `jit` leaves out the
@@ -92,8 +92,9 @@ SCENARIOS = [
 - `lines` are the line classes `expect` and `seek` see: a prefix, a compiled regex searched in the
   line, or `tag(name)`, the app's log lines with that log tag; `viewtree: end` is always one of them. A line's log prefix (`I/nav     (1234): `) is
   dropped before it is compared.
-- `Scenario(..., forbid=(), allow=(), serial=False, one_process=True)`: `forbid` adds regexes the whole log must not
-  match; `allow` lets through the fault lines the row's checks need (crash's trace and handler);
+- `Scenario(..., forbid=(), allow=(), serial=False, one_process=True, timeout=None)`: `forbid` adds regexes no line
+  may match, its log prefix (`I/tag(pid): `) dropped; `allow` lets through fault lines that no `fails` step covers, all of a pattern's,
+  matched with the prefix; `timeout` is the row's own, in s;
   a `serial` row runs alone, after the others (timing bounds).
 - A command argument or an expected line may be computed: a callable of the run's `Ctx` (`lines`
   read so far, their arrival `times`, `matches(regex)`, the last dump `tree`, named dumps `trees`).
@@ -118,7 +119,8 @@ SCENARIOS = [
 | `activate(label)`, `insert(hint, text, key)`, `gdkkey(action, keyval, keycode, state)`, `state(label)`, `settle(ms)` | gtk: the agent's verbs (a view's tap, an EditText's focus or a dialog button's activation; text into the field with that hint, `key` pressed after it; a GDK key event; the element's `sensitive` and `focused`; the wait for the last action) |
 | `fail(n, kind)`, `fail("settle")`, `fail("end")` | headless-one: the n-th call from here on fails; waits until the app's main thread is quiet; that, and then the window closes |
 | `on(n, step)` | headless-one, ios: the command, poll, dump or `ends` for app n |
-| `start(apk, activity, title)`, `away(seconds)`, `declined(label)`, `drag(start, end, ms)`, `press(key)`, `appearance(style)`, `gone(label)` | ios: the next app; iOS's Settings in front of Dine for that long, then Dine again; an activation the element must decline; a finger's drag; a keyboard key (`uidrive.client.KEYS`); `light`, `dark` or `system`; polls `ls` until the label is off the screen |
+| `start(apk, activity, title)` | headless-one (which needs the activity), ios (while no other app is in front): the next app |
+| `away(seconds)`, `declined(label)`, `drag(start, end, ms)`, `press(key)`, `appearance(style)`, `gone(label)` | ios: iOS's Settings in front of Dine for that long, then Dine again; an activation the element must decline; a finger's drag; a keyboard key (`uidrive.client.KEYS`); `light`, `dark` or `system`; polls `ls` until the label is off the screen |
 | `replied(**fields)` | the reply to the last command has these fields |
 | `poll(cmd, ok, timeout, what)`, `shows(label)`, `field(hint, text)` | sends the query until `ok(reply)`, at most `timeout` s; `shows` and `field` poll `ls` for a label or a field's "hint: text" |
 | `expect(*lines)` | the next lines of the classes are exactly these, in this order; an item may be a compiled regex |
@@ -132,6 +134,7 @@ SCENARIOS = [
 | `golden(file, pattern)` | each raw line's first match of `pattern`, over the lines read so far, equals `goldens/<file>`'s lines |
 | `pause(s)` | reads on for `s` seconds; ATL must not end meanwhile |
 | `ends(status)` | ATL ends by itself with this exit status, with several apps that of the first one to end with another than 0; a line of the classes after the last step fails it; only `logged`, `absent`, `check` and `golden` may follow |
+| `fails(code, summary, thread, trace, status)` | `ends(status)` of an app that fails, 10 unless said, alone or in `on(n, …)`; it also reads on to the app's report, `atl: app failed: <code> <package>: <summary>` (`summary` a regex for all of it). `thread` (a regex) is the one its `FATAL EXCEPTION` names, `trace` the line above a stack trace that comes without one; neither: no trace |
 
 - A command that must do nothing is checked by the next command's lines coming first.
 - After the last step a scenario without `ends` sends `dump`, with several apps one to each that no `on(n, ends())` ended (gtk's agent prints it once the main
@@ -142,6 +145,11 @@ SCENARIOS = [
   stack line, `UnsatisfiedLinkError`, `JNI DETECTED ERROR`, `Runtime aborting`, the uncaught
   handler, a `dump: busy` line: the dump waited 1 s, for a due Java message on headless, for the main
   loop's ready work on gtk; an `atl: fail: busy` line: the main thread wasn't quiet within 5 s).
+- Each `fails` step lets one failure through: its report, the one stack trace it names, up to the report, and for
+  A04 one `JNI DETECTED ERROR` line. Another app's, a second one, or one that is missing fails the row. On ios each
+  `ends` and `fails` covers Dine's one `atl … main returned <status>`.
+- `renamed(apk, n)` is the n-th copy of a `source()` APK under a package name of its own, for rows that start one APK
+  often in a process: a VM starts a package once (:=multi-app::MA4=:).
 - A line the cli host refused (`commands: …; not "<line>"`) or an agent error reply (`usage: …`,
   `the screen changed since the last ls`) fails the row at once.
 - A wanted line waits 30 s; a row has 60 s, then it is graded `timeout`.

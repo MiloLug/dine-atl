@@ -19,34 +19,45 @@ struct hosted {
 	int number;
 	bool ended;       // under lock
 };
-static struct hosted *hosted; // complete before the first one starts
+static struct hosted *hosted; // the newest first; under lock
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t ends_changed = PTHREAD_COND_INITIALIZER;
-static int n_running;
+static int n_running; // under lock, as exit_status
 static int exit_status; // of the first app that ended with another than 0
 
-void cli_host_add(struct atl_app *app, const char *name)
+int cli_host_add(struct atl_app *app, const char *name)
 {
 	struct hosted *added = malloc(sizeof(*added));
 	if (!added)
 		abort();
-	*added = (struct hosted){.next = hosted, .app = app, .name = name, .number = hosted ? hosted->number + 1 : 1};
-	hosted = added;
-	n_running++;
+	pthread_mutex_lock(&lock);
+	int number = !hosted ? 1 : n_running ? hosted->number + 1 : 0;
+	if (number) {
+		*added = (struct hosted){.next = hosted, .app = app, .name = name, .number = number};
+		hosted = added;
+		n_running++;
+	}
+	pthread_mutex_unlock(&lock);
+	if (!number)
+		free(added);
+	return number;
 }
 
 static struct hosted *hosted_of(const struct atl_app *app)
 {
+	pthread_mutex_lock(&lock);
 	struct hosted *at = hosted;
 	while (at->app != app)
 		at = at->next;
+	pthread_mutex_unlock(&lock);
 	return at;
 }
 
 bool cli_host_ended(const struct atl_app *app)
 {
+	const struct hosted *at = hosted_of(app);
 	pthread_mutex_lock(&lock);
-	bool ended = hosted_of(app)->ended;
+	bool ended = at->ended;
 	pthread_mutex_unlock(&lock);
 	return ended;
 }

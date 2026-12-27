@@ -8,11 +8,10 @@ import re
 import sys
 from pathlib import Path
 
-from scenario import Scenario, Start, activate, check, ends, logged, only, pause, source, wait
+from scenario import Scenario, Start, activate, check, ends, fails, logged, only, pause, source, wait
 
 FAILURES = source("failures")
 FAILED = r"^atl: app failed: "
-TRACE = r"^\tat "
 SUMMARY = r"^report summary: java\.lang\.OutOfMemoryError: Failed to allocate "
 
 
@@ -70,11 +69,10 @@ SCENARIOS = [
         check(without_reserve),
     ]),
     Scenario("no-library", Start(FAILURES, "android/app/NativeActivity"), targets=("gtk",),
-             allow=(TRACE, "UnsatisfiedLinkError", "FATAL EXCEPTION: ", FAILED), steps=[
-        ends(10),
+             steps=[
+        fails("A09", ".*libabsent.*", "main"),
         logged("IllegalArgumentException: Unable to find native library absent at ",
-               r"UnsatisfiedLinkError: .*/libabsent\.so doesn't exist$",
-               r"^atl: app failed: A09 dev\.dine\.failures: "),
+               r"UnsatisfiedLinkError: .*/libabsent\.so doesn't exist$"),
     ]),
     Scenario("crash-window", crash_start("en_US.UTF-8"), targets=("gtk",), allow=(FAILED,), steps=[
         activate("Show"), wait(STARTED), pause(3), check(not_open_yet),
@@ -89,11 +87,12 @@ SCENARIOS = [
     ]),
     *(Scenario(f"crash-{by}{where}", Start(source("crash"), f"dev/dine/crash/{activity}", wrap=wrap,
                                            env={"ATL_CRASH_WINDOW": "1", "LC_ALL": "en_US.UTF-8", "LANGUAGE": ""}),
-               targets=("gtk",), allow=(TRACE, "FATAL EXCEPTION: ", FAILED), steps=[
-        ends(10), logged(rf"^atl: app failed: A01 dev\.dine\.crash: java\.lang\.IllegalStateException: crash in {what}$"),
+               targets=("gtk",), steps=[
+        fails("A01", rf"java\.lang\.IllegalStateException: crash in {what}", thread),
         crash_window("crash has stopped", "The app closed because of an error.", "A01", "Details", "Copy", "Close"),
     ]) for by, wrap in (("", ()), ("desktop-", DESKTOP))
-       for where, activity, what in (("main", "CreateActivity", "onCreate"), ("thread", "ThreadActivity", "a thread"))),
+       for where, activity, what, thread in (("main", "CreateActivity", "onCreate", "main"),
+                                             ("thread", "ThreadActivity", "a thread", r"Thread-\d+"))),
     # the window doesn't wait for ever for a process that never ends
     Scenario("crash-window-hung-exit", crash_start("en_US.UTF-8"), targets=("gtk",), allow=(FAILED,), steps=[
         activate("Show"), wait(STARTED), activate("Hang at the end"), wait("hook runs$"),

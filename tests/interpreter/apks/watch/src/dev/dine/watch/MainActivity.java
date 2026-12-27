@@ -21,10 +21,11 @@ import java.util.List;
 import java.util.TreeSet;
 
 /* The app beside one that ends: "net" changes the test network, whose events it logs, "left" logs which
- * threads of the fail and ends APKs are still there 5 s on, or "none" once they are gone, "memory" logs
- * that a heap that got full has room again, "shared" asks for a key that an ending app may hold, "turns"
- * takes all turns of ATLTestHooks once they are free; "give" gives the network's back before, "garbage"
- * logs what is left of the apps that ended; "clip" keeps what it reads from the clipboard. */
+ * threads of the fail, ends and crash APKs are still there 5 s on, or "none" once they are gone, "memory"
+ * logs that a heap that got full has room again, "shared" asks for a key that an ending app may hold,
+ * "turns" takes all turns of ATLTestHooks once they are free; "give" gives the network's back before,
+ * "garbage" logs what is left of the apps that ended; "clip" keeps what it reads from the clipboard; "go"
+ * lets the crash APK's BackActivity crash. */
 public class MainActivity extends Activity {
 	private int changes, events;
 	private ClipData clip; // another app's
@@ -38,13 +39,17 @@ public class MainActivity extends Activity {
 		ATLTestHooks.networkChanged();
 	}
 
+	private static boolean isWatched(String thread) {
+		return thread.startsWith("fail-") || thread.startsWith("ends-") || thread.startsWith("crash-");
+	}
+
 	private static void logLeft() {
 		new Thread(() -> {
 			TreeSet<String> left = new TreeSet<>();
 			for (int i = 0; i < 50; i++) {
 				left.clear();
 				for (Thread thread : Thread.getAllStackTraces().keySet())
-					if (thread.getName().startsWith("fail-") || thread.getName().startsWith("ends-"))
+					if (isWatched(thread.getName()))
 						left.add(thread.getName());
 				if (left.isEmpty())
 					break;
@@ -117,6 +122,7 @@ public class MainActivity extends Activity {
 			}
 		}).start());
 		add(list, "clip", this::readClip);
+		add(list, "go", () -> ATLTestHooks.shared.put("crash", "go"));
 		add(list, "give", ATLTestHooks::releaseNetwork);
 		add(list, "turns", () -> new Thread(() -> {
 			try {

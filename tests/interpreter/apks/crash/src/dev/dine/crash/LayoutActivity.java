@@ -9,7 +9,7 @@ public class LayoutActivity extends Activity {
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
-		CreateActivity.logCheckJni();
+		CreateActivity.begin();
 		setContentView(new FrameLayout(this) {
 			@Override
 			protected void onLayout(boolean changed, int left, int top, int right, int bottom) {

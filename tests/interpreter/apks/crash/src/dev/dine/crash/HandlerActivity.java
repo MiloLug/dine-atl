@@ -10,7 +10,7 @@ public class HandlerActivity extends Activity {
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
-		CreateActivity.logCheckJni();
+		CreateActivity.begin();
 		Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
 			public void uncaughtException(Thread thread, Throwable error) {
 				Log.i("crash", "crash handled " + error.getMessage());

@@ -10,7 +10,7 @@ public class HookActivity extends Activity {
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
-		CreateActivity.logCheckJni();
+		CreateActivity.begin();
 		final Thread main = Thread.currentThread();
 		Runtime.getRuntime().addShutdownHook(new Thread() {
 			@Override

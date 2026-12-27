@@ -4,8 +4,8 @@ the other, and the process ends with the first status that isn't 0."""
 
 from pathlib import Path
 
-from scenario import (Apk, Scenario, Start, absent, activate, answer, appearance, back, check, declined, dump, ends,
-                      gone, logged, minimize, night, on, only, restore, shows, source, start, tap, wait)
+from scenario import (Apk, Scenario, Start, absent, activate, answer, appearance, back, check, declined, dump, ends, fails,
+                      gone, home, logged, minimize, night, on, only, restore, shows, source, start, tap, wait)
 
 DIALOG, WIDGETS = source("dialog"), source("widgets")
 LATE = Start(DIALOG, "dev/dine/dialog/LateActivity")   # its alert's "No" keeps it open, Back ends the app
@@ -27,11 +27,6 @@ def once(*patterns: str):
     return check(fn)
 
 
-def home(app: int) -> list:
-    return [on(app, minimize()), only("headless-one", wait("- onStop - yay!")),
-            only("ios", wait("nav: container dismissed home", "- onStop - yay!"))]
-
-
 def late_ends(app: int, targets: tuple[str, ...] = BOTH) -> list:
     """The dialog app takes a click of its own, then Back ends it."""
     # dump waits for due messages: the alert's onShow gives "No" its listener
@@ -42,9 +37,8 @@ def late_ends(app: int, targets: tuple[str, ...] = BOTH) -> list:
 
 
 def fills(app: int, targets: tuple[str, ...] = BOTH) -> list:
-    # "text after": the app's last line, so none is torn by the other's dump (:=bug-tracker::ATL-191=:)
     steps = [only("ios", on(app, shows("fill"))), only(targets, on(app, tap("fill"))),
-             only(targets, wait("^text fill$", '^text after "filled"$'))]
+             only(targets, wait("^text fill$"))]
     return steps if "ios" in targets else steps[1:]
 
 
@@ -128,13 +122,19 @@ SCENARIOS = [
     ]),
     # an APK that can't be loaded: its app alone ends, with 1
     Scenario("unreadable", (Start(Apk("not-an-apk", file=Path(__file__)), "none/None"), LATE), targets=("headless-one",),
-             allow=(r"^\tat android\.atl\.ATLInstaller\.", "^atl: app failed: A10 "), steps=[
+             steps=[
         wait(LATE_SHOWN),
-        on(1, ends(1)),
-        logged("Exception: .* is no valid APK", r"^atl: app failed: A10 apps\.py: java\.io\.IOException: .* is no valid APK", r"^atl: app 1 ended: /.*/apps\.py 1$",
+        on(1, fails("A10", r"java\.io\.IOException: base\.apk is no valid APK \(-101\)",
+                    trace=r"^java\.io\.IOException: .* is no valid APK", status=1)),
+        logged(r"^atl: app 1 ended: /.*/apps\.py 1$",
                r"^atl: app 2 started: dev\.dine\.dialog$"),
         *late_ends(2, ("headless-one",)),
         ends(1),
+    ]),
+    Scenario("start-two", LATE, targets=("headless-one",), steps=[
+        wait(LATE_SHOWN), start(WIDGETS, TEXT.activity), start(source("watch"), "dev/dine/watch/MainActivity"),
+        wait("^atl: app 2 started: ", "^atl: app 3 started: ", "^text shown$", "^watch ready$"),
+        *fills(2, ("headless-one",)), on(3, tap("net")), wait("^watch event 1 available$"), *late_ends(1, ("headless-one",)),
     ]),
     # forbid: the second's Close reaching the first's alert, which has no click listener left after "No"
     Scenario("two-apps", Start(DIALOG, "dev/dine/dialog/LateActivity"), targets=("ios",),

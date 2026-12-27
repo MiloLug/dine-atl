@@ -10,7 +10,7 @@ public class ThreadActivity extends Activity {
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
-		CreateActivity.logCheckJni();
+		CreateActivity.begin();
 		new Thread() {
 			@Override
 			public void run() {

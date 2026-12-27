@@ -22,5 +22,13 @@
 		<activity android:name=".ThrowingHandlerActivity"/>
 		<activity android:name=".HookActivity"/>
 		<activity android:name=".BuiltinHookActivity"/>
+		<activity android:name=".MemoryActivity"/>
+		<activity android:name=".JniErrorActivity"/>
+		<activity android:name=".ReferencesActivity"/>
+		<activity android:name=".LibraryActivity"/>
+		<activity android:name=".OwnExitActivity"/>
+		<activity android:name=".PoolActivity"/>
+		<activity android:name=".FinalizerActivity"/>
+		<activity android:name=".BackActivity"/>
 	</application>
 </manifest>

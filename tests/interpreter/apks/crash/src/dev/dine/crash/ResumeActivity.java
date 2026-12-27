@@ -7,7 +7,7 @@ public class ResumeActivity extends Activity {
 	@Override
 	protected void onResume() {
 		super.onResume();
-		CreateActivity.logCheckJni();
+		CreateActivity.begin();
 		throw new IllegalStateException("crash in onResume");
 	}
 }
