@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include <art_embedder.h>
 #include <stdlib.h>
 
 #include "src/slots/loop.h"
@@ -40,8 +41,11 @@ JNIEXPORT jboolean JNICALL Java_android_os_MessageQueue_nativePollOnce(JNIEnv *e
 {
 	struct message_queue *queue = _PTR(ptr);
 	if (queue->worker) {
+		// before the wait too: a wake for the wait before this one may have been the only one
+		if (ATL_ONE_PROCESS && art_thread_is_stopping())
+			return JNI_TRUE;
 		loop_worker_poll(queue->worker, timeout_ms);
-		return JNI_FALSE;
+		return ATL_ONE_PROCESS && art_thread_is_stopping();
 	}
 	if (timeout_ms == 0)
 		return may_give_way && loop_main_yield(queue->main);

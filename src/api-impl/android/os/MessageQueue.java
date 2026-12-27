@@ -22,6 +22,7 @@ package android.os;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.TestApi;
+import android.atl.ATLLoadedAppManager;
 import android.compat.annotation.UnsupportedAppUsage;
 import android.util.Log;
 import android.util.Printer;
@@ -29,6 +30,8 @@ import android.util.Printer;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
+
+import sun.nio.ch.Interruptible;
 
 /**
  * Low-level class holding the list of messages to be dispatched by a
@@ -76,15 +79,21 @@ public final class MessageQueue {
     private native static long nativeInit();
     private native static void nativeDestroy(long ptr);
     @UnsupportedAppUsage
-    // True on a main thread whose dispatch ends here: Looper.loop() has to return. It never waits there;
-    // mayGiveWay lets it end the dispatch before a due message, for the platform's waiting work.
+    // True on a main thread whose dispatch ends here and on a thread whose app has ended: Looper.loop() has to
+    // return. It never waits on a main thread; mayGiveWay lets it end the dispatch before a due message, for the
+    // platform's waiting work.
     private native static boolean nativePollOnce(long ptr, int timeoutMillis, boolean mayGiveWay);
     private native static void nativeWake(long ptr);
     private native static boolean nativeIsPolling(long ptr);
 
+    // An app's end wakes a thread that waits in native code through its blocker: null where no thread outlives
+    // its app, and on a main thread, which waits in the platform's loop.
+    private final Interruptible mWaker;
+
     MessageQueue(boolean quitAllowed) {
         mQuitAllowed = quitAllowed;
         mPtr = nativeInit();
+        mWaker = quitAllowed && ATLLoadedAppManager.isOneProcess() ? thread -> nativeWake(mPtr) : null;
     }
 
     @Override
@@ -193,7 +202,16 @@ public final class MessageQueue {
                 Binder.flushPendingCommands();
             }
 
-            if (nativePollOnce(ptr, nextPollTimeoutMillis, mDelivered)) {
+            // An app's own interrupt during the wait only makes the loop look at its messages once more.
+            final Thread waiting = mWaker != null && nextPollTimeoutMillis != 0 ? Thread.currentThread() : null;
+            if (waiting != null) {
+                waiting.blockedOn(mWaker);
+            }
+            final boolean leaves = nativePollOnce(ptr, nextPollTimeoutMillis, mDelivered);
+            if (waiting != null) {
+                waiting.blockedOn(null);
+            }
+            if (leaves) {
                 mDelivered = false;
                 return null;
             }

@@ -713,7 +713,14 @@ if not apple
   hooks = '-DATL_TEST_HOOKS'
   none_log = 'src/backends/none_log.c'
 
+  queue_test = {
+    'test': 'tests/loop/queue_test.c',
+    'with': ['src/api-impl-jni/android_os_MessageQueue.c', jni_calls_c, 'src/jni_calls/jni_calls_rt.c'],
+    'deps': [art_headers, jni, jni_generated, threads],
+  }
   native_tests = {
+    'queue': queue_test + {'args': ['-UATL_ONE_PROCESS', '-DATL_ONE_PROCESS=0']},
+    'queue-one': queue_test + {'args': ['-UATL_ONE_PROCESS', '-DATL_ONE_PROCESS=1']},
     'device-access': {
       'test': 'tests/device/access_test.c',
       'with': ['src/shared/access_service.c'],

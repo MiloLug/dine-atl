@@ -8,6 +8,8 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
 - `loop`: the loop slot's rules on the build's backend alone, poll on headless and glib on gtk (a
   scheduled dispatch, a wake before a schedule, posts across threads and after a quit, a dispatch
   that yields to a post); source `tests/loop/loop_test.c`.
+- `queue`, `queue-one`: `MessageQueue`'s native poll on a fake loop slot, built for one app in the process and for
+  several: what it answers when the thread's app ends before the wait and in it; source `tests/loop/queue_test.c`.
 - `pointers`: the pointer tracker gtk and uikit share (ids, action codes, a table that stays right
   when a gesture ends during a delivery); source `tests/loop/pointers_test.c`.
 - `device-none`: the device slot's `none` backend, every answer (each access granted, a request's
