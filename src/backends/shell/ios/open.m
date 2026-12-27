@@ -62,7 +62,7 @@ bool shell_opens_files(void)
 void shell_open_file(struct atl_app *app, const char *path, const char *mime)
 {
 	@autoreleasepool {
-		UIView *surface = (__bridge UIView *)ui_window_host_view(atl_app_window(app));
+		UIView *surface = CFBridgingRelease(ui_window_host_view(atl_app_window(app)));
 		NSURL *url = [NSURL fileURLWithPath:@(path)];
 		NSString *type = mime ? [UTType typeWithMIMEType:@(mime)].identifier : nil;
 		dispatch_async(dispatch_get_main_queue(), ^{

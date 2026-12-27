@@ -25,6 +25,9 @@ dialog:progress-ios
 dialog:stack-ios
 dialog:view-ios
 draw:stay
+ends:alert-ends
+ends:closed-ios
+ends:toast-ends
 fail:device-ios
 failures:report
 frames:move

@@ -421,6 +421,11 @@ void ui_window_close(struct ui_window *window)
 	records_window_closed(window);
 }
 
+void ui_window_detach(struct ui_window *window)
+{
+	records_window_detached(window);
+}
+
 struct atl_app *ui_window_app(struct ui_window *window)
 {
 	return window->app;
@@ -428,7 +433,7 @@ struct atl_app *ui_window_app(struct ui_window *window)
 
 void *ui_window_host_view(struct ui_window *window)
 {
-	return window->surface;
+	return records_host_view(window);
 }
 
 void ui_window_get_size(struct ui_window *window, int *width, int *height)

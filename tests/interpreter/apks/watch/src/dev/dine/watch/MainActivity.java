@@ -3,22 +3,31 @@ package dev.dine.watch;
 
 import android.app.Activity;
 import android.atl.ATLTestHooks;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
+import android.text.Spanned;
+import android.text.style.StyleSpan;
+import android.text.style.UnderlineSpan;
 import android.util.Log;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import java.util.List;
 import java.util.TreeSet;
 
 /* The app beside one that ends: "net" changes the test network, whose events it logs, "left" logs which
- * threads of the fail APK are still there 5 s on, or "none" once they are gone, "memory" logs that
- * a heap that got full has room again. */
+ * threads of the fail and ends APKs are still there 5 s on, or "none" once they are gone, "memory" logs
+ * that a heap that got full has room again, "shared" asks for a key that an ending app may hold, "turns"
+ * takes all turns of ATLTestHooks once they are free; "give" gives the network's back before, "garbage"
+ * logs what is left of the apps that ended; "clip" keeps what it reads from the clipboard. */
 public class MainActivity extends Activity {
 	private int changes, events;
+	private ClipData clip; // another app's
 
 	private static void log(String line) {
 		Log.i("watch", "watch " + line);
@@ -35,7 +44,7 @@ public class MainActivity extends Activity {
 			for (int i = 0; i < 50; i++) {
 				left.clear();
 				for (Thread thread : Thread.getAllStackTraces().keySet())
-					if (thread.getName().startsWith("fail-"))
+					if (thread.getName().startsWith("fail-") || thread.getName().startsWith("ends-"))
 						left.add(thread.getName());
 				if (left.isEmpty())
 					break;
@@ -62,6 +71,24 @@ public class MainActivity extends Activity {
 		log("memory again");
 	}
 
+	private void readClip() {
+		clip = ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).getPrimaryClip();
+		ClipData.Item item = clip.getItemAt(0);
+		Spanned text = (Spanned)item.getText();
+		log("clip " + text + " styles " + text.getSpans(0, text.length(), StyleSpan.class).length + " underlines " +
+		    text.getSpans(0, text.length(), UnderlineSpan.class).length + " of " +
+		    text.getSpans(0, text.length(), Object.class).length + " extras " + item.getIntent().getExtras());
+	}
+
+	private static void askShared() {
+		long begin = SystemClock.uptimeMillis();
+		new Thread(() -> {
+			ATLTestHooks.shared.computeIfAbsent("key", key -> "watch");
+			ATLTestHooks.shared.remove("key");
+			log("shared answered " + (SystemClock.uptimeMillis() - begin < 3000 ? "at once" : "late"));
+		}).start();
+	}
+
 	private void add(LinearLayout list, String label, Runnable action) {
 		Button button = new Button(this);
 		button.setText(label);
@@ -78,6 +105,27 @@ public class MainActivity extends Activity {
 		add(list, "left", MainActivity::logLeft);
 		add(list, "finish", this::finish);
 		add(list, "memory", () -> new Thread(MainActivity::waitForMemory).start());
+		add(list, "shared", MainActivity::askShared);
+		add(list, "exit", () -> System.exit(4));
+		add(list, "unblock", ATLTestHooks::unblock);
+		add(list, "garbage", () -> new Thread(() -> {
+			try {
+				List<String> left = ATLTestHooks.leftOfRuns(15000);
+				log("garbage: " + (left == null ? "no app ended" : left.isEmpty() ? "all of it" : "all but " + left));
+			} catch (InterruptedException e) {
+				log("interrupted");
+			}
+		}).start());
+		add(list, "clip", this::readClip);
+		add(list, "give", ATLTestHooks::releaseNetwork);
+		add(list, "turns", () -> new Thread(() -> {
+			try {
+				ATLTestHooks.takeAll();
+				log("has all turns");
+			} catch (InterruptedException e) {
+				log("interrupted");
+			}
+		}).start());
 		setContentView(list);
 		try {
 			ATLTestHooks.takeNetwork();

@@ -349,6 +349,11 @@ public final class Looper {
         mQueue.quit(true);
     }
 
+    /** @hide A main looper of an app that has ended. */
+    public void atlQuitMain() {
+        mQueue.atlQuitMain();
+    }
+
     /**
      * Gets the Thread associated with this Looper.
      *

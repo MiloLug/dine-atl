@@ -32,8 +32,10 @@ JNIEXPORT void JNICALL Java_android_os_SystemVibrator_nativeVibrate(JNIEnv *env,
 		.default_amplitude = default_amplitude,
 	};
 	if (vibration.n_effects > VIBRATOR_SERVICE_EFFECTS
-	    || (*env)->GetArrayLength(env, amplitudes) != vibration.n)
-		abort();
+	    || (*env)->GetArrayLength(env, amplitudes) != vibration.n) {
+		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_IllegalArgumentException), "effects or amplitudes that don't fit");
+		return;
+	}
 	(*env)->GetIntArrayRegion(env, effects, 0, vibration.n_effects, vibration.effects);
 	struct atl_app *app = owner ? _PTR(jc_get_ATLLoadedApp_native_app(env, owner)) : NULL;
 	jlong *timing_elements = (*env)->GetLongArrayElements(env, timings, NULL);

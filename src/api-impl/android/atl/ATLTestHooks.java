@@ -115,30 +115,142 @@ public final class ATLTestHooks {
 
 	/* Whether the calling thread's app has ended or failed. */
 	public static native boolean appHasEnded();
+
+	/* The Java clean-up at the end of the calling thread's app hangs until unblock. */
+	public static native void hangCleanUp();
+	/* Waits in native code until any app calls unblock. */
+	public static native void block();
+	public static native void unblock();
+
+	/** One for all apps, with code of an app's under its locks. */
+	public static final java.util.concurrent.ConcurrentHashMap<String, Object> shared = new java.util.concurrent.ConcurrentHashMap<>();
 	/* Makes n global references that nothing deletes. */
 	public static native void leakGlobals(int n);
 
-	private static final java.util.concurrent.Semaphore network_turn = new java.util.concurrent.Semaphore(1);
+	/* What the VM has once and a test sets: one app at a time has it. */
+	private static final class Turn {
+		private static final java.util.List<Turn> all = new java.util.concurrent.CopyOnWriteArrayList<>();
+		private final Runnable restore;
+		private boolean taken;
+		private ATLLoadedApp by;
+
+		Turn(Runnable restore) {
+			this.restore = restore;
+			all.add(this);
+		}
+
+		synchronized void take() throws InterruptedException {
+			while (taken)
+				wait();
+			by = ATLLoadedApp.ofCurrentThread();
+			taken = true;
+		}
+
+		void release() {
+			try {
+				restore.run();
+			} finally {
+				free();
+			}
+		}
+
+		private synchronized void free() {
+			taken = false;
+			by = null;
+			notifyAll();
+		}
+
+		private synchronized boolean isOf(ATLLoadedApp app) {
+			return taken && by == app;
+		}
+
+		static void giveBack(ATLLoadedApp app) {
+			for (Turn turn : all) {
+				if (turn.isOf(app))
+					turn.release();
+			}
+		}
+	}
+
+	/* All of them; the vibrator's and the rest's test backends are in place then. */
+	public static void takeAll() throws InterruptedException {
+		takeNetwork();
+		takeVibrator(false, 0);
+		takeClipboard();
+		takeWallpaper();
+		takeShell();
+		takeAccess();
+		takeMediaSink();
+	}
+
+	private static final java.util.Map<String, java.lang.ref.WeakReference<Object>> let_go = new java.util.LinkedHashMap<>();
+	private static final java.util.List<String> posted_after_end = new java.util.ArrayList<>();
+
+	/* From C, before the end lets go of the run. */
+	private static void letGo(ATLLoadedApp app) {
+		String name = app.packageName();
+		if (app.main_looper != null && new android.os.Handler(app.main_looper).post(() -> {})) {
+			synchronized (let_go) {
+				posted_after_end.add(name + "'s main thread takes a post");
+			}
+		}
+		Object[] parts = {"record", app, "group", app.group, "domain", app.cleanup_domain, "loader", app.class_loader, "application", app.application};
+		synchronized (let_go) {
+			for (int i = 0; i < parts.length; i += 2) {
+				if (parts[i + 1] != null)
+					let_go.put(name + "'s " + parts[i], new java.lang.ref.WeakReference<>(parts[i + 1]));
+			}
+		}
+	}
+
+	/* What is still there of the runs that ended, after collections for up to that long; empty: all is garbage. Null:
+	 * no run was let go. */
+	public static java.util.List<String> leftOfRuns(int ms) throws InterruptedException {
+		for (long end = android.os.SystemClock.uptimeMillis() + ms;; Thread.sleep(100)) {
+			Runtime.getRuntime().gc();
+			java.util.List<String> left;
+			synchronized (let_go) {
+				if (let_go.isEmpty())
+					left = null;
+				else {
+					left = new java.util.ArrayList<>(posted_after_end);
+					for (java.util.Map.Entry<String, java.lang.ref.WeakReference<Object>> part : let_go.entrySet())
+						if (part.getValue().get() != null)
+							left.add(part.getKey());
+				}
+			}
+			if ((left != null && left.isEmpty()) || android.os.SystemClock.uptimeMillis() > end)
+				return left;
+		}
+	}
+
+	/* From C, at the end of app. */
+	private static void appEnded(ATLLoadedApp app) {
+		Turn.giveBack(app);
+	}
+
+	private static final Turn network_turn = new Turn(ATLTestHooks::restoreNetwork);
 	/* The VM has one network: the apps of a run take turns setting it, until releaseNetwork, which
 	 * gives back the machine's and tells the watching managers. */
 	public static void takeNetwork() throws InterruptedException {
-		network_turn.acquire();
+		network_turn.take();
 	}
 	public static void releaseNetwork() {
-		clearNetwork();
-		networkChanged();
 		network_turn.release();
 	}
+	private static void restoreNetwork() {
+		clearNetwork();
+		networkChanged();
+	}
 
-	private static final java.util.concurrent.Semaphore vibrator_turn = new java.util.concurrent.Semaphore(1);
+	private static final Turn vibrator_turn = new Turn(ATLTestHooks::clearVibrator);
 	/* A present test vibrator replaces the machine's in the device slot until releaseVibrator; it
 	 * logs its calls (vibratorLog). The VM has one vibrator: the apps of a run take turns. */
 	public static void takeVibrator(boolean amplitudeControl, int performMs) throws InterruptedException {
-		vibrator_turn.acquire();
+		vibrator_turn.take();
 		setVibrator(amplitudeControl, performMs);
 	}
 	public static void releaseVibrator() {
-		clearVibrator();
 		vibrator_turn.release();
 	}
 	/* The test vibrator's calls since the last read, a line each: "on <ms>", "amplitude <1-255>",
@@ -147,16 +259,15 @@ public final class ATLTestHooks {
 	private static native void setVibrator(boolean amplitudeControl, int performMs);
 	private static native void clearVibrator();
 
-	private static final java.util.concurrent.Semaphore clipboard_turn = new java.util.concurrent.Semaphore(1);
+	private static final Turn clipboard_turn = new Turn(() -> setClipboard(false));
 	/* An empty test host clipboard replaces the machine's in the system slot until releaseClipboard.
 	 * Each switch tells the watching managers, as a copy would. The VM has one clipboard: the apps of
 	 * a run take turns. */
 	public static void takeClipboard() throws InterruptedException {
-		clipboard_turn.acquire();
+		clipboard_turn.take();
 		setClipboard(true);
 	}
 	public static void releaseClipboard() {
-		setClipboard(false);
 		clipboard_turn.release();
 	}
 	/* Another app's copy on the test host clipboard: its item (null fields absent), as the host's
@@ -167,15 +278,14 @@ public final class ATLTestHooks {
 	public static native String[] hostItem();
 	private static native void setClipboard(boolean test);
 
-	private static final java.util.concurrent.Semaphore wallpaper_turn = new java.util.concurrent.Semaphore(1);
+	private static final Turn wallpaper_turn = new Turn(() -> setWallpaper(false));
 	/* A test wallpaper replaces the machine's in the system slot until releaseWallpaper: allowed, it
 	 * keeps what is set instead of setting it. The VM has one wallpaper: the apps of a run take turns. */
 	public static void takeWallpaper() throws InterruptedException {
-		wallpaper_turn.acquire();
+		wallpaper_turn.take();
 		setWallpaper(true);
 	}
 	public static void releaseWallpaper() {
-		setWallpaper(false);
 		wallpaper_turn.release();
 	}
 	/* The PNG last set on the test wallpaper since the take; null: none. */
@@ -187,16 +297,15 @@ public final class ATLTestHooks {
 	public static native void pushEndpoint(String pkg, String token, String endpoint);
 	public static native void pushMessage(String pkg, String token, byte[] message);
 
-	private static final java.util.concurrent.Semaphore shell_turn = new java.util.concurrent.Semaphore(1);
+	private static final Turn shell_turn = new Turn(() -> setShell(false));
 	/* A test shell replaces the machine's in the shell slot until releaseShell: it opens nothing
 	 * until shellOpens and shares nothing until shellShares, and logs its calls (shellLog) instead of
 	 * making them. The VM has one shell: the apps of a run take turns. */
 	public static void takeShell() throws InterruptedException {
-		shell_turn.acquire();
+		shell_turn.take();
 		setShell(true);
 	}
 	public static void releaseShell() {
-		setShell(false);
 		shell_turn.release();
 	}
 	/* What the test shell opens from now on: links of these schemes, and files or not. */
@@ -232,33 +341,34 @@ public final class ATLTestHooks {
 	/* The test host's requests for kind since the last call. */
 	public static native int accessRequests(int kind);
 
-	private static final java.util.concurrent.Semaphore access_turn = new java.util.concurrent.Semaphore(1);
+	private static final Turn access_turn = new Turn(ATLTestHooks::restoreAccess);
 	/* The VM has one host: the apps of a run take turns setting it and the location switch, until
 	 * releaseAccess, which gives back the machine's access for each kind and switch, with Dine in
 	 * the foreground. */
 	public static void takeAccess() throws InterruptedException {
-		access_turn.acquire();
+		access_turn.take();
 	}
 	public static void releaseAccess() {
+		access_turn.release();
+	}
+	private static void restoreAccess() {
 		for (int kind = 0; kind < ATLPermissions.KINDS; kind++)
 			clearAccess(kind);
 		setForeground(true);
 		setLocationEnabled(-1);
-		access_turn.release();
 	}
 
-	private static final java.util.concurrent.Semaphore media_sink_turn = new java.util.concurrent.Semaphore(1);
+	private static final Turn media_sink_turn = new Turn(ATLTestHooks::releaseMediaSinkNative);
 	/* The test sink in stepped mode takes the output streams, sounds and players opened from now on
 	 * until releaseMediaSink: silent, they play only stepMediaClock's frames. A sink sound or
 	 * player is its file's bytes as 16-bit stereo frames; a sound loads at the next step. An
 	 * AudioRecord opened meanwhile records from the test microphone. The VM has one output: the
 	 * apps of a run take turns. */
 	public static void takeMediaSink() throws InterruptedException {
-		media_sink_turn.acquire();
+		media_sink_turn.take();
 		takeMediaSinkNative();
 	}
 	public static void releaseMediaSink() {
-		releaseMediaSinkNative();
 		media_sink_turn.release();
 	}
 	/* Each started stream of the stepped sink plays up to frames more of what it holds, and each

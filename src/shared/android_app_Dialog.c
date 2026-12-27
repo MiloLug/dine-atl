@@ -13,6 +13,7 @@
 #include "src/slots/ui.h"
 
 #include "app.h"
+#include "app_end.h"
 #include "jni_calls.h"
 #include "test_hooks.h"
 #include "upcall.h"
@@ -159,6 +160,5 @@ static void free_dialog(void *dialog)
 JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeFree(JNIEnv *env, jclass class, jlong ptr)
 {
 	struct ui_window *dialog = _PTR(ptr);
-	if (!loop_main_post(atl_app_loop(ui_window_app(dialog)), free_dialog, dialog))
-		fprintf(stderr, "atl: an alert of an app that ended stays allocated\n");
+	atl_app_free_on_main(ui_window_app(dialog), free_dialog, dialog);
 }

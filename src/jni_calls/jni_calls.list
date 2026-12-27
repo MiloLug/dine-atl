@@ -50,6 +50,7 @@ android.atl.ATLCanvas
   new(long, int, int)
 android.atl.ATLClipboard
   hostChanged
+  appEnded
 android.atl.ATLFailures
   takeReserve
   label
@@ -57,6 +58,8 @@ android.atl.ATLFailures
   outOfMemory
   lacksNativeCode
   describe
+android.atl.ATLInstallSession
+  appEnded
 android.atl.ATLInstaller
   prepareApp
   cliInstall
@@ -72,6 +75,9 @@ android.atl.ATLLoadedApp
   start
   applyNight
   getSystemApplication
+  atlCloseServices
+  atlQuitMainQueue
+  atlLetGo
   field group
   field config
   field native_app
@@ -86,6 +92,9 @@ android.atl.ATLPush
 android.atl.ATLShell
   appEnded
   picked
+android.atl.ATLTestHooks
+  appEnded
+  letGo
 android.atl.GVariantBuilderParcel
   new
 android.atl.GVariantIterParcel
@@ -237,6 +246,7 @@ android.media.Ringtone
   atlAppEnded
 android.media.SoundPool
   hostLoaded
+  atlAppEnded
 android.media.session.MediaSession$Callback
   onPlay
   onPause
@@ -413,11 +423,11 @@ java.lang.Object
 java.lang.Runnable
   run()
 java.lang.Runtime
+  exitVm
   getRuntime
   loadLibrary(String, ClassLoader)
+  runShutdownHooks
 java.lang.String
-java.lang.System
-  exit
 java.lang.Thread
   currentThread
   dispatchUncaughtException

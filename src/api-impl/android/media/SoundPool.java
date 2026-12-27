@@ -41,10 +41,12 @@ public class SoundPool {
 
 	private static final class Load {
 		final WeakReference<SoundPool> pool;
+		final WeakReference<ATLLoadedApp> app;
 		final int sampleId;
 
 		Load(SoundPool pool, int sampleId) {
 			this.pool = new WeakReference<>(pool);
+			this.app = pool.mApp;
 			this.sampleId = sampleId;
 		}
 	}
@@ -236,6 +238,13 @@ public class SoundPool {
 			postLoaded(id, STATUS_UNKNOWN_ERROR);
 		}
 		return id;
+	}
+
+	/** From C, at the end of app: its main thread, which hears of the loads' ends, is gone. */
+	private static void atlAppEnded(ATLLoadedApp app) {
+		synchronized (sLoads) {
+			sLoads.values().removeIf(load -> load.app.get() == app);
+		}
 	}
 
 	private static Load forget(long key) {

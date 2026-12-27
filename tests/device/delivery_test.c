@@ -100,13 +100,6 @@ bool atl_app_has_ended(struct atl_app *app)
 
 void exit_on_exception(JNIEnv *env)
 {
-	CHECK(thread_group != atl_no_app_group);
-	unchecked = 0;
-}
-
-void outside_exception(JNIEnv *env)
-{
-	CHECK(thread_group == atl_no_app_group);
 	unchecked = 0;
 }
 
@@ -224,7 +217,9 @@ static void test_order(void)
 {
 	struct atl_app *app = new_app("order");
 	int attached = attaches;
+	CHECK(atl_device_delivery_over(app));
 	struct test_job *a = new_job(app, 'a'), *b = new_job(app, 'b'), *c = new_job(app, 'c'), *z = new_job(app, 'z');
+	CHECK(!atl_device_delivery_over(app));
 	close_gate(a);
 	atl_device_delivery_signal(&b->job);
 	atl_device_delivery_signal(&c->job);
@@ -247,6 +242,10 @@ static void test_order(void)
 	CHECK(!strcmp(order, "aBACz")); // b's free takes its queued run's place
 	CHECK(attaches == attached + 1 && a->in_app && b->in_app && c->in_app);
 	memset(order, 0, sizeof(order));
+	int detached = detaches;
+	end(app);
+	wait_detaches(detached + 1);
+	CHECK(atl_device_delivery_over(app));
 }
 
 static void test_apps(void)

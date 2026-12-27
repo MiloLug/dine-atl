@@ -88,6 +88,20 @@ public final class ATLInstallSession {
 		}
 	}
 
+	/** It gets no status any more: nothing starts the app again for one (:=multi-app::MA4=:). */
+	private static void appEnded(ATLLoadedApp app) {
+		List<ATLInstallSession> all;
+		synchronized (sessions) {
+			all = new ArrayList<>(sessions.values());
+		}
+		for (ATLInstallSession session : all) {
+			synchronized (session) {
+				if (session.receiver != null && session.receiver.atlApp() == app)
+					session.receiver = null;
+			}
+		}
+	}
+
 	/** owner: null for every app's. */
 	public static List<SessionInfo> infos(String owner) {
 		List<ATLInstallSession> found = new ArrayList<>();
@@ -275,7 +289,8 @@ public final class ATLInstallSession {
 				first = !sealed;
 				if (first && writing > 0)
 					throw new SecurityException("Files still open");
-				receiver = statusReceiver;
+				ATLLoadedApp app = statusReceiver.atlApp();
+				receiver = app == null || !app.hasEnded() ? statusReceiver : null;
 				if (first) {
 					sealed = true;
 					clientProgress = 1;

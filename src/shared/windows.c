@@ -16,6 +16,7 @@
 #include "src/slots/ui.h"
 
 #include "app.h"
+#include "app_end.h"
 #include "gravity.h"
 #include "input.h"
 #include "measure_spec.h"
@@ -412,7 +413,7 @@ static void free_subwindow(void *data)
 		if (child->parent == window) // Java frees its own window: it stays, not requested
 			child->parent = NULL;
 	}
-	if (window->visible) {
+	if (window->visible && !atl_app_has_ended(window->app)) {
 		push_roots(window->app);
 		windows_state_changed(window->app);
 	}
@@ -425,12 +426,23 @@ static void free_subwindow(void *data)
 	free(window);
 }
 
-// from finalize: any thread; a window of an app whose loop quit stays allocated
+void windows_app_over(JNIEnv *env, struct atl_app *app)
+{
+	pthread_mutex_lock(&app->free_lock); // finalizers free windows
+	for (struct atl_subwindow *window = app->subwindows; window; window = window->next)
+		release(env, window);
+	app->token_shown = NULL;
+	pthread_mutex_unlock(&app->free_lock);
+}
+
+// from finalize: any thread
 JNIEXPORT void JNICALL Java_android_view_Window_nativeFreeSubwindow(JNIEnv *env, jclass class, jlong ptr)
 {
 	struct atl_subwindow *window = _PTR(ptr);
-	if (!window->app || !loop_main_post(window->app->loop, free_subwindow, window))
-		fprintf(stderr, "atl: a window of an app that ended stays allocated\n");
+	if (window->app)
+		atl_app_free_on_main(window->app, free_subwindow, window);
+	else
+		fprintf(stderr, "atl: a window of no app stays allocated\n");
 }
 
 JNIEXPORT jobject JNICALL Java_android_view_Window_nativeKeyWindow(JNIEnv *env, jclass class, jobject context)

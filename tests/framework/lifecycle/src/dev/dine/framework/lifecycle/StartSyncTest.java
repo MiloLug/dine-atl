@@ -24,7 +24,7 @@ public class StartSyncTest extends android.test.InstrumentationTestCase {
 	public void testAClassThatIsMissingThrowsWithItsCause() {
 		Intent intent = new Intent().setClassName(getInstrumentation().getTargetContext(), "dev.dine.framework.lifecycle.MissingActivity");
 		RuntimeException failure = startFailure(intent);
-		assertTrue(failure.getMessage(), failure.getMessage().startsWith("Unable to start activity ComponentInfo{"));
+		assertTrue(failure.getMessage(), failure.getMessage().startsWith("Unable to instantiate activity ComponentInfo{"));
 		assertTrue("cause: " + failure.getCause(), failure.getCause() instanceof ClassNotFoundException);
 	}
 

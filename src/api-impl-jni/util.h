@@ -33,12 +33,9 @@ struct loop_main *prepare_main_looper(JNIEnv *env);
 
 /* A pending exception goes to the thread's uncaught handler. Once that returns or throws, the app has
  * failed (atl_app_failed). With several apps in the process this then returns with nothing pending, on
- * a thread that is stopping; but not from under a shared class's initializer, so hold no lock. Else,
- * and on a thread of no app (:=MA3::T12=: a start that fails there), the process ends with status 10; no
- * shutdown hook runs. */
+ * a thread that is stopping, or on one of no app, which goes on; but not from under a shared class's
+ * initializer, so hold no lock. Else the process ends with status 10; no shutdown hook runs. */
 void exit_on_exception(JNIEnv *env);
-/* The same on a thread of no app that goes on with several apps in the process. */
-void outside_exception(JNIEnv *env);
 /* Prints and clears a pending exception; whether there was one. */
 bool clear_app_exception(JNIEnv *env);
 

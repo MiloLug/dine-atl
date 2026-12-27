@@ -6,6 +6,7 @@
 package android.content;
 
 import android.app.PendingIntent;
+import android.atl.ATLLoadedApp;
 import android.os.Binder;
 import android.os.Bundle;
 import android.os.Handler;
@@ -62,6 +63,11 @@ public class IntentSender implements Parcelable {
     /** @hide */
     public IntentSender(PendingIntent target) {
         mTarget = target;
+    }
+
+    /** @hide PendingIntent's. */
+    public ATLLoadedApp atlApp() {
+        return mTarget.atlApp();
     }
 
     /**

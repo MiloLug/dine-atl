@@ -106,15 +106,9 @@ public final class Choreographer {
             if (looper == null) {
                 throw new IllegalStateException("The current thread must have a looper!");
             }
-            Choreographer choreographer = new Choreographer(looper);
-            if (looper == Looper.getMainLooper()) {
-                mMainInstance = choreographer;
-            }
-            return choreographer;
+            return new Choreographer(looper);
         }
     };
-
-    private static volatile Choreographer mMainInstance;
 
     // Set a limit to warn about skipped frames.
     // Skipped frames imply jank.
@@ -229,14 +223,6 @@ public final class Choreographer {
      */
     public static Choreographer getInstance() {
         return sThreadInstance.get();
-    }
-
-    /**
-     * @return The Choreographer of the main thread, if it exists, or {@code null} otherwise.
-     * @hide
-     */
-    public static Choreographer getMainThreadInstance() {
-        return mMainInstance;
     }
 
     /** Destroys the calling thread's choreographer

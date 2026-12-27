@@ -149,16 +149,23 @@ static void settle(struct atl_app *app)
 	woke = false;
 }
 
-static void run_end(void *data)
+void atl_fail_main_over(struct atl_app *app)
 {
-	struct atl_app *app = data;
+	if (app != armed_app)
+		return;
 	counting = false;
-	ended_stopping = art_thread_is_stopping();
 	pthread_mutex_lock(&app->end_lock);
+	if (!app->fail_go_on)
+		ended_stopping = art_thread_is_stopping();
 	app->fail_go_on = true;
 	pthread_cond_broadcast(&app->end_changed);
 	pthread_mutex_unlock(&app->end_lock);
-	atl_app_end(app, ATL_END_FINISHED, 0);
+}
+
+static void run_end(void *data)
+{
+	atl_fail_main_over(data);
+	atl_app_end(data, ATL_END_FINISHED, 0);
 }
 
 static bool goes_on(const struct atl_app *app)
@@ -201,7 +208,6 @@ void atl_fail_print(struct atl_app *app)
 {
 	if (app != armed_app)
 		return;
-	counting = false;
 	printf("atl: fail: %d calls, %s%s%s\n", calls, *hit ? "hit " : "not hit", hit, ended_stopping ? ", stopping" : "");
 	fflush(stdout);
 }

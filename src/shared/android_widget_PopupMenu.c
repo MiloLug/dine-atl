@@ -17,6 +17,7 @@ struct atl_menu {
 	jobject popup;  // the Java PopupMenu, held while the menu is up
 	void *backend;  // ui_menu_show's
 	bool answered;  // Java got its result: an item, or the dismissal
+	struct atl_menu *next; // of app->menus
 };
 
 struct posted_answer {
@@ -39,10 +40,22 @@ static void answer_posted(void *data)
 	JNIEnv *env = get_jni_env();
 	if (!menu->answered)
 		tell_java(env, menu, answer->index);
+	struct atl_menu **link = &menu->app->menus;
+	while (*link != menu)
+		link = &(*link)->next;
+	*link = menu->next;
 	ui_menu_free(menu->backend);
 	_UNREF(menu->popup);
 	free(menu);
 	free(answer);
+}
+
+void menu_app_over(JNIEnv *env, struct atl_app *app)
+{
+	for (struct atl_menu *menu = app->menus; menu; menu = menu->next) {
+		_UNREF(menu->popup);
+		menu->popup = NULL;
+	}
 }
 
 void atl_menu_answer(struct atl_menu *menu, int index)
@@ -50,7 +63,7 @@ void atl_menu_answer(struct atl_menu *menu, int index)
 	struct posted_answer *answer = malloc(sizeof(*answer));
 	*answer = (struct posted_answer){menu, index};
 	if (!loop_main_post(atl_app_loop(menu->app), answer_posted, answer))
-		free(answer); // the app ended: its menus stay allocated
+		free(answer); // the app ended
 }
 
 // titles, parents and flags (1 enabled, 2 checkable, 4 checked, 8 has a submenu) per item, depth first
@@ -85,6 +98,8 @@ JNIEXPORT jlong JNICALL Java_android_widget_PopupMenu_nativeShow(JNIEnv *env, jo
 		menu = calloc(1, sizeof(*menu));
 		menu->app = atl_app_current();
 		menu->popup = _REF(this);
+		menu->next = menu->app->menus;
+		menu->app->menus = menu;
 		menu->backend = ui_menu_show(atl_thread_app_window(), _PTR(anchor), items, n, menu);
 	}
 	for (int i = 0; i < n; i++)

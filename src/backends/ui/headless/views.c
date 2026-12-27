@@ -51,6 +51,13 @@ void records_scroll_changed(struct ui_view *view, bool animated)
 	atl_upcall_scrolled(view->ref, view->scroll_x, view->scroll_y);
 }
 void records_window_closed(struct ui_window *window) {}
+void records_window_detached(struct ui_window *window) {}
+void ui_app_ending(struct atl_app *app) {}
+
+void *records_host_view(struct ui_window *window)
+{
+	return window->surface;
+}
 
 void records_view_freed(struct ui_view *view)
 {

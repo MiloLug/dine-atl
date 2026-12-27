@@ -956,7 +956,7 @@ public abstract class Context {
 	public abstract boolean isDeviceProtectedStorage();
 
 	/** For the gtk launcher's open-a-URI path (main.c): a new, unstarted activity for the intent, or null. */
-	static Activity resolveActivityInternal(ATLLoadedApp app, Intent intent) throws ReflectiveOperationException {
+	static Activity resolveActivityInternal(ATLLoadedApp app, Intent intent) {
 		String className = null;
 		ComponentName component = intent.getComponent();
 		if (component != null) {

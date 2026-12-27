@@ -38,6 +38,8 @@ struct atl_app *atl_app_new(void)
 		abort();
 	pthread_mutex_init(&app->insets_lock, NULL);
 	pthread_mutex_init(&app->end_lock, NULL);
+	pthread_mutex_init(&app->free_lock, NULL);
+	app->unfreed_tail = &app->unfreed;
 #ifdef __APPLE__
 	pthread_cond_init(&app->end_changed, NULL);
 #else
@@ -52,66 +54,69 @@ struct atl_app *atl_app_new(void)
 	return app;
 }
 
-static char *copy_string(JNIEnv *env, jstring string)
+// frees string, unless it gives NULL: with an exception pending, without memory, and for null
+static char *take_string(JNIEnv *env, jstring string)
 {
-	const char *chars = (*env)->GetStringUTFChars(env, string, NULL);
-	char *copy = chars ? strdup(chars) : NULL;
-	if (!copy)
-		abort();
-	(*env)->ReleaseStringUTFChars(env, string, chars);
+	char *utf8 = jstring_to_utf8(env, string);
+	if (!utf8)
+		return NULL;
 	(*env)->DeleteLocalRef(env, string);
-	return copy;
+	return utf8;
 }
 
-static void bind_failure_texts(JNIEnv *env, struct atl_app *app, jobject record)
+int atl_app_bind(JNIEnv *env, struct atl_app *app, jobject record)
 {
-	jstring label = jc_ATLFailures_label(env, record);
-	exit_on_exception(env);
-	app->label = jstring_to_utf8(env, label);
-	exit_on_exception(env);
-	(*env)->DeleteLocalRef(env, label);
-	jstring version = jc_ATLFailures_version(env, record);
-	exit_on_exception(env);
-	app->version = jstring_to_utf8(env, version);
-	exit_on_exception(env);
-	(*env)->DeleteLocalRef(env, version);
-	jc_ATLFailures_takeReserve(env);
-	exit_on_exception(env);
-}
-
-void atl_app_bind(JNIEnv *env, struct atl_app *app, jobject record)
-{
-	jstring package = jc_ATLLoadedApp_packageName(env, record);
-	exit_on_exception(env);
-	app->package = copy_string(env, package);
-	jstring class_path = jc_ATLLoadedApp_classPath(env, record);
-	exit_on_exception(env);
-	app->apk_class_path = copy_string(env, class_path);
-	jstring data_dir = jc_ATLLoadedApp_dataDir(env, record);
-	exit_on_exception(env);
-	app->data_dir = copy_string(env, data_dir);
-	bind_failure_texts(env, app, record);
 	// a thread or a child group copies the tag when it is made: before the app's first of either
 	jobject local_group = jc_get_ATLLoadedApp_group(env, record);
+	jobject group = (*env)->NewGlobalRef(env, local_group), global_record = group ? (*env)->NewGlobalRef(env, record) : NULL;
+	if (!global_record) {
+		(*env)->DeleteGlobalRef(env, group);
+		(*env)->DeleteLocalRef(env, local_group);
+		return -1;
+	}
 	jc_set_ThreadGroup_embedderTag(env, local_group, _INTPTR(app));
-	art_set_app_info(env, local_group, jc_ATLLoadedApp_targetSdkVersion(env, record), app->package, app->data_dir);
-	exit_on_exception(env);
-	jobject group = _REF(local_group), global_record = _REF(record);
+	char *package = take_string(env, jc_ATLLoadedApp_packageName(env, record));
+	char *class_path = package ? take_string(env, jc_ATLLoadedApp_classPath(env, record)) : NULL;
+	char *data_dir = class_path ? take_string(env, jc_ATLLoadedApp_dataDir(env, record)) : NULL;
+	int target_sdk = data_dir ? jc_ATLLoadedApp_targetSdkVersion(env, record) : 0;
+	if (data_dir && !(*env)->ExceptionCheck(env))
+		art_set_app_info(env, local_group, target_sdk, package, data_dir);
 	(*env)->DeleteLocalRef(env, local_group);
+	char *label = data_dir && !(*env)->ExceptionCheck(env) ? take_string(env, jc_ATLFailures_label(env, record)) : NULL;
+	char *version = label ? take_string(env, jc_ATLFailures_version(env, record)) : NULL;
+	if (label && !(*env)->ExceptionCheck(env))
+		jc_ATLFailures_takeReserve(env);
+
 	pthread_mutex_lock(&app->insets_lock); // the platform's UI thread takes it: no JNI call under it
+	app->package = package;
+	app->apk_class_path = class_path;
+	app->data_dir = data_dir;
+	app->label = label;
+	app->version = version;
 	app->group = group;
 	app->record = global_record;
 	pthread_mutex_unlock(&app->insets_lock);
+	return label && !(*env)->ExceptionCheck(env) ? 0 : -1;
+}
+
+void atl_app_release(JNIEnv *env, struct atl_app *app)
+{
+	activity_app_over(env, app);
+	windows_app_over(env, app);
+	menu_app_over(env, app);
+	(*env)->DeleteGlobalRef(env, app->handled);
+	app->handled = NULL;
+	pthread_mutex_lock(&app->insets_lock);
+	jobject record = app->record, group = app->group;
+	app->record = app->group = NULL;
+	pthread_mutex_unlock(&app->insets_lock);
+	(*env)->DeleteGlobalRef(env, record);
+	(*env)->DeleteGlobalRef(env, group);
 }
 
 int atl_app_join(JNIEnv *env, struct atl_app *app)
 {
-	bool joined = art_join_thread_group(env, app->group);
-	if (!joined) {
-		(*env)->ExceptionDescribe(env);
-		(*env)->ExceptionClear(env);
-	}
-	return joined ? 0 : -1;
+	return art_join_thread_group(env, app->group) ? 0 : -1;
 }
 
 static struct atl_app *only_app;
@@ -147,6 +152,14 @@ struct atl_app *atl_app_of_window(JNIEnv *env, jobject window)
 	struct atl_app *app = context ? atl_app_of(env, context) : ATL_ONE_PROCESS ? atl_app_current() : NULL;
 	(*env)->DeleteLocalRef(env, context);
 	return app;
+}
+
+const char *atl_app_package(struct atl_app *app)
+{
+	pthread_mutex_lock(&app->insets_lock);
+	const char *package = app->package;
+	pthread_mutex_unlock(&app->insets_lock);
+	return package;
 }
 
 struct atl_app *atl_app_current(void)
@@ -186,24 +199,39 @@ struct speech_app **atl_app_speech(struct atl_app *app)
 
 void atl_app_services_end(struct atl_app *app)
 {
-	access_service_app_end(app); // first: it lets go of threads that wait for the host's answer
-	picked_files_app_end(app);
-	clipboard_service_app_end(app);
-	connectivity_service_app_end(app);
-	location_service_app_end(app);
-	push_service_app_end(app);
-	sensor_service_app_end(app);
-	vibrator_service_app_end(app);
-	speech_service_app_end(app);
-	media_service_app_end(app);
-	media_player_service_app_end(app);
-	media_codecs_app_end(app);
-	media_extractors_app_end(app);
+	static const struct {
+		const char *name;
+		void (*end)(struct atl_app *app);
+	} services[] = {
+		{"access", access_service_app_end}, // first: it lets go of threads that wait for the host's answer
+		{"picked files", picked_files_app_end},
+		{"clipboard", clipboard_service_app_end},
+		{"connectivity", connectivity_service_app_end},
+		{"location", location_service_app_end},
+		{"push", push_service_app_end},
+		{"sensors", sensor_service_app_end},
+		{"vibrator", vibrator_service_app_end},
+		{"speech", speech_service_app_end},
+		{"sound", media_service_app_end},
+		{"media players", media_player_service_app_end},
+		{"media codecs", media_codecs_app_end}, // these after the sound they feed
+		{"media extractors", media_extractors_app_end},
+	};
+	for (size_t i = 0; i < sizeof(services) / sizeof(*services); i++) {
+		atl_end_at(app, ATL_END_SERVICES, services[i].name);
+		services[i].end(app);
+	}
 }
 
 JNIEXPORT void JNICALL Java_android_atl_ATLLoadedApp_nativeEnd(JNIEnv *env, jclass class, jlong app)
 {
 	atl_app_end(_PTR(app), ATL_END_FINISHED, 0);
+}
+
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLLoadedApp_nativeHasEnded(JNIEnv *env, jclass class, jlong ptr)
+{
+	struct atl_app *app = _PTR(ptr);
+	return app && atl_app_has_ended(app);
 }
 
 JNIEXPORT jobject JNICALL Java_android_atl_ATLLoadedApp_ofCurrentThread(JNIEnv *env, jclass class)
@@ -240,7 +268,8 @@ JNIEXPORT jobject JNICALL Java_android_atl_ATLTestHooks_attachedApp(JNIEnv *env,
 JNIEXPORT jlong JNICALL Java_android_atl_ATLTestHooks_newAppNative(JNIEnv *env, jclass class, jobject record)
 {
 	struct atl_app *app = atl_app_new();
-	atl_app_bind(env, app, record);
+	if (atl_app_bind(env, app, record))
+		abort();
 	return _INTPTR(app);
 }
 

@@ -768,18 +768,18 @@ FORWARD_TOUCHES
  * for the process's life. Each app's main thread flushes its own batches. */
 struct uikit_app {
 	struct atl_app *app;
-	// each window's surface: blocks capture it when queued, the close clears it; the app's main thread's
-	struct ui_window **windows;
+	struct ui_window **windows; // these and their surfaces: under apps_lock
 	size_t n_windows;
-	pthread_mutex_t pending_lock; // pending and flush_posted
+	pthread_mutex_t pending_lock; // pending, flush_posted and closed
 	void *pending;                // NSMutableArray<dispatch_block_t>, retained; NULL when empty
 	bool flush_posted;
+	bool closed; // its windows are gone: nothing flushes any more, an op goes to UIKit's thread at once
 	atomic_int batches_in_flight; // flushed, not yet run on UIKit's thread
 	atomic_bool draw_wanted;      // a draw pass waits for the next frame
 	void *input;                  // input.m's state of the app, retained
 };
 
-// every app's, for the frame link and for input on UIKit's thread
+// every app's, for the frame link and for input on UIKit's thread; a loop's own lock is taken under it
 static pthread_mutex_t apps_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct uikit_app **apps;
 static size_t n_apps;
@@ -862,20 +862,38 @@ static NSAttributedString *styled(NSString *text, NSData *runs, UIFont *base_fon
 	return out;
 }
 
-static void flush(struct uikit_app *ui)
+// dispatched under the lock: no op that finds the queue closed gets ahead of the last batch
+static void flush_locked(struct uikit_app *ui)
 {
-	pthread_mutex_lock(&ui->pending_lock);
-	NSArray<dispatch_block_t> *ops = ui->pending ? CFBridgingRelease(ui->pending) : nil;
+	void *pending = ui->pending;
 	ui->pending = NULL;
-	pthread_mutex_unlock(&ui->pending_lock);
-	if (!ops.count)
+	if (!pending)
 		return;
 	atomic_fetch_add(&ui->batches_in_flight, 1);
 	dispatch_async(dispatch_get_main_queue(), ^{
+		// the only reference: the ops hold views, whose last release has to be on this thread
+		NSArray<dispatch_block_t> *ops = CFBridgingRelease(pending);
 		for (dispatch_block_t op in ops)
 			op();
 		atomic_fetch_sub(&ui->batches_in_flight, 1);
 	});
+}
+
+static void flush(struct uikit_app *ui)
+{
+	pthread_mutex_lock(&ui->pending_lock);
+	flush_locked(ui);
+	pthread_mutex_unlock(&ui->pending_lock);
+}
+
+static bool layout_waits(struct uikit_app *ui)
+{
+	bool waits = false;
+	pthread_mutex_lock(&apps_lock);
+	for (size_t i = 0; i < ui->n_windows; i++)
+		waits |= ui->windows[i]->layout_pending;
+	pthread_mutex_unlock(&apps_lock);
+	return waits;
 }
 
 static void flush_post(void *data)
@@ -885,11 +903,8 @@ static void flush_post(void *data)
 		pthread_mutex_lock(&ui->pending_lock);
 		ui->flush_posted = false;
 		pthread_mutex_unlock(&ui->pending_lock);
-		for (size_t i = 0; i < ui->n_windows; i++) {
-			if (ui->windows[i]->layout_pending) // the pass flushes, with its frames
-				return;
-		}
-		flush(ui);
+		if (!layout_waits(ui)) // the pass flushes, with its frames
+			flush(ui);
 	}
 }
 
@@ -901,6 +916,11 @@ void uikit_enqueue(struct atl_app *app, dispatch_block_t op)
 	}
 	struct uikit_app *ui = atl_app_ui(app);
 	pthread_mutex_lock(&ui->pending_lock);
+	if (ui->closed) {
+		dispatch_async(dispatch_get_main_queue(), op);
+		pthread_mutex_unlock(&ui->pending_lock);
+		return;
+	}
 	if (!ui->pending) {
 		@autoreleasepool { // callers on an Android main thread have none
 			ui->pending = (void *)CFBridgingRetain([NSMutableArray array]);
@@ -943,11 +963,27 @@ void *uikit_input_of(struct atl_app *app)
 struct ui_window *uikit_window_of(struct atl_app *app, void *surface)
 {
 	struct uikit_app *ui = atl_app_ui(app);
-	for (size_t i = 0; i < ui->n_windows; i++) {
+	struct ui_window *found = NULL;
+	pthread_mutex_lock(&apps_lock);
+	for (size_t i = 0; i < ui->n_windows && !found; i++) {
 		if (ui->windows[i]->surface == surface)
-			return ui->windows[i];
+			found = ui->windows[i];
 	}
-	return NULL;
+	pthread_mutex_unlock(&apps_lock);
+	return found;
+}
+
+UIView *uikit_surface(struct ui_window *window)
+{
+	pthread_mutex_lock(&apps_lock);
+	UIView *surface = (__bridge UIView *)window->surface;
+	pthread_mutex_unlock(&apps_lock);
+	return surface;
+}
+
+void *records_host_view(struct ui_window *window)
+{
+	return (void *)CFBridgingRetain(uikit_surface(window));
 }
 
 void records_window_created(struct ui_window *window, void *surface_view)
@@ -1090,15 +1126,14 @@ static UIView *front_root(UIView *surface)
 
 void records_root_added(struct ui_window *window, struct ui_view *root)
 {
-	if (!window->surface)
-		return;
-	void *target = window->surface;
 	@autoreleasepool {
+		UIView *surface = uikit_surface(window);
+		if (!surface)
+			return;
 		uikit_enqueue(window->app, ^{
 			ATLView *added = (ATLView *)native(root);
 			added.hidden = YES;
 			added.atlRoot = YES;
-			UIView *surface = (__bridge UIView *)target;
 			UIView *overlay = find_overlay(surface);
 			if (overlay)
 				[surface insertSubview:added belowSubview:overlay];
@@ -1110,22 +1145,21 @@ void records_root_added(struct ui_window *window, struct ui_view *root)
 
 void records_root_shown(struct ui_window *window, struct ui_view *root)
 {
-	if (!window->surface)
-		return;
-	void *target = window->surface;
 	@autoreleasepool {
+		UIView *surface = uikit_surface(window);
+		if (!surface)
+			return;
 		bool visible = root->visibility == UI_VIEW_VISIBLE;
 		uikit_enqueue(window->app, ^{
 			UIView *shown = native(root);
-			UIView *surface_view = (__bridge UIView *)target;
-			ATLOverlayContainer *overlay = find_overlay(surface_view);
-			for (UIView *other in surface_view.subviews) {
+			ATLOverlayContainer *overlay = find_overlay(surface);
+			for (UIView *other in surface.subviews) {
 				if (other != overlay)
 					other.hidden = other != shown || !visible;
 			}
-			[surface_view bringSubviewToFront:shown];
+			[surface bringSubviewToFront:shown];
 			if (overlay)
-				[surface_view bringSubviewToFront:overlay];
+				[surface bringSubviewToFront:overlay];
 			// a window over the activities keeps the keys
 			if (!overlay || ![overlay.keyRoot isDescendantOfView:overlay]) {
 				overlay.keyRoot = shown;
@@ -1146,12 +1180,12 @@ struct shown_root {
 
 void records_roots_changed(struct ui_window *window)
 {
-	if (!window->surface)
-		return;
-	void *target = window->surface;
-	size_t n = window->n_roots;
-	struct shown_root *shown = malloc((n ? n : 1) * sizeof(*shown));
 	@autoreleasepool {
+		UIView *surface = uikit_surface(window);
+		if (!surface)
+			return;
+		size_t n = window->n_roots;
+		struct shown_root *shown = malloc((n ? n : 1) * sizeof(*shown));
 		NSMutableArray *alerts = [NSMutableArray array]; // per root: its ATLDialog, or NSNull
 		for (size_t i = 0; i < n; i++) {
 			const struct ui_root *root = &window->roots[i];
@@ -1167,7 +1201,6 @@ void records_roots_changed(struct ui_window *window)
 			[alerts addObject:root->chrome ? (id)uikit_dialog_of(root->chrome) : NSNull.null];
 		}
 		uikit_enqueue(window->app, ^{
-			UIView *surface = (__bridge UIView *)target;
 			ATLOverlayContainer *overlay = find_overlay(surface);
 			if (!overlay) {
 				overlay = [[ATLOverlayContainer alloc] initWithFrame:surface.bounds];
@@ -1271,16 +1304,15 @@ void records_root_removed(struct ui_window *window, struct ui_view *root)
 
 void records_frame_changed(struct ui_window *window)
 {
-	if (!window->surface)
-		return;
 	struct ui_frame frame = window->frame;
-	void *target = window->surface;
 	@autoreleasepool {
+		UIView *surface = uikit_surface(window);
+		if (!surface)
+			return;
 		uikit_enqueue(window->app, ^{
-			id surface_view = (__bridge id)target;
-			((UIView *)surface_view).backgroundColor = frame.background ? color(frame.background) : nil;
-			if ([surface_view conformsToProtocol:@protocol(ATLSurface)])
-				[(id<ATLSurface>)surface_view atlFrameChanged:frame.has_color ? color(frame.color) : nil
+			surface.backgroundColor = frame.background ? color(frame.background) : nil;
+			if ([surface conformsToProtocol:@protocol(ATLSurface)])
+				[(id<ATLSurface>)surface atlFrameChanged:frame.has_color ? color(frame.color) : nil
 				                                         light:frame.light
 				                                    fullscreen:frame.fullscreen
 				                                      coverTop:frame.cover_top
@@ -1290,8 +1322,9 @@ void records_frame_changed(struct ui_window *window)
 	}
 }
 
-// the app's loop quits after this, so no flush_post would run
-void records_window_closed(struct ui_window *window)
+/* Takes the surface off the window, for the first caller: the app's main thread at its end, or another one
+ * when that is left over. */
+static void surface_off(struct ui_window *window)
 {
 	struct uikit_app *ui = atl_app_ui(window->app);
 	pthread_mutex_lock(&apps_lock);
@@ -1301,17 +1334,54 @@ void records_window_closed(struct ui_window *window)
 			break;
 		}
 	}
+	bool last = !ui->n_windows;
 	void *closed = window->surface;
 	window->surface = NULL;
 	pthread_mutex_unlock(&apps_lock);
-	if (!closed)
-		return;
 	@autoreleasepool {
-		uikit_enqueue(window->app, ^{
-			uikit_toast_surface_closed((__bridge UIView *)closed);
-			CFRelease(closed);
+		if (closed) {
+			uikit_enqueue(window->app, ^{
+				uikit_toast_surface_closed((__bridge UIView *)closed);
+				CFRelease(closed);
+			});
+		}
+		pthread_mutex_lock(&ui->pending_lock);
+		flush_locked(ui);
+		ui->closed |= last;
+		pthread_mutex_unlock(&ui->pending_lock);
+	}
+}
+
+void records_window_closed(struct ui_window *window)
+{
+	surface_off(window);
+}
+
+void records_window_detached(struct ui_window *window)
+{
+	surface_off(window);
+}
+
+void ui_app_ending(struct atl_app *app)
+{
+	@autoreleasepool {
+		NSMutableArray<UIView *> *surfaces = [NSMutableArray array];
+		pthread_mutex_lock(&apps_lock);
+		struct uikit_app *ui = NULL; // atl_app_ui's: the main thread may be setting it now
+		for (size_t i = 0; i < n_apps && !ui; i++)
+			ui = apps[i]->app == app ? apps[i] : NULL;
+		for (size_t i = 0; ui && i < ui->n_windows; i++) {
+			if (ui->windows[i]->surface)
+				[surfaces addObject:(__bridge UIView *)ui->windows[i]->surface];
+		}
+		pthread_mutex_unlock(&apps_lock);
+		if (!ui)
+			return;
+		dispatch_async(dispatch_get_main_queue(), ^{
+			for (UIView *surface in surfaces)
+				uikit_toast_surface_closed(surface);
+			uikit_dialogs_app_ending(app);
 		});
-		flush(ui);
 	}
 }
 
@@ -1369,12 +1439,11 @@ void records_visibility_changed(struct ui_view *view)
 		bool hidden = view->visibility != UI_VIEW_VISIBLE;
 		CGFloat alpha = view->alpha;
 		bool enabled = view->enabled;
-		void *target = view->window ? view->window->surface : NULL;
+		UIView *surface = view->window ? uikit_surface(view->window) : nil;
 		uikit_enqueue(view_app(view), ^{
 			UIView *changed = native(view);
-			UIView *surface_view = (__bridge UIView *)target;
 			// activity roots: only the front one (records_root_shown) shows
-			bool behind = surface_view && changed.superview == surface_view && changed != front_root(surface_view);
+			bool behind = surface && changed.superview == surface && changed != front_root(surface);
 			changed.hidden = hidden || behind;
 			changed.alpha = alpha;
 			set_enabled(changed, enabled);
@@ -1611,8 +1680,14 @@ static void frame_post(void *data)
 {
 	struct uikit_app *ui = data;
 	@autoreleasepool {
-		for (size_t i = 0; i < ui->n_windows; i++)
-			records_draw_pass(ui->windows[i]);
+		pthread_mutex_lock(&apps_lock);
+		size_t n = ui->n_windows;
+		struct ui_window **windows = malloc((n ? n : 1) * sizeof(*windows));
+		memcpy(windows, ui->windows, n * sizeof(*windows));
+		pthread_mutex_unlock(&apps_lock);
+		for (size_t i = 0; i < n; i++)
+			records_draw_pass(windows[i]);
+		free(windows);
 	}
 }
 

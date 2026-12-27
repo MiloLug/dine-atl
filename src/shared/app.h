@@ -33,13 +33,13 @@ struct atl_window_state {
 };
 
 /* An app ATL runs: the C half of its record (ATLLoadedApp.native_app). A host makes it before the
- * app starts and keeps it for the process's life. */
+ * app starts; nothing frees it, a present limit (:=multi-app::MA4=:). */
 struct atl_app {
-	jobject record; // ATLLoadedApp, global ref; NULL until atl_app_bind
+	jobject record; // ATLLoadedApp, global ref; NULL until atl_app_bind, which sets this, group and the texts under insets_lock
 	jobject group;  // its ThreadGroup, whose embedderTag is this; global ref, set with record
 	struct loop_main *loop; // its Android main thread's, set before running
 	atomic_bool running;    // from atl_app_create until its loop is told to quit
-	struct ui_window *window;
+	struct ui_window *window; // from atl_app_create, under insets_lock
 	void *ui; // the ui backend's state for the app, or NULL
 	struct device_delivery *delivery; // device_delivery.c's
 	struct speech_app *speech; // speech_service.c's, NULL until the app speaks or ends
@@ -49,18 +49,36 @@ struct atl_app {
 	// for a failure's report, read ahead: a failing app may be past reading its resources
 	char *label;
 	char *version; // NULL: the manifest has none
-	const struct atl_embedded_listener *listener; // the embedded host's, or NULL
+	char *host_name;                       // what the host calls it, for a start that fails before label is known
+	struct atl_embedded_listener listener; // the embedded host's; set before the start
 
 	// app_end.c's
 	atomic_int outcome;  // enum atl_end_reason + 1, 0 while it runs
-	int end_status;      // of its end; once the loop is over
+	int end_status;      // of its end; once the host hears of it
 	bool loop_over;      // the loop was told to quit, if there was one; under insets_lock
+	bool ending_sent;    // the host heard that it ends; before it is in the queue of ends
+	atomic_bool ended_sent;
 	struct atl_app *next_end;
 	pthread_mutex_t end_lock; // held for a few statements, and nothing is taken under it
 	pthread_cond_t end_changed;
 	struct atl_failure failure; // why it failed: the code, and its own copies of the texts
 	bool texts_here, texts_closed; // failure is complete; the report didn't wait for it
 	bool report_written;
+	char *report;   // its path, NULL without one
+	jthrowable handled; // global: what the app's own handler dealt with when it exited, until it is described
+	char *handled_thread;
+	bool run_hooks, hooks_over; // of an exit; hooks_over: nothing is left to wait for
+	bool exit_thread_started, exit_thread_done;
+	bool main_over; // the last act of its main thread is done, or it never had one
+	pthread_mutex_t free_lock; // the loop's, uikit's pending_lock and DeleteWeakGlobalRef come under it
+	struct unfreed *unfreed, **unfreed_tail; // what the main thread is to free
+	bool free_posted;                        // its loop has a look at it to do
+	bool free_here;                          // the main thread is over: any thread frees
+	struct atl_end_part end_parts[ATL_END_PARTS];
+	bool end_began, group_stopped, end_done; // of its end on "atl-end"
+	bool wants_ender;                        // no thread could be had for its end
+	int64_t unthreaded_ms, look_ms;          // since when; when "atl-ends" looks at it again
+	int look_step_ms;
 #ifdef ATL_TEST_HOOKS
 	bool fail_stopped, fail_go_on; // test_fail.c's
 #endif
@@ -74,6 +92,7 @@ struct atl_app {
 	bool window_ready; // the window had its first layout: a resumed activity has window focus from then on
 	struct atl_subwindow *subwindows; // windows.c's
 	jobject token_shown;              // windows.c's: the activity whose windows show, the stack's ref
+	struct atl_menu *menus;           // android_widget_PopupMenu.c's: those that are up
 
 	// the shown activity's window (android_view_Window.c); its status bar and top are its own
 	struct atl_window_state activity_state;
@@ -101,12 +120,19 @@ struct atl_app {
 };
 
 struct atl_app *atl_app_new(void);
+/* The run is over and no thread of it is left: C lets go of its Java objects. An attached thread of no app. */
+void atl_app_release(JNIEnv *env, struct atl_app *app);
+void activity_app_over(JNIEnv *env, struct atl_app *app);
+void windows_app_over(JNIEnv *env, struct atl_app *app);
+void menu_app_over(JNIEnv *env, struct atl_app *app);
 /* The insets as last dispatched to the app (insets.c). */
 struct atl_window_insets atl_app_insets(struct atl_app *app);
 /* Ties app to its record (which ATLInstaller.prepareApp gave app): its thread group's tag
- * (art_embedder.h). */
-void atl_app_bind(JNIEnv *env, struct atl_app *app, jobject record);
-/* Moves the calling thread into app's thread group. -1 on error, after printing it. */
+ * (art_embedder.h). -1 without the memory for all of it, perhaps with an exception pending. The record
+ * and its group are app's also then, for an end to let go, unless the references to them failed. */
+int atl_app_bind(JNIEnv *env, struct atl_app *app, jobject record);
+/* Moves the calling thread into app's thread group. -1 with an exception pending, also when app has
+ * ended. */
 int atl_app_join(JNIEnv *env, struct atl_app *app);
 /* Threads that attach through JNI without a group belong to app: in the per-process mode only,
  * since the VM keeps the first app given for good. */
@@ -118,6 +144,8 @@ jobject atl_app_application(JNIEnv *env, struct atl_app *app);
  * then NULL only on a thread of no app. */
 struct atl_app *atl_app_of(JNIEnv *env, jobject context);
 struct atl_app *atl_app_of_window(JNIEnv *env, jobject window);
+/* app's package, NULL until its start knows it. Any thread. */
+const char *atl_app_package(struct atl_app *app);
 /* The calling thread's app, NULL for a thread of no app. */
 struct atl_app *atl_app_current(void);
 /* The process's one app, whose code any thread may run, once the host gave it to atl_app_take_attaches;

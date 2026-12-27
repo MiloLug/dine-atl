@@ -251,10 +251,17 @@ void ui_window_remove_activity(struct ui_window *window, struct ui_view *root);
 void ui_window_set_back_enabled(struct ui_window *window, bool enabled);
 /* The main thread's last call for an ended app; its loop may have stopped. */
 void ui_window_close(struct ui_window *window);
+/* The app's main thread is left over after its end: nothing reaches the host's view through window from
+ * here on. Any thread; with several apps in the process only. */
+void ui_window_detach(struct ui_window *window);
 /* Any thread. */
 struct atl_app *ui_window_app(struct ui_window *window);
-/* The platform view another slot presents over; NULL for a Dialog's window. */
+/* The platform view another slot presents over; NULL for a Dialog's window and for a closed one. uikit's is
+ * retained for the caller. */
 void *ui_window_host_view(struct ui_window *window);
+/* The app began to end: what it shows outside its window (toasts, alerts) goes now, and nothing more of it
+ * comes. Any thread, before host_app_ending; with several apps in the process only. */
+void ui_app_ending(struct atl_app *app);
 void ui_window_get_size(struct ui_window *window, int *width, int *height);
 bool ui_window_is_multi_window(struct ui_window *window);
 /* The frame asked for through atl_upcall_frame_request has come: pending layout and draw run. */

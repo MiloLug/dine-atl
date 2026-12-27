@@ -274,9 +274,8 @@ public class Instrumentation {
             try {
                 mActivity = Activity.internalCreateActivity(mApp, mApp, mComponent.getClassName(),
                         mApp.getNativeWindow(), mIntent);
-            } catch (Exception e) {
-                mFailure = new RuntimeException("Unable to start activity ComponentInfo{"
-                        + mComponent.flattenToShortString() + "}: " + e, e);
+            } catch (RuntimeException e) {
+                mFailure = e;
                 return;
             }
             Activity.nativeStartActivity(mActivity);

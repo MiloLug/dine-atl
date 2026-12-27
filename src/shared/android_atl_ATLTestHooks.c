@@ -7,6 +7,7 @@
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_atl_ATLTestHooks.h"
 #include "src/api-impl-jni/util.h"
+#include "test_ends.h"
 #include "jni_calls.h"
 #include "src/shared/app.h"
 #include "src/shared/app_end.h"
@@ -424,6 +425,25 @@ JNIEXPORT jboolean JNICALL Java_android_atl_ATLTestHooks_appHasEnded(JNIEnv *env
 {
 	return atl_app_has_ended(atl_app_current());
 }
+
+#if ATL_ONE_PROCESS
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_hangCleanUp(JNIEnv *env, jclass class)
+{
+	atl_test_hang_clean_up(atl_app_current());
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_block(JNIEnv *env, jclass class)
+{
+	printf("atl: blocked\n"); // in native code already: a stop can't take the thread any more
+	fflush(stdout);
+	atl_test_block();
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_unblock(JNIEnv *env, jclass class)
+{
+	atl_test_unblock();
+}
+#endif
 
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_leakGlobals(JNIEnv *env, jclass class, jint n)
 {

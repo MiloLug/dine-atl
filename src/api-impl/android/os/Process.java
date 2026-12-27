@@ -784,10 +784,10 @@ public class Process {
     /** @hide */
     public static final native boolean setSwappiness(int pid, boolean is_increased);
 
-    /** Ends the own process, with its shutdown hooks; any other is left alone. */
+    /** Ends the own process without its shutdown hooks; any other is left alone. */
     public static final void killProcess(int pid) {
         if (pid == myPid())
-            System.exit(0);
+            Runtime.getRuntime().halt(0);
     }
 
     public static final native int setUid(int uid);

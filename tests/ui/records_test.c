@@ -50,6 +50,8 @@ void records_frame_changed(struct ui_window *window) { window_hook(); }
 void records_layout_done(struct ui_window *window) { window_hook(); }
 void records_draw_done(struct ui_window *window) { window_hook(); }
 void records_draw_wanted(struct ui_window *window) { window_hook(); }
+void records_window_detached(struct ui_window *window) {}
+void *records_host_view(struct ui_window *window) { return NULL; }
 void records_window_closed(struct ui_window *window)
 {
 	window_hook();

@@ -38,5 +38,7 @@ void atl_device_delivery_free(struct atl_device_delivery_job *job,
                               void (*free_job)(JNIEnv *env, struct atl_device_delivery_job *job, bool in_app));
 /* The app has ended: its thread goes once the jobs freed so far are. Waits for nothing. Any thread. */
 void atl_device_delivery_end(struct atl_app *app);
+/* No delivery thread of the app runs, or is still to attach. Any thread. */
+bool atl_device_delivery_over(struct atl_app *app);
 
 #endif

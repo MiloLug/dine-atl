@@ -346,8 +346,7 @@ SCENARIOS = [
         ends(0),
         # the app's end drops a's entry; gtk's ends with the process
         logged(*FOCUS, FOCUS_DROPPED, "^media: none session set$"),
-    ], one_process=False),
-    # with several apps the process may exit before its last app's end has got there (:=MA3::T12=:)
+    ]),
     Scenario("focus-beside", (Start(START.apk, "dev/dine/media/FocusActivity"), Start(source("watch"), "dev/dine/watch/MainActivity")),
              targets=("headless-one",), serial=True, steps=[
         wait(FOCUS_DROPPED, "^watch ready$"), on(1, ends(0)), logged(*FOCUS, "^media: none session set$"), on(2, tap("finish")), on(2, ends(0)), ends(0),

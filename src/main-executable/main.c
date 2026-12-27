@@ -428,7 +428,8 @@ static void open_uri(const char *uri)
 {
 	(*env)->PushLocalFrame(env, 16);
 	jobject activity = atl_activity_create_main(env, host_app, options.activity, uri);
-	activity_start(env, host_app, activity);
+	if (activity)
+		activity_start(env, host_app, activity);
 	(*env)->PopLocalFrame(env, NULL);
 }
 
@@ -561,20 +562,12 @@ static void put_extras(jobject activity)
 	(*env)->DeleteLocalRef(env, intent);
 }
 
-static void start_instrumentation(void)
-{
-	jstring name = utf8_to_jstring(env, options.instrumentation);
-	if (name)
-		jc_Instrumentation_create(env, host_app->record, name, NULL);
-	if ((*env)->ExceptionCheck(env)) { // an Error: no runner thread would ever end the process
-		(*env)->ExceptionDescribe(env);
-		exit(1);
-	}
-}
-
-static void start_main_activity(void)
+// false: the app has ended
+static bool start_main_activity(void)
 {
 	jobject activity = atl_activity_create_main(env, host_app, options.activity, options.uri);
+	if (!activity)
+		return false;
 	put_extras(activity);
 	activity_start(env, host_app, activity);
 	jobject callback = g_object_get_data(G_OBJECT(window), "input_queue_callback");
@@ -583,6 +576,16 @@ static void start_main_activity(void)
 		jc_InputQueue_Callback_onInputQueueCreated(env, callback, queue);
 		exit_on_exception(env);
 	}
+	return true;
+}
+
+static bool start_app(GApplication *application)
+{
+	jobject app = atl_app_create(env, host_app, (struct ui_window *)window);
+	if (!app)
+		return false;
+	present_window(application, app);
+	return options.instrumentation ? atl_instrumentation_create(env, host_app, options.instrumentation) : start_main_activity();
 }
 
 static void own_name(GApplication *application)
@@ -610,13 +613,12 @@ static void run(GApplication *application)
 
 	(*env)->PushLocalFrame(env, 16);
 	make_window(GTK_APPLICATION(application));
-	jobject app = atl_app_create(env, host_app, (struct ui_window *)window);
-	present_window(application, app);
-	if (options.instrumentation)
-		start_instrumentation();
-	else
-		start_main_activity();
+	bool started = start_app(application);
 	(*env)->PopLocalFrame(env, NULL);
+	if (!started) {
+		g_application_quit(application);
+		return;
+	}
 	gtk_widget_add_tick_callback(window, wait_for_layout, NULL, NULL);
 	own_name(application);
 }
@@ -694,8 +696,14 @@ int main(int argc, char **argv)
 	if (!status)
 		status = run_status;
 	if (window)
-		ui_window_close((struct ui_window *)window);
+		atl_app_main_over(host_app);
 	remove_ongoing_notifications();
+	if (host_gtk_end_status() == ATL_FAILED_STATUS) { // as Android ends a crashed process, without its shutdown hooks
+		fflush(stdout);
+		_exit(ATL_FAILED_STATUS);
+	}
+	if (!status)
+		status = host_gtk_end_status();
 	if (env)
 		atl_exit(env, status);
 	return status;

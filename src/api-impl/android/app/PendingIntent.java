@@ -64,6 +64,7 @@ public final class PendingIntent implements Parcelable {
 
     private final Key mKey;
     private final Context mContext; // null: the sending thread's app
+    private final ATLLoadedApp mApp; // that made it, null for none
     private final int mFlags;
     private Intent[] mIntents;
     private boolean mCanceled;
@@ -151,9 +152,10 @@ public final class PendingIntent implements Parcelable {
         }
     }
 
-    private PendingIntent(Key key, Context context, Intent[] intents, int flags) {
+    private PendingIntent(Key key, ATLLoadedApp app, Context context, Intent[] intents, int flags) {
         mKey = key;
         type = key.type;
+        mApp = app;
         mContext = context;
         mFlags = flags;
         setIntents(intents);
@@ -197,7 +199,7 @@ public final class PendingIntent implements Parcelable {
             if ((flags & FLAG_NO_CREATE) != 0) {
                 return null;
             }
-            PendingIntent made = new PendingIntent(key, sender, copies, flags);
+            PendingIntent made = new PendingIntent(key, app, sender, copies, flags);
             current.put(key, new WeakReference<>(made));
             return made;
         }
@@ -347,6 +349,11 @@ public final class PendingIntent implements Parcelable {
             }
             stored.replaceExtras(extras);
         }
+    }
+
+    /** @hide The app that made it, which it keeps in memory; null for none. */
+    public ATLLoadedApp atlApp() {
+        return mApp;
     }
 
     public String getCreatorPackage() {

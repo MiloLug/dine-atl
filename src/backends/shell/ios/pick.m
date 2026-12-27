@@ -166,7 +166,7 @@ void shell_pick(struct atl_app *app, uint64_t request, enum shell_pick_kind kind
                 const char *name, bool multiple)
 {
 	@autoreleasepool {
-		UIView *surface = (__bridge UIView *)ui_window_host_view(atl_app_window(app));
+		UIView *surface = CFBridgingRelease(ui_window_host_view(atl_app_window(app)));
 		NSArray<UTType *> *types = kind == SHELL_PICK_CREATE ? @[UTTypeFolder] : content_types(mimes, n_mimes);
 		NSString *file_name = name ? [[NSString stringWithUTF8String:name] stringByReplacingOccurrencesOfString:@"/" withString:@"_"] : nil;
 		dispatch_async(dispatch_get_main_queue(), ^{

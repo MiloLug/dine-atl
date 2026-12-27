@@ -71,7 +71,7 @@ bool shell_shares(void)
 void shell_share(struct atl_app *app, const struct shell_share *share)
 {
 	@autoreleasepool {
-		UIView *surface = (__bridge UIView *)ui_window_host_view(atl_app_window(app));
+		UIView *surface = CFBridgingRelease(ui_window_host_view(atl_app_window(app)));
 		NSString *subject = string(share->subject), *text = string(share->text);
 		NSMutableArray *items = [NSMutableArray array];
 		if (text)

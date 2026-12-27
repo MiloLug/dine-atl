@@ -161,6 +161,11 @@ public class ArrayUtils {
             return (T[]) EmptyArray.OBJECT;
         }
 
+        // a cached class of an app would keep it loaded after the app ends
+        if (kind.getClassLoader() != ArrayUtils.class.getClassLoader()) {
+            return (T[]) Array.newInstance(kind, 0);
+        }
+
         int bucket = (kind.hashCode() & 0x7FFFFFFF) % CACHE_SIZE;
         Object cache = sCache[bucket];
 

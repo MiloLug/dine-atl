@@ -54,9 +54,12 @@ void atl_embedded_vm_options_free(JavaVMOption *options, int count)
 	atl_vm_options_free(options, count);
 }
 
-struct atl_app *atl_embedded_app_new(void)
+struct atl_app *atl_embedded_app_new(const struct atl_embedded_listener *listener)
 {
-	return atl_app_new();
+	struct atl_app *app = atl_app_new();
+	if (listener)
+		app->listener = *listener;
+	return app;
 }
 
 bool host_task_to_back(struct atl_app *app)
@@ -66,14 +69,14 @@ bool host_task_to_back(struct atl_app *app)
 
 void host_task_moved(struct atl_app *app, bool front, bool by_host)
 {
-	if (app->listener && app->listener->task_moved)
-		app->listener->task_moved(app->listener->context, app, front, by_host);
+	if (app->listener.task_moved)
+		app->listener.task_moved(app->listener.context, app, front, by_host);
 }
 
 void host_gesture_exclusion_changed(struct atl_app *app, const struct atl_gesture_exclusion *exclusion)
 {
-	if (app->listener && app->listener->exclusion_changed)
-		app->listener->exclusion_changed(app->listener->context, app, exclusion);
+	if (app->listener.exclusion_changed)
+		app->listener.exclusion_changed(app->listener.context, app, exclusion);
 }
 
 /* A no-op: no public iOS API withdraws an app's brightness request, so the user's level wouldn't
@@ -84,8 +87,8 @@ void host_screen_brightness(struct atl_app *app, float brightness)
 
 void host_keep_screen_on(struct atl_app *app, bool on)
 {
-	if (app->listener && app->listener->keep_screen_on)
-		app->listener->keep_screen_on(app->listener->context, app, on);
+	if (app->listener.keep_screen_on)
+		app->listener.keep_screen_on(app->listener.context, app, on);
 }
 
 void host_app_end(struct atl_app *app)
@@ -93,7 +96,23 @@ void host_app_end(struct atl_app *app)
 	loop_main_quit(app->loop);
 }
 
-void host_process_failed(const struct atl_failure *failure, const char *report) {}
+void host_app_ending(struct atl_app *app)
+{
+	if (app->listener.ending)
+		app->listener.ending(app->listener.context, app);
+}
+
+void host_app_failed(struct atl_app *app, const struct atl_failure *failure, const char *report)
+{
+	if (app->listener.failed)
+		app->listener.failed(app->listener.context, app, failure, report);
+}
+
+void host_app_ended(struct atl_app *app, const struct atl_failure *failure, const char *report, int status)
+{
+	if (app->listener.ended)
+		app->listener.ended(app->listener.context, app, failure, report, status);
+}
 
 // no calls between Dine's apps yet
 bool host_starts_external_services(void)
@@ -103,17 +122,25 @@ bool host_starts_external_services(void)
 
 void host_start_external_service(struct atl_app *app, struct atl_ref *intent) {}
 
-static int exited(struct atl_app *app, int status)
+// false: the app has ended before its loop
+static bool start(JNIEnv *env, struct atl_app *app, const struct atl_embedded_config *config)
 {
-	if (app->listener && app->listener->exited)
-		app->listener->exited(app->listener->context, app, status);
-	return status;
+	if (atl_app_prepare(env, app, (char *const[]){(char *)config->apk}, 1, NULL) < 0 ||
+	    !atl_app_create(env, app, ui_window_new(app, config->surface)))
+		return false;
+	jobject activity = atl_activity_create_main(env, app, config->activity, NULL);
+	if (!activity)
+		return false;
+	activity_start(env, app, activity);
+	(*env)->DeleteLocalRef(env, activity); // this frame lasts the app's lifetime
+	if (app->listener.started && !atl_app_has_ended(app))
+		app->listener.started(app->listener.context, app);
+	return true;
 }
 
 int atl_embedded_main(JNIEnv *env, const struct atl_embedded_config *config)
 {
 	struct atl_app *app = config->app;
-	app->listener = config->listener;
 	struct atl_window_config window = window_config(config);
 	pthread_mutex_lock(&app->insets_lock); // each app's own, not only the first's (atl_embedded_vm_init)
 	if (!app->host_width) {
@@ -123,16 +150,21 @@ int atl_embedded_main(JNIEnv *env, const struct atl_embedded_config *config)
 	if (!app->night) // 0: the host set none before the start (atl_nav_set_night)
 		app->night = window.night;
 	pthread_mutex_unlock(&app->insets_lock);
-	if (atl_app_prepare(env, app, (char *const[]){(char *)config->apk}, 1, NULL) < 0)
-		return exited(app, -1);
+	if (start(env, app, config))
+		loop_main_run(app->loop);
+	atl_app_main_over(app);
+	return app->end_status;
+}
 
-	atl_app_create(env, app, ui_window_new(app, config->surface));
-	jobject activity = atl_activity_create_main(env, app, config->activity, NULL);
-	activity_start(env, app, activity);
-	(*env)->DeleteLocalRef(env, activity); // this frame lasts the app's lifetime
-	loop_main_run(app->loop);
-	ui_window_close(app->window);
-	return exited(app, app->end_status);
+void atl_embedded_start_failed(struct atl_app *app, const char *why)
+{
+	atl_app_start_failed(NULL, app, why);
+	atl_app_main_over(app);
+}
+
+void atl_embedded_no_vm(void)
+{
+	atl_ends_no_vm();
 }
 
 /* Temporary (:=general-todo::DINE-18=:): Dine's launcher reset of every app's permission answers */

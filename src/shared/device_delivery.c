@@ -129,10 +129,7 @@ static void *deliver(void *data)
 			free_job(env, job, in_app);
 		else if (!app || !atl_app_has_ended(app))
 			job->run(env, job);
-		if (app)
-			exit_on_exception(env);
-		else
-			outside_exception(env);
+		exit_on_exception(env);
 		(*env)->PopLocalFrame(env, NULL);
 		pthread_mutex_lock(&delivery->lock);
 	}
@@ -215,4 +212,17 @@ void atl_device_delivery_end(struct atl_app *app)
 	pthread_cond_signal(&delivery->wake);
 	pthread_mutex_unlock(&delivery->lock);
 	pthread_mutex_unlock(&start_lock);
+}
+
+bool atl_device_delivery_over(struct atl_app *app)
+{
+	pthread_mutex_lock(&start_lock);
+	struct device_delivery *delivery = app->delivery;
+	pthread_mutex_unlock(&start_lock);
+	if (!delivery)
+		return true;
+	pthread_mutex_lock(&delivery->lock);
+	bool over = delivery->gone;
+	pthread_mutex_unlock(&delivery->lock);
+	return over;
 }

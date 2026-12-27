@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "src/shared/alert.h"
+#include "src/shared/app_end.h"
 #include "src/shared/upcall.h"
 #include "src/slots/loop.h"
 #include "src/slots/ui.h"
@@ -27,7 +28,7 @@
 @interface ATLDialog : NSObject {
 @public
 	struct atl_app *app;
-	struct atl_ref *ref;
+	struct atl_ref *ref; // the Android main thread's, NULL once freed
 	NSString *title, *message;
 	NSArray<NSString *> *items;
 	NSString *buttons[3]; // nil: none or hidden
@@ -159,7 +160,6 @@ static void request_present(ATLDialog *dialog, bool animated);
 
 struct answer {
 	void *dialog; // an ATLDialog, retained
-	struct atl_ref *ref;
 	int which;
 };
 
@@ -169,7 +169,7 @@ static void give_answer(void *data)
 	@autoreleasepool {
 		struct answer *answer = data;
 		ATLDialog *dialog = CFBridgingRelease(answer->dialog);
-		if (atl_upcall_dialog_result(answer->ref, answer->which)) {
+		if (dialog->ref && atl_upcall_dialog_result(dialog->ref, answer->which)) {
 			uikit_enqueue(dialog->app, ^{
 				if (dialog->wanted && !dialog->controller)
 					request_present(dialog, false);
@@ -181,10 +181,8 @@ static void give_answer(void *data)
 
 static void post_answer(ATLDialog *dialog, int which)
 {
-	if (!dialog->ref)
-		return;
 	struct answer *answer = malloc(sizeof(*answer));
-	*answer = (struct answer){(void *)CFBridgingRetain(dialog), dialog->ref, which};
+	*answer = (struct answer){(void *)CFBridgingRetain(dialog), which};
 	if (!loop_main_post(atl_app_loop(dialog->app), give_answer, answer)) {
 		CFRelease(answer->dialog);
 		free(answer);
@@ -243,6 +241,7 @@ static UIViewController *top_controller(void)
 }
 
 static void rebuild(ATLDialog *dialog);
+static void dismiss_controller(ATLDialog *dialog);
 
 /* UIKit's dismiss on a controller takes down its child and everything above it, whichever alerts
  * those are: they lose their controllers here, and present_again (bottom first) puts back the ones
@@ -286,7 +285,7 @@ static void take_down(UIAlertController *controller, bool animated, void (^done)
 static void present(ATLDialog *dialog, bool animated)
 {
 	// closed before it could show, shown again meanwhile, or not a controller's now
-	if (!dialog->wanted || dialog->controller || dialog->panel || dialog->covered) {
+	if (!dialog->wanted || dialog->controller || dialog->panel || dialog->covered || atl_app_has_ended(dialog->app)) {
 		dialog->presenting = false;
 		return;
 	}
@@ -323,7 +322,11 @@ static void present(ATLDialog *dialog, bool animated)
 	controller.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(top.view.bounds), CGRectGetMidY(top.view.bounds), 0, 0);
 	[top presentViewController:controller animated:animated completion:^{
 		log_presented(dialog);
-		if (dialog->stale && dialog->controller == controller)
+		if (dialog->controller != controller)
+			return;
+		if (atl_app_has_ended(dialog->app)) // it ended while UIKit brought the alert up
+			dismiss_controller(dialog);
+		else if (dialog->stale)
 			rebuild(dialog);
 	}];
 }
@@ -361,6 +364,19 @@ static void dismiss_controller(ATLDialog *dialog)
 	forget_controller(dialog);
 	if (controller.presentingViewController && !controller.isBeingDismissed)
 		take_down(controller, false, nil);
+}
+
+void uikit_dialogs_app_ending(struct atl_app *app)
+{
+	for (ATLDialog *dialog in live_dialogs().allObjects) {
+		if (dialog->app != app)
+			continue;
+		dialog->wanted = false;
+		if (dialog->controller && !dialog->controller.isBeingPresented) { // else the present's completion does it
+			log_line("gone with its app");
+			dismiss_controller(dialog);
+		}
+	}
 }
 
 static void show_panel(struct ui_window *window, const struct ui_alert *alert)
@@ -484,11 +500,6 @@ void ui_dialog_close(struct ui_window *window)
 	}
 }
 
-static void free_ref(void *ref)
-{
-	atl_ref_free(ref);
-}
-
 void ui_dialog_free(struct ui_window *window)
 {
 	@autoreleasepool {
@@ -498,15 +509,13 @@ void ui_dialog_free(struct ui_window *window)
 		atl_alert_clear(&window->dialog->alert);
 		free(window->dialog);
 		free(window);
+		atl_ref_free(dialog->ref);
+		dialog->ref = NULL;
 		uikit_enqueue(app, ^{
-			struct atl_ref *ref = dialog->ref;
-			dialog->ref = NULL;
 			dialog->wanted = false;
 			forget_controller(dialog);
 			dialog->panelView.action = nil; // it holds the dialog
 			dialog->panelView = nil;
-			// answers posted from this thread before stay ahead of it and still use the ref
-			loop_main_post(atl_app_loop(app), free_ref, ref);
 		});
 	}
 }

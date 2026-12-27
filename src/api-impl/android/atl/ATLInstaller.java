@@ -485,14 +485,9 @@ public final class ATLInstaller {
 				name = result.packageName;
 			}
 		}
-		ATLLoadedApp app = ATLLoadedAppManager.prepare(name);
+		ATLLoadedApp app = ATLLoadedAppManager.prepare(name, native_app);
 		if (app == null)
 			throw new IOException("can't load " + name);
-		synchronized (app) {
-			if (app.native_app != 0)
-				throw new IllegalStateException(name + " runs already");
-			app.native_app = native_app;
-		}
 		return app;
 	}
 

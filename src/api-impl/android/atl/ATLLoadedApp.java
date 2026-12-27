@@ -1,5 +1,5 @@
-/* Portions Copyright (C) 2006 The Android Open Source Project, from core/java/android/app/ContextImpl.java at
- * android-security-10.0.0_r75, Apache License 2.0; see licensing/AOSP.md. */
+/* Portions Copyright (C) 2006 The Android Open Source Project, from core/java/android/app/ContextImpl.java, ActivityThread.java
+ * and LoadedApk.java at android-security-10.0.0_r75, Apache License 2.0; see licensing/AOSP.md. */
 package android.atl;
 
 import android.accounts.AccountManager;
@@ -31,6 +31,7 @@ import android.hardware.SystemSensorManager;
 import android.location.LocationManager;
 import android.media.Ringtone;
 import android.net.ConnectivityManager;
+import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -46,6 +47,7 @@ import java.io.File;
 import java.lang.ref.CleanupDomain;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -72,8 +74,8 @@ public final class ATLLoadedApp {
 	public final ATLLoadedApp process;
 	/** The run's threads; C tags it with the app's struct atl_app (ofCurrentThread). */
 	public final ThreadGroup group;
-	private final CleanupDomain cleanup_domain;
-	/** 0 until a host runs the app; ATLInstaller sets it under the record's lock. */
+	final CleanupDomain cleanup_domain;
+	/** 0 until a host runs the app; under the record's lock. */
 	long native_app;
 	final HashMap<Integer, ATLPermissions.Request> permission_requests = new HashMap<>();
 	ATLPermissions.Request permission_review;
@@ -89,6 +91,8 @@ public final class ATLLoadedApp {
 	public final Map<Integer, JobInfo> pending_jobs = new ConcurrentHashMap<>();
 	public final IdentityHashMap<Class<? extends JobService>, JobService> job_services = new IdentityHashMap<>();
 	public final HashMap<String, Constructor<? extends View>> view_constructors = new HashMap<>();
+	/** AsyncTask's; guarded by this record. */
+	public AsyncTask.AppExecutors async_task_executors;
 	public final Map<String, Constructor> preference_constructors = new ConcurrentHashMap<>();
 	public final Map<String, Constructor> transition_constructors = new ConcurrentHashMap<>();
 	public final InputMethodManager input_method = new InputMethodManager();
@@ -108,7 +112,7 @@ public final class ATLLoadedApp {
 	// every Resources made for the app, in a fixed order: they share one asset manager (applyNight)
 	private final ArrayList<Tracked> live_resources = new ArrayList<>();
 	private final Object lock = new Object();
-	private volatile ClassLoader class_loader;
+	volatile ClassLoader class_loader;
 	private final HashMap<String, ATLLoadedApp> others = new HashMap<>(); // guarded by itself; empty in a record of another package
 	private volatile SystemSensorManager sensor_manager;
 	private volatile LocationManager location_manager;
@@ -120,7 +124,7 @@ public final class ATLLoadedApp {
 	private volatile PackageManager package_manager;
 	private volatile Resources.Theme default_theme;
 	private final Object application_lock = new Object();
-	private volatile Application application;
+	volatile Application application;
 	// the Application while its attachBaseContext runs, for a call back into getApplication
 	private Application attaching;
 	private final HashMap<String, RunningService> running_services = new HashMap<>();
@@ -269,6 +273,7 @@ public final class ATLLoadedApp {
 	}
 
 	private static native void nativeEnd(long app);
+	private static native boolean nativeHasEnded(long app);
 
 	public SensorManager sensorManager() {
 		SystemSensorManager manager = sensor_manager;
@@ -363,14 +368,38 @@ public final class ATLLoadedApp {
 			                            " nor current process has " + permission + ".");
 	}
 
+	/** Whether its run is over or ending. */
+	public boolean hasEnded() {
+		return nativeHasEnded(ATLLoadedAppManager.nativeApp(this));
+	}
+
 	public void end() {
 		long app;
 		synchronized (this) {
 			app = native_app;
 		}
 		nativeEnd(app);
-		if (!ATLLoadedAppManager.isOneProcess()) // else once its threads are stopped (app_end.c)
-			ATLShell.appEnded(this);
+	}
+
+	/** Ends the pools of the run, once its threads are being stopped. */
+	private void atlCloseServices() {
+		cleanup_domain.closeServices();
+	}
+
+	/** A post to the ended run's main thread fails from now on. An app can hold the queue's lock. */
+	private void atlQuitMainQueue() {
+		if (main_looper != null)
+			main_looper.atlQuitMain();
+	}
+
+	/** Lets go of the run, once its threads are gone. */
+	private void atlLetGo() {
+		try {
+			cleanup_domain.cleanUpEnded();
+		} finally {
+			ATLLoadedAppManager.remove(this);
+			group.destroy();
+		}
 	}
 
 	/** Providers before Application.onCreate, as AOSP's bind. */
@@ -578,12 +607,8 @@ public final class ATLLoadedApp {
 				return application;
 			if (attaching != null)
 				return attaching;
-			try {
-				String className = pkg.applicationInfo.className;
-				app = className != null ? (Application)Class.forName(className, true, classLoader()).getConstructor().newInstance() : new Application();
-			} catch (ReflectiveOperationException e) {
-				throw new RuntimeException("Unable to instantiate application " + pkg.applicationInfo.className, e);
-			}
+			String className = pkg.applicationInfo.className;
+			app = className != null ? (Application)newComponent(className, "application " + className) : new Application();
 			attaching = app;
 			try {
 				app.atl_attach_base_context(new ContextImpl(createDefaultResources(), this, process, pkg.applicationInfo.theme));
@@ -609,11 +634,26 @@ public final class ATLLoadedApp {
 		return Class.forName(className, false, classLoader());
 	}
 
+	/* Copyright (C) 2006 The Android Open Source Project: ActivityThread's and LoadedApk's text. An Error goes out as it is, as there. */
+	public Object newComponent(String className, String what) {
+		Throwable thrown;
+		try {
+			return loadClass(className).getConstructor().newInstance();
+		} catch (InvocationTargetException e) {
+			thrown = e.getCause();
+		} catch (ReflectiveOperationException e) {
+			thrown = e;
+		}
+		if (thrown instanceof Error)
+			throw (Error)thrown;
+		throw new RuntimeException("Unable to instantiate " + what + ": " + thrown, thrown);
+	}
+
 	/** Not in the manifest: the default theme. */
-	public Activity createActivity(String className, Intent intent, ATLLoadedApp processApp) throws ReflectiveOperationException {
+	public Activity createActivity(String className, Intent intent, ATLLoadedApp processApp) {
 		intent.setComponent(new ComponentName(pkg.packageName, className));
 		getApplication();
-		Activity activity = (Activity)loadClass(className).getConstructor().newInstance();
+		Activity activity = (Activity)newComponent(className, "activity " + intent.getComponent());
 		activity.intent = intent;
 		ActivityInfo info = activityInfo(className);
 		Resources resources = createDefaultResources();
@@ -686,12 +726,12 @@ public final class ATLLoadedApp {
 	}
 
 	// null when a stopService in onCreate ended it
-	private RunningService runningService(String className, ATLLoadedApp processApp) throws ReflectiveOperationException {
+	private RunningService runningService(String className, ATLLoadedApp processApp) {
 		synchronized (running_services) {
 			RunningService running = running_services.get(className);
 			if (running == null) {
 				getApplication();
-				Service service = (Service)loadClass(className).getConstructor().newInstance();
+				Service service = (Service)newComponent(className, "service " + className);
 				// the application theme, AOSP's the default (:=general-todo::ATL-289=:)
 				service.atl_attach_base_context(new ContextImpl(createDefaultResources(), this, processApp, pkg.applicationInfo.theme));
 				running = new RunningService(service);
@@ -749,10 +789,6 @@ public final class ATLLoadedApp {
 					}
 					running.service.onStartCommand(delivered, 0, startId);
 				}
-			} catch (ReflectiveOperationException e) {
-				if (!logFailures)
-					throw new RuntimeException("Unable to start service " + name.toShortString(), e);
-				Log.e(TAG, "Unable to bind service " + name.toShortString(), e);
 			} catch (RuntimeException | LinkageError e) {
 				if (!logFailures)
 					throw e;
@@ -831,12 +867,7 @@ public final class ATLLoadedApp {
 				}
 		}
 		for (String className : manifest) {
-			BroadcastReceiver receiver;
-			try {
-				receiver = (BroadcastReceiver)loadClass(className).getConstructor().newInstance();
-			} catch (ReflectiveOperationException e) {
-				throw new RuntimeException("Unable to start receiver " + className + ": " + e, e);
-			}
+			BroadcastReceiver receiver = (BroadcastReceiver)newComponent(className, "receiver " + className);
 			receiver.onReceive(sender, intent);
 		}
 		if (component == null)

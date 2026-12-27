@@ -653,6 +653,13 @@ public class PackageInstaller {
         }
     }
 
+    private final ATLLoadedApp mRun;
+
+    /** @hide */
+    public PackageInstaller(ATLLoadedApp run) {
+        mRun = run;
+    }
+
     /** The installers with callbacks; weak, as an app's installer ends with the app. */
     private static final Set<PackageInstaller> sListening =
             Collections.newSetFromMap(new WeakHashMap<>());
@@ -664,6 +671,9 @@ public class PackageInstaller {
             listening = new ArrayList<>(sListening);
         }
         for (PackageInstaller installer : listening) {
+            if (installer.mRun.hasEnded()) {
+                continue;
+            }
             synchronized (installer.mDelegates) {
                 for (SessionCallbackDelegate delegate : installer.mDelegates) {
                     delegate.mHandler.post(() -> event.accept(delegate.mCallback));

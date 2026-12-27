@@ -12,6 +12,7 @@
 #include "src/slots/ui.h"
 
 #include "app.h"
+#include "app_end.h"
 #include "nav.h"
 #include "upcall.h"
 #include "view.h"
@@ -60,7 +61,9 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1destructor(JNIEnv *env, jo
 	if (!view)
 		return;
 	struct atl_app *app = ui_view_app(view);
-	if (!app || !loop_main_post(atl_app_loop(app), free_node, view))
+	if (app)
+		atl_app_free_on_main(app, free_node, view);
+	else
 		fprintf(stderr, "View: node %p of a thread of no app is leaked\n", (void *)view);
 }
 

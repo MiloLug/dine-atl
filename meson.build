@@ -286,6 +286,7 @@ if test_hooks
     'src/shared/media_hooks.c',
     'src/shared/shell_hooks.c',
     'src/shared/system_hooks.c',
+    'src/shared/test_ends.c',
     'src/shared/test_fail.c',
     'src/shared/test_hooks.c',
   )
@@ -392,7 +393,7 @@ else
 endif
 
 if host == 'cli'
-  backends += {'host': [files('src/backends/host/cli/host.c'), []]}
+  backends += {'host': [files('src/backends/host/cli/host.c'), [jni, threads]]}
 elif host == 'embedded'
   backends += {'host': [files('src/backends/host/embedded/embedded.c'), [
     declare_dependency(include_directories: 'src/shared'), jni, art_headers,
@@ -717,7 +718,8 @@ if not apple
   app_end_test = {
     'test': 'tests/shared/app_end_test.c',
     'with': ['src/shared/app_end.c', 'src/shared/android_atl_ATLAudioFocus.c', jni_calls_c, 'src/jni_calls/jni_calls_rt.c'],
-    'args': [no_hooks, '-fsanitize=address'],
+    # shorter waits than a phone needs
+    'args': [no_hooks, '-fsanitize=address', '-DGONE_MS=700', '-DHOOKS_MS=500', '-DCLEAN_UP_MS=300', '-DLOOK_MS=100'],
     'link_args': ['-fsanitize=address', '-Wl,--wrap=_exit'],
     'deps': [art_headers, jni, jni_generated, threads],
   }

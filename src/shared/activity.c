@@ -359,6 +359,15 @@ void activity_close_all(struct atl_app *app)
 	(*env)->PopLocalFrame(env, NULL);
 }
 
+void activity_app_over(JNIEnv *env, struct atl_app *app)
+{
+	while (app->n_activities)
+		(*env)->DeleteGlobalRef(env, app->activities[--app->n_activities]);
+	free(app->activities);
+	app->activities = NULL;
+	app->front_activity = NULL;
+}
+
 void activity_window_ready(struct atl_app *app)
 {
 	app->window_ready = true;

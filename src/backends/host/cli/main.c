@@ -23,6 +23,8 @@
 #include "src/slots/loop.h"
 #include "src/slots/ui.h"
 
+#include "host_cli.h"
+
 /* Plain C entry for builds without a desktop toolkit: an app, in the one-process mode several, each
  * with its main activity or an instrumentation; or an install or uninstall into the prefix. */
 
@@ -176,7 +178,7 @@ static void command(void *data, char *line)
 		                "key down|up|cancel <code> [<meta> [<unicode>]], text commit|compose <text>, text delete <before> <after>, "
 		                "text select <start> <end>, text tap <x> <y>, text action|dismiss|hold|release"
 		                "%s; not \"%s\"\n",
-		        ATL_ONE_PROCESS ? ", fail <n> throw|stop, fail settle|end (test builds)" : "", line);
+		        ATL_ONE_PROCESS ? ", close, fail <n> throw|stop, fail settle|end (test builds)" : "", line);
 }
 
 /* Lines of fd, one at a time; the loop slot has no fd watch. read(2), not getline: stdio holds stdin's lock
@@ -212,18 +214,6 @@ static void read_lines(int fd, void (*take)(void *data, char *line), void *data)
 	free(buf);
 }
 
-static void start_instrumentation(JNIEnv *env, struct atl_app *app, const char *class_name)
-{
-	jstring name = _JSTRING(class_name);
-	if (name)
-		jc_Instrumentation_create(env, app->record, name, NULL);
-	if ((*env)->ExceptionCheck(env)) {
-		// create handles Exceptions itself; after an Error no runner thread would ever exit
-		(*env)->ExceptionDescribe(env);
-		exit(1);
-	}
-}
-
 /* One app of the command line: an -l or --instrument opens the next one, and the APKs after it are
  * its splits (APKs before the first opener belong to the first app). */
 struct cli_app {
@@ -232,37 +222,21 @@ struct cli_app {
 	const char *activity;        // NULL: the main activity
 	const char *instrumentation; // NULL: none
 	struct atl_app *app;
+	bool prepared;
 	pthread_t thread;
 	int commands[2]; // one-process -c: a pipe of its lines: an app slow to take one holds up the others only once it is full
-	bool ended;      // under ends_lock
 };
 
 static JavaVM *vm;
 static bool commands;
 static struct cli_app *apps;
 static int n_apps;
-static pthread_mutex_t ends_lock = PTHREAD_MUTEX_INITIALIZER;
-static int exit_status; // of the first app that ended with another than 0; under ends_lock
 
 static void app_started(const struct cli_app *cli)
 {
 	if (!ATL_ONE_PROCESS)
 		return;
 	printf("atl: app %d started: %s\n", (int)(cli - apps) + 1, cli->app->package);
-	fflush(stdout);
-}
-
-// name: its package, or what a start that failed was given
-static void app_ended(struct cli_app *cli, const char *name, int status)
-{
-	pthread_mutex_lock(&ends_lock);
-	cli->ended = true;
-	if (!exit_status)
-		exit_status = status;
-	pthread_mutex_unlock(&ends_lock);
-	if (!ATL_ONE_PROCESS)
-		return;
-	printf("atl: app %d ended: %s %d\n", (int)(cli - apps) + 1, name, status);
 	fflush(stdout);
 }
 
@@ -279,11 +253,10 @@ static void route(void *data, char *line)
 		rest += skip;
 	}
 	struct cli_app *cli = &apps[n - 1];
-	pthread_mutex_lock(&ends_lock);
-	bool ended = cli->ended;
-	pthread_mutex_unlock(&ends_lock);
-	if (ended)
+	if (cli_host_ended(cli->app))
 		fprintf(stderr, "commands: app %d has ended; not \"%s\"\n", n, line);
+	else if (!strcmp(rest, "close")) // here: the app may have no thread for commands yet, or a stuck main thread
+		atl_app_close(cli->app);
 	else
 		dprintf(cli->commands[1], "%s\n", rest);
 }
@@ -312,6 +285,20 @@ static void start_reader(void *(*reader)(void *data), void *data)
 	pthread_detach(thread);
 }
 
+// false: the app has ended before its loop
+static bool start_code(JNIEnv *env, struct cli_app *cli)
+{
+	struct atl_app *app = cli->app;
+	if (cli->instrumentation)
+		return atl_instrumentation_create(env, app, cli->instrumentation);
+	jobject main_activity = atl_activity_create_main(env, app, cli->activity, NULL);
+	if (!main_activity)
+		return false;
+	activity_start(env, app, main_activity);
+	(*env)->DeleteLocalRef(env, main_activity);
+	return true;
+}
+
 static void *run_app(void *data)
 {
 	struct cli_app *cli = data;
@@ -319,27 +306,22 @@ static void *run_app(void *data)
 	JNIEnv *env;
 	JavaVMAttachArgs args = {.version = JNI_VERSION_1_6, .name = "main"};
 	if ((*vm)->AttachCurrentThread(vm, (void **)&env, &args) != JNI_OK) {
-		fprintf(stderr, "error: can't attach the thread of %s\n", cli->apks ? cli->apks[0] : "the app");
-		exit(1);
+		atl_app_start_failed(NULL, app, "its main thread can't attach to the VM");
+		atl_app_main_over(app);
+		return NULL;
 	}
 	app_started(cli);
 	atl_fail_at_start(app);
-	atl_app_create(env, app, ui_window_new(app, NULL));
-	if (commands)
-		start_reader(read_commands, cli);
-	if (cli->instrumentation) {
-		start_instrumentation(env, app, cli->instrumentation);
-	} else {
-		jobject main_activity = atl_activity_create_main(env, app, cli->activity, NULL);
-		activity_start(env, app, main_activity);
-		(*env)->DeleteLocalRef(env, main_activity);
+	if (atl_app_create(env, app, ui_window_new(app, NULL))) {
+		if (commands)
+			start_reader(read_commands, cli);
+		if (start_code(env, cli))
+			loop_main_run(app->loop);
 	}
-	loop_main_run(app->loop);
-	ui_window_close(app->window);
-	atl_fail_print(app);
+	atl_app_main_over(app);
+	atl_fail_print(app); // attached: the detach may let the process end
 	// ART aborts the process when a thread it knows exits attached
 	(*vm)->DetachCurrentThread(vm);
-	app_ended(cli, app->package, app->end_status);
 	return NULL;
 }
 
@@ -458,36 +440,38 @@ int main(int argc, char **argv)
 	(*env)->GetJavaVM(env, &vm);
 	for (int i = 0; i < n_apps; i++) {
 		apps[i].app = atl_app_new();
+		cli_host_add(apps[i].app, package ?: apps[i].apks[0]);
 		if (home_first)
 			atl_nav_home(apps[i].app);
-		if (atl_app_prepare(env, apps[i].app, apps[i].apks, apps[i].napks, package) < 0)
-			app_ended(&apps[i], package ?: apps[i].apks[0], 1);
-		else if (ATL_ONE_PROCESS && commands && pipe2(apps[i].commands, O_CLOEXEC))
+		if (ATL_ONE_PROCESS && commands && pipe2(apps[i].commands, O_CLOEXEC))
 			abort();
 	}
 	if (ATL_ONE_PROCESS && commands)
 		start_reader(read_stdin, NULL);
-	if (!ATL_ONE_PROCESS && !apps[0].ended)
+	for (int i = 0; i < n_apps; i++) {
+		apps[i].prepared = atl_app_prepare(env, apps[i].app, apps[i].apks, apps[i].napks, package) == 0;
+		if (!apps[i].prepared)
+			atl_app_main_over(apps[i].app);
+	}
+	if (!ATL_ONE_PROCESS && apps[0].prepared)
 		atl_app_take_attaches(env, apps[0].app);
 
 	pthread_attr_t attr;
 	pthread_attr_init(&attr);
 	pthread_attr_setstacksize(&attr, APP_THREAD_STACK);
 	for (int i = 0; i < n_apps; i++) {
-		if (apps[i].ended)
-			continue;
-		if (pthread_create(&apps[i].thread, &attr, run_app, &apps[i])) {
-			fprintf(stderr, "error: can't start an app's thread\n");
-			atl_exit(env, 1);
+		if (apps[i].prepared && pthread_create(&apps[i].thread, &attr, run_app, &apps[i])) {
+			apps[i].thread = 0;
+			atl_app_start_failed(env, apps[i].app, "its main thread can't be started");
+			atl_app_main_over(apps[i].app);
 		}
 	}
 	pthread_attr_destroy(&attr);
-	for (int i = 0; i < n_apps; i++) {
-		if (apps[i].thread)
-			pthread_join(apps[i].thread, NULL);
-	}
-
-	if (exit_status == ATL_FAILED_STATUS) { // as Android ends a crashed process, without its shutdown hooks
+	// with several apps a main thread that never returns keeps no process
+	if (!ATL_ONE_PROCESS && apps[0].thread)
+		pthread_join(apps[0].thread, NULL);
+	int exit_status = cli_host_wait();
+	if (!ATL_ONE_PROCESS && exit_status == ATL_FAILED_STATUS) { // as Android ends a crashed process, without its shutdown hooks
 		fflush(stdout);
 		_exit(exit_status);
 	}

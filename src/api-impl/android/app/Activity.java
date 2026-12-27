@@ -194,14 +194,14 @@ public class Activity extends ContextThemeWrapper
 	}
 
 	/** Made and attached, not started; nativeStartActivity starts it. */
-	public static Activity internalCreateActivity(ATLLoadedApp app, ATLLoadedApp processApp, String className, long nativeWindow, Intent intent) throws ReflectiveOperationException {
+	public static Activity internalCreateActivity(ATLLoadedApp app, ATLLoadedApp processApp, String className, long nativeWindow, Intent intent) {
 		Activity activity = app.createActivity(className, intent, processApp);
 		activity.window.set_native_window(nativeWindow);
 		return activity;
 	}
 
 	/** The app's first activity, for startup.c; className null: the launcher's, or the one that views uri. */
-	private static Activity createMainActivity(ATLLoadedApp app, String className, long nativeWindow, String uri) throws ReflectiveOperationException {
+	private static Activity createMainActivity(ATLLoadedApp app, String className, long nativeWindow, String uri) {
 		Intent intent = uri != null ? new Intent(Intent.ACTION_VIEW, Uri.parse(uri)) : new Intent();
 		className = className != null ? className.replace('/', '.') : mainActivity(app.pkg, intent.getData());
 		if (className == null)
@@ -1766,12 +1766,7 @@ public class Activity extends ContextThemeWrapper
 			throw new IllegalStateException("Must be called from main thread");
 		if (finishing)
 			return;
-		Activity now;
-		try {
-			now = internalCreateActivity(get_atl_loaded_app(), atl_process_app(), getClass().getName(), window.native_window, intent);
-		} catch (ReflectiveOperationException e) {
-			throw new RuntimeException("Unable to recreate activity " + getComponentName().toShortString(), e);
-		}
+		Activity now = internalCreateActivity(get_atl_loaded_app(), atl_process_app(), getClass().getName(), window.native_window, intent);
 		now.result_to = result_to;
 		now.result_request = result_request;
 		now.started_for_result = started_for_result;

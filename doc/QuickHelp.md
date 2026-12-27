@@ -109,11 +109,17 @@ member stops it with the line of the list, and a wrong number of arguments doesn
 After a call that may throw, `exit_on_exception` (`src/api-impl-jni/util.h`) treats the exception as uncaught
 by the app: its uncaught exception handler runs, a report is written, and the app ends with status 10. With one app in
 the process the call doesn't return. With several it returns, with the thread stopping and the exception cleared: check
-results as above. On a thread of no app use `outside_exception`, which reports and goes on. Where Android would go on,
+results as above. A thread of no app goes on, after a report. Where Android would go on,
 `clear_app_exception` prints and clears it. In a native that Java called, release what you hold and return
 with the exception pending: the caller may catch it.
 
 An app ends through `src/shared/app_end.h` only: `atl_app_end` for a normal end, `atl_app_failed` for an exception.
+The first end counts, and later ones change nothing. With several apps in one process a thread of ATL then stops the
+app's threads, ends its services and lets go of its Java objects; the host hears `ending` at once and `ended` when
+that is over, also when a thread of the app is left over. What C keeps for an app has to go there too: an object of
+the app in a global reference goes in `atl_app_release`, a thread or a service in `atl_app_services_end`, and a static
+Java collection drops the app's entries in `clean_up_java`. The `ends:garbage-*` rows fail when something that
+`Holder.java` of the `ends` APK uses still holds an ended app: a new service or static gets a use there.
 
 `tests/interpreter/fail.py` makes each such call fail on the usual paths of an app. When you add C that calls
 Java elsewhere, add its path there.

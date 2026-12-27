@@ -48,11 +48,11 @@ def event(n: int) -> list:
 
 
 def beside(name: str, label: str, report: list, steps: list = (), events: int = 1, status: int = 10, allow: tuple = CRASH,
-           start: Start = ENDS, before: list = (), after: list = ()) -> Scenario:
+           start: Start = ENDS, before: list = ()) -> Scenario:
     """The button with this label, then steps, end the fail app; the watch app had this many network events by then."""
     return Scenario(name, (start, WATCH), targets=("headless-one",), allow=allow, steps=[
         wait("^fail ready ends$", "^watch ready$"), *event(1), *before, on(1, tap(label)), *steps, on(1, ends(status)),
-        *after, *event(events + 1), on(2, tap("left")), wait("^watch left none$"), *report, on(2, tap("finish")), on(2, ends(0)), ends(status)])
+        *event(events + 1), on(2, tap("left")), wait("^watch left none$"), *report, on(2, tap("finish")), on(2, ends(0)), ends(status)])
 
 
 SCENARIOS = [
@@ -96,8 +96,8 @@ SCENARIOS = [
     beside("jni-error-in-text", "error in text", reported("A04", ""), allow=(*CRASH, JNI_ERROR)),
     # only the thread that fills it holds the heap: the watch app has memory again once that has stopped, not
     # what the ended app's classes hold (:=multi-app::MA4=:)
-    beside("full-heap", "full heap", reported("A02", r"java\.lang\.OutOfMemoryError: "), allow=(*CRASH, "OutOfMemoryError"),
-           before=[on(2, tap("memory"))], after=[wait("^watch memory again$")],
+    beside("full-heap", "full heap", reported("A02", r"java\.lang\.OutOfMemoryError: "), [wait("^watch memory again$")],
+           allow=(*CRASH, "OutOfMemoryError"), before=[on(2, tap("memory"))],
            start=Start(FAIL, "dev/dine/fail/EndsActivity", vm_args=("-Xmx64m",))),
     beside("loopers", "loopers", [absent("^fail went on after its loop$"), *reported("A01", f"{ISE}beside loopers$")]),
     beside("finish-thread", "finish thread", [absent(FAILED)], status=0, allow=()),

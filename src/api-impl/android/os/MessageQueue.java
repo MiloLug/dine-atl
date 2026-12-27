@@ -309,7 +309,15 @@ public final class MessageQueue {
         if (!mQuitAllowed) {
             throw new IllegalStateException("Main thread not allowed to quit.");
         }
+        atlQuit(safe);
+    }
 
+    /** The main thread's too, once its app has ended. */
+    void atlQuitMain() {
+        atlQuit(false);
+    }
+
+    private void atlQuit(boolean safe) {
         synchronized (this) {
             if (mQuitting) {
                 return;

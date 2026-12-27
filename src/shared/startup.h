@@ -42,17 +42,21 @@ JNIEnv *atl_vm_start(const struct atl_paths *paths, char *const *extra_jvm_optio
 int atl_vm_init(JNIEnv *env, const struct atl_window_config *window);
 /* After atl_vm_init: a run by path (apks, the base first; installed unless the registry holds
  * them) or of an installed package; binds app to the package's record and makes its data and lib
- * dirs. -1 on error, also for a package another app handle runs in this VM. */
+ * dirs. -1 when that failed (atl_app_start_failed), also for a package that runs or ran in this VM
+ * (:=multi-app::MA4=:), and when app has ended meanwhile: its start goes no further, atl_app_main_over comes next. */
 int atl_app_prepare(JNIEnv *env, struct atl_app *app, char *const *apks, int napks, const char *package);
 /* On the thread that runs the app, which joins its thread group: main looper, then the record's
- * start (Application, content providers, Application.onCreate). */
+ * start (Application, content providers, Application.onCreate). NULL once app has ended: as above. */
 jobject atl_app_create(JNIEnv *env, struct atl_app *app, struct ui_window *window);
+/* NULL once app has ended. */
 jobject atl_activity_create_main(JNIEnv *env, struct atl_app *app, const char *activity_class, const char *uri);
+/* In place of a main activity: the runner class_name. False once app has ended. */
+bool atl_instrumentation_create(JNIEnv *env, struct atl_app *app, const char *class_name);
 /* The hosts' --install (the apks are one package, the base first) and --uninstall, on a VM started
  * without an app; they print the result and return the process's exit status. */
 int atl_install(JNIEnv *env, char *const *apks, int napks, bool allow_fake_signature);
 int atl_uninstall(JNIEnv *env, const char *package);
-/* System.exit(status): shuts the VM down and exits the process. */
+/* Ends the process, with the VM's shutdown hooks; with several apps in it an app's ran at its own end. */
 void atl_exit(JNIEnv *env, int status);
 
 #endif

@@ -5,6 +5,7 @@
 
 #define _GNU_SOURCE
 #include <jni.h>
+#include <errno.h>
 #include <pthread.h>
 #include <setjmp.h>
 #include <stdarg.h>
@@ -27,7 +28,9 @@
 #include "src/shared/media_player_service.h"
 #include "src/shared/media_service.h"
 #include "src/slots/host.h"
+#include "src/slots/loop.h"
 #include "src/slots/media.h"
+#include "src/slots/ui.h"
 
 static atomic_int failures;
 
@@ -38,12 +41,13 @@ static void check_at(int line, bool ok, const char *what)
 		printf("FAIL: line %d: %s\n", line, what);
 	}
 }
+#define RACES 2000
 #define CHECK(condition) check_at(__LINE__, condition, #condition)
 
 /* An app is there for the process's life, and the tests keep the rest too: a leak is the module's. */
 static void *keep(void *made)
 {
-	__attribute__((used)) static void *_Atomic kept[1024];
+	__attribute__((used)) static void *_Atomic kept[8192];
 	static atomic_int n;
 	return kept[n++] = made;
 }
@@ -103,6 +107,36 @@ static void forget(void)
 	*events = '\0';
 	pthread_mutex_unlock(&events_lock);
 }
+
+#if ATL_ONE_PROCESS
+/* What the module printed. */
+static int log_fd;
+
+static void take_log(void)
+{
+	char name[] = "/tmp/app_end_test.XXXXXX";
+	log_fd = mkstemp(name);
+	unlink(name);
+	dup2(log_fd, STDERR_FILENO);
+}
+
+static bool logged(const char *text)
+{
+	static char log[1 << 20];
+	ssize_t n = pread(log_fd, log, sizeof(log) - 1, 0);
+	log[n < 0 ? 0 : n] = '\0';
+	return strstr(log, text);
+}
+
+static void print_log(void)
+{
+	logged("");
+	char part[4096];
+	ssize_t n;
+	for (off_t at = 0; (n = pread(log_fd, part, sizeof(part), at)) > 0; at += n)
+		fwrite(part, 1, n, stdout);
+}
+#endif
 
 /* The calling thread as the VM and ART see it. */
 static __thread struct atl_app *current;
@@ -165,7 +199,18 @@ static jboolean is_instance_of(JNIEnv *env, jobject object, jclass class)
 	return strstr((char *)class, "ThreadDeath") && ((struct object *)object)->kind == 'd';
 }
 
-static const char *java_throws; // the static call of the app's end that throws
+static const char *java_throws; // the call of the app's end that throws
+
+static void java_call(const char *name)
+{
+	jni();
+	CHECK(!pending);
+	pass("java");
+	pass(name);
+	event("java %s", name);
+	if (java_throws && !strcmp(java_throws, name))
+		pending = (jthrowable)&(struct object){'e', "java"};
+}
 
 static jobject call_static_object(JNIEnv *env, jclass class, jmethodID method, ...)
 {
@@ -175,13 +220,7 @@ static jobject call_static_object(JNIEnv *env, jclass class, jmethodID method, .
 
 static void call_static_void(JNIEnv *env, jclass class, jmethodID method, ...)
 {
-	jni();
-	CHECK(!pending);
-	const char *name = strrchr((char *)class, '/') + 1;
-	pass("java");
-	event("java %s", name);
-	if (java_throws && !strcmp(java_throws, name))
-		pending = (jthrowable)&(struct object){'e', "java"};
+	java_call(strrchr((char *)class, '/') + 1);
 }
 
 static jobject call_object(JNIEnv *env, jobject object, jmethodID method, ...)
@@ -189,6 +228,8 @@ static jobject call_object(JNIEnv *env, jobject object, jmethodID method, ...)
 	jni();
 	return (jobject)"thread name";
 }
+
+static __thread jobject in_run; // the group that "atl-exit-hooks" was attached to
 
 static struct {
 	void (*handle)(JNIEnv *env, jthrowable exception);
@@ -198,7 +239,17 @@ static struct art_app_hooks hooks;
 
 static void call_void(JNIEnv *env, jobject object, jmethodID method, ...)
 {
+	if (strstr((char *)method, "ATLLoadedApp")) {
+		CHECK(object);
+		java_call(strrchr((char *)method, '.') + 1);
+		return;
+	}
 	jni();
+	if (strstr((char *)method, "runShutdownHooks")) {
+		CHECK(in_run);
+		java_call("runShutdownHooks");
+		return;
+	}
 	CHECK(strstr((char *)method, "dispatchUncaughtException"));
 	va_list args;
 	va_start(args, method);
@@ -236,15 +287,20 @@ static const struct JNINativeInterface_ env_functions = {
 static JNIEnv fake_env = &env_functions;
 
 static atomic_bool refuse_attaches;
+static atomic_int refused;
 static atomic_int attached;
 
 static jint attach_as_daemon(JavaVM *vm, void **env, void *data)
 {
 	JavaVMAttachArgs *args = data;
-	CHECK(args->group == atl_no_app_group);
+	bool hooks_thread = !strcmp(args->name, "atl-exit-hooks");
+	CHECK(hooks_thread ? args->group && args->group != atl_no_app_group : args->group == atl_no_app_group);
+	in_run = hooks_thread ? args->group : NULL;
 	pass(args->name);
-	if (refuse_attaches)
+	if (refuse_attaches) {
+		refused++;
 		return JNI_ERR;
+	}
 	attached++;
 	*env = &fake_env;
 	return JNI_OK;
@@ -306,6 +362,17 @@ bool art_stop_app(JNIEnv *env, jobject group)
 	return true;
 }
 
+static atomic_int threads_left; // of every ended app
+
+size_t art_app_threads(JNIEnv *env, const void *tag, void (*visit)(const char *name, void *data), void *data)
+{
+	jni();
+	int n = threads_left;
+	for (int i = 0; visit && i < n; i++)
+		visit("worker", data);
+	return n;
+}
+
 bool art_stop_current_thread(void)
 {
 	CHECK(!no_jni);
@@ -327,6 +394,9 @@ struct atl_failed_exception atl_failure_describe(JNIEnv *env, jthrowable excepti
 	return (struct atl_failed_exception){.code = ATL_FAILURE_NO_NATIVE_CODE, .summary = strdup(message), .details = details};
 }
 
+void ui_window_close(struct ui_window *window) { event("close %s", (char *)window); }
+void ui_window_detach(struct ui_window *window) { event("detach %s", (char *)window); }
+
 static bool report_fails;
 static char last_details[256];
 
@@ -345,15 +415,71 @@ void atl_app_services_end(struct atl_app *app)
 }
 
 void atl_device_delivery_end(struct atl_app *app) { event("delivery %s", app->package); }
+static atomic_bool delivery_attaches; // a delivery thread that ART doesn't count yet
+bool atl_device_delivery_over(struct atl_app *app) { return !delivery_attaches; }
+void atl_app_release(JNIEnv *env, struct atl_app *app)
+{
+	jni();
+	event("release %s", app->package);
+	app->record = app->group = NULL;
+}
+// lock is of the kind that knows its owner
+static bool holds(pthread_mutex_t *lock)
+{
+	if (pthread_mutex_lock(lock) == EDEADLK)
+		return true;
+	pthread_mutex_unlock(lock);
+	return false;
+}
+
+static pthread_mutex_t loop_lock = PTHREAD_MUTEX_INITIALIZER;
+static bool loop_quit, loop_drops; // of the app that the test frees nodes of; drops: takes posts and quits before it runs them
+bool loop_main_post(struct loop_main *loop, void (*fn)(void *data), void *data)
+{
+	pthread_mutex_lock(&loop_lock);
+	bool takes = loop && !loop_quit;
+	if (takes && !loop_drops)
+		fn(data);
+	pthread_mutex_unlock(&loop_lock);
+	return takes;
+}
+
 void host_app_end(struct atl_app *app)
 {
-	CHECK(!no_jni && !pthread_mutex_trylock(&app->insets_lock));
-	pthread_mutex_unlock(&app->insets_lock);
+	CHECK(!no_jni && !holds(&app->insets_lock));
+	pthread_mutex_lock(&loop_lock);
+	loop_quit = true;
+	pthread_mutex_unlock(&loop_lock);
 	event("quit %s", app->package);
 }
-void host_process_failed(const struct atl_failure *failure, const char *report)
+static void check_host_call(struct atl_app *app)
 {
-	event("window %s %s", failure->summary, report ?: "-");
+	CHECK(!no_jni && !holds(&app->insets_lock) && !holds(&app->end_lock));
+}
+
+static const char *known_as(const struct atl_app *app) { return app->package ?: app->host_name; }
+
+void ui_app_ending(struct atl_app *app)
+{
+	check_host_call(app);
+	char line[128];
+	snprintf(line, sizeof(line), "ending %s", known_as(app));
+	CHECK(ATL_ONE_PROCESS && !count(line));
+}
+void host_app_ending(struct atl_app *app)
+{
+	check_host_call(app);
+	event("ending %s", known_as(app));
+}
+void host_app_failed(struct atl_app *app, const struct atl_failure *failure, const char *report)
+{
+	check_host_call(app);
+	event("window %s %s", failure->summary ?: "-", report ?: "-");
+}
+void host_app_ended(struct atl_app *app, const struct atl_failure *failure, const char *report, int status)
+{
+	check_host_call(app);
+	event("ended %s %s %s %d", known_as(app), failure ? failure->summary ?: "?" : "-", report ?: "-", status);
 }
 
 /* android_atl_ATLAudioFocus.c's. */
@@ -368,8 +494,13 @@ enum media_session_take media_session_try(enum media_session_policy policy, bool
 static struct atl_app *new_app(const char *name)
 {
 	struct atl_app *app = keep(calloc(1, sizeof(*app)));
-	pthread_mutex_init(&app->insets_lock, NULL);
-	pthread_mutex_init(&app->end_lock, NULL);
+	pthread_mutexattr_t knows_owner;
+	pthread_mutexattr_init(&knows_owner);
+	pthread_mutexattr_settype(&knows_owner, PTHREAD_MUTEX_ERRORCHECK);
+	pthread_mutex_init(&app->insets_lock, &knows_owner);
+	pthread_mutex_init(&app->end_lock, &knows_owner);
+	pthread_mutex_init(&app->free_lock, &knows_owner);
+	app->unfreed_tail = &app->unfreed;
 	pthread_condattr_t attr;
 	pthread_condattr_init(&attr);
 	pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
@@ -378,6 +509,8 @@ static struct atl_app *new_app(const char *name)
 	app->group = (jobject)name;
 	app->package = (char *)name;
 	app->label = "label";
+	app->window = (struct ui_window *)name;
+	app->main_over = true; // but for the tests of it
 	app->loop = (struct loop_main *)1;
 	app->running = true;
 	forget();
@@ -445,13 +578,30 @@ void __wrap__exit(int status)
 
 static void finish(struct atl_app *app) { atl_app_end(app, ATL_END_FINISHED, 0); }
 
-static bool is_over(struct atl_app *app)
+static bool is_over_within(struct atl_app *app, int ms)
 {
-	bool done = within("java ATLShell", 6000);
+	bool done = false;
+	for (int waited = 0; !done && waited < ms; waited += 5) {
+		usleep(5000);
+		done = app->ended_sent && app->end_done;
+	}
+	usleep(5000); // what would come after it
 	pthread_mutex_lock(&app->insets_lock);
 	CHECK(app->loop_over && !app->running);
 	pthread_mutex_unlock(&app->insets_lock);
 	return done;
+}
+
+static bool is_over(struct atl_app *app) { return is_over_within(app, 6000); }
+
+static int count_from(const char *start) // lines that begin with it
+{
+	int n = 0;
+	pthread_mutex_lock(&events_lock);
+	for (const char *at = events; (at = strstr(at, start)); at += strlen(start))
+		n += at == events || at[-1] == '\n';
+	pthread_mutex_unlock(&events_lock);
+	return n;
 }
 
 // ART's hook makes no JNI call and takes no lock that others hold for long
@@ -473,14 +623,18 @@ static void test_finish(void)
 	set_gate("finish"); // its services
 	struct act *first = start(app, finish);
 	CHECK(!join(first)); // the first caller goes on, the end still runs
-	CHECK(atl_app_has_ended(app) && within("stop finish", 2000) && app->running);
+	CHECK(atl_app_has_ended(app) && within("quit finish", 2000) && !count_from("ended"));
 	CHECK(join(start(app, finish))); // a later one on a thread of the app is stopped
 	atl_app_end(app, ATL_END_CLOSED, 3); // on this thread of no app
 	CHECK(!stopping && app->end_status == 0 && app->outcome == ATL_END_FINISHED + 1);
 	set_gate(NULL);
 	CHECK(is_over(app));
-	CHECK(!strcmp(events, "stop finish\nservices finish\ndelivery finish\nquit finish\njava AudioTrack\njava MediaCodec\n"
-	                      "java Ringtone\njava ATLMediaSource\njava ATLAudioFocus\njava ATLShell\n"));
+	static const char *const in_order[] = {"ending finish", "stop finish", "quit finish", "java atlCloseServices", "java AudioTrack", "java MediaCodec", "java Ringtone",
+	                                       "java SoundPool", "java ATLMediaSource", "java ATLAudioFocus", "java ATLShell", "java atlQuitMainQueue", "ended finish - - 0", "java atlLetGo", "release finish", "java ATLFailures"};
+	for (size_t i = 0; i < sizeof(in_order) / sizeof(*in_order); i++)
+		CHECK(count(in_order[i]) == 1 && (!i || before(in_order[i - 1], in_order[i])));
+	CHECK(before("stop finish", "services finish") && before("services finish", "delivery finish") && before("delivery finish", "java atlLetGo"));
+	CHECK(!count_from("report") && !count_from("window") && !count_from("detach"));
 }
 
 static void test_failure(void)
@@ -497,6 +651,96 @@ static void test_failure(void)
 	CHECK(join(failing) && is_over(app));
 	CHECK(before("report 8 fails thread name boom", "stop fails") && count("report 8 fails thread name boom") == 1);
 	CHECK(before("quit fails", "java AudioTrack") && !strcmp(last_details, "boom\n\tat boom.run\n"));
+	CHECK(before("ending fails", "describe boom") && before("report 8 fails thread name boom", "window boom a path"));
+	CHECK(before("window boom a path", "stop fails") && count("window boom a path") == 1 && count("ended fails boom a path 10") == 1);
+	CHECK(count("ending fails") == 1 && count_from("ended") == 1 && !count("java runShutdownHooks"));
+}
+
+// what ART does on the thread that exits
+static void exits_as(int status, bool run_hooks, jthrowable handled, bool may_wait)
+{
+	hooks.exit(&fake_env, status, run_hooks, handled, may_wait);
+	event("exit %d returned", status);
+	stopping = true;
+}
+static void exits(struct atl_app *app) { exits_as(3, true, NULL, true); }
+static void exits_later(struct atl_app *app) { exits_as(4, true, NULL, true); }
+static void exits_locked(struct atl_app *app) { exits_as(5, true, NULL, false); }
+static void halts(struct atl_app *app) { exits_as(6, false, NULL, true); }
+static void handled_exits(struct atl_app *app) { exits_as(7, true, exception_of('e', "boom"), true); }
+static void handled_halts(struct atl_app *app) { exits_as(8, false, exception_of('e', "boom"), true); }
+static void handled_exits_locked(struct atl_app *app) { exits_as(9, true, exception_of('e', "boom"), false); }
+
+static void test_exit(void)
+{
+	struct atl_app *app = new_app("exits"), *other = new_app("other");
+	set_gate("runShutdownHooks");
+	struct act *first = start(app, exits);
+	CHECK(within("ending exits", 1000));
+	usleep(50000);
+	CHECK(!count("exit 3 returned") && !count_from("stop"));
+	CHECK(join(start(app, exits_later)) && count("exit 4 returned") == 1 && logged("another exit of exits, after its end"));
+	CHECK(join(start(app, throws)) && logged("another failure of exits, after its end"));
+	finish(other);
+	CHECK(is_over(other) && !count("stop exits"));
+	set_gate(NULL);
+	CHECK(join(first) && is_over(app));
+	CHECK(before("ending exits", "java runShutdownHooks") && before("java runShutdownHooks", "stop exits"));
+	CHECK(count("ended exits - - 3") == 1 && !count_from("report") && !count_from("dispatch") && count("java runShutdownHooks") == 1);
+	CHECK(!logged("an exit hook hangs"));
+
+	app = new_app("locked"); // others may need what the caller holds
+	set_gate("runShutdownHooks");
+	CHECK(join(start(app, exits_locked)));
+	CHECK(!count("stop locked"));
+	CHECK(within("stop locked", 900) && logged("the end of locked: an exit hook hangs"));
+	CHECK(within("ended locked - - 5", GONE_MS + 500)); // the hook's thread is one of its own, left over
+	set_gate(NULL);
+	CHECK(is_over(app));
+
+	app = new_app("halts");
+	CHECK(join(start(app, halts)) && is_over(app));
+	CHECK(count("ended halts - - 6") == 1 && !count("java runShutdownHooks"));
+
+	java_throws = "runShutdownHooks";
+	app = new_app("bad hook");
+	CHECK(join(start(app, exits)) && is_over(app) && count("cleared") == 1 && count("ended bad hook - - 3") == 1);
+	java_throws = NULL;
+}
+
+static void test_own_handler_exits(void)
+{
+	struct atl_app *app = new_app("handles");
+	CHECK(join(start(app, handled_exits)) && is_over(app));
+	CHECK(count("report 2 handles thread name boom") == 1 && before("describe boom", "java runShutdownHooks"));
+	CHECK(before("window boom a path", "stop handles") && before("java runShutdownHooks", "stop handles") && count("ended handles boom a path 7") == 1);
+
+	app = new_app("handled");
+	CHECK(join(start(app, handled_halts)) && is_over(app));
+	CHECK(count("report 2 handled thread name boom") == 1 && !count("java runShutdownHooks") && count("ended handled boom a path 8") == 1);
+
+	app = new_app("hangs");
+	set_gate("describe"); // on a thread of its own: the caller may hold what others need
+	CHECK(join(start(app, handled_exits_locked)) && !count_from("report"));
+	CHECK(within("report 2 hangs thread name -", 2500) && within("stop hangs", 200));
+	CHECK(logged("the end of hangs: the exception's texts hang, its exit hooks don't run"));
+	CHECK(within("ended hangs ? a path 9", GONE_MS + 500));
+	set_gate(NULL);
+	CHECK(is_over(app));
+}
+
+static void test_exit_without_a_thread(void)
+{
+	struct atl_app *app = new_app("bare");
+	set_gate("atl-exit-hooks");
+	struct act *first = start(app, exits);
+	CHECK(within("ending bare", 500));
+	refuse_attaches = true;
+	set_gate(NULL);
+	CHECK(join(first) && within("ended bare - - 3", 1000) && !count("java runShutdownHooks"));
+	CHECK(logged("no thread for the exit hooks of bare"));
+	refuse_attaches = false;
+	CHECK(is_over(app));
 }
 
 static void test_failure_after_finish(void)
@@ -507,7 +751,7 @@ static void test_failure_after_finish(void)
 	CHECK(join(start(app, throws)));
 	set_gate(NULL);
 	CHECK(is_over(app) && app->end_status == 0);
-	CHECK(!strstr(events, "report") && !strstr(events, "dispatch"));
+	CHECK(!count_from("report") && !count_from("dispatch") && count("ended finished - - 0") == 1);
 }
 
 static void dies(struct atl_app *app)
@@ -524,7 +768,7 @@ static void test_thread_death(void)
 	CHECK(join(start(app, dies)) && !count("dispatch death"));
 	set_gate(NULL);
 	CHECK(is_over(app));
-	CHECK(count("report 3 dying worker bad call") == 1 && !strstr(events, "describe"));
+	CHECK(count("report 3 dying worker bad call") == 1 && !strstr(events, "describe") && count("ending dying") == 1);
 	art_fails(app); // the loser too touches nothing
 	CHECK(count("stop dying") == 1);
 }
@@ -580,6 +824,7 @@ static void test_blocked_end(void)
 	CHECK(within("quit blocks", 2000)); // the loop doesn't wait for Java's locks
 	finish(other);
 	CHECK(within("quit goes on", 2000));
+	CHECK(within("ended blocks - - 0", 3000) && !count("java atlLetGo"));
 	set_gate(NULL);
 	CHECK(is_over(app));
 }
@@ -587,50 +832,61 @@ static void test_blocked_end(void)
 static void test_no_thread(void)
 {
 	struct atl_app *two = new_app("two");
-	set_gate("java"); // both hold their threads
-	finish(new_app("three"));
-	CHECK(within("quit three", 2000));
-	usleep(200000);
+	usleep(100000); // a spare is there again
 	refuse_attaches = true;
 	finish(new_app("four")); // takes the one that was attached ahead
-	CHECK(within("quit four", 2000) && before("services four", "quit four"));
+	CHECK(within("quit four", 2000));
+	CHECK(within("ended four - - 0", 3000) && count("java ATLShell") == 1); // its parts had no threads: after it
+	CHECK(before("ended four - - 0", "java atlCloseServices") || before("ended four - - 0", "services four"));
+	set_gate("java"); // the next one takes the spare for good
+	finish(new_app("five"));
+	CHECK(within("quit five", 2000));
 	usleep(200000);
 	forget();
 	art_fails(two);
 	CHECK(within("quit two", 3000));
 	CHECK(before("stop two", "report 3 two worker bad call") && before("report 3 two worker bad call", "quit two"));
-	CHECK(!count("services two"));
+	CHECK(!count("services two") && count("window bad call a path") == 1 && !count_from("ended two"));
+	struct atl_app *six = new_app("six"), *seven = new_app("seven");
+	finish(six); // served meanwhile
+	CHECK(within("quit six", 1500));
+	CHECK(join(start(seven, exits))); // nor does the caller
+	CHECK(within("ended two bad call a path 10", 3000)); // the host waits for no thread
+	CHECK(within("ended seven - - 3", 3000));
+	CHECK(within("ended six - - 0", 3000));
 	refuse_attaches = false;
-	CHECK(within("services two", 3000));
 	set_gate(NULL);
-	CHECK(within("java ATLShell", 3000));
-	CHECK(count("report 3 two worker bad call") == 1 && !count("report 3 two - -") && count("quit two") == 1);
+	CHECK(is_over(two) && is_over(six) && is_over(seven));
+	CHECK(!count("java runShutdownHooks") && !count("quit two") && count("quit seven") == 1);
+	CHECK(!count_from("report") && !count_from("window")); // two's were before
+	CHECK(count_from("ended two") == 1 && count_from("ended six") == 1 && count_from("ended seven") == 1);
+	CHECK(count("services two") == 1 && count("java atlLetGo") >= 2);
 }
 
 static void test_slow_attach(void)
 {
 	struct atl_app *one = new_app("one"), *two = new_app("two");
+	usleep(100000);
 	set_gate("atl-end");
 	finish(one); // the next thread hangs in its attach
 	CHECK(within("quit one", 2000));
 	finish(two);
 	usleep(100000);
 	set_gate(NULL);
-	CHECK(within("quit two", 2000) && before("services two", "quit two")); // not the way without a thread
-	CHECK(within("java ATLShell", 1000));
-	usleep(200000);
+	CHECK(is_over(one) && is_over(two) && !two->unthreaded_ms); // not the way without a thread
 }
 
 static void test_java_throws(void)
 {
-	static const char *const calls[] = {"AudioTrack", "MediaCodec", "Ringtone", "ATLMediaSource", "ATLAudioFocus", "ATLShell"};
+	static const char *const calls[] = {"AudioTrack", "MediaCodec", "Ringtone", "SoundPool", "ATLMediaSource", "ATLAudioFocus", "ATLShell",
+	                                    "atlCloseServices", "atlQuitMainQueue", "atlLetGo", "ATLFailures"};
 	for (size_t i = 0; i < sizeof(calls) / sizeof(*calls); i++) {
 		struct atl_app *app = new_app("throwing");
 		java_throws = calls[i];
 		finish(app);
-		CHECK(within("cleared", 2000) && within("java ATLShell", 2000));
-		usleep(20000);
-		CHECK(count("cleared") == 1);
+		CHECK(is_over(app));
+		usleep(5000);
+		CHECK(count("cleared") == 1 && count("java ATLShell") == 1 && count("java ATLFailures") == 1);
 	}
 	java_throws = NULL;
 }
@@ -638,7 +894,7 @@ static void test_java_throws(void)
 static void none_throws(struct atl_app *app)
 {
 	pending = exception_of('e', "outside: 1");
-	outside_exception(&fake_env);
+	exit_on_exception(&fake_env);
 	CHECK(!pending && !stopping);
 }
 
@@ -679,10 +935,336 @@ static void test_timed_out(void)
 	CHECK(is_over(app) && count("report 5 finalizing thread name late") == 1 && !stopping);
 }
 
+/* The start: what fails in it, and an end that comes meanwhile. */
+
+static struct atl_app *unbound_app(const char *name)
+{
+	struct atl_app *app = new_app(name);
+	app->host_name = (char *)name;
+	app->label = app->package = NULL;
+	app->record = app->group = NULL;
+	app->window = NULL;
+	app->loop = NULL;
+	app->running = app->main_over = false;
+	return app;
+}
+
+static void bind(struct atl_app *app)
+{
+	pthread_mutex_lock(&app->insets_lock);
+	app->record = app->group = (jobject)app->host_name;
+	app->package = app->host_name;
+	pthread_mutex_unlock(&app->insets_lock);
+}
+
+static void test_start_fails(void)
+{
+	struct atl_app *app = unbound_app("a.apk");
+	pending = exception_of('e', "no APK");
+	atl_app_start_failed(&fake_env, app, NULL);
+	CHECK(!pending && within("quit a.apk", 100) == false); // there is no loop
+	CHECK(within("window no APK a path", 1000) && !count_from("ended"));
+	atl_app_main_over(app);
+	CHECK(within("ended a.apk no APK a path 1", 1000) && is_over(app));
+	CHECK(count("report 9 a.apk - no APK") == 1 && !count_from("stop") && !count_from("java AudioTrack") && !count_from("java ATLShell") && !count_from("java atl"));
+
+	app = unbound_app("b.apk");
+	atl_app_start_failed(NULL, app, "no thread");
+	atl_app_main_over(app);
+	CHECK(within("ended b.apk no thread a path 1", 1000));
+
+	app = unbound_app("closed"); // before its start, which then fails too
+	atl_app_close(app);
+	pending = exception_of('e', "late");
+	atl_app_start_failed(&fake_env, app, NULL);
+	CHECK(!pending);
+	atl_app_main_over(app);
+	CHECK(within("ended closed - - 0", 1000) && !count_from("report") && count("ending closed") == 1);
+}
+
+static void test_group_comes_late(void)
+{
+	struct atl_app *app = unbound_app("binds");
+	atl_app_close(app);
+	usleep(100000);
+	CHECK(!count_from("stop"));
+	bind(app);
+	CHECK(within("stop binds", 500) && !count_from("ended"));
+	atl_app_main_over(app);
+	CHECK(is_over(app) && count("java atlLetGo") == 1 && count("stop binds") == 1);
+
+	app = unbound_app("binds late");
+	atl_app_close(app);
+	CHECK(within("ended binds late - - 0", 1500) && !count_from("stop") && !count_from("java"));
+	CHECK(logged("the start of binds late goes on after its end"));
+	bind(app);
+	CHECK(within("stop binds late", 1500) && !count("java atlLetGo"));
+	CHECK(within("java atlCloseServices", 500) && before("stop binds late", "java atlCloseServices"));
+	atl_app_main_over(app);
+	CHECK(is_over(app) && count("java atlLetGo") == 1 && count_from("ended") == 1);
+}
+
+/* One thing never comes back: the host hears in time, and another app's end isn't later. */
+static void test_hangs(void)
+{
+	static const struct {
+		const char *gate, *line;
+		bool main_over, blocks_other;
+	} cases[] = {
+		{"hangs", "the end of hangs: atl-services hangs", true, false},
+		{"atlCloseServices", "the end of hangs: pools hangs", true, true},
+		{"MediaCodec", "the end of hangs: MediaCodec hangs", true, true},
+		{"", "the thread \"worker\" of hangs is left over", false, false},
+	};
+	for (size_t i = 0; i < sizeof(cases) / sizeof(*cases); i++) {
+		struct atl_app *app = new_app("hangs"), *other = new_app("other");
+		app->main_over = cases[i].main_over;
+		threads_left = !cases[i].main_over;
+		set_gate(cases[i].gate);
+		int64_t begin = atl_uptime_ms();
+		finish(app);
+		CHECK(within("quit hangs", 500));
+		finish(other);
+		CHECK(within("ended hangs - - 0", 2000));
+		CHECK(atl_uptime_ms() - begin < 700 + 300 + 400);
+		CHECK(within("ended other - - 0", threads_left || cases[i].blocks_other ? 1000 : 50));
+		CHECK(logged(cases[i].line) && !app->end_done);
+		CHECK(count("detach hangs") == !cases[i].main_over && !count("detach other"));
+		set_gate(NULL);
+		if (threads_left) {
+			usleep(300000); // looks find it
+			CHECK(!count("java atlLetGo"));
+			threads_left = 0;
+			CHECK(within("java atlLetGo", 1000)); // the other's
+			atl_app_main_over(app);
+			CHECK(count("close hangs") == 1);
+		}
+		CHECK(is_over(app) && is_over(other) && count("java atlLetGo") == 2 && count_from("ended") == 2);
+	}
+}
+
+static void test_no_thread_for_the_rest(void)
+{
+	struct atl_app *app = new_app("rest");
+	threads_left = 1;
+	finish(app);
+	CHECK(within("ended rest - - 0", 2000));
+	usleep(100000);
+	refuse_attaches = true;
+	finish(new_app("spare")); // takes the thread that was attached ahead
+	CHECK(within("ended spare - - 0", 2000));
+	refused = 0;
+	threads_left = 0;
+	usleep(2000000);
+	CHECK(refused >= 2 && refused <= 12); // of two apps, each look later than the one before
+	refuse_attaches = false;
+	CHECK(is_over(app));
+}
+
+static void test_sleep_while_waiting(void)
+{
+	struct atl_app *app = new_app("sleeps");
+	threads_left = 1;
+	finish(app);
+	CHECK(within("quit sleeps", 500));
+	clock_skew += 30000;
+	usleep(400000);
+	CHECK(!count_from("ended")); // of 700 ms
+	threads_left = 0;
+	CHECK(is_over(app));
+}
+
+/* Ends of all kinds at once: one ending, one ended, with what the first one said. */
+static struct atl_app *raced;
+static pthread_barrier_t race;
+
+static void *close_it(void *data)
+{
+	pthread_barrier_wait(&race);
+	atl_app_close(raced);
+	return NULL;
+}
+static void *exit_it(void *data)
+{
+	pthread_barrier_wait(&race);
+	current = raced;
+	exits(raced);
+	return NULL;
+}
+static void *handled_it(void *data)
+{
+	pthread_barrier_wait(&race);
+	current = raced;
+	handled_exits(raced);
+	return NULL;
+}
+static void *record_it(void *data)
+{
+	pthread_barrier_wait(&race);
+	no_jni = true;
+	atl_app_end_recorded(raced, &(struct atl_failure){.code = ATL_FAILURE_REFERENCES, .summary = "many"});
+	no_jni = false;
+	return NULL;
+}
+static void *fail_it(void *data)
+{
+	pthread_barrier_wait(&race);
+	current = raced;
+	throws(raced);
+	return NULL;
+}
+static void *leave_it(void *data)
+{
+	pthread_barrier_wait(&race);
+	atl_app_main_over(raced);
+	return NULL;
+}
+
+static void test_races(void)
+{
+	void *(*const ways[])(void *data) = {close_it, exit_it, record_it, fail_it, leave_it, handled_it};
+	static const char *const ends[] = {[ATL_END_FINISHED] = "ended raced - - 0", [ATL_END_EXITED] = "ended raced - - 3", [ATL_END_CLOSED] = "ended raced - - 0"};
+	enum { WAYS = sizeof(ways) / sizeof(*ways) };
+	pthread_barrier_init(&race, NULL, 3);
+	for (int i = 0; i < RACES; i++) {
+		raced = new_app("raced");
+		raced->main_over = false;
+		pthread_t threads[3];
+		for (int t = 0; t < 2; t++)
+			pthread_create(&threads[t], NULL, ways[(i / (t ? WAYS : 1)) % WAYS], NULL);
+		pthread_create(&threads[2], NULL, leave_it, NULL);
+		for (int t = 0; t < 3; t++)
+			pthread_join(threads[t], NULL);
+		bool over = false;
+		for (int waited = 0; !over && waited < 4000; waited++) {
+			over = raced->ended_sent && raced->end_done;
+			if (!over)
+				usleep(1000);
+		}
+		int reason = raced->outcome - 1;
+		bool right = over && count("ending raced") == 1 && count_from("ended") == 1 && count("java atlLetGo") == 1 && count("stop raced") == 1 &&
+		             count_from("window") == (reason == ATL_END_FAILED) && before("ending raced", "stop raced");
+		right = right && (reason == ATL_END_FAILED ? (raced->end_status == 10 || raced->end_status == 7) && count_from("report") == 1 : count(ends[reason]) == 1);
+		CHECK(right);
+		if (!right) {
+			printf("race %d: %s", i, events);
+			break;
+		}
+	}
+}
+
+/* Finalizers of the ended run free its nodes before, between and after the loop's quit and the main
+ * thread's last act; "free_node" is not a thread of the app. */
+#define NODES 20000
+static atomic_int freed, gave;
+static atomic_bool main_was_over, freed_early;
+
+static void free_node(void *node)
+{
+	CHECK(!*(bool *)node);
+	*(bool *)node = true;
+	freed_early |= loop_drops && !main_was_over;
+	freed++;
+}
+
+static void *free_nodes(void *data)
+{
+	static bool nodes[2][NODES];
+	static atomic_int thread;
+	bool *mine = nodes[thread++ % 2];
+	memset(mine, 0, sizeof(*nodes));
+	for (int i = 0; i < NODES; i++, gave++) {
+		atl_app_free_on_main(data, free_node, &mine[i]);
+		while (i == NODES / 8 && !loop_drops)
+			usleep(100);
+		while (i == NODES / 4 && !count("quit frees"))
+			usleep(100);
+		while (i == NODES / 2 && !main_was_over)
+			usleep(100);
+	}
+	return NULL;
+}
+
+static void test_late_delivery(void)
+{
+	struct atl_app *app = new_app("delivers");
+	delivery_attaches = true;
+	finish(app);
+	CHECK(within("ended delivers - - 0", 2000) && !count("release delivers"));
+	delivery_attaches = false;
+	CHECK(within("release delivers", 1000) && is_over(app));
+}
+
+static void test_nodes(void)
+{
+	struct atl_app *app = new_app("frees");
+	app->main_over = false;
+	loop_quit = false;
+	pthread_t threads[2];
+	for (int i = 0; i < 2; i++)
+		pthread_create(&threads[i], NULL, free_nodes, app);
+	while (freed < NODES / 4 + 2) // the loop runs what it gets
+		usleep(100);
+	pthread_mutex_lock(&loop_lock);
+	loop_drops = true;
+	pthread_mutex_unlock(&loop_lock);
+	while (gave < NODES / 2)
+		usleep(100);
+	atl_app_end(app, ATL_END_FINISHED, 0);
+	while (gave < NODES)
+		usleep(100);
+	CHECK(freed == NODES / 4 + 2 && !freed_early);
+	main_was_over = true;
+	atl_app_main_over(app);
+	for (int i = 0; i < 2; i++)
+		pthread_join(threads[i], NULL);
+	CHECK(freed == 2 * NODES && !app->unfreed && is_over(app));
+	loop_drops = loop_quit = false;
+}
+
+static void test_no_vm(void)
+{
+	atl_ends_no_vm();
+	struct atl_app *app = unbound_app("never");
+	atl_app_start_failed(NULL, app, "no VM");
+	atl_app_main_over(app);
+	CHECK(!strcmp(events, "ending never\nreport 9 never - no VM\nwindow no VM a path\nended never no VM a path 1\n"));
+	app = unbound_app("closed");
+	atl_app_close(app);
+	atl_app_start_failed(NULL, app, "no VM");
+	atl_app_main_over(app);
+	CHECK(!strcmp(events, "ending closed\nended closed - - 0\n"));
+}
+
 int main(void)
 {
-	alarm(60);
+	alarm(100);
+	take_log();
+	if (getenv("NO_VM")) { // before "atl-ends" runs
+		struct atl_app *app = unbound_app("early");
+		atl_app_close(app);
+		atl_app_end_recorded(app, &(struct atl_failure){.summary = "late"});
+		CHECK(!strcmp(events, "ending early\n"));
+		atl_ends_no_vm();
+		CHECK(!strcmp(events, "ending early\nended early - - 0\n"));
+		test_no_vm();
+		if (failures)
+			print_log();
+		printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
+		return failures ? 1 : 0;
+	}
 	CHECK(!atl_ends_init(&fake_env) && attached == 2);
+	test_start_fails();
+	test_group_comes_late();
+	test_hangs();
+	test_no_thread_for_the_rest();
+	test_sleep_while_waiting();
+	test_nodes();
+	test_late_delivery();
+	test_races();
+	test_exit();
+	test_own_handler_exits();
+	test_exit_without_a_thread();
 	test_finish();
 	test_failure();
 	test_failure_after_finish();
@@ -695,6 +1277,9 @@ int main(void)
 	test_java_throws();
 	test_outside();
 	test_timed_out();
+	test_no_vm();
+	if (failures)
+		print_log();
 	printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
 	return failures ? 1 : 0;
 }
@@ -705,12 +1290,17 @@ static void test_finish(void)
 	struct atl_app *app = new_app("finish");
 	atl_app_end(app, ATL_END_FINISHED, 0);
 	atl_app_end(app, ATL_END_FINISHED, 0);
-	CHECK(!strcmp(events, "services finish\njava AudioTrack\njava MediaCodec\njava Ringtone\njava ATLMediaSource\njava ATLAudioFocus\n"
-	                      "delivery finish\nquit finish\n"));
+	CHECK(!strcmp(events, "ending finish\nservices finish\njava AudioTrack\njava MediaCodec\njava Ringtone\njava SoundPool\njava ATLMediaSource\njava ATLAudioFocus\n"
+	                      "java ATLShell\ndelivery finish\nquit finish\n"));
+	forget();
+	atl_app_main_over(app);
+	CHECK(!strcmp(events, "close finish\nended finish - - 0\n"));
 	CHECK(app->loop_over && !app->running);
 }
 
 static void returns(JNIEnv *env, jthrowable exception) {}
+
+static void finish_it(struct atl_app *app) { atl_app_end(app, ATL_END_FINISHED, 0); }
 
 static void test_failure(void)
 {
@@ -744,6 +1334,46 @@ static void test_failure(void)
 	CHECK(atl_uptime_ms() - begin < 1000 && !strstr(events, "report") && count("exit 10") == 1);
 }
 
+static void main_over(struct atl_app *app) { atl_app_main_over(app); }
+
+// the main thread's start sees the end of another thread's doing and is over before that is
+static void test_main_over_first(void)
+{
+	struct atl_app *app = new_app("early");
+	set_gate("describe");
+	struct act *failing = start(app, throws);
+	CHECK(within("describe boom", 2000));
+	struct act *main_thread = start(app, main_over);
+	usleep(300000);
+	CHECK(!count("close early"));
+	set_gate(NULL);
+	join(failing);
+	join(main_thread);
+	CHECK(before("window boom a path", "close early") && count("ended early boom a path 10") == 1);
+
+	app = new_app("silent");
+	set_gate("describe");
+	failing = start(app, throws);
+	CHECK(within("describe boom", 2000));
+	join(start(app, main_over)); // its texts never come
+	CHECK(count("report 0 silent - -") == 1 && count("ended silent ? a path 10") == 1);
+	set_gate(NULL);
+	join(failing);
+	CHECK(count("report 0 silent - -") == 1 && !count("report 8 silent thread name boom") && count("exit 10") == 1);
+
+	app = new_app("finishes");
+	set_gate("java");
+	struct act *finishing = start(app, finish_it);
+	CHECK(within("services finishes", 2000));
+	main_thread = start(app, main_over);
+	usleep(300000);
+	CHECK(!count("close finishes"));
+	set_gate(NULL);
+	join(finishing);
+	join(main_thread);
+	CHECK(before("quit finishes", "close finishes") && count("ended finishes - - 0") == 1);
+}
+
 static void test_other_threads(void)
 {
 	only = new_app("only"); // one that ART made: every thread serves the process's app
@@ -755,13 +1385,28 @@ static void test_other_threads(void)
 	CHECK(count("report 11 - thread name install") == 1 && !strstr(events, "window"));
 }
 
+static void test_exit_alone(void)
+{
+	struct atl_app *app = new_app("exits");
+	only = app;
+	hooks.exit(&fake_env, 3, true, NULL, true); // the process ends as ever
+	CHECK(!strcmp(events, "") && !atl_app_has_ended(app));
+	hooks.exit(&fake_env, 4, true, exception_of('e', "boom"), true);
+	CHECK(!strcmp(events, "ending exits\ndescribe boom\nreport 2 exits thread name boom\nwindow boom a path\n") && app->end_status == 4);
+	hooks.exit(&fake_env, 5, true, exception_of('e', "again"), true);
+	CHECK(!count("describe again") && app->end_status == 4);
+	only = NULL;
+}
+
 int main(void)
 {
 	alarm(60);
 	CHECK(!atl_ends_init(&fake_env) && !attached);
 	test_finish();
 	test_failure();
+	test_main_over_first();
 	test_other_threads();
+	test_exit_alone();
 	printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
 	return failures ? 1 : 0;
 }

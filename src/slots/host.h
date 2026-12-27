@@ -4,7 +4,7 @@
 
 #include <stdbool.h>
 
-/* host slot: what runs ATL. Called on the app's Android main thread, for that app. */
+/* host slot: what runs ATL. Called on the app's Android main thread, for that app, unless a call says otherwise. */
 
 struct atl_app;
 struct atl_failure;
@@ -22,11 +22,20 @@ void host_screen_brightness(struct atl_app *app, float brightness);
 struct atl_gesture_exclusion;
 /* The drawn windows' gesture exclusion changed (nav.h). */
 void host_gesture_exclusion_changed(struct atl_app *app, const struct atl_gesture_exclusion *exclusion);
-/* The app's run ended, in whatever way (enum atl_end_reason): its main loop stops. Any thread. */
+/* The end of an app's run, in this order, each once, on any thread and without JNI. */
+/* It has begun, in whatever way (enum atl_end_reason): no code of the app is called any more, but for
+ * its exit hooks. */
+void host_app_ending(struct atl_app *app);
+/* The app failed, and its report is written, at most two seconds after it. report: its path, NULL when
+ * there is none. One app per process: the process ends after this call. */
+void host_app_failed(struct atl_app *app, const struct atl_failure *failure, const char *report);
+/* Its main loop stops. */
 void host_app_end(struct atl_app *app);
-/* One app per process: failure ends the process after this call. report: its path, NULL when none was
- * written. Any thread. */
-void host_process_failed(const struct atl_failure *failure, const char *report);
+/* It is over, up to 17 s after host_app_ending with several apps in the process: 5 s of exit hooks, 2 s
+ * for a failure's texts, 7 s for its threads, 3 s for what shared classes hold. A thread that is left
+ * over may still use the app's handle. failure: NULL unless it failed, valid during the call as report
+ * is. status: its exit status. */
+void host_app_ended(struct atl_app *app, const struct atl_failure *failure, const char *report, int status);
 
 struct atl_ref;
 /* Whether the host starts services of apps outside the VM: bindService answers with it before any

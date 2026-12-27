@@ -215,6 +215,30 @@ JNIEXPORT jboolean JNICALL Java_android_atl_ATLTestHooks_appHasEnded
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    hangCleanUp
+ * Signature: ()V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_hangCleanUp
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    block
+ * Signature: ()V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_block
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    unblock
+ * Signature: ()V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_unblock
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    leakGlobals
  * Signature: (I)V
  */

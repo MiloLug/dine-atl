@@ -5705,7 +5705,7 @@ public class PackageManager {
     public @NonNull PackageInstaller getPackageInstaller() {
         synchronized (this) {
             if (mInstaller == null) {
-                mInstaller = new PackageInstaller();
+                mInstaller = new PackageInstaller(mApp.process);
             }
             return mInstaller;
         }

@@ -128,10 +128,10 @@ SCENARIOS = [
     ]),
     # an APK that can't be loaded: its app alone ends, with 1
     Scenario("unreadable", (Start(Apk("not-an-apk", file=Path(__file__)), "none/None"), LATE), targets=("headless-one",),
-             allow=(r"^\tat android\.atl\.ATLInstaller\.",), steps=[
+             allow=(r"^\tat android\.atl\.ATLInstaller\.", "^atl: app failed: A10 "), steps=[
         wait(LATE_SHOWN),
         on(1, ends(1)),
-        logged("Exception: .* is no valid APK", r"^atl: app 1 ended: /.*/apps\.py 1$",
+        logged("Exception: .* is no valid APK", r"^atl: app failed: A10 apps\.py: java\.io\.IOException: .* is no valid APK", r"^atl: app 1 ended: /.*/apps\.py 1$",
                r"^atl: app 2 started: dev\.dine\.dialog$"),
         *late_ends(2, ("headless-one",)),
         ends(1),

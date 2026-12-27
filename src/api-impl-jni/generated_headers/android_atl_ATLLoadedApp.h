@@ -23,6 +23,14 @@ JNIEXPORT jobject JNICALL Java_android_atl_ATLLoadedApp_ofCurrentThread
 JNIEXPORT void JNICALL Java_android_atl_ATLLoadedApp_nativeEnd
   (JNIEnv *, jclass, jlong);
 
+/*
+ * Class:     android_atl_ATLLoadedApp
+ * Method:    nativeHasEnded
+ * Signature: (J)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLLoadedApp_nativeHasEnded
+  (JNIEnv *, jclass, jlong);
+
 #ifdef __cplusplus
 }
 #endif

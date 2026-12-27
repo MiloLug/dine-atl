@@ -5,6 +5,7 @@
 #include <stdio.h>
 
 #include "src/slots/ui.h"
+#include "src/shared/app_end.h"
 #include "src/shared/gravity.h"
 #include "src/shared/upcall.h"
 
@@ -66,14 +67,14 @@ static UIVisualEffectView *capsule_new(void)
 
 void ui_toast_show(struct ui_window *window, const char *text, int gravity, int x, int y)
 {
-	void *target = window->surface;
 	CGFloat scale = atl_screen_get()->density_dpi / 160.;
 	@autoreleasepool {
+		UIView *surface = uikit_surface(window);
 		NSString *string = @(text);
-		uikit_enqueue(window->app, ^{
-			UIView *surface = (__bridge UIView *)target;
+		struct atl_app *app = window->app;
+		uikit_enqueue(app, ^{
 			UIWindowScene *scene = surface.window.windowScene;
-			if (!scene)
+			if (!scene || atl_app_has_ended(app))
 				return;
 			ATLToastWindow *toasts = toast_window(scene);
 			UIVisualEffectView *capsule = objc_getAssociatedObject(surface, capsule_key);
@@ -131,17 +132,18 @@ void uikit_toast_surface_closed(UIView *surface)
 
 void ui_toast_hide(struct ui_window *window)
 {
-	void *target = window->surface;
-	uikit_enqueue(window->app, ^{
-		UIView *surface = (__bridge UIView *)target;
-		UIVisualEffectView *capsule = objc_getAssociatedObject(surface, capsule_key);
-		if (!capsule || !capsule.superview)
-			return;
-		[UIView animateWithDuration:0.2 animations:^{
-			capsule.alpha = 0;
-		} completion:^(BOOL finished) {
-			if (capsule.alpha == 0)
-				[capsule removeFromSuperview];
-		}];
-	});
+	@autoreleasepool {
+		UIView *surface = uikit_surface(window);
+		uikit_enqueue(window->app, ^{
+			UIVisualEffectView *capsule = surface ? objc_getAssociatedObject(surface, capsule_key) : nil;
+			if (!capsule || !capsule.superview)
+				return;
+			[UIView animateWithDuration:0.2 animations:^{
+				capsule.alpha = 0;
+			} completion:^(BOOL finished) {
+				if (capsule.alpha == 0)
+					[capsule removeFromSuperview];
+			}];
+		});
+	}
 }

@@ -122,6 +122,10 @@ void records_root_shown(struct ui_window *window, struct ui_view *root);
 void records_root_removed(struct ui_window *window, struct ui_view *root);
 void records_frame_changed(struct ui_window *window); // window->frame
 void records_window_closed(struct ui_window *window); // the last hook for this window
+/* Instead of it when the app's main thread is left over, on another thread: the window's records are
+ * still that thread's, whose hooks may come after this. */
+void records_window_detached(struct ui_window *window);
+void *records_host_view(struct ui_window *window); // ui_window_host_view
 void records_padding_changed(struct ui_view *view);
 void records_background_changed(struct ui_view *view, uint32_t argb);
 void records_visibility_changed(struct ui_view *view); // visibility, alpha, enabled

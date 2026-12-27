@@ -135,10 +135,11 @@ public class JobScheduler {
             }
         }
 
-        private JobService service(Class<? extends JobService> serviceClass) throws ReflectiveOperationException {
+        private JobService service(Class<? extends JobService> serviceClass) {
             JobService service = mApp.job_services.get(serviceClass);
             if (service == null) {
-                service = serviceClass.getConstructor().newInstance();
+                String className = serviceClass.getName();
+                service = (JobService) mApp.newComponent(className, "service " + className);
                 service.atl_attach_base_context(new ContextImpl(mApp.createDefaultResources(), mApp, mApp,
                         mApp.pkg.applicationInfo.theme));
                 service.onCreate();

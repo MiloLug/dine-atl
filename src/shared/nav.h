@@ -9,6 +9,7 @@ extern "C" {
 #endif
 
 struct atl_app; // a host's handle of an app (atl_embedded.h, startup.h)
+struct atl_failure; // failure.h
 
 /* System navigation for the host, from any thread, for one app. Each posts to the app's Android
  * main thread. */
@@ -38,6 +39,9 @@ struct atl_window_insets {
 /* From any thread, also before the app starts: the drawn windows get them now, later ones when
  * shown. */
 void atl_nav_set_insets(struct atl_app *app, const struct atl_window_insets *insets);
+/* Ends the app from outside, as Android's force stop: no callback of it runs. Any thread, also before
+ * and during its start. With several apps in the process only: with one, the host ends the process. */
+void atl_app_close(struct atl_app *app);
 /* The app's window size in dp, from any thread, also before the start (then the host's config or
  * the screen): its windows lay out again. */
 void atl_nav_set_window_size(struct atl_app *app, float width, float height);
@@ -58,14 +62,24 @@ struct atl_gesture_exclusion {
 	struct atl_span left[ATL_EXCLUSION_SPANS_MAX], right[ATL_EXCLUSION_SPANS_MAX];
 };
 
-/* What ATL tells an embedding host about an app, on its Android main thread. NULL callbacks are
- * skipped. */
+/* What ATL tells an embedding host about an app, on its Android main thread unless a line says
+ * otherwise. NULL callbacks are skipped. */
 struct atl_embedded_listener {
 	void *context;
 	/* by_host: atl_nav_home or atl_nav_front moved it, else the app (Back on the task root) */
 	void (*task_moved)(void *context, struct atl_app *app, bool front, bool by_host);
-	/* right before atl_embedded_main returns its status */
-	void (*exited)(void *context, struct atl_app *app, int status);
+	/* its first activity has resumed; never once the app has ended */
+	void (*started)(void *context, struct atl_app *app);
+	/* The app's end: ending, failed if it failed, ended, each once. Any thread, the caller's of
+	 * atl_app_close too; they may not wait. */
+	/* it has begun: none of the app's callbacks runs any more, so its window can go */
+	void (*ending)(void *context, struct atl_app *app);
+	/* at most 2 s after the failure; report: the file's path, NULL without one. Both are valid during
+	 * the call. */
+	void (*failed)(void *context, struct atl_app *app, const struct atl_failure *failure, const char *report);
+	/* It is over, at most 17 s after ending, and its views are no longer used. failure and report: as
+	 * failed got them, else NULL. status: its exit status, 1 when it couldn't be started, 10 for a crash. */
+	void (*ended)(void *context, struct atl_app *app, const struct atl_failure *failure, const char *report, int status);
 	/* the drawn windows keep the screen on (any: FLAG_KEEP_SCREEN_ON, View.setKeepScreenOn) or stop */
 	void (*keep_screen_on)(void *context, struct atl_app *app, bool on);
 	/* the drawn windows' exclusion changed; valid during the call */

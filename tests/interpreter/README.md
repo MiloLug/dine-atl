@@ -23,9 +23,9 @@ this run's dump; review the diff before committing it.
 | Target | Build | Expectations | Verbs |
 |---|---|---|---|
 | headless | `out/linux/build/dine-atl-headless`, driven through the cli host's `-c` (`tools/py/dine/headless.py`, which `tools/dine dbg --target headless` shares) | `linux-x86_64-headless` | `back`, `minimize`, `restore`, `insets`, `size`, `night`, `tap`, `touch`, `key`, `text`, `answer`, `dump` |
-| headless-one | `out/linux/build/dine-atl-headless-one`, the same host built for several apps in one process; the same `-c`, where `@<n> <verb>` names the app | `linux-x86_64-headless-one` | as headless, `fail` |
+| headless-one | `out/linux/build/dine-atl-headless-one`, the same host built for several apps in one process; the same `-c`, where `@<n> <verb>` names the app | `linux-x86_64-headless-one` | as headless, `fail`, `close` |
 | gtk | `out/linux/build/dine-atl`, driven through its debug agent's socket (`src/backends/ui/gtk/agent.c`, `tools/py/dine/gtkdrive.py`), one row at a time | `linux-x86_64-gtk` | `back`, `touch`, `activate`, `insert`, `gdkkey`, `state`, `settle`, `ls`, `dump` |
-| ios | Dine's dev build on the phone, a fresh Dine per row (one VM per process): the APK starts through Dine's dev control (`apps/Dine/Sources/Dine/Dev/DevControl.swift`, `tools/py/dine/iosdrive.py`), input goes through uidrive's agent, output is the debug server's syslog capture | `ios-arm64-uikit` | `back`, `minimize`, `restore`, `start`, `away`, `activate`, `declined`, `insert`, `tap`, `drag`, `press`, `appearance`, `ls`, `dump` |
+| ios | Dine's dev build on the phone, a fresh Dine per row (one VM per process): the APK starts through Dine's dev control (`apps/Dine/Sources/Dine/Dev/DevControl.swift`, `tools/py/dine/iosdrive.py`), input goes through uidrive's agent, output is the debug server's syslog capture | `ios-arm64-uikit` | `back`, `minimize`, `restore`, `close`, `start`, `away`, `activate`, `declined`, `insert`, `tap`, `drag`, `press`, `appearance`, `ls`, `dump` |
 
 A scenario lists its targets (default `headless`). One that lists `headless` runs on headless-one too, where its
 `only("headless", …)` items hold as well; `one_process=False` keeps out a row that is about the per-process mode, with
@@ -53,9 +53,10 @@ On ios:
   artbridge's `atl … main returned N`. A relayed line can come after a Swift line logged later, so
   `expect` and the classes take relayed lines only, and Swift and artbridge lines go through
   `wait(...)`, which takes its patterns in any order.
-- An app's end is artbridge's `atl (app )?main returned N`; the row's output ends at the next `nav:
-  container dismissed exit`, or 2 s after it. `nav: app ended <name> <status>` says which app it was. A Dine whose process is gone at the end fails the
-  row. Other subsystems' lines of Dine's process (UIKit's, uidrive's) count for the faults alone.
+- An app's end is Dine's `nav: app ending <name>`, at which its container goes, then `nav: app ended <name>
+  <status>`; the row's output ends at the last app's, or at the `nav: container dismissed exit` after it, 2 s
+  at most. A main thread that is left over logs no `atl … main returned N`. A Dine whose process is gone at the
+  end fails the row. Other subsystems' lines of Dine's process (UIKit's, uidrive's) count for the faults alone.
 - A row has 120 s, a wanted line 60 s. A request that usbmux didn't deliver goes out once more, with a note in
   the row's log; undelivered twice it stops the run with nothing graded (exit 2), as a launch that fails twice does. A
   request to Dine's control that was sent and got no reply fails the row, and every thread's stack is in

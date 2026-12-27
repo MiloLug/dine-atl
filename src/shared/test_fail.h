@@ -19,12 +19,15 @@ bool atl_fail_command(struct atl_app *app, const char *arguments);
 /* The end of an armed app (app_end.c), before and after its threads are stopped, waits here for "end":
  * after it if the armed call ended the app, before it if anything else did. */
 void atl_fail_wait(struct atl_app *app, bool stopped);
-// on the app's main thread, after its loop
+// on the app's main thread, after its loop or a start that returned early; its end goes on from here
+void atl_fail_main_over(struct atl_app *app);
+// after that
 void atl_fail_print(struct atl_app *app);
 #else
 static inline void atl_fail_at_start(struct atl_app *app) {}
 static inline bool atl_fail_command(struct atl_app *app, const char *arguments) { return false; }
 static inline void atl_fail_wait(struct atl_app *app, bool stopped) {}
+static inline void atl_fail_main_over(struct atl_app *app) {}
 static inline void atl_fail_print(struct atl_app *app) {}
 #endif
 

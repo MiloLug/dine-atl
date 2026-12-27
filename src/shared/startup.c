@@ -19,6 +19,7 @@
 #include "app.h"
 #include "app_end.h"
 #include "startup.h"
+#include "test_ends.h"
 
 struct atl_window_config atl_screen;
 
@@ -287,33 +288,64 @@ static jobjectArray string_array(JNIEnv *env, char *const *strings, int n)
 	return array;
 }
 
+static void set_host_name(struct atl_app *app, const char *package, const char *apk)
+{
+	const char *slash = apk ? strrchr(apk, '/') : NULL;
+	char *name = strdup(package ?: slash ? slash + 1 : apk);
+	pthread_mutex_lock(&app->insets_lock);
+	app->host_name = name;
+	pthread_mutex_unlock(&app->insets_lock);
+}
+
+// with an exception pending: that one, printed
+static int start_failed(JNIEnv *env, struct atl_app *app, const char *summary)
+{
+	bool threw = (*env)->ExceptionCheck(env);
+	if (threw && !atl_app_has_ended(app))
+		(*env)->ExceptionDescribe(env);
+	atl_app_start_failed(env, app, threw ? NULL : summary);
+	return -1;
+}
+
 int atl_app_prepare(JNIEnv *env, struct atl_app *app, char *const *apks, int napks, const char *package)
 {
-	if (!package) {
-		for (int i = 0; i < napks; i++) {
-			if (access(apks[i], R_OK)) {
-				fprintf(stderr, "error: can't read %s: %s\n", apks[i], strerror(errno));
-				return -1;
-			}
+	set_host_name(app, package, package ? NULL : apks[0]);
+	atl_test_start_at(app, "prepare");
+	for (int i = 0; !package && i < napks; i++) {
+		if (access(apks[i], R_OK)) {
+			char *problem = format("can't read %s: %s", apks[i], strerror(errno));
+			fprintf(stderr, "error: %s\n", problem);
+			atl_app_start_failed(env, app, problem);
+			free(problem);
+			return -1;
 		}
 	}
 	(*env)->PushLocalFrame(env, 16);
 	jobjectArray paths = package ? NULL : string_array(env, apks, napks);
 	jstring name = !(*env)->ExceptionCheck(env) ? utf8_to_jstring(env, package) : NULL;
 	jobject record = !(*env)->ExceptionCheck(env) ? jc_ATLInstaller_prepareApp(env, paths, name, _INTPTR(app)) : NULL;
-	bool prepared = !failed(env) && record;
-	if (prepared)
-		atl_app_bind(env, app, record);
+	int result = 0;
+	if ((*env)->ExceptionCheck(env) || !record || atl_app_bind(env, app, record))
+		result = start_failed(env, app, "no memory for the app");
+	else if (make_dirs(app->data_dir) || make_dir_in(app->data_dir, "lib"))
+		result = start_failed(env, app, "can't make the app's data directory");
 	(*env)->PopLocalFrame(env, NULL);
-	return prepared && !make_dirs(app->data_dir) && !make_dir_in(app->data_dir, "lib") ? 0 : -1;
+	atl_test_start_at(app, "bound");
+	return atl_app_has_ended(app) ? -1 : result;
 }
 
 jobject atl_app_create(JNIEnv *env, struct atl_app *app, struct ui_window *window)
 {
-	if (atl_app_join(env, app) < 0)
-		exit(1);
+	pthread_mutex_lock(&app->insets_lock);
 	app->window = window;
+	pthread_mutex_unlock(&app->insets_lock);
+	atl_test_start_at(app, "join");
+	if (atl_app_join(env, app) < 0) {
+		start_failed(env, app, NULL);
+		return NULL;
+	}
 	struct loop_main *loop = prepare_main_looper(env);
+	atl_test_start_at(app, "looper");
 
 	pthread_mutex_lock(&app->insets_lock);
 	app->loop = loop;
@@ -326,17 +358,17 @@ jobject atl_app_create(JNIEnv *env, struct atl_app *app, struct ui_window *windo
 	app->insets = app->host_insets;
 	if (!app->night) // the host set none
 		app->night = atl_screen.night;
-	bool over = app->loop_over;
-	app->running = !over; // from here on the host's calls post to the loop
+	app->running = !app->loop_over; // from here on the host's calls post to the loop
 	pthread_mutex_unlock(&app->insets_lock);
-	if (over)
-		host_app_end(app);
+	if (atl_app_has_ended(app))
+		return NULL;
 	atl_task_apply(app);
 	atl_night_apply(env, app);
 
 	jobject application = jc_ATLLoadedApp_start(env, app->record, _INTPTR(window));
 	exit_on_exception(env);
-	return application;
+	atl_test_start_at(app, "application");
+	return atl_app_has_ended(app) ? NULL : application;
 }
 
 jobject atl_activity_create_main(JNIEnv *env, struct atl_app *app, const char *activity_class, const char *uri)
@@ -347,9 +379,21 @@ jobject atl_activity_create_main(JNIEnv *env, struct atl_app *app, const char *a
 	if (!(*env)->ExceptionCheck(env))
 		activity = jc_Activity_createMainActivity(env, app->record, class_name, _INTPTR(app->window), uri_string);
 	exit_on_exception(env);
+	atl_test_start_at(app, "activity");
 	(*env)->DeleteLocalRef(env, class_name);
 	(*env)->DeleteLocalRef(env, uri_string);
-	return activity;
+	return atl_app_has_ended(app) ? NULL : activity;
+}
+
+bool atl_instrumentation_create(JNIEnv *env, struct atl_app *app, const char *class_name)
+{
+	jstring name = utf8_to_jstring(env, class_name);
+	if (name)
+		jc_Instrumentation_create(env, app->record, name, NULL);
+	(*env)->DeleteLocalRef(env, name);
+	if ((*env)->ExceptionCheck(env)) // an Error: no runner thread would ever end the app
+		start_failed(env, app, NULL);
+	return !atl_app_has_ended(app);
 }
 
 int atl_install(JNIEnv *env, char *const *apks, int napks, bool allow_fake_signature)
@@ -370,7 +414,9 @@ int atl_uninstall(JNIEnv *env, const char *package)
 
 void atl_exit(JNIEnv *env, int status)
 {
-	jc_System_exit(env, status);
+	jobject runtime = jc_Runtime_getRuntime(env); // System.exit ends an app
+	if (runtime)
+		jc_Runtime_exitVm(env, runtime, status);
 	failed(env); // a shutdown hook's
 	exit(status);
 }

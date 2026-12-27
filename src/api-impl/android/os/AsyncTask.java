@@ -26,7 +26,6 @@ import android.atl.ATLLoadedApp;
 import android.compat.annotation.UnsupportedAppUsage;
 
 import java.util.ArrayDeque;
-import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
@@ -220,11 +219,8 @@ public abstract class AsyncTask<Params, Progress, Result> {
     private static final int BACKUP_POOL_SIZE = 5;
     private static final int KEEP_ALIVE_SECONDS = 3;
 
-    /** An entry stays with the VM, as the app's native record does, which holds the app too. */
-    private static final HashMap<ATLLoadedApp, AppExecutors> sExecutors = new HashMap<>();
-
-    /** The pool, the serial queue, the default executor and the handler of one app. */
-    private static final class AppExecutors implements ThreadFactory, RejectedExecutionHandler {
+    /** @hide The pool, the serial queue, the default executor and the handler of one app. */
+    public static final class AppExecutors implements ThreadFactory, RejectedExecutionHandler {
         private final ThreadGroup mGroup;
         private final AtomicInteger mCount = new AtomicInteger(1);
         // Used only for rejected executions; guarded by this.
@@ -268,13 +264,11 @@ public abstract class AsyncTask<Params, Progress, Result> {
 
     private static AppExecutors executors() {
         ATLLoadedApp app = ATLLoadedApp.ofCurrentThreadOrThrow();
-        synchronized (sExecutors) {
-            AppExecutors executors = sExecutors.get(app);
-            if (executors == null) {
-                executors = new AppExecutors(app);
-                sExecutors.put(app, executors);
+        synchronized (app) {
+            if (app.async_task_executors == null) {
+                app.async_task_executors = new AppExecutors(app);
             }
-            return executors;
+            return app.async_task_executors;
         }
     }
 
@@ -300,7 +294,8 @@ public abstract class AsyncTask<Params, Progress, Result> {
     /** Every public method goes to the pool of the calling thread's app; its own never runs. */
     private static final class AppPoolExecutor extends ThreadPoolExecutor {
         AppPoolExecutor() {
-            super(0, 1, 0, TimeUnit.SECONDS, new SynchronousQueue<Runnable>());
+            // the default factory would keep the group of the app that loads this class
+            super(0, 1, 0, TimeUnit.SECONDS, new SynchronousQueue<Runnable>(), (ThreadFactory) r -> null);
         }
 
         @Override

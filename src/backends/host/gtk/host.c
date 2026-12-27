@@ -35,9 +35,24 @@ void host_app_end(struct atl_app *app)
 	g_idle_add_full(G_PRIORITY_DEFAULT, quit, NULL, NULL);
 }
 
-void host_process_failed(const struct atl_failure *failure, const char *report)
+void host_app_ending(struct atl_app *app) {}
+
+void host_app_failed(struct atl_app *app, const struct atl_failure *failure, const char *report)
 {
 	atl_crash_window(failure, report);
+}
+
+static int end_status;
+
+// main ends the process
+void host_app_ended(struct atl_app *app, const struct atl_failure *failure, const char *report, int status)
+{
+	end_status = status;
+}
+
+int host_gtk_end_status(void)
+{
+	return end_status;
 }
 
 void host_keep_screen_on(struct atl_app *app, bool on)

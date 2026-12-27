@@ -32,7 +32,7 @@ struct ui_window;
 void *uikit_input_of(struct atl_app *app);
 // view.m, any thread: the app whose window has this surface (the host's view), or NULL
 struct atl_app *uikit_app_of(void *surface);
-// view.m, on app's main thread: its window whose surface it is, or NULL once closed
+// view.m, any thread: app's window whose surface it is, or NULL once closed
 struct ui_window *uikit_window_of(struct atl_app *app, void *surface);
 
 // keys.m: a hardware keyboard's key as Android's

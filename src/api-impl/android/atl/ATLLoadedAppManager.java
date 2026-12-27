@@ -4,13 +4,18 @@ package android.atl;
 import android.content.pm.PackageParser;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** The apps that a host runs in this VM, by their package. */
 public final class ATLLoadedAppManager {
 	// written under the class's lock, read without: a load takes long
 	private static final ConcurrentHashMap<String, ATLLoadedApp> apps = new ConcurrentHashMap<>();
+
+	/** A package runs once in a process, a present limit (:=multi-app::MA4=:); under the class's lock. */
+	private static final Set<String> ran = new HashSet<>();
 
 	private ATLLoadedAppManager() {}
 
@@ -21,19 +26,27 @@ public final class ATLLoadedAppManager {
 		return "android".equals(packageName) || "atl".equals(packageName);
 	}
 
-	/** The app for a host to run, loaded at the first call; null when the package isn't installed. */
-	static ATLLoadedApp prepare(String packageName) {
+	/** The app for a host to run; null when the package isn't installed. */
+	static ATLLoadedApp prepare(String packageName, long nativeApp) {
 		synchronized (ATLLoadedAppManager.class) {
-			ATLLoadedApp app = apps.get(packageName);
-			if (app == null) {
-				PackageParser.Package pkg = ATLRegistry.get().pkg(packageName);
-				if (pkg == null)
-					return null;
-				app = ATLLoadedApp.load(pkg);
-				apps.put(packageName, app);
+			if (ran.contains(packageName))
+				throw new IllegalStateException(packageName + (apps.containsKey(packageName) ? " runs already" : " ran already"));
+			PackageParser.Package pkg = ATLRegistry.get().pkg(packageName);
+			if (pkg == null)
+				return null;
+			ATLLoadedApp app = ATLLoadedApp.load(pkg);
+			synchronized (app) {
+				app.native_app = nativeApp;
 			}
+			ran.add(packageName);
+			apps.put(packageName, app);
 			return app;
 		}
+	}
+
+	/** At the end of its run. */
+	static void remove(ATLLoadedApp app) {
+		apps.remove(app.packageName(), app);
 	}
 
 	/** The app of the package, or null when no host runs it. */
@@ -51,9 +64,11 @@ public final class ATLLoadedAppManager {
 		return app != null ? app.pkg : ATLRegistry.get().pkg(packageName);
 	}
 
-	/** In an array of the caller's own. */
+	/** Those that haven't ended, in an array of the caller's own. */
 	public static ATLLoadedApp[] loaded() {
-		return apps.values().toArray(new ATLLoadedApp[0]);
+		List<ATLLoadedApp> loaded = new ArrayList<>(apps.values());
+		loaded.removeIf(ATLLoadedApp::hasEnded);
+		return loaded.toArray(new ATLLoadedApp[0]);
 	}
 
 	/** Of every run: its own package's record and those of the others it uses, without the system application's. */
