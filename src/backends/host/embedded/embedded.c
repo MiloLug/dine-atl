@@ -93,6 +93,8 @@ void host_app_end(struct atl_app *app)
 	loop_main_quit(app->loop);
 }
 
+void host_process_failed(const struct atl_failure *failure, const char *report) {}
+
 // no calls between Dine's apps yet
 bool host_starts_external_services(void)
 {
@@ -129,7 +131,8 @@ int atl_embedded_main(JNIEnv *env, const struct atl_embedded_config *config)
 	activity_start(env, app, activity);
 	(*env)->DeleteLocalRef(env, activity); // this frame lasts the app's lifetime
 	loop_main_run(app->loop);
-	return exited(app, 0);
+	ui_window_close(app->window);
+	return exited(app, app->end_status);
 }
 
 /* Temporary (:=general-todo::DINE-18=:): Dine's launcher reset of every app's permission answers */

@@ -7,6 +7,7 @@ runs the suite, `scenario.py` holds the format); grading follows `tests/harness/
 "Baselines". The test APKs' sources are in `apks/`, the goldens in `goldens/`; `private-bus.conf` is
 the D-Bus config of rows that need a bus of their own. `desktop/fake_notifications.c`, which the gtk build
 compiles, is the notification server of `settings:notifications`: no row may post to the user's desktop.
+`desktop/launch.py` starts a row's app through a desktop entry, as a desktop does.
 
 ```sh
 tools/dine test interpreter [--gtk | --one-process | --ios] [-f REGEX] [--update-expectations] [--update-goldens]

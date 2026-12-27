@@ -191,6 +191,30 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_networkChanged
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    deliver
+ * Signature: (Ljava/lang/Runnable;IZ)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_deliver
+  (JNIEnv *, jclass, jobject, jint, jboolean);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    appHasEnded
+ * Signature: ()Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLTestHooks_appHasEnded
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
+ * Method:    leakGlobals
+ * Signature: (I)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_leakGlobals
+  (JNIEnv *, jclass, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    vibratorLog
  * Signature: ()Ljava/lang/String;
  */

@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.fail">
 	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
+	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
 	<application android:label="fail">
 		<activity android:name=".MainActivity">
 			<intent-filter>
@@ -11,5 +12,6 @@
 		</activity>
 		<activity android:name=".NextActivity"/>
 		<activity android:name=".MessageActivity"/>
+		<activity android:name=".EndsActivity"/>
 	</application>
 </manifest>

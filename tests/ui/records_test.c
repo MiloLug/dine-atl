@@ -80,12 +80,10 @@ void records_scroll_changed(struct ui_view *view, bool animated) {}
 static struct ui_window *app_window;
 static void (*posted)(void *data);
 static void *posted_data;
-static int ends;
 static bool close_in_layout;
 
 struct loop_main *atl_app_loop(struct atl_app *app) { return NULL; }
 struct ui_window *atl_thread_app_window(void) { return app_window; }
-void atl_app_end(struct atl_app *app) { ends++; }
 
 bool loop_main_post(struct loop_main *loop, void (*fn)(void *data), void *data)
 {
@@ -203,11 +201,10 @@ static void closed_window(void)
 	close_in_layout = true;
 	CHECK(run_posted()); // records_layout_done would come after the close
 	close_in_layout = false;
-	CHECK(closed && ends == 1);
+	CHECK(closed);
 
 	step = "a closed window";
-	ui_window_close(app_window);
-	CHECK(ends == 1);
+	ui_window_close(app_window); // no second records_window_closed
 	ui_window_set_roots(app_window, &(struct ui_root){.view = root}, 1);
 	ui_window_add_activity(app_window, root);
 	ui_window_show_activity(app_window, root);

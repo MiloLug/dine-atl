@@ -365,7 +365,8 @@ public final class ATLLoadedApp {
 			app = native_app;
 		}
 		nativeEnd(app);
-		ATLShell.appEnded(this);
+		if (!ATLLoadedAppManager.isOneProcess()) // else once its threads are stopped (app_end.c)
+			ATLShell.appEnded(this);
 	}
 
 	/** Providers before Application.onCreate, as AOSP's bind. */

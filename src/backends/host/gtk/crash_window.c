@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <gtk/gtk.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
@@ -30,16 +31,25 @@
 extern GtkWidget *window; // the agent's: main.c's, which this process has no other use for
 #endif
 
+#define STARTER_STACK (64 * 1024)
+
 static char **start_env;
 static int own_pidfd = -1;
 
-void crash_window_init(void)
-{
-	start_env = g_get_environ();
-	own_pidfd = pidfd_open(getpid(), 0);
-	if (own_pidfd < 0)
-		perror("warning: no crash window can be shown: pidfd_open");
-}
+/* The window's process takes the priority of the thread that starts it, and a thread of an app may have
+ * a low one, which only a privileged process can raise again. So a thread from the process's start,
+ * with its priority, starts it. */
+struct start {
+	char *const *argv;
+	int error;
+	bool done;
+};
+static struct {
+	pthread_mutex_t lock;
+	pthread_cond_t changed;
+	bool runs;
+	struct start *next; // on its caller's stack
+} starter = {.lock = PTHREAD_MUTEX_INITIALIZER, .changed = PTHREAD_COND_INITIALIZER};
 
 static bool turned_off(void)
 {
@@ -77,6 +87,59 @@ static int spawn(char *const *argv)
 	return error;
 }
 
+static void *run_starter(void *data)
+{
+	pthread_mutex_lock(&starter.lock);
+	for (;;) {
+		while (!starter.next)
+			pthread_cond_wait(&starter.changed, &starter.lock);
+		starter.next->error = spawn(starter.next->argv);
+		starter.next->done = true;
+		starter.next = NULL;
+		pthread_cond_broadcast(&starter.changed);
+	}
+	return NULL;
+}
+
+void crash_window_init(void)
+{
+	start_env = g_get_environ();
+	if (turned_off())
+		return;
+	own_pidfd = pidfd_open(getpid(), 0);
+	if (own_pidfd < 0) {
+		perror("warning: no crash window can be shown: pidfd_open");
+		return;
+	}
+	pthread_attr_t attr;
+	pthread_attr_init(&attr);
+	pthread_attr_setstacksize(&attr, STARTER_STACK);
+	pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+	// ART blocks some in its threads and waits for them: here SIGQUIT would end the process
+	sigset_t all;
+	sigfillset(&all);
+	pthread_attr_setsigmask_np(&attr, &all);
+	pthread_t thread;
+	starter.runs = !pthread_create(&thread, &attr, run_starter, NULL);
+	pthread_attr_destroy(&attr);
+}
+
+static int start_by_starter(char *const *argv)
+{
+	if (!starter.runs)
+		return spawn(argv);
+	struct start start = {.argv = argv};
+	pthread_mutex_lock(&starter.lock);
+	while (starter.next)
+		pthread_cond_wait(&starter.changed, &starter.lock);
+	starter.next = &start;
+	pthread_cond_broadcast(&starter.changed);
+	while (!start.done)
+		pthread_cond_wait(&starter.changed, &starter.lock);
+	pthread_mutex_unlock(&starter.lock);
+	return start.error;
+}
+
 bool atl_crash_window(const struct atl_failure *failure, const char *report)
 {
 	if (turned_off())
@@ -87,7 +150,7 @@ bool atl_crash_window(const struct atl_failure *failure, const char *report)
 			"android-translation-layer", CRASH_WINDOW_OPTION, (char *)atl_failure_id(failure->code),
 			(char *)(failure->app ?: ""), (char *)report, NULL,
 		};
-		error = spawn(argv);
+		error = start_by_starter(argv);
 	}
 	if (error)
 		fprintf(stderr, "atl: can't show the crash window: %s\n", strerror(error));

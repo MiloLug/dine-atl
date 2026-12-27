@@ -13,6 +13,7 @@
 #include "src/slots/ui.h"
 
 #include "app.h"
+#include "app_end.h"
 #include "input.h"
 #include "jni_calls.h"
 #include "upcall.h"
@@ -26,7 +27,8 @@ struct arming {
 	bool stop; // else throw
 };
 
-static atomic_bool used;
+static struct atl_app *_Atomic armed_app;
+static atomic_bool ended_stopping; // its main thread, at "end"
 static struct arming armed; // before counting is set
 static atomic_int calls;
 static atomic_bool woke; // a due message's Looper.loop was counted since the last settle's end
@@ -35,11 +37,6 @@ static __thread bool counting;
 static __thread bool looking; // this module's own calls
 static __thread int made;     // every call, armed or not
 static atomic_int made_at_look;
-
-bool atl_fail_used(void)
-{
-	return used;
-}
 
 static bool message_due(void)
 {
@@ -68,10 +65,14 @@ static bool on_call(JNIEnv *env, const char *class_name, const char *name)
 		return true;
 	counting = false; // the failure's own calls go through
 	snprintf(hit, sizeof(hit), "%s.%s", class_name, name);
-	if (!armed.stop)
+	if (!armed.stop) {
 		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_IllegalStateException), "the call failed");
-	else if (!art_stop_current_thread())
-		fprintf(stderr, "atl: fail: the thread can't stop\n");
+		return false;
+	}
+	struct atl_app *app = armed_app;
+	app->fail_stopped = true; // before the end, which looks at it
+	atl_app_end(app, ATL_END_FINISHED, 0);
+	art_stop_current_thread();
 	return false;
 }
 
@@ -84,15 +85,15 @@ static bool parse(const char *arguments, struct arming *arming)
 	return true;
 }
 
-static void arm(const struct arming *arming)
+static void arm(struct atl_app *app, const struct arming *arming)
 {
 	armed = *arming;
-	used = true;
+	armed_app = app;
 	jcrt_call_hook = on_call;
 	counting = true;
 }
 
-void atl_fail_at_start(void)
+void atl_fail_at_start(struct atl_app *app)
 {
 	const char *arguments = getenv("ATL_FAIL");
 	if (!arguments)
@@ -102,12 +103,12 @@ void atl_fail_at_start(void)
 		fprintf(stderr, "error: ATL_FAIL is \"<n> throw|stop\", not \"%s\"\n", arguments);
 		exit(1);
 	}
-	arm(&arming);
+	arm(app, &arming);
 }
 
 static void run_arm(void *data)
 {
-	arm(data);
+	arm(atl_app_current(), data);
 	free(data);
 }
 
@@ -152,7 +153,24 @@ static void run_end(void *data)
 {
 	struct atl_app *app = data;
 	counting = false;
-	ui_window_close(app->window);
+	ended_stopping = art_thread_is_stopping();
+	pthread_mutex_lock(&app->end_lock);
+	app->fail_go_on = true;
+	pthread_cond_broadcast(&app->end_changed);
+	pthread_mutex_unlock(&app->end_lock);
+	atl_app_end(app, ATL_END_FINISHED, 0);
+}
+
+static bool goes_on(const struct atl_app *app)
+{
+	return app->fail_go_on;
+}
+
+void atl_fail_wait(struct atl_app *app, bool stopped)
+{
+	bool by_call = app->fail_stopped || app->outcome == ATL_END_FAILED + 1;
+	if (app == armed_app && by_call == stopped)
+		atl_app_end_wait(app, goes_on, -1);
 }
 
 bool atl_fail_command(struct atl_app *app, const char *arguments)
@@ -179,12 +197,12 @@ bool atl_fail_command(struct atl_app *app, const char *arguments)
 	return true;
 }
 
-void atl_fail_print(void)
+void atl_fail_print(struct atl_app *app)
 {
-	if (!used)
+	if (app != armed_app)
 		return;
 	counting = false;
-	printf("atl: fail: %d calls, %s%s%s\n", calls, *hit ? "hit " : "not hit", hit, art_thread_is_stopping() ? ", stopping" : "");
+	printf("atl: fail: %d calls, %s%s%s\n", calls, *hit ? "hit " : "not hit", hit, ended_stopping ? ", stopping" : "");
 	fflush(stdout);
 }
 #endif

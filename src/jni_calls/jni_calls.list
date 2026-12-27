@@ -83,6 +83,7 @@ android.atl.ATLPush
   endpoint
   message
 android.atl.ATLShell
+  appEnded
   picked
 android.atl.GVariantBuilderParcel
   new
@@ -410,6 +411,8 @@ java.lang.Class as JavaClass
   getName
   getClassLoader()
 java.lang.Object
+java.lang.Runnable
+  run()
 java.lang.Runtime
   getRuntime
   loadLibrary(String, ClassLoader)
@@ -419,6 +422,8 @@ java.lang.System
 java.lang.Thread
   currentThread
   dispatchUncaughtException
+  getName
+java.lang.ThreadDeath
 java.lang.ThreadGroup
   field embedderTag
   field mainThreadGroup

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include <limits.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -8,9 +9,11 @@
 #include "src/api-impl-jni/util.h"
 #include "jni_calls.h"
 #include "src/shared/app.h"
+#include "src/shared/app_end.h"
 #include "src/shared/nav.h"
 #include "src/shared/permissions_reset.h"
 #include "src/shared/bitmap.h"
+#include "src/shared/device_delivery.h"
 #include "src/shared/device_hooks.h"
 #include "src/shared/failure_exception.h"
 #include "src/shared/media_hooks.h"
@@ -291,6 +294,68 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_clearNetwork(JNIEnv *env, j
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_networkChanged(JNIEnv *env, jclass class)
 {
 	atl_upcall_network_changed();
+}
+
+struct test_job {
+	struct atl_device_delivery_job job;
+	jobject runnable;
+	int left;
+};
+
+static void free_test_job(JNIEnv *env, struct atl_device_delivery_job *job, bool in_app)
+{
+	struct test_job *test = (struct test_job *)job;
+	_UNREF(test->runnable);
+	free(test);
+}
+
+static void run_test_job(JNIEnv *env, struct atl_device_delivery_job *job)
+{
+	struct test_job *test = (struct test_job *)job;
+	jc_Runnable_run(env, test->runnable);
+	if (--test->left)
+		atl_device_delivery_signal(job);
+	else
+		atl_device_delivery_free(job, free_test_job);
+}
+
+static void *deliver_outside(void *data)
+{
+	JNIEnv *env;
+	JavaVMAttachArgs args = {JNI_VERSION_1_6, "deliver", atl_no_app_group};
+	if ((*jvm)->AttachCurrentThreadAsDaemon(jvm, (void *)&env, &args) != JNI_OK)
+		abort();
+	atl_device_delivery_init(data, NULL, run_test_job);
+	atl_device_delivery_signal(data);
+	(*jvm)->DetachCurrentThread(jvm);
+	return NULL;
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_deliver(JNIEnv *env, jclass class, jobject runnable, jint times, jboolean of_app)
+{
+	struct test_job *test = calloc(1, sizeof(*test));
+	pthread_t thread;
+	if (!test)
+		abort();
+	test->runnable = _REF(runnable);
+	test->left = times;
+	if (of_app) {
+		atl_device_delivery_init(&test->job, NULL, run_test_job);
+		atl_device_delivery_signal(&test->job);
+	} else if (pthread_create(&thread, NULL, deliver_outside, test) || pthread_join(thread, NULL)) {
+		abort();
+	}
+}
+
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLTestHooks_appHasEnded(JNIEnv *env, jclass class)
+{
+	return atl_app_has_ended(atl_app_current());
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_leakGlobals(JNIEnv *env, jclass class, jint n)
+{
+	while (n-- && (*env)->NewGlobalRef(env, class))
+		;
 }
 
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setVibrator(JNIEnv *env, jclass class, jboolean amplitude_control, jint perform_ms)

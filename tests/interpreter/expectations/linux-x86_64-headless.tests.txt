@@ -15,6 +15,7 @@ crash:pause
 crash:post
 crash:resume
 crash:start
+crash:thread
 crash:throwing-handler
 demo:main
 demo:main-480
@@ -45,6 +46,7 @@ dialog:view-outside
 dialog:view-tap
 dialog:watch
 draw:main
+fail:message
 failures:full-heap
 failures:report
 frames:main

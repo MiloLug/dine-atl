@@ -3,6 +3,15 @@ apps:second-ends
 apps:two-apps
 config:appearance
 controls:main-ios
+crash:create
+crash:destroy
+crash:handler
+crash:layout
+crash:pause
+crash:post
+crash:resume
+crash:start
+crash:thread
 demo:main-ios
 device:main-ios
 dialog:alerts-ios
@@ -16,6 +25,7 @@ dialog:progress-ios
 dialog:stack-ios
 dialog:view-ios
 draw:stay
+fail:device-ios
 failures:report
 frames:move
 frames:passes-ios

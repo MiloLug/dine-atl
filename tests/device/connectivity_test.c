@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* The connectivity service: each watch signalled at every network change; an app's end releasing
  * its watches once, and only its own, with no signal after; a second end releasing nothing; a
- * watch made after its app's end released at once. */
+ * watch refused after its app's end. */
 
 #include <stdio.h>
 #include <unistd.h>
@@ -57,10 +57,9 @@ int main(void)
 	connectivity_service_app_end(app_a);
 	check(a1.releases == 1 && a2.releases == 1, "a second end releases nothing again");
 
-	connectivity_service_watch(app_a, signal_owner, release_owner, &late);
-	check(late.releases == 1, "a watch made after its app's end is released at once");
+	check(!connectivity_service_watch(app_a, signal_owner, release_owner, &late), "no watch after the app's end");
 	atl_upcall_network_changed();
-	check(!late.signals, "and hears nothing");
+	check(!late.signals && !late.releases, "it stays the caller's");
 
 	connectivity_service_app_end(app_b);
 	check(b.releases == 1, "the last app's end releases its watch");

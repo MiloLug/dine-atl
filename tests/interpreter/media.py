@@ -18,7 +18,7 @@ heard, `ByHandActivity` (its Start tone and Stop tone buttons) shows a person.""
 
 import re
 
-from scenario import Scenario, Start, absent, activate, away, check, ends, logged, source, wait
+from scenario import Scenario, Start, absent, activate, away, check, ends, logged, on, source, tap, wait
 
 START = Start(source("media"), "dev/dine/media/MainActivity")
 RATE = 48000
@@ -88,6 +88,7 @@ SOUNDS = ("^media: sound load 1 2$", "^media: sound loaded wav 0 ogg 0$", "^medi
 
 FOCUS = ("^media: focus request a 1$", "^media: focus request b 1$", "^media: focus a heard -3 on-main true$",
          "^media: focus abandon b 1$", "^media: focus a heard 1 on-main true$", "^media: focus done$")
+FOCUS_DROPPED = r"removeFocusStackEntryOnDeath\(\): removing entry for "
 
 SPEECH = Start(START.apk, "dev/dine/media/SpeechActivity", env={"ATL_TEST_MEDIA_SINK": "realtime"})
 
@@ -344,7 +345,12 @@ SCENARIOS = [
     Scenario("focus", Start(START.apk, "dev/dine/media/FocusActivity"), targets=("headless",), serial=True, steps=[
         ends(0),
         # the app's end drops a's entry; gtk's ends with the process
-        logged(*FOCUS, r"removeFocusStackEntryOnDeath\(\): removing entry for ", "^media: none session set$"),
+        logged(*FOCUS, FOCUS_DROPPED, "^media: none session set$"),
+    ], one_process=False),
+    # with several apps the process may exit before its last app's end has got there (:=MA3::T12=:)
+    Scenario("focus-beside", (Start(START.apk, "dev/dine/media/FocusActivity"), Start(source("watch"), "dev/dine/watch/MainActivity")),
+             targets=("headless-one",), serial=True, steps=[
+        wait(FOCUS_DROPPED, "^watch ready$"), on(1, ends(0)), logged(*FOCUS, "^media: none session set$"), on(2, tap("finish")), on(2, ends(0)), ends(0),
     ]),
     Scenario("focus-gtk", Start(START.apk, "dev/dine/media/FocusActivity"), targets=("gtk",), serial=True, steps=[
         ends(0),

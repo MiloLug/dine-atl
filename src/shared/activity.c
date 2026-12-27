@@ -17,6 +17,7 @@
 #include "src/slots/ui.h"
 
 #include "app.h"
+#include "app_end.h"
 #include "input.h"
 #include "keys.h"
 #include "nav.h"
@@ -263,10 +264,8 @@ JNIEXPORT void JNICALL Java_android_app_Activity_nativeFinish(JNIEnv *env, jobje
 static void end_if_empty(void *data)
 {
 	struct atl_app *app = data;
-	if (app->n_activities || app->starts_posted || !app->running)
-		return;
-	app->running = false;
-	ui_window_close(app->window);
+	if (!app->n_activities && !app->starts_posted && !atl_app_has_ended(app))
+		atl_app_end(app, ATL_END_FINISHED, 0);
 }
 
 JNIEXPORT void JNICALL Java_android_app_Activity_nativeEndIfEmpty(JNIEnv *env, jobject this)

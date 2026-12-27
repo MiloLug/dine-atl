@@ -15,9 +15,13 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
 - `device-none`: the device slot's `none` backend, every answer (each access granted, a request's
   one upcall before it returns, no location provider, the location switch on) and each call's line
   printed once; source `tests/device/none_test.c`.
-- `device-delivery`: the device slot's delivery thread on a fake VM (its attach in
-  `ThreadGroup.mainThreadGroup`, runs in signal order, coalesced signals, frees); source
-  `tests/device/delivery_test.c`.
+- `device-delivery`: the device slot's delivery threads on a fake VM, one per app and one of no app (their
+  attach in the app's thread group, runs in signal order, coalesced signals, frees, a job that hangs, an app's
+  end, a refused attach); source `tests/device/delivery_test.c`.
+- `app-end`, `app-end-one`: the end of an app (`src/shared/app_end.c`) on a fake VM, built for one app in the
+  process and for several: who ends it and with what status, the order of its threads, services, report and loop,
+  failures at once, texts that never come, no memory for a thread, the failures of no app and their counting;
+  source `tests/shared/app_end_test.c`.
 - `device-hooks`: the device slot's test hooks in front of a fake backend (test sensors after the
   machine's, the test network, the test vibrator and its log, the test host's access per kind: a
   request at once unless undetermined in the foreground, waiting ones ended by an answer, the

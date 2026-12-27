@@ -249,6 +249,7 @@ void ui_window_add_activity(struct ui_window *window, struct ui_view *root);
 void ui_window_show_activity(struct ui_window *window, struct ui_view *root);
 void ui_window_remove_activity(struct ui_window *window, struct ui_view *root);
 void ui_window_set_back_enabled(struct ui_window *window, bool enabled);
+/* The main thread's last call for an ended app; its loop may have stopped. */
 void ui_window_close(struct ui_window *window);
 /* Any thread. */
 struct atl_app *ui_window_app(struct ui_window *window);

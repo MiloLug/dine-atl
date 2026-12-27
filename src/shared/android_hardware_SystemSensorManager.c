@@ -64,7 +64,7 @@ static void post(JNIEnv *env, struct atl_device_delivery_job *job)
 	(*env)->DeleteLocalRef(env, queue);
 }
 
-static void free_java_queue(JNIEnv *env, struct atl_device_delivery_job *job)
+static void free_java_queue(JNIEnv *env, struct atl_device_delivery_job *job, bool in_app)
 {
 	struct java_queue *java_queue = (struct java_queue *)job;
 	_WEAK_UNREF(java_queue->queue);
@@ -87,7 +87,7 @@ JNIEXPORT jlong JNICALL Java_android_hardware_SystemSensorManager_00024BaseEvent
 	if (!java_queue)
 		abort();
 	struct atl_app *app = _PTR(jc_get_ATLLoadedApp_native_app(env, record));
-	atl_device_delivery_init(env, &java_queue->job, app, post);
+	atl_device_delivery_init(&java_queue->job, app, post);
 	java_queue->queue = _WEAK_REF(queue);
 	return _INTPTR(sensor_service_queue_new(app, signal_queue, release_queue, java_queue));
 }

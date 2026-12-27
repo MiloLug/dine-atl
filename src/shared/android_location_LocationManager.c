@@ -33,11 +33,13 @@ static void post(JNIEnv *env, struct atl_device_delivery_job *job)
 	jc_LocationManager_Record_post(env, record);
 }
 
-static void free_java_record(JNIEnv *env, struct atl_device_delivery_job *job)
+static void free_java_record(JNIEnv *env, struct atl_device_delivery_job *job, bool in_app)
 {
 	struct java_record *java_record = (struct java_record *)job;
 	jobject record = java_record->record;
-	jc_LocationManager_Record_released(env, record);
+	// after the app's end this does nothing: the request stays until the run's memory is freed (:=multi-app::MA4=:)
+	if (in_app)
+		jc_LocationManager_Record_released(env, record);
 	_UNREF(record);
 	free(java_record);
 }
@@ -107,7 +109,7 @@ JNIEXPORT jlong JNICALL Java_android_location_LocationManager_nativeRequest(JNIE
 	if (!java_record)
 		abort();
 	struct atl_app *native_app = _PTR(jc_get_ATLLoadedApp_native_app(env, app));
-	atl_device_delivery_init(env, &java_record->job, native_app, post);
+	atl_device_delivery_init(&java_record->job, native_app, post);
 	java_record->record = _REF(record);
 	struct location_request *request = location_service_request(native_app, (uint32_t)mask, interval_ms, distance_m, single, withheld,
 	                                                            signal_record, release_record, java_record);

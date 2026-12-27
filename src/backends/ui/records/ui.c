@@ -419,7 +419,6 @@ void ui_window_close(struct ui_window *window)
 		return;
 	window->closed = true;
 	records_window_closed(window);
-	atl_app_end(window->app);
 }
 
 struct atl_app *ui_window_app(struct ui_window *window)

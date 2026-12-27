@@ -54,6 +54,15 @@ void media_focus_deliver(struct atl_app *app)
 	exit_on_exception(env);
 }
 
+static void after_app(JNIEnv *env)
+{
+#if ATL_ONE_PROCESS // no app's thread, and the others go on, also when this app left the heap full
+	clear_app_exception(env);
+#else
+	exit_on_exception(env);
+#endif
+}
+
 void media_java_app_end(struct atl_app *app)
 {
 	media_focus_app_end(app);
@@ -61,15 +70,15 @@ void media_java_app_end(struct atl_app *app)
 		return; // Java never saw it; a null app in ATLAudioFocus names the host
 	JNIEnv *env = get_jni_env();
 	jc_AudioTrack_atlAppEnded(env, app->record);
-	exit_on_exception(env);
+	after_app(env);
 	jc_MediaCodec_atlAppEnded(env, app->record);
-	exit_on_exception(env);
+	after_app(env);
 	jc_Ringtone_atlAppEnded(env, app->record);
-	exit_on_exception(env);
+	after_app(env);
 	jc_ATLMediaSource_appEnded(env, app->record);
-	exit_on_exception(env);
+	after_app(env);
 	jc_ATLAudioFocus_appEnded(env, app->record);
-	exit_on_exception(env);
+	after_app(env);
 }
 
 #ifdef ATL_TEST_HOOKS

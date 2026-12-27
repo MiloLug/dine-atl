@@ -39,11 +39,12 @@ static void network_changed(JNIEnv *env, struct atl_device_delivery_job *job)
 	jc_ConnectivityManager_networkChanged(env, manager);
 }
 
-static void free_java_watch(JNIEnv *env, struct atl_device_delivery_job *job)
+static void free_java_watch(JNIEnv *env, struct atl_device_delivery_job *job, bool in_app)
 {
 	struct java_watch *java_watch = (struct java_watch *)job;
 	jobject manager = java_watch->manager;
-	jc_ConnectivityManager_appEnded(env, manager);
+	if (in_app)
+		jc_ConnectivityManager_appEnded(env, manager);
 	_UNREF(manager);
 	free(java_watch);
 }
@@ -58,13 +59,16 @@ static void release_watch(void *owner)
 	atl_device_delivery_free(&((struct java_watch *)owner)->job, free_java_watch);
 }
 
-JNIEXPORT void JNICALL Java_android_net_ConnectivityManager_nativeWatch(JNIEnv *env, jclass class, jobject record, jobject manager)
+JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_nativeWatch(JNIEnv *env, jclass class, jobject record, jobject manager)
 {
 	struct java_watch *java_watch = calloc(1, sizeof(*java_watch));
 	if (!java_watch)
 		abort();
 	struct atl_app *app = _PTR(jc_get_ATLLoadedApp_native_app(env, record));
-	atl_device_delivery_init(env, &java_watch->job, app, network_changed);
+	atl_device_delivery_init(&java_watch->job, app, network_changed);
 	java_watch->manager = _REF(manager);
-	connectivity_service_watch(app, signal_watch, release_watch, java_watch);
+	bool watched = connectivity_service_watch(app, signal_watch, release_watch, java_watch);
+	if (!watched)
+		release_watch(java_watch);
+	return watched;
 }

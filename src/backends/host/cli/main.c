@@ -321,7 +321,7 @@ static void *run_app(void *data)
 		exit(1);
 	}
 	app_started(cli);
-	atl_fail_at_start();
+	atl_fail_at_start(app);
 	atl_app_create(env, app, ui_window_new(app, NULL));
 	if (commands)
 		start_reader(read_commands, cli);
@@ -333,10 +333,11 @@ static void *run_app(void *data)
 		(*env)->DeleteLocalRef(env, main_activity);
 	}
 	loop_main_run(app->loop);
-	atl_fail_print();
+	ui_window_close(app->window);
+	atl_fail_print(app);
 	// ART aborts the process when a thread it knows exits attached
 	(*vm)->DetachCurrentThread(vm);
-	app_ended(cli, app->package, 0);
+	app_ended(cli, app->package, app->end_status);
 	return NULL;
 }
 
@@ -484,6 +485,10 @@ int main(int argc, char **argv)
 			pthread_join(apps[i].thread, NULL);
 	}
 
+	if (exit_status == ATL_FAILED_STATUS) { // as Android ends a crashed process, without its shutdown hooks
+		fflush(stdout);
+		_exit(exit_status);
+	}
 	atl_exit(env, exit_status);
 	return 0;
 }

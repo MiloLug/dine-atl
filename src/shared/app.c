@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include <art_embedder.h>
 
@@ -11,12 +12,12 @@
 #include "src/api-impl-jni/util.h"
 #include "jni_calls.h"
 
-#include "src/slots/host.h"
-
 #include "access_service.h"
 #include "app.h"
+#include "app_end.h"
 #include "clipboard_service.h"
 #include "connectivity_service.h"
+#include "device_delivery.h"
 #include "location_service.h"
 #include "media_codecs.h"
 #include "media_extractors.h"
@@ -36,6 +37,16 @@ struct atl_app *atl_app_new(void)
 	if (!app)
 		abort();
 	pthread_mutex_init(&app->insets_lock, NULL);
+	pthread_mutex_init(&app->end_lock, NULL);
+#ifdef __APPLE__
+	pthread_cond_init(&app->end_changed, NULL);
+#else
+	pthread_condattr_t attr;
+	pthread_condattr_init(&attr);
+	pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
+	pthread_cond_init(&app->end_changed, &attr);
+	pthread_condattr_destroy(&attr);
+#endif
 	app->task_front = app->front_wanted = true;
 	app->screen_brightness = app->activity_state.brightness = -1;
 	return app;
@@ -68,7 +79,6 @@ static void bind_failure_texts(JNIEnv *env, struct atl_app *app, jobject record)
 
 void atl_app_bind(JNIEnv *env, struct atl_app *app, jobject record)
 {
-	app->record = _REF(record);
 	jstring package = jc_ATLLoadedApp_packageName(env, record);
 	exit_on_exception(env);
 	app->package = copy_string(env, package);
@@ -80,29 +90,38 @@ void atl_app_bind(JNIEnv *env, struct atl_app *app, jobject record)
 	app->data_dir = copy_string(env, data_dir);
 	bind_failure_texts(env, app, record);
 	// a thread or a child group copies the tag when it is made: before the app's first of either
-	jobject group = jc_get_ATLLoadedApp_group(env, record);
-	jc_set_ThreadGroup_embedderTag(env, group, _INTPTR(app));
-	(*env)->DeleteLocalRef(env, group);
+	jobject local_group = jc_get_ATLLoadedApp_group(env, record);
+	jc_set_ThreadGroup_embedderTag(env, local_group, _INTPTR(app));
+	jobject group = _REF(local_group), global_record = _REF(record);
+	(*env)->DeleteLocalRef(env, local_group);
+	pthread_mutex_lock(&app->insets_lock); // the platform's UI thread takes it: no JNI call under it
+	app->group = group;
+	app->record = global_record;
+	pthread_mutex_unlock(&app->insets_lock);
 }
 
 int atl_app_join(JNIEnv *env, struct atl_app *app)
 {
-	jobject group = jc_get_ATLLoadedApp_group(env, app->record);
-	bool joined = art_join_thread_group(env, group);
+	bool joined = art_join_thread_group(env, app->group);
 	if (!joined) {
 		(*env)->ExceptionDescribe(env);
 		(*env)->ExceptionClear(env);
 	}
-	(*env)->DeleteLocalRef(env, group);
 	return joined ? 0 : -1;
 }
 
+static struct atl_app *only_app;
+
 void atl_app_take_attaches(JNIEnv *env, struct atl_app *app)
 {
-	jobject group = jc_get_ATLLoadedApp_group(env, app->record);
-	if (!art_set_default_attach_group(env, group))
+	if (!art_set_default_attach_group(env, app->group))
 		fprintf(stderr, "app: another app has the VM's attached threads\n");
-	(*env)->DeleteLocalRef(env, group);
+	only_app = app;
+}
+
+struct atl_app *atl_app_only(void)
+{
+	return only_app;
 }
 
 jobject atl_app_application(JNIEnv *env, struct atl_app *app)
@@ -161,9 +180,8 @@ struct speech_app **atl_app_speech(struct atl_app *app)
 	return &app->speech;
 }
 
-static void end_services(struct atl_app *app)
+void atl_app_services_end(struct atl_app *app)
 {
-	app->running = false;
 	access_service_app_end(app); // first: it lets go of threads that wait for the host's answer
 	picked_files_app_end(app);
 	clipboard_service_app_end(app);
@@ -177,18 +195,11 @@ static void end_services(struct atl_app *app)
 	media_player_service_app_end(app);
 	media_codecs_app_end(app);
 	media_extractors_app_end(app);
-	media_java_app_end(app);
-}
-
-void atl_app_end(struct atl_app *app)
-{
-	end_services(app);
-	host_app_end(app); // last: the main thread leaves its loop, and the process may exit
 }
 
 JNIEXPORT void JNICALL Java_android_atl_ATLLoadedApp_nativeEnd(JNIEnv *env, jclass class, jlong app)
 {
-	atl_app_end(_PTR(app));
+	atl_app_end(_PTR(app), ATL_END_FINISHED, 0);
 }
 
 JNIEXPORT jobject JNICALL Java_android_atl_ATLLoadedApp_ofCurrentThread(JNIEnv *env, jclass class)
@@ -231,6 +242,10 @@ JNIEXPORT jlong JNICALL Java_android_atl_ATLTestHooks_newAppNative(JNIEnv *env, 
 
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_endAppNative(JNIEnv *env, jclass class, jlong app)
 {
-	end_services(_PTR(app));
+	struct atl_app *ended = _PTR(app);
+	ended->outcome = ATL_END_FINISHED + 1; // it has no loop, and its threads stay
+	atl_app_services_end(ended);
+	media_java_app_end(ended);
+	atl_device_delivery_end(ended);
 }
 #endif

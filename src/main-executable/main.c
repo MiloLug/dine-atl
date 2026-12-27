@@ -451,10 +451,10 @@ static gboolean close_requested(GtkWindow *closing, gpointer data)
 	static bool closed;
 	if (closed)
 		return FALSE;
-	closed = true; // the last activity's end closes the window too
+	closed = true;
 	activity_close_all(host_app);
-	atl_app_end(host_app);
-	return FALSE;
+	atl_app_end(host_app, ATL_END_FINISHED, 0);
+	return TRUE; // main destroys it
 }
 
 static void make_window(GtkApplication *application)
@@ -680,6 +680,8 @@ int main(int argc, char **argv)
 	int run_status = g_application_run(application, argc, argv);
 	if (!status)
 		status = run_status;
+	if (window)
+		ui_window_close((struct ui_window *)window);
 	remove_ongoing_notifications();
 	if (env)
 		atl_exit(env, status);

@@ -10,6 +10,7 @@
 #include "src/shared/upcall.h"
 #include "src/slots/host.h"
 
+#include "crash_window.h"
 #include "host_gtk.h"
 
 static GApplication *application; // set before the app runs
@@ -32,6 +33,11 @@ static gboolean quit(gpointer data)
 void host_app_end(struct atl_app *app)
 {
 	g_idle_add_full(G_PRIORITY_DEFAULT, quit, NULL, NULL);
+}
+
+void host_process_failed(const struct atl_failure *failure, const char *report)
+{
+	atl_crash_window(failure, report);
 }
 
 void host_keep_screen_on(struct atl_app *app, bool on)

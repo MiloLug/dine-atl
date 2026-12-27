@@ -1,58 +1,42 @@
 /* SPDX-License-Identifier: MIT */
-/* The device slot's delivery thread on a fake VM: one attach, as a daemon in
- * ThreadGroup.mainThreadGroup; every run on that thread, in a local frame, in signal order, and
- * followed by an exception check for the job's own app; one run for the signals before it starts, another for a signal
- * during it; a freed job's free in its place and no run after it. */
+/* The delivery threads on a fake VM: one per app, attached once as a daemon in the app's group, and
+ * one of no app in atl_no_app_group; every run in a local frame, in signal order, followed by the
+ * exception check of its thread; one run for the signals before it starts, another for one during it.
+ * An app that hangs holds up no other. After an app's end its runs are skipped, every free still
+ * comes once, and its thread goes; also when it never attached. */
 
 #include <jni.h>
 #include <pthread.h>
-#include <stdint.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
+#include "src/api-impl-jni/util.h"
+#include "src/shared/app.h"
 #include "src/shared/device_delivery.h"
 
-#define MAIN_GROUP ((jobject)0x6d61696e)
-#define GROUP_FIELD ((jfieldID)0x2)
+static atomic_int failures;
 
-static int failures;
-
-static void check(bool ok, const char *what)
+static void check_at(int line, bool ok, const char *what)
 {
 	if (!ok) {
 		failures++;
-		printf("FAIL: %s\n", what);
+		printf("FAIL: line %d: %s\n", line, what);
 	}
 }
+#define CHECK(condition) check_at(__LINE__, condition, #condition)
 
-static int attaches;
-static jobject attach_group;
-static pthread_t delivery_thread;
-static int frames; // local frames pushed and not popped
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t changed = PTHREAD_COND_INITIALIZER;
 
-static jclass find_class(JNIEnv *env, const char *name)
-{
-	return (jclass)0x1;
-}
-
-static jfieldID get_static_field_id(JNIEnv *env, jclass class, const char *name, const char *sig)
-{
-	return !strcmp(name, "mainThreadGroup") && !strcmp(sig, "Ljava/lang/ThreadGroup;") ? GROUP_FIELD : NULL;
-}
-
-static jobject get_static_object_field(JNIEnv *env, jclass class, jfieldID field)
-{
-	return field == GROUP_FIELD ? MAIN_GROUP : NULL;
-}
-
-static jobject new_global_ref(JNIEnv *env, jobject object)
-{
-	return object;
-}
-
-static void delete_local_ref(JNIEnv *env, jobject object) {}
+static atomic_int attaches, detaches, refusals;
+static jobject refused_group; // no thread attaches to it
+static __thread JNIEnv thread_env;
+static __thread jobject thread_group;
+static __thread int frames;
+static __thread int unchecked; // runs and frees since the last exception check
 
 static jint push_local_frame(JNIEnv *env, jint capacity)
 {
@@ -62,183 +46,364 @@ static jint push_local_frame(JNIEnv *env, jint capacity)
 
 static jobject pop_local_frame(JNIEnv *env, jobject result)
 {
+	CHECK(!unchecked);
 	frames--;
 	return NULL;
 }
 
-static const struct JNINativeInterface_ env_functions = {
-	.FindClass = find_class,
-	.GetStaticFieldID = get_static_field_id,
-	.GetStaticObjectField = get_static_object_field,
-	.NewGlobalRef = new_global_ref,
-	.DeleteLocalRef = delete_local_ref,
-	.PushLocalFrame = push_local_frame,
-	.PopLocalFrame = pop_local_frame,
-};
-static JNIEnv caller_env = &env_functions, thread_env = &env_functions;
+static const struct JNINativeInterface_ env_functions = {.PushLocalFrame = push_local_frame, .PopLocalFrame = pop_local_frame};
 
-static jint attach_as_daemon(JavaVM *vm, void **env, void *args)
+static jint attach_as_daemon(JavaVM *vm, void **env, void *data)
 {
+	JavaVMAttachArgs *args = data;
+	CHECK(!strcmp(args->name, "atl-device"));
+	pthread_mutex_lock(&lock);
+	bool refused = args->group == refused_group;
+	refusals += refused;
+	pthread_cond_broadcast(&changed);
+	pthread_mutex_unlock(&lock);
+	if (refused)
+		return JNI_ERR;
 	attaches++;
-	attach_group = ((JavaVMAttachArgs *)args)->group;
-	delivery_thread = pthread_self();
+	thread_group = args->group;
+	thread_env = &env_functions;
 	*env = &thread_env;
 	return JNI_OK;
 }
 
-static const struct JNIInvokeInterface_ vm_functions = {.AttachCurrentThreadAsDaemon = attach_as_daemon};
+static jint detach(JavaVM *vm)
+{
+	CHECK(thread_group && !frames);
+	pthread_mutex_lock(&lock);
+	detaches++;
+	pthread_cond_broadcast(&changed);
+	pthread_mutex_unlock(&lock);
+	return JNI_OK;
+}
+
+static const struct JNIInvokeInterface_ vm_functions = {.AttachCurrentThreadAsDaemon = attach_as_daemon, .DetachCurrentThread = detach};
 static JavaVM vm = &vm_functions;
 JavaVM *jvm = &vm;
+jobject atl_no_app_group = (jobject)"no app";
 
-static int exception_checks; // exit_on_exception_of calls
-static struct atl_app *checked_app;
+static struct atl_app *current;
 
-void exit_on_exception_of(JNIEnv *env, struct atl_app *app)
+struct atl_app *atl_app_current(void)
 {
-	exception_checks++;
-	checked_app = app;
+	return current;
 }
 
-#if ATL_ONE_PROCESS
-bool art_thread_is_stopping(void)
+bool atl_app_has_ended(struct atl_app *app)
 {
-	return false;
+	return app->outcome != 0;
 }
-#endif
 
-// never read
-#define APP(name) ((struct atl_app *)(uintptr_t)(0x1000 + (name)))
+void exit_on_exception(JNIEnv *env)
+{
+	CHECK(thread_group != atl_no_app_group);
+	unchecked = 0;
+}
+
+void outside_exception(JNIEnv *env)
+{
+	CHECK(thread_group == atl_no_app_group);
+	unchecked = 0;
+}
 
 struct test_job {
 	struct atl_device_delivery_job job;
-	char name; // its runs log it, its free the upper case
-	int runs;
-	bool freed;
-	bool of_no_app;
-	bool gated; // its run waits while the gate is closed
+	jobject group; // its thread's
+	char name;     // its runs log it, its free the upper case
+	int runs, frees;
+	bool in_app; // as its free was told
+	bool gated;  // its run waits while the gate is closed
 };
 
-static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t changed = PTHREAD_COND_INITIALIZER;
 static char order[64];
 static bool gate_closed, gated_running;
 
 static void log_event(char c)
 {
 	size_t n = strlen(order);
-	if (n + 1 == sizeof(order)) {
-		printf("FAIL: runs past the expected ones: %s\n", order);
-		exit(1);
-	}
-	order[n] = c;
-}
-
-// at each run's and free's start: the ones before it each got their exception check
-static void on_thread(JNIEnv *env, const struct test_job *job)
-{
-	static int calls;
-	static struct atl_app *last_app;
-	check(exception_checks == calls++, "an exception check after each run and free");
-	check(checked_app == last_app, "an exception is the app's whose job ran, also after a free");
-	last_app = job->of_no_app ? NULL : APP(job->name);
-	check(env == &thread_env, "a run gets the delivery thread's env");
-	check(pthread_equal(pthread_self(), delivery_thread), "a run is on the delivery thread");
-	check(frames == 1, "a run has a local frame of its own");
+	if (c && n + 1 < sizeof(order))
+		order[n] = c;
 }
 
 static void run(JNIEnv *env, struct atl_device_delivery_job *job)
 {
 	struct test_job *t = (struct test_job *)job;
-	on_thread(env, t);
+	CHECK(env == &thread_env && thread_group == t->group && frames == 1);
+	unchecked++;
 	pthread_mutex_lock(&lock);
-	check(!t->freed, "no run after the free");
+	CHECK(!t->frees);
 	t->runs++;
 	log_event(t->name);
-	if (t->gated) {
-		gated_running = true;
-		pthread_cond_broadcast(&changed);
-		while (gate_closed)
-			pthread_cond_wait(&changed, &lock);
-		gated_running = false;
-	}
+	gated_running |= t->gated;
 	pthread_cond_broadcast(&changed);
+	while (t->gated && gate_closed)
+		pthread_cond_wait(&changed, &lock);
 	pthread_mutex_unlock(&lock);
 }
 
-static void free_job(JNIEnv *env, struct atl_device_delivery_job *job)
+static void free_job(JNIEnv *env, struct atl_device_delivery_job *job, bool in_app)
 {
 	struct test_job *t = (struct test_job *)job;
-	on_thread(env, t);
+	CHECK(env == &thread_env && thread_group == (in_app ? t->group : atl_no_app_group) && frames == 1);
+	unchecked++;
 	pthread_mutex_lock(&lock);
-	t->freed = true;
 	memset(job, 0xff, sizeof(*job)); // as after free()
-	log_event(t->name - 'a' + 'A');
+	t->frees++;
+	t->in_app = in_app;
+	if (t->name)
+		log_event(t->name - 'a' + 'A');
 	pthread_cond_broadcast(&changed);
 	pthread_mutex_unlock(&lock);
 }
 
-static struct test_job a = {.name = 'a', .gated = true}, b = {.name = 'b'}, c = {.name = 'c', .of_no_app = true},
-                       d = {.name = 'd'}, e = {.name = 'e'}, z = {.name = 'z'};
-
-// with the gate closed: the gated job a runs, and the delivery thread waits inside it
-static void hold(void)
+static void wait_for(int *count, int n)
 {
 	pthread_mutex_lock(&lock);
-	gate_closed = true;
+	while (*count < n)
+		pthread_cond_wait(&changed, &lock);
 	pthread_mutex_unlock(&lock);
-	atl_device_delivery_signal(&a.job);
+}
+
+static void wait_detaches(int n)
+{
+	pthread_mutex_lock(&lock);
+	while (detaches < n)
+		pthread_cond_wait(&changed, &lock);
+	pthread_mutex_unlock(&lock);
+}
+
+static struct atl_app *new_app(const char *group)
+{
+	struct atl_app *app = calloc(1, sizeof(*app));
+	app->group = (jobject)group;
+	app->package = (char *)group;
+	return app;
+}
+
+static struct test_job *new_job(struct atl_app *app, char name)
+{
+	struct test_job *t = calloc(1, sizeof(*t));
+	t->name = name;
+	t->group = app ? app->group : atl_no_app_group;
+	atl_device_delivery_init(&t->job, app, run);
+	return t;
+}
+
+static void close_gate(struct test_job *gated)
+{
+	pthread_mutex_lock(&lock);
+	gate_closed = gated->gated = true;
+	gated_running = false;
+	pthread_mutex_unlock(&lock);
+	atl_device_delivery_signal(&gated->job);
 	pthread_mutex_lock(&lock);
 	while (!gated_running)
 		pthread_cond_wait(&changed, &lock);
 	pthread_mutex_unlock(&lock);
 }
 
-// opens the gate and waits for z's next run, after everything signalled before it
-static void release_and_fence(void)
+static void open_gate(void)
 {
 	pthread_mutex_lock(&lock);
-	int runs = z.runs;
 	gate_closed = false;
 	pthread_cond_broadcast(&changed);
 	pthread_mutex_unlock(&lock);
-	atl_device_delivery_signal(&z.job);
+}
+
+static void end(struct atl_app *app)
+{
+	app->outcome = 1;
+	atl_device_delivery_end(app);
+}
+
+static void test_order(void)
+{
+	struct atl_app *app = new_app("order");
+	int attached = attaches;
+	struct test_job *a = new_job(app, 'a'), *b = new_job(app, 'b'), *c = new_job(app, 'c'), *z = new_job(app, 'z');
+	close_gate(a);
+	atl_device_delivery_signal(&b->job);
+	atl_device_delivery_signal(&c->job);
+	atl_device_delivery_signal(&b->job);
+	atl_device_delivery_signal(&a->job);
+	atl_device_delivery_signal(&z->job);
+	open_gate();
+	wait_for(&z->runs, 1);
+	CHECK(!strcmp(order, "abcaz")); // b once for its two signals, a again for one during its run
+
+	memset(order, 0, sizeof(order));
+	close_gate(a);
+	atl_device_delivery_signal(&b->job);
+	atl_device_delivery_free(&b->job, free_job);
+	atl_device_delivery_free(&a->job, free_job);
+	atl_device_delivery_free(&c->job, free_job);
+	atl_device_delivery_signal(&z->job);
+	open_gate();
+	wait_for(&z->runs, 2);
+	CHECK(!strcmp(order, "aBACz")); // b's free takes its queued run's place
+	CHECK(attaches == attached + 1 && a->in_app && b->in_app && c->in_app);
+	memset(order, 0, sizeof(order));
+}
+
+static void test_apps(void)
+{
+	struct atl_app *one = new_app("one"), *two = new_app("two");
+	int attached = attaches, detached = detaches;
+	struct test_job *hangs = new_job(one, 0), *queued = new_job(one, 0), *freed = new_job(one, 0), *late = new_job(one, 0);
+	struct test_job *other = new_job(two, 0), *of_none = new_job(NULL, 0);
+	current = two;
+	struct test_job *of_caller = calloc(1, sizeof(*of_caller));
+	of_caller->group = two->group;
+	atl_device_delivery_init(&of_caller->job, NULL, run);
+	current = NULL;
+
+	close_gate(hangs);
+	atl_device_delivery_signal(&other->job);
+	atl_device_delivery_signal(&of_caller->job);
+	atl_device_delivery_signal(&of_none->job);
+	wait_for(&other->runs, 1);
+	wait_for(&of_caller->runs, 1);
+	wait_for(&of_none->runs, 1);
+	CHECK(attaches == attached + 2); // of_none's thread is there since the race
+
+	atl_device_delivery_signal(&queued->job);
+	atl_device_delivery_free(&freed->job, free_job);
+	end(one);
+	CHECK(detaches == detached && !freed->frees); // one still hangs
+	open_gate();
+	wait_detaches(detached + 1);
+	CHECK(!queued->runs && freed->frees == 1 && freed->in_app);
+
+	atl_device_delivery_signal(&late->job);
+	atl_device_delivery_free(&late->job, free_job);
+	wait_for(&late->frees, 1);
+	CHECK(!late->runs && !late->in_app);
+	struct test_job *made_late = new_job(one, 0);
+	atl_device_delivery_signal(&made_late->job);
+	atl_device_delivery_free(&made_late->job, free_job);
+	wait_for(&made_late->frees, 1);
+	CHECK(!made_late->runs && !made_late->in_app);
+
+	atl_device_delivery_signal(&other->job);
+	wait_for(&other->runs, 2);
+	struct atl_app *unused = new_app("unused");
+	end(unused); // starts no thread
+	struct test_job *after = new_job(unused, 0);
+	atl_device_delivery_free(&after->job, free_job);
+	wait_for(&after->frees, 1);
+	CHECK(!after->in_app && attaches == attached + 2 && detaches == detached + 1);
+}
+
+static void refuse(jobject group)
+{
 	pthread_mutex_lock(&lock);
-	while (z.runs == runs)
+	refused_group = group;
+	pthread_mutex_unlock(&lock);
+}
+
+static void test_refused(void)
+{
+	struct atl_app *app = new_app("refused");
+	int refused = refusals;
+	refuse(app->group);
+	struct test_job *signalled = new_job(app, 0), *freed = new_job(app, 0);
+	atl_device_delivery_signal(&signalled->job);
+	atl_device_delivery_free(&freed->job, free_job);
+	wait_for(&freed->frees, 1);
+	atl_device_delivery_signal(&signalled->job); // the refusal cleared the first one's mark or came before it
+	atl_device_delivery_free(&signalled->job, free_job);
+	wait_for(&signalled->frees, 1);
+	CHECK(refusals == refused + 1 && !signalled->runs && !freed->in_app && !signalled->in_app);
+}
+
+// the first job of no app: its thread is refused, a later free starts it again
+static void test_refused_outside(void)
+{
+	refuse(atl_no_app_group);
+	struct test_job *signalled = new_job(NULL, 0);
+	atl_device_delivery_signal(&signalled->job);
+	pthread_mutex_lock(&lock);
+	while (!refusals)
 		pthread_cond_wait(&changed, &lock);
 	pthread_mutex_unlock(&lock);
+	CHECK(!signalled->runs);
+	refuse(NULL);
+	for (int runs = 0; !runs; usleep(1000)) { // the refused thread may still be on its way out
+		atl_device_delivery_free(&new_job(NULL, 0)->job, free_job);
+		pthread_mutex_lock(&lock);
+		runs = signalled->runs;
+		pthread_mutex_unlock(&lock);
+	}
+}
+
+#define ROUNDS 2000
+
+static struct {
+	pthread_barrier_t start, stop;
+	struct atl_app *app;
+	struct test_job *jobs[3];
+} race;
+
+static void *race_thread(void *data)
+{
+	int n = (int)(long)data;
+	for (int i = 0; i < ROUNDS; i++) {
+		pthread_barrier_wait(&race.start);
+		if (n == 2) {
+			end(race.app);
+		} else {
+			struct test_job *t = race.jobs[n];
+			atl_device_delivery_init(&t->job, race.app, run);
+			atl_device_delivery_signal(&t->job);
+			atl_device_delivery_free(&t->job, free_job);
+		}
+		pthread_barrier_wait(&race.stop);
+	}
+	return NULL;
+}
+
+// first, so that the thread of no app starts in it
+static void test_race(void)
+{
+	pthread_t threads[3];
+	pthread_barrier_init(&race.start, NULL, 4);
+	pthread_barrier_init(&race.stop, NULL, 4);
+	for (long i = 0; i < 3; i++)
+		pthread_create(&threads[i], NULL, race_thread, (void *)i);
+	static char groups[ROUNDS];
+	for (int i = 0; i < ROUNDS; i++) {
+		race.app = new_app(&groups[i]);
+		race.app->package = "race";
+		for (int j = 0; j < 2; j++) {
+			race.jobs[j] = calloc(1, sizeof(struct test_job));
+			race.jobs[j]->group = race.app->group;
+		}
+		refuse(i % 3 ? NULL : race.app->group);
+		pthread_barrier_wait(&race.start);
+		pthread_barrier_wait(&race.stop);
+		for (int j = 0; j < 2; j++) {
+			wait_for(&race.jobs[j]->frees, 1);
+			CHECK(race.jobs[j]->frees == 1);
+		}
+	}
+	for (int i = 0; i < 3; i++)
+		pthread_join(threads[i], NULL);
+	wait_detaches(attaches - 1); // all but the thread of no app
+	CHECK(refusals);
 }
 
 int main(void)
 {
-	alarm(30);
-	struct test_job *jobs[] = {&a, &b, &c, &d, &e, &z};
-	for (size_t i = 0; i < sizeof(jobs) / sizeof(*jobs); i++)
-		atl_device_delivery_init(&caller_env, &jobs[i]->job, jobs[i]->of_no_app ? NULL : APP(jobs[i]->name), run);
-
-	hold();
-	atl_device_delivery_signal(&b.job);
-	atl_device_delivery_signal(&c.job);
-	atl_device_delivery_signal(&b.job);
-	atl_device_delivery_signal(&b.job);
-	atl_device_delivery_signal(&a.job);
-	release_and_fence();
-	check(!strcmp(order, "abcaz"), "runs in signal order: b once for three signals, a again for one during its run");
-	check(b.runs == 1, "one run for the signals before it starts");
-
-	memset(order, 0, sizeof(order));
-	hold();
-	atl_device_delivery_signal(&d.job);
-	atl_device_delivery_free(&d.job, free_job);
-	atl_device_delivery_free(&a.job, free_job);
-	atl_device_delivery_free(&e.job, free_job);
-	release_and_fence();
-	check(!strcmp(order, "aDAEz"), "a free takes a queued run's place and follows a run in progress");
-	check(d.runs == 0 && d.freed && a.freed && e.freed && e.runs == 0, "freed jobs: no run after the free");
-
-	check(attaches == 1, "one attach");
-	check(attach_group == MAIN_GROUP, "attached in ThreadGroup.mainThreadGroup, no app's");
-	if (failures)
-		printf("order: %s\n", order);
+	alarm(60);
+	test_refused_outside();
+	test_race();
+	test_order();
+	test_apps();
+	test_refused();
 	printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
 	return failures ? 1 : 0;
 }

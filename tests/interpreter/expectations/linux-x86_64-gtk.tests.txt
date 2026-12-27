@@ -20,6 +20,10 @@ dialog:modal
 dialog:progress
 dialog:view
 draw:main
+failures:crash-desktop-main
+failures:crash-desktop-thread
+failures:crash-main
+failures:crash-thread
 failures:crash-window
 failures:crash-window-hung-exit
 failures:crash-window-off

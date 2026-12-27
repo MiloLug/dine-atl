@@ -55,6 +55,8 @@ void host_app_end(struct atl_app *app)
 	loop_main_quit(atl_app_loop(app));
 }
 
+void host_process_failed(const struct atl_failure *failure, const char *report) {}
+
 bool host_starts_external_services(void)
 {
 	return false;

@@ -1,3 +1,5 @@
+app-end
+app-end-one
 asset-input-stream
 device-access
 device-connectivity
@@ -38,6 +40,8 @@ media-voices
 ninepatch
 path
 pointers
+queue
+queue-one
 shell-fd-path
 shell-hooks
 shell-none

@@ -37,7 +37,7 @@ there is Dine's. Its dev builds can set others for a test.
 |---|---|---|---|
 | `ATL_DISABLE_WINDOW_DECORATIONS` | `0` or `false`: off; anything else: on | on: the window has no title bar; off: it has one. Unset: it has one when the desktop's button layout has a close, minimize or maximize button | gtk |
 | `ATL_FORCE_FULLSCREEN` | set | the window starts in fullscreen | gtk |
-| `ATL_CRASH_WINDOW` | `0` or `false`: off; anything else: on | on, also when unset: a window that tells of a crash, with the report's text, may open once the app's process has ended; until :=MA3::T22=: only a test hook opens it. Read at the start: the app can't change it | gtk |
+| `ATL_CRASH_WINDOW` | `0` or `false`: off; anything else: on | on, also when unset: a window that tells of a crash, with the report's text, opens once the process of the app that crashed has ended. Read at the start: the app can't change it | gtk |
 | `ATL_DIRECT_EGL` | set | EGL draws into a native surface under the window, not into textures that GTK shows | gtk |
 | `ATL_UGLY_ENABLE_LOCATION` | set | the desktop's answer to an app that wants the location is yes. Unset: no | gtk |
 | `ATL_UGLY_ENABLE_MICROPHONE` | set | the same for the microphone | gtk |

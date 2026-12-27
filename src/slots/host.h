@@ -7,6 +7,7 @@
 /* host slot: what runs ATL. Called on the app's Android main thread, for that app. */
 
 struct atl_app;
+struct atl_failure;
 
 /* Whether the task may move to the back (Activity.moveTaskToBack); else the activity finishes. */
 bool host_task_to_back(struct atl_app *app);
@@ -21,9 +22,11 @@ void host_screen_brightness(struct atl_app *app, float brightness);
 struct atl_gesture_exclusion;
 /* The drawn windows' gesture exclusion changed (nav.h). */
 void host_gesture_exclusion_changed(struct atl_app *app, const struct atl_gesture_exclusion *exclusion);
-/* The app ended (its window closed, its instrumentation finished): its main loop stops. Any
- * thread. */
+/* The app's run ended, in whatever way (enum atl_end_reason): its main loop stops. Any thread. */
 void host_app_end(struct atl_app *app);
+/* One app per process: failure ends the process after this call. report: its path, NULL when none was
+ * written. Any thread. */
+void host_process_failed(const struct atl_failure *failure, const char *report);
 
 struct atl_ref;
 /* Whether the host starts services of apps outside the VM: bindService answers with it before any

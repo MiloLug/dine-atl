@@ -17,7 +17,7 @@ struct connectivity_watch {
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static struct connectivity_watch *watches;
 // never shrinks; a pointer here names its ended app only because no atl_app is ever freed
-static struct atl_app **ended_apps; // a watch made for one is released at once
+static struct atl_app **ended_apps; // they get no watch
 static int n_ended_apps;
 
 static bool ended(struct atl_app *app)
@@ -29,14 +29,13 @@ static bool ended(struct atl_app *app)
 	return false;
 }
 
-void connectivity_service_watch(struct atl_app *app, void (*signal)(void *owner),
+bool connectivity_service_watch(struct atl_app *app, void (*signal)(void *owner),
                                 void (*release)(void *owner), void *owner)
 {
 	pthread_mutex_lock(&lock);
 	if (ended(app)) {
-		release(owner);
 		pthread_mutex_unlock(&lock);
-		return;
+		return false;
 	}
 	struct connectivity_watch *watch = malloc(sizeof(*watch));
 	if (!watch)
@@ -45,6 +44,7 @@ void connectivity_service_watch(struct atl_app *app, void (*signal)(void *owner)
 		.next = watches, .app = app, .signal = signal, .release = release, .owner = owner};
 	watches = watch;
 	pthread_mutex_unlock(&lock);
+	return true;
 }
 
 void connectivity_service_app_end(struct atl_app *app)

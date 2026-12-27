@@ -107,10 +107,13 @@ member stops it with the line of the list, and a wrong number of arguments doesn
 - `jc_overrides(env, view, JC_View_onDraw)` says whether the object's class has its own version of a method.
 
 After a call that may throw, `exit_on_exception` (`src/api-impl-jni/util.h`) treats the exception as uncaught
-by the app: it prints it and ends the process with exit code 10. (:=MA3::T22=: with several apps in one process it will
-end only the app and return, with the thread stopping; so far it does that only under the `ATL_FAIL` hook.) Where Android would go on,
+by the app: its uncaught exception handler runs, a report is written, and the app ends with status 10. With one app in
+the process the call doesn't return. With several it returns, with the thread stopping and the exception cleared: check
+results as above. On a thread of no app use `outside_exception`, which reports and goes on. Where Android would go on,
 `clear_app_exception` prints and clears it. In a native that Java called, release what you hold and return
 with the exception pending: the caller may catch it.
+
+An app ends through `src/shared/app_end.h` only: `atl_app_end` for a normal end, `atl_app_failed` for an exception.
 
 `tests/interpreter/fail.py` makes each such call fail on the usual paths of an app. When you add C that calls
 Java elsewhere, add its path there.

@@ -14,7 +14,10 @@
 #include "src/api-impl-jni/util.h"
 #include "jni_calls.h"
 
+#include "src/slots/host.h"
+
 #include "app.h"
+#include "app_end.h"
 #include "startup.h"
 
 struct atl_window_config atl_screen;
@@ -173,6 +176,8 @@ int atl_vm_init(JNIEnv *env, const struct atl_window_config *window)
 #if ATL_ONE_PROCESS
 	jcrt_find_classes(env); // a lookup of a stopping thread would fail
 #endif
+	if (atl_ends_init(env) < 0)
+		return -1;
 	for (size_t i = 0; ATL_ONE_PROCESS && i < sizeof(initialized_early) / sizeof(*initialized_early); i++) {
 		jstring name = utf8_to_jstring(env, initialized_early[i]);
 		(*env)->DeleteLocalRef(env, jc_JavaClass_forName(env, name, JNI_TRUE, loader));
@@ -304,9 +309,10 @@ jobject atl_app_create(JNIEnv *env, struct atl_app *app, struct ui_window *windo
 	if (atl_app_join(env, app) < 0)
 		exit(1);
 	app->window = window;
-	app->loop = prepare_main_looper(env);
+	struct loop_main *loop = prepare_main_looper(env);
 
 	pthread_mutex_lock(&app->insets_lock);
+	app->loop = loop;
 	if (!app->host_width) {
 		app->host_width = atl_screen.width;
 		app->host_height = atl_screen.height;
@@ -316,8 +322,11 @@ jobject atl_app_create(JNIEnv *env, struct atl_app *app, struct ui_window *windo
 	app->insets = app->host_insets;
 	if (!app->night) // the host set none
 		app->night = atl_screen.night;
-	app->running = true; // from here on the host's calls post to the loop
+	bool over = app->loop_over;
+	app->running = !over; // from here on the host's calls post to the loop
 	pthread_mutex_unlock(&app->insets_lock);
+	if (over)
+		host_app_end(app);
 	atl_task_apply(app);
 	atl_night_apply(env, app);
 

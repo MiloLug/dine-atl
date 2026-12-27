@@ -47,7 +47,7 @@ static void post_events(JNIEnv *env, struct atl_device_delivery_job *job)
 	jc_MediaPlayer_postEvents(env, ((struct java_player *)job)->weak);
 }
 
-static void free_java_player(JNIEnv *env, struct atl_device_delivery_job *job)
+static void free_java_player(JNIEnv *env, struct atl_device_delivery_job *job, bool in_app)
 {
 	struct java_player *java_player = (struct java_player *)job;
 	_UNREF(java_player->weak);
@@ -113,7 +113,7 @@ JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1setup(JNIEnv *env,
 	struct java_player *java_player = calloc(1, sizeof(*java_player));
 	if (!java_player)
 		abort();
-	atl_device_delivery_init(env, &java_player->job, atl_app_current(), post_events);
+	atl_device_delivery_init(&java_player->job, NULL, post_events);
 	java_player->weak = _REF(weak);
 	java_player->player = media_player_service_create(atl_app_current(), signal_events, java_player);
 	if (!java_player->player) {

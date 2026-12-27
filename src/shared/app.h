@@ -10,8 +10,10 @@
 
 #include "src/slots/ui.h"
 
+#include "app_end.h"
 #include "nav.h"
 
+struct device_delivery;
 struct loop_main;
 struct speech_app;
 struct ui_window;
@@ -34,10 +36,12 @@ struct atl_window_state {
  * app starts and keeps it for the process's life. */
 struct atl_app {
 	jobject record; // ATLLoadedApp, global ref; NULL until atl_app_bind
+	jobject group;  // its ThreadGroup, whose embedderTag is this; global ref, set with record
 	struct loop_main *loop; // its Android main thread's, set before running
-	atomic_bool running;    // from atl_app_create until its window closes
+	atomic_bool running;    // from atl_app_create until its loop is told to quit
 	struct ui_window *window;
 	void *ui; // the ui backend's state for the app, or NULL
+	struct device_delivery *delivery; // device_delivery.c's
 	struct speech_app *speech; // speech_service.c's, NULL until the app speaks or ends
 	char *package;        // NULL until atl_app_bind
 	char *apk_class_path; // its APKs, the base first
@@ -46,6 +50,20 @@ struct atl_app {
 	char *label;
 	char *version; // NULL: the manifest has none
 	const struct atl_embedded_listener *listener; // the embedded host's, or NULL
+
+	// app_end.c's
+	atomic_int outcome;  // enum atl_end_reason + 1, 0 while it runs
+	int end_status;      // of its end; once the loop is over
+	bool loop_over;      // the loop was told to quit, if there was one; under insets_lock
+	struct atl_app *next_end;
+	pthread_mutex_t end_lock; // held for a few statements, and nothing is taken under it
+	pthread_cond_t end_changed;
+	struct atl_failure failure; // why it failed: the code, and its own copies of the texts
+	bool texts_here, texts_closed; // failure is complete; the report didn't wait for it
+	bool report_written;
+#ifdef ATL_TEST_HOOKS
+	bool fail_stopped, fail_go_on; // test_fail.c's
+#endif
 
 	// activity.c's
 	jobject *activities; // the stack, the top last; global refs
@@ -102,6 +120,11 @@ struct atl_app *atl_app_of(JNIEnv *env, jobject context);
 struct atl_app *atl_app_of_window(JNIEnv *env, jobject window);
 /* The calling thread's app, NULL for a thread of no app. */
 struct atl_app *atl_app_current(void);
+/* The process's one app, whose code any thread may run, once the host gave it to atl_app_take_attaches;
+ * NULL with several apps in the process. */
+struct atl_app *atl_app_only(void);
+/* What the C services hold for app goes. app_end.c calls it, once. */
+void atl_app_services_end(struct atl_app *app);
 
 /* windows.c: an activity's windows show (from its start) or hide (from its pause), its own and
  * those it owns; windows_update after the task moved; an activity's close takes its windows. */

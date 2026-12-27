@@ -104,9 +104,9 @@ JNIEXPORT void JNICALL Java_android_net_ConnectivityManager_nativeGetNetwork
 /*
  * Class:     android_net_ConnectivityManager
  * Method:    nativeWatch
- * Signature: (Landroid/atl/ATLLoadedApp;Landroid/net/ConnectivityManager;)V
+ * Signature: (Landroid/atl/ATLLoadedApp;Landroid/net/ConnectivityManager;)Z
  */
-JNIEXPORT void JNICALL Java_android_net_ConnectivityManager_nativeWatch
+JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_nativeWatch
   (JNIEnv *, jclass, jobject, jobject);
 
 #ifdef __cplusplus

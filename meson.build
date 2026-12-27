@@ -246,6 +246,7 @@ shared_sources = files(
   'src/shared/android_widget_TextView.c',
   'src/shared/android_widget_Toast.c',
   'src/shared/app.c',
+  'src/shared/app_end.c',
   'src/shared/bitmap.c',
   'src/shared/clipboard_service.c',
   'src/shared/connectivity_service.c',
@@ -713,6 +714,13 @@ if not apple
   hooks = '-DATL_TEST_HOOKS'
   none_log = 'src/backends/none_log.c'
 
+  app_end_test = {
+    'test': 'tests/shared/app_end_test.c',
+    'with': ['src/shared/app_end.c', 'src/shared/android_atl_ATLAudioFocus.c', jni_calls_c, 'src/jni_calls/jni_calls_rt.c'],
+    'args': [no_hooks, '-fsanitize=address'],
+    'link_args': ['-fsanitize=address', '-Wl,--wrap=_exit'],
+    'deps': [art_headers, jni, jni_generated, threads],
+  }
   queue_test = {
     'test': 'tests/loop/queue_test.c',
     'with': ['src/api-impl-jni/android_os_MessageQueue.c', jni_calls_c, 'src/jni_calls/jni_calls_rt.c'],
@@ -721,6 +729,8 @@ if not apple
   native_tests = {
     'queue': queue_test + {'args': ['-UATL_ONE_PROCESS', '-DATL_ONE_PROCESS=0']},
     'queue-one': queue_test + {'args': ['-UATL_ONE_PROCESS', '-DATL_ONE_PROCESS=1']},
+    'app-end': app_end_test + {'args': app_end_test['args'] + ['-UATL_ONE_PROCESS', '-DATL_ONE_PROCESS=0']},
+    'app-end-one': app_end_test + {'args': app_end_test['args'] + ['-UATL_ONE_PROCESS', '-DATL_ONE_PROCESS=1']},
     'device-access': {
       'test': 'tests/device/access_test.c',
       'with': ['src/shared/access_service.c'],
@@ -734,8 +744,11 @@ if not apple
     },
     'device-delivery': {
       'test': 'tests/device/delivery_test.c',
-      'with': ['src/shared/device_delivery.c', jni_calls_c, 'src/jni_calls/jni_calls_rt.c'],
-      'deps': [art_headers, jni, jni_generated, threads],
+      'with': ['src/shared/device_delivery.c'],
+      # finds locks taken in two orders without the deadlock
+      'args': ['-fsanitize=thread'],
+      'link_args': ['-fsanitize=thread'],
+      'deps': [jni, threads],
     },
     'device-hooks': {
       'test': 'tests/device/hooks_test.c',

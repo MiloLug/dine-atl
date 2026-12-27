@@ -98,6 +98,21 @@ public final class ATLTestHooks {
 	private static native void clearNetwork();
 	/* The device slot's network changed, as its backend says it (atl_upcall_network_changed). */
 	public static native void networkChanged();
+	/* Runs job that many times, one run after the other, on the calling app's device delivery thread, or
+	 * (ofApp false) on the one of no app. */
+	public static native void deliver(Runnable job, int times, boolean ofApp);
+	/* A job of shared code, which a stop doesn't end: it takes ms, without a wait. */
+	public static Runnable busy(int ms) {
+		return () -> {
+			for (long end = System.nanoTime() + ms * 1000000L; System.nanoTime() < end;)
+				;
+		};
+	}
+
+	/* Whether the calling thread's app has ended or failed. */
+	public static native boolean appHasEnded();
+	/* Makes n global references that nothing deletes. */
+	public static native void leakGlobals(int n);
 
 	private static final java.util.concurrent.Semaphore network_turn = new java.util.concurrent.Semaphore(1);
 	/* The VM has one network: the apps of a run take turns setting it, until releaseNetwork, which

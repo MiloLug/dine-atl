@@ -1539,7 +1539,9 @@ public class ConnectivityManager {
     private void watchLocked() {
         if (!mWatching) {
             mWatching = true;
-            nativeWatch(mApp, this);
+            if (!nativeWatch(mApp, this)) {
+                appEnded();
+            }
         }
         hearLocked(new DeviceNetwork());
     }
@@ -1553,7 +1555,7 @@ public class ConnectivityManager {
         }
     }
 
-    /** From C, on the delivery thread: the app is gone, and no networkChanged follows. */
+    /** The app has ended, and no networkChanged follows. */
     private void appEnded() {
         synchronized (mLock) {
             mEnded = true;
@@ -1715,7 +1717,8 @@ public class ConnectivityManager {
 
     private static native void nativeGetNetwork(DeviceNetwork network);
 
-    private static native void nativeWatch(ATLLoadedApp app, ConnectivityManager manager);
+    /** False: the app has ended. */
+    private static native boolean nativeWatch(ATLLoadedApp app, ConnectivityManager manager);
 
     /**
      * It is acceptable to briefly use multipath data to provide seamless connectivity for

@@ -2,10 +2,12 @@
 /* The crash window's texts and its copy, and the process it is started in: atl_crash_window runs this
  * test again, which then writes down what it was given, or waits as the crash window does. */
 
+#define _GNU_SOURCE
 #include <dirent.h>
 #include <fcntl.h>
 #include <gtk/gtk.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -175,6 +177,7 @@ static int write_down(int argc, char **argv)
 	sigset_t blocked;
 	sigprocmask(SIG_SETMASK, NULL, &blocked);
 	fprintf(out, "blocked %d\n", sigismember(&blocked, SIGTERM));
+	fprintf(out, "nice %d\n", getpriority(PRIO_PROCESS, 0));
 	for (int fd = 0; fd < 3; fd++) {
 		char *file = g_strdup_printf("/proc/self/fd/%d", fd), *target = g_file_read_link(file, NULL);
 		fprintf(out, "fd %d %s\n", fd, target ?: "closed");
@@ -235,6 +238,38 @@ static void test_app_end(const char *out)
 	g_free(got);
 }
 
+struct nicer_start {
+	const struct atl_failure *failure;
+	const char *report;
+	bool started;
+};
+
+static void *start_from_a_nicer_thread(void *data)
+{
+	struct nicer_start *start = data;
+	setpriority(PRIO_PROCESS, gettid(), getpriority(PRIO_PROCESS, 0) + 3);
+	start->started = start_without_descriptors(start->failure, start->report);
+	return NULL;
+}
+
+// ART's threads block it and one waits for it
+static void test_quit_signal(void)
+{
+	pid_t app = fork();
+	if (!app) {
+		sigset_t quit;
+		sigemptyset(&quit);
+		sigaddset(&quit, SIGQUIT);
+		sigprocmask(SIG_BLOCK, &quit, NULL);
+		crash_window_init();
+		kill(getpid(), SIGQUIT);
+		usleep(100000);
+		_exit(sigtimedwait(&quit, NULL, &(struct timespec){1}) != SIGQUIT);
+	}
+	int status;
+	CHECK(waitpid(app, &status, 0) == app && !status);
+}
+
 static void test_start(const char *out)
 {
 	g_setenv("LC_ALL", "es_ES.UTF-8", TRUE);
@@ -252,9 +287,13 @@ static void test_start(const char *out)
 	setrlimit(RLIMIT_NOFILE, &limit);
 
 	const struct atl_failure failure = {.code = ATL_FAILURE_JNI, .app = "Señal %s"};
-	const char *state = "locale es_ES.UTF-8\nown session 1\nblocked 0\nfd 0 /dev/null\nfd 1 /dev/null\nfd 2 /dev/null\n"
-	                    "app runs 1\nother fds 0\n";
-	CHECK(start_without_descriptors(&failure, "/a report"));
+	char *state = g_strdup_printf("locale es_ES.UTF-8\nown session 1\nblocked 0\nnice %d\nfd 0 /dev/null\nfd 1 /dev/null\n"
+	                              "fd 2 /dev/null\napp runs 1\nother fds 0\n", getpriority(PRIO_PROCESS, 0));
+	struct nicer_start start = {&failure, "/a report"};
+	pthread_t thread;
+	pthread_create(&thread, NULL, start_from_a_nicer_thread, &start);
+	pthread_join(thread, NULL);
+	CHECK(start.started);
 	char *got = started_with(out), *want = g_strconcat("arg --crash-window\narg A04\narg Señal %s\narg /a report\n", state, NULL);
 	CHECK(g_str_equal(got, want));
 	if (!g_str_equal(got, want))
@@ -268,6 +307,7 @@ static void test_start(const char *out)
 	CHECK(g_str_equal(got, want));
 	g_free(want);
 	g_free(got);
+	g_free(state);
 	sigprocmask(SIG_SETMASK, &before, NULL);
 
 	struct rlimit none = {0, 0};
@@ -303,6 +343,7 @@ int main(int argc, char **argv)
 	g_setenv("CRASH_WINDOW_TEST_OUT", out, TRUE);
 	g_setenv("CRASH_WINDOW_TEST_PART", part, TRUE);
 	test_app_end(out);
+	test_quit_signal();
 	test_start(out); // last: it limits the descriptors and the processes
 	g_free(part);
 	g_free(out);
