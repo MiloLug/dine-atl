@@ -37,15 +37,15 @@ JNIEXPORT jlong JNICALL Java_android_app_Dialog_nativeInit(JNIEnv *env, jobject 
 	return app ? _INTPTR(ui_dialog_new(app, (struct atl_ref *)_WEAK_REF(this))) : 0;
 }
 
-// n strings for free_strings; NULL for a NULL array
+// n strings for free_strings; NULL for a NULL array and with an exception pending
 static char **get_strings(JNIEnv *env, jobjectArray array, int *n)
 {
 	*n = 0;
-	if (!array)
+	if (!array || (*env)->ExceptionCheck(env))
 		return NULL;
 	*n = (*env)->GetArrayLength(env, array);
 	char **strings = calloc(*n + 1, sizeof(*strings));
-	for (int i = 0; i < *n; i++) {
+	for (int i = 0; i < *n && !(*env)->ExceptionCheck(env); i++) {
 		jstring string = (*env)->GetObjectArrayElement(env, array, i);
 		strings[i] = jstring_to_utf8(env, string);
 		(*env)->DeleteLocalRef(env, string);
@@ -62,7 +62,7 @@ static void free_strings(char **strings, int n)
 
 static bool *get_booleans(JNIEnv *env, jbooleanArray array)
 {
-	if (!array)
+	if (!array || (*env)->ExceptionCheck(env))
 		return NULL;
 	int n = (*env)->GetArrayLength(env, array);
 	bool *values = calloc(n + 1, sizeof(*values));
@@ -84,7 +84,13 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeShow(JNIEnv *env, jobj
 	int n_items, n_buttons;
 	char *title_chars = jstring_to_utf8(env, title), *message_chars = jstring_to_utf8(env, message);
 	char **item_chars = get_strings(env, items, &n_items), **labels = get_strings(env, buttons, &n_buttons);
-	bool *checks = get_booleans(env, checked), *off = get_booleans(env, disabled);
+	bool *checks = NULL, *off = NULL;
+	if ((*env)->ExceptionCheck(env))
+		goto release;
+	checks = get_booleans(env, checked);
+	off = get_booleans(env, disabled);
+	if ((*env)->ExceptionCheck(env))
+		goto release;
 	struct ui_alert alert = {
 		.title = title_chars,
 		.message = message_chars,
@@ -106,18 +112,21 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeShow(JNIEnv *env, jobj
 		alert.disabled[i] = off[i];
 	}
 	ui_dialog_show(dialog, &alert);
+	windows_chrome_changed(dialog);
+release:
 	free(title_chars);
 	free(message_chars);
 	free_strings(item_chars, n_items);
 	free_strings(labels, n_buttons);
 	free(checks);
 	free(off);
-	windows_chrome_changed(dialog);
 }
 
 JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetButton(JNIEnv *env, jobject this, jlong ptr, jint which, jstring label, jboolean enabled)
 {
 	char *chars = jstring_to_utf8(env, label);
+	if (!chars && (*env)->ExceptionCheck(env))
+		return;
 	ui_dialog_set_button(_PTR(ptr), which, chars, enabled);
 	free(chars);
 	windows_chrome_changed(_PTR(ptr));

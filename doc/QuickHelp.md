@@ -118,8 +118,12 @@ An app ends through `src/shared/app_end.h` only: `atl_app_end` for a normal end,
 `tests/interpreter/fail.py` makes each such call fail on the usual paths of an app. When you add C that calls
 Java elsewhere, add its path there.
 
-`tools/dine test unit` checks these rules: it fails on a raw lookup in the C code and on a member in the list
-that no C code uses.
+A `Get*Chars` or `Get*ArrayElements`, a new string or array, and `jstring_to_utf8` give NULL with an exception
+pending when there is no memory. Look at each result before the next call: `if (!chars) return;`, and after
+`jstring_to_utf8`, whose NULL may also be a null string's, `if (!text && (*env)->ExceptionCheck(env)) return;`.
+
+`tools/dine test unit` checks these rules: it fails on a raw lookup in the C code, on a member in the list that
+no C code uses and on such a result that isn't looked at.
 
 ## Where a test goes
 

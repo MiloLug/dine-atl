@@ -17,7 +17,8 @@ JNIEXPORT jstring JNICALL Java_android_atl_ATLPickedFiles_nativeFind(JNIEnv *env
 		return NULL;
 	jstring string = utf8_to_jstring(env, path);
 	free(path);
-	(*env)->SetIntArrayRegion(env, modes, 0, 1, &grant_modes);
+	if (string)
+		(*env)->SetIntArrayRegion(env, modes, 0, 1, &grant_modes);
 	return string;
 }
 
@@ -25,11 +26,14 @@ JNIEXPORT jstring JNICALL Java_android_atl_ATLPickedFiles_nativeFind(JNIEnv *env
 JNIEXPORT jboolean JNICALL Java_android_atl_ATLPickedFiles_nativeMimeOf(JNIEnv *env, jclass class, jstring path, jobjectArray mime)
 {
 	char *utf8 = jstring_to_utf8(env, path), *answer = NULL;
+	if (!utf8 && (*env)->ExceptionCheck(env))
+		return false;
 	bool known = shell_mime_of(utf8, &answer);
 	free(utf8);
 	if (answer) {
 		jstring string = utf8_to_jstring(env, answer);
-		(*env)->SetObjectArrayElement(env, mime, 0, string);
+		if (string)
+			(*env)->SetObjectArrayElement(env, mime, 0, string);
 		(*env)->DeleteLocalRef(env, string);
 		free(answer);
 	}
@@ -47,6 +51,8 @@ JNIEXPORT jlong JNICALL Java_android_atl_ATLTestHooks_nativeGrantPicked(JNIEnv *
 	static char other;
 	struct atl_app *app = context ? atl_app_of(env, context) : (struct atl_app *)&other;
 	char *utf8 = jstring_to_utf8(env, path);
+	if (!utf8 && (*env)->ExceptionCheck(env))
+		return 0;
 	uint64_t id = picked_files_grant(app, utf8, modes, 0);
 	free(utf8);
 	return id;

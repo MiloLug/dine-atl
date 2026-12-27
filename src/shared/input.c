@@ -30,8 +30,12 @@ static jobject motion_event_new(JNIEnv *env, const struct atl_touch *touch)
 		positions[i * 4 + 1] = positions[i * 4 + 3] = pointer->y;
 	}
 	jintArray id_array = (*env)->NewIntArray(env, touch->count);
+	if (!id_array)
+		return NULL;
 	(*env)->SetIntArrayRegion(env, id_array, 0, touch->count, ids);
 	jfloatArray position_array = (*env)->NewFloatArray(env, touch->count * 4);
+	if (!position_array)
+		return NULL;
 	(*env)->SetFloatArrayRegion(env, position_array, 0, touch->count * 4, positions);
 	return jc_MotionEvent_new_pointers(env, SOURCE_TOUCHSCREEN, touch->action, (jlong)touch->down_time, (jlong)touch->time,
 	                                   id_array, position_array);
@@ -141,8 +145,11 @@ void atl_upcall_edit_report(struct atl_ref *view, const struct atl_edit_report *
 	(*env)->PushLocalFrame(env, 8);
 	jobject view_obj = view_local(env, view);
 	if (view_obj) {
-		jc_EditText_atlEdited(env, view_obj, utf8_to_jstring(env, report->prev), report->prev_start, report->prev_end,
-		                      utf8_to_jstring(env, report->text), report->start, report->end, (jint)report->seq);
+		jstring prev = utf8_to_jstring(env, report->prev);
+		jstring text = !(*env)->ExceptionCheck(env) ? utf8_to_jstring(env, report->text) : NULL;
+		if (!(*env)->ExceptionCheck(env))
+			jc_EditText_atlEdited(env, view_obj, prev, report->prev_start, report->prev_end, text, report->start, report->end,
+			                      (jint)report->seq);
 		clear_app_exception(env);
 	}
 	(*env)->PopLocalFrame(env, NULL);

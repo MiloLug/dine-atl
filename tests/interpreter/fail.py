@@ -90,7 +90,10 @@ SCENARIOS = [
     # C calls Java in a block that the stop waits for
     beside("held", "held", [logged("^fail held call from C$", "^fail held block's end$"), absent("^fail held on$"),
                             *reported("A01", f"{ISE}beside a held lock$")]),
+    beside("jni-error", "jni error", reported("A04", ""), allow=(FAILED, JNI_ERROR)),
+    beside("null-name", "null name", reported("A01", r"java\.lang\.NullPointerException: fileName$")),
     beside("references", "references", reported("A05", ""), allow=(FAILED,)),
+    beside("jni-error-in-text", "error in text", reported("A04", ""), allow=(*CRASH, JNI_ERROR)),
     # only the thread that fills it holds the heap: the watch app has memory again once that has stopped, not
     # what the ended app's classes hold (:=multi-app::MA4=:)
     beside("full-heap", "full heap", reported("A02", r"java\.lang\.OutOfMemoryError: "), allow=(*CRASH, "OutOfMemoryError"),

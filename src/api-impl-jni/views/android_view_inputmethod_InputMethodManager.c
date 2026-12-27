@@ -53,7 +53,9 @@ static char *surrounding(JNIEnv *env, bool after)
 	jstring string = text ? jc_CharSequence_toString(env, text) : NULL;
 	if (clear_app_exception(env))
 		string = NULL;
-	return string ? jstring_to_utf8(env, string) : g_strdup("");
+	char *utf8 = jstring_to_utf8(env, string);
+	clear_app_exception(env);
+	return utf8 ?: strdup("");
 }
 
 static void on_commit(GtkIMContext *context, const char *text, gpointer data)
@@ -62,7 +64,9 @@ static void on_commit(GtkIMContext *context, const char *text, gpointer data)
 		return;
 	JNIEnv *env = get_jni_env();
 	(*env)->PushLocalFrame(env, 4); // GTK calls it from the base JNI frame
-	jc_InputConnection_commitText(env, im.connection, utf8_to_jstring(env, text), 1);
+	jstring string = utf8_to_jstring(env, text);
+	if (string)
+		jc_InputConnection_commitText(env, im.connection, string, 1);
 	clear_app_exception(env);
 	(*env)->PopLocalFrame(env, NULL);
 }

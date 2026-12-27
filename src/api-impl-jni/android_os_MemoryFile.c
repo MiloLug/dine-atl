@@ -100,6 +100,8 @@ JNIEXPORT jobject JNICALL Java_android_os_MemoryFile_native_1open(JNIEnv *env, j
 {
 	char label[NAME_SIZE];
 	char *utf8 = jstring_to_utf8(env, name);
+	if (!utf8 && (*env)->ExceptionCheck(env))
+		return NULL;
 	snprintf(label, sizeof(label), "%s", utf8 ? utf8 : "MemoryFile");
 	free(utf8);
 	int fd = region_open(label);

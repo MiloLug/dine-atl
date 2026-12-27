@@ -55,6 +55,8 @@ static bool same_version(const struct stat *a, const struct stat *b)
 JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeLoadSource(JNIEnv *env, jclass class, jstring java_path, jboolean dir, jboolean system)
 {
 	const char *path = (*env)->GetStringUTFChars(env, java_path, NULL);
+	if (!path)
+		return 0;
 	const struct ApkAssets *apk = NULL;
 	struct stat st;
 	if (stat(path, &st) == 0) {
@@ -103,6 +105,8 @@ JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeSetApkAssets(
 	struct AssetManager *am = _PTR(ptr);
 	jsize len = (*env)->GetArrayLength(env, java_apks);
 	jlong *ptrs = (*env)->GetLongArrayElements(env, java_apks, NULL);
+	if (!ptrs)
+		return;
 	const struct ApkAssets **apks = malloc((len ? len : 1) * sizeof(*apks));
 	for (jsize i = 0; i < len; i++)
 		apks[i] = _PTR(ptrs[i]);
@@ -138,6 +142,8 @@ JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeSetConfigurat
 
 	if (locale) {
 		const char *locale_utf8 = (*env)->GetStringUTFChars(env, locale, NULL);
+		if (!locale_utf8)
+			return;
 		ResTable_config_setBcp47Locale(&configuration, locale_utf8);
 		(*env)->ReleaseStringUTFChars(env, locale, locale_utf8);
 	}
@@ -154,6 +160,8 @@ JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeSetLocale(JNI
 {
 	struct AssetManager *am = _PTR(ptr);
 	const char *locale_utf8 = (*env)->GetStringUTFChars(env, locale, NULL);
+	if (!locale_utf8)
+		return;
 	struct ResTable_config configuration;
 	AssetManager_lock(am);
 	AssetManager_getConfiguration(am, &configuration);
@@ -173,6 +181,8 @@ JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeList(
 {
 	struct AssetManager *am = _PTR(ptr);
 	const char *path_utf8 = (*env)->GetStringUTFChars(env, path, NULL);
+	if (!path_utf8)
+		return NULL;
 	AssetManager_lock(am);
 	struct AssetDir *dir = AssetManager_openDir(am, path_utf8);
 	AssetManager_unlock(am);
@@ -197,6 +207,8 @@ JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeList(
 static struct Asset *open_asset(JNIEnv *env, struct AssetManager *am, jstring name, jint mode)
 {
 	const char *name_utf8 = (*env)->GetStringUTFChars(env, name, NULL);
+	if (!name_utf8)
+		return NULL;
 	AssetManager_lock(am);
 	struct Asset *asset = AssetManager_openNonAsset(am, name_utf8, mode);
 	AssetManager_unlock(am);
@@ -277,6 +289,8 @@ JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeAssetRead(JNI
 	}
 
 	jbyte *buffer = (*env)->GetByteArrayElements(env, java_buffer, NULL);
+	if (!buffer)
+		return -1;
 	int res = Asset_read(_PTR(asset), buffer + offset, len);
 	(*env)->ReleaseByteArrayElements(env, java_buffer, buffer, res > 0 ? 0 : JNI_ABORT);
 	if (res < 0) {
@@ -544,12 +558,18 @@ JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceId
 {
 	struct AssetManager *am = _PTR(ptr);
 	const char *name_utf8 = (*env)->GetStringUTFChars(env, name, NULL);
-	const char *type_utf8 = def_type ? (*env)->GetStringUTFChars(env, def_type, NULL) : NULL;
-	const char *package_utf8 = def_package ? (*env)->GetStringUTFChars(env, def_package, NULL) : NULL;
-	AssetManager_lock(am);
-	uint32_t id = AssetManager_getResourceId(am, name_utf8, type_utf8 ? type_utf8 : "", package_utf8 ? package_utf8 : "");
-	AssetManager_unlock(am);
-	(*env)->ReleaseStringUTFChars(env, name, name_utf8);
+	const char *type_utf8 = name_utf8 && def_type ? (*env)->GetStringUTFChars(env, def_type, NULL) : NULL;
+	bool failed = !name_utf8 || (def_type && !type_utf8);
+	const char *package_utf8 = !failed && def_package ? (*env)->GetStringUTFChars(env, def_package, NULL) : NULL;
+	failed = failed || (def_package && !package_utf8);
+	uint32_t id = 0;
+	if (!failed) {
+		AssetManager_lock(am);
+		id = AssetManager_getResourceId(am, name_utf8, type_utf8 ? type_utf8 : "", package_utf8 ? package_utf8 : "");
+		AssetManager_unlock(am);
+	}
+	if (name_utf8)
+		(*env)->ReleaseStringUTFChars(env, name, name_utf8);
 	if (type_utf8)
 		(*env)->ReleaseStringUTFChars(env, def_type, type_utf8);
 	if (package_utf8)
@@ -559,6 +579,8 @@ JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceId
 
 static jstring name_part(JNIEnv *env, const char *utf8, const char16_t *utf16, size_t len)
 {
+	if ((*env)->ExceptionCheck(env)) // the part before it
+		return NULL;
 	if (utf16)
 		return (*env)->NewString(env, (const jchar *)utf16, len);
 	if (!utf8)
@@ -586,7 +608,7 @@ JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetRe
 		name_part(env, name.entry, name.entry16, name.entry_len),
 	};
 	for (int i = 0; i < 3; i++) {
-		if (parts && strings[i])
+		if (parts && strings[i] && !(*env)->ExceptionCheck(env))
 			(*env)->SetObjectArrayElement(env, parts, i, strings[i]);
 		if (strings[i])
 			(*env)->DeleteLocalRef(env, strings[i]);
@@ -605,9 +627,10 @@ JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetLo
 		count++;
 	jobjectArray array = string_array(env, count);
 	for (size_t i = 0; i < count; i++) {
-		if (array) {
+		if (array && !(*env)->ExceptionCheck(env)) {
 			jstring locale = (*env)->NewStringUTF(env, locales[i]);
-			(*env)->SetObjectArrayElement(env, array, i, locale);
+			if (locale)
+				(*env)->SetObjectArrayElement(env, array, i, locale);
 			(*env)->DeleteLocalRef(env, locale);
 		}
 		free(locales[i]);
@@ -621,6 +644,8 @@ JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeApplyStyle(JN
 {
 	struct AssetManager *am = _PTR(ptr);
 	jint *attrs = (*env)->GetIntArrayElements(env, java_attrs, NULL);
+	if (!attrs)
+		return;
 	AssetManager_lock(am);
 	ApplyStyle(_PTR(theme), _PTR(xml_parser), def_style_attr, def_style_resid, (const uint32_t *)attrs, attrs_len, _PTR(out_values), _PTR(out_indices));
 	AssetManager_unlock(am);
@@ -638,25 +663,29 @@ JNIEXPORT jboolean JNICALL Java_android_content_res_AssetManager_nativeResolveAt
 		return JNI_FALSE;
 	}
 
+	jsize values_len = java_values ? (*env)->GetArrayLength(env, java_values) : 0;
+	bool wants_indices = out_java_indices && (*env)->GetArrayLength(env, out_java_indices) > attrs_len;
+	bool result = false;
+	jint *values = NULL, *out_values = NULL, *out_indices = NULL;
 	jint *attrs = (*env)->GetIntArrayElements(env, java_attrs, NULL);
-	jint *values = NULL;
-	jsize values_len = 0;
-	if (java_values) {
-		values_len = (*env)->GetArrayLength(env, java_values);
-		values = (*env)->GetIntArrayElements(env, java_values, NULL);
-	}
-	jint *out_values = (*env)->GetIntArrayElements(env, out_java_values, NULL);
-	jint *out_indices = NULL;
-	if (out_java_indices && (*env)->GetArrayLength(env, out_java_indices) > attrs_len)
-		out_indices = (*env)->GetIntArrayElements(env, out_java_indices, NULL);
+	if (!attrs)
+		return JNI_FALSE;
+	if (java_values && !(values = (*env)->GetIntArrayElements(env, java_values, NULL)))
+		goto release;
+	if (!(out_values = (*env)->GetIntArrayElements(env, out_java_values, NULL)))
+		goto release;
+	if (wants_indices && !(out_indices = (*env)->GetIntArrayElements(env, out_java_indices, NULL)))
+		goto release;
 
 	AssetManager_lock(am);
-	bool result = ResolveAttrs(_PTR(theme), def_style_attr, def_style_resid, (uint32_t *)values, values_len, (uint32_t *)attrs, attrs_len, (uint32_t *)out_values, (uint32_t *)out_indices);
+	result = ResolveAttrs(_PTR(theme), def_style_attr, def_style_resid, (uint32_t *)values, values_len, (uint32_t *)attrs, attrs_len, (uint32_t *)out_values, (uint32_t *)out_indices);
 	AssetManager_unlock(am);
 
+release:
 	if (out_indices)
 		(*env)->ReleaseIntArrayElements(env, out_java_indices, out_indices, 0);
-	(*env)->ReleaseIntArrayElements(env, out_java_values, out_values, 0);
+	if (out_values)
+		(*env)->ReleaseIntArrayElements(env, out_java_values, out_values, 0);
 	if (values)
 		(*env)->ReleaseIntArrayElements(env, java_values, values, JNI_ABORT);
 	(*env)->ReleaseIntArrayElements(env, java_attrs, attrs, JNI_ABORT);
@@ -668,6 +697,8 @@ JNIEXPORT jboolean JNICALL Java_android_content_res_AssetManager_nativeRetrieveA
 {
 	struct AssetManager *am = _PTR(ptr);
 	jint *attrs = (*env)->GetIntArrayElements(env, java_attrs, NULL);
+	if (!attrs)
+		return JNI_FALSE;
 	AssetManager_lock(am);
 	bool result = RetrieveAttributes(am, _PTR(xml_parser), (uint32_t *)attrs, attrs_len, _PTR(out_values), _PTR(out_indices));
 	AssetManager_unlock(am);

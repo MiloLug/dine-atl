@@ -10,6 +10,8 @@ JNIEXPORT jlong JNICALL Java_android_graphics_drawable_NinePatchDrawable_nativeC
 {
 	jsize size = (*env)->GetArrayLength(env, chunk_array);
 	jbyte *chunk = (*env)->GetByteArrayElements(env, chunk_array, NULL);
+	if (!chunk)
+		return 0;
 	struct gfx_ninepatch *ninepatch = ninepatch_parse(chunk, size);
 	(*env)->ReleaseByteArrayElements(env, chunk_array, chunk, JNI_ABORT);
 	return ninepatch ? _INTPTR(gfx_ninepatch_drawable_new(_PTR(bitmap), ninepatch)) : 0;

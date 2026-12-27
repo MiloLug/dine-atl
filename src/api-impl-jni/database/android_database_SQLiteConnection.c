@@ -106,6 +106,8 @@ JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativeOpen
 
 	sqlite3 *db = NULL;
 	char *path = jstring_to_utf8(env, path_string);
+	if (!path && (*env)->ExceptionCheck(env))
+		return 0;
 	int err = path ? sqlite3_open_v2(path, &db, flags, NULL) : SQLITE_NOMEM;
 	free(path);
 	if (err != SQLITE_OK) {
@@ -139,6 +141,11 @@ JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativeOpen
 	connection->db = db;
 	memcpy(connection->unicode_version, unicode_version, sizeof(unicode_version));
 	connection->label = jstring_to_utf8(env, label);
+	if ((*env)->ExceptionCheck(env)) {
+		sqlite3_close(db);
+		free(connection);
+		return 0;
+	}
 	unsigned trace = (enable_trace ? SQLITE_TRACE_STMT : 0) | (enable_profile ? SQLITE_TRACE_PROFILE : 0);
 	if (trace)
 		sqlite3_trace_v2(db, trace, on_trace, connection);
@@ -193,6 +200,8 @@ JNIEXPORT void JNICALL Java_android_database_sqlite_SQLiteConnection_nativeRegis
 {
 	struct connection *connection = to_connection(connection_ptr);
 	char *name = jstring_to_utf8(env, jc_get_SQLiteCustomFunction_name(env, function));
+	if (!name && (*env)->ExceptionCheck(env))
+		return;
 	int num_args = jc_get_SQLiteCustomFunction_numArgs(env, function);
 	// On failure SQLite calls the destructor itself.
 	int err = sqlite3_create_function_v2(connection->db, name, num_args, SQLITE_UTF16, (*env)->NewGlobalRef(env, function),
@@ -206,6 +215,8 @@ JNIEXPORT jstring JNICALL Java_android_database_sqlite_SQLiteConnection_nativeRe
 {
 	struct connection *connection = to_connection(connection_ptr);
 	char *locale = jstring_to_utf8(env, locale_string);
+	if (!locale && (*env)->ExceptionCheck(env))
+		return NULL;
 	UVersionInfo version;
 	int err = locale ? register_collation(connection->db, "LOCALIZED", locale, UCOL_PRIMARY, version) : SQLITE_NOMEM;
 	free(locale);
@@ -237,6 +248,8 @@ JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativePrep
 
 	static const char prefix[] = ", while compiling: ";
 	char *query = jstring_to_utf8(env, sql_string);
+	if (!query && (*env)->ExceptionCheck(env))
+		return 0;
 	char *message = query ? malloc(sizeof(prefix) + strlen(query)) : NULL;
 	if (message) {
 		strcpy(message, prefix);

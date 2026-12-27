@@ -25,8 +25,13 @@ JNIEXPORT void JNICALL Java_android_atl_ATLKeystore_put(JNIEnv *env, jclass clas
 		return;
 	char *pkg = jstring_to_utf8(env, package);
 	char *name = jstring_to_utf8(env, alias);
+	jbyte *bytes = (*env)->ExceptionCheck(env) ? NULL : (*env)->GetByteArrayElements(env, blob, NULL);
+	if (!bytes) {
+		free(pkg);
+		free(name);
+		return;
+	}
 	jsize len = (*env)->GetArrayLength(env, blob);
-	jbyte *bytes = (*env)->GetByteArrayElements(env, blob, NULL);
 	bool ok = system_keystore_put(pkg, name, bytes, len);
 	(*env)->ReleaseByteArrayElements(env, blob, bytes, JNI_ABORT);
 	free(pkg);
@@ -41,6 +46,11 @@ JNIEXPORT jobject JNICALL Java_android_atl_ATLKeystore_get(JNIEnv *env, jclass c
 		return NULL;
 	char *pkg = jstring_to_utf8(env, package);
 	char *name = jstring_to_utf8(env, alias);
+	if ((*env)->ExceptionCheck(env)) {
+		free(pkg);
+		free(name);
+		return NULL;
+	}
 	void *blob = NULL;
 	size_t len = 0;
 	int64_t created_ms = -1;
@@ -52,9 +62,10 @@ JNIEXPORT jobject JNICALL Java_android_atl_ATLKeystore_get(JNIEnv *env, jclass c
 	if (found != SYSTEM_KEYSTORE_FOUND)
 		return NULL;
 	jbyteArray array = (*env)->NewByteArray(env, len);
-	(*env)->SetByteArrayRegion(env, array, 0, len, blob);
+	if (array)
+		(*env)->SetByteArrayRegion(env, array, 0, len, blob);
 	free(blob);
-	return jc_ATLKeystore_Entry_new(env, array, (jlong)created_ms);
+	return array ? jc_ATLKeystore_Entry_new(env, array, (jlong)created_ms) : NULL;
 }
 
 JNIEXPORT void JNICALL Java_android_atl_ATLKeystore_delete(JNIEnv *env, jclass class, jstring package, jstring alias)
@@ -63,6 +74,11 @@ JNIEXPORT void JNICALL Java_android_atl_ATLKeystore_delete(JNIEnv *env, jclass c
 		return;
 	char *pkg = jstring_to_utf8(env, package);
 	char *name = jstring_to_utf8(env, alias);
+	if ((*env)->ExceptionCheck(env)) {
+		free(pkg);
+		free(name);
+		return;
+	}
 	bool ok = system_keystore_delete(pkg, name);
 	free(pkg);
 	free(name);
@@ -75,6 +91,8 @@ JNIEXPORT jobjectArray JNICALL Java_android_atl_ATLKeystore_aliases(JNIEnv *env,
 	if (null_thrown(env, package, "package == null"))
 		return NULL;
 	char *pkg = jstring_to_utf8(env, package);
+	if (!pkg && (*env)->ExceptionCheck(env))
+		return NULL;
 	char **aliases = NULL;
 	size_t n = 0;
 	bool ok = system_keystore_aliases(pkg, &aliases, &n);
@@ -85,8 +103,9 @@ JNIEXPORT jobjectArray JNICALL Java_android_atl_ATLKeystore_aliases(JNIEnv *env,
 	}
 	jobjectArray array = (*env)->NewObjectArray(env, n, jc_class(env, JC_CLASS_String), NULL);
 	for (size_t i = 0; i < n; i++) {
-		jstring alias = utf8_to_jstring(env, aliases[i]);
-		(*env)->SetObjectArrayElement(env, array, i, alias);
+		jstring alias = !(*env)->ExceptionCheck(env) ? utf8_to_jstring(env, aliases[i]) : NULL;
+		if (alias)
+			(*env)->SetObjectArrayElement(env, array, i, alias);
 		(*env)->DeleteLocalRef(env, alias);
 		free(aliases[i]);
 	}
@@ -99,6 +118,8 @@ JNIEXPORT void JNICALL Java_android_atl_ATLKeystore_clear(JNIEnv *env, jclass cl
 	if (null_thrown(env, package, "package == null"))
 		return;
 	char *pkg = jstring_to_utf8(env, package);
+	if (!pkg && (*env)->ExceptionCheck(env))
+		return;
 	bool ok = system_keystore_clear(pkg);
 	free(pkg);
 	if (!ok)

@@ -17,6 +17,10 @@ public final class ATLTestHooks {
 	/* pixels written into the locked buffer, then AndroidBitmap_unlockPixels. */
 	public static native void unlockPixels(Bitmap bitmap, byte[] pixels);
 
+	/* Makes the n-th Get*Chars, Get*ArrayElements or Get*Critical of native code on this thread from
+	 * now on fail as without memory; 0: none. Whether the one asked for before has failed. */
+	public static native boolean failGet(int n);
+
 	/* What AConfiguration_fromAssetManager gives an app's native code, each getter's answer as
 	 * "name=value"; in builds with libandroid (gtk) only. */
 	public static native String ndkConfiguration(android.content.res.AssetManager assets);

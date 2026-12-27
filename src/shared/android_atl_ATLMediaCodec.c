@@ -41,7 +41,14 @@ JNIEXPORT jlong JNICALL Java_android_atl_ATLMediaCodec_nativeOpen(JNIEnv *env, j
 {
 	jsize size = csd ? (*env)->GetArrayLength(env, csd) : 0;
 	jbyte *bytes = size ? (*env)->GetByteArrayElements(env, csd, NULL) : NULL;
+	if (size && !bytes)
+		return 0;
 	const char *chars = (*env)->GetStringUTFChars(env, mime, NULL);
+	if (!chars) {
+		if (bytes)
+			(*env)->ReleaseByteArrayElements(env, csd, bytes, JNI_ABORT);
+		return 0;
+	}
 	struct media_codec *media = media_codec_open(chars, rate, channels, bytes, size);
 	(*env)->ReleaseStringUTFChars(env, mime, chars);
 	if (bytes)

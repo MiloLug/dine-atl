@@ -15,6 +15,8 @@ JNIEXPORT void JNICALL Java_android_widget_Toast_nativeShow(JNIEnv *env, jclass 
 	if (!app || !app->window || !app->task_front)
 		return;
 	char *chars = jstring_to_utf8(env, text);
+	if (!chars && (*env)->ExceptionCheck(env))
+		return;
 	ui_toast_show(app->window, chars, gravity, x, y);
 	free(chars);
 	app->toast_shown = true;

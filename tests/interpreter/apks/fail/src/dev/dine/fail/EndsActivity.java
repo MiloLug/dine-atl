@@ -225,6 +225,7 @@ public class EndsActivity extends Activity {
 		add("outside", () -> ATLTestHooks.deliver(thrower, 8, false));
 		add("held", EndsActivity::held);
 		add("jni error", EndsActivity::jniError);
+		add("null name", () -> getAssets().openNonAsset(null));
 		add("references", () -> ATLTestHooks.leakGlobals(51201));
 		add("error in text", () -> {
 			throw new IllegalStateException() {

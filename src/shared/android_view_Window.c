@@ -19,6 +19,8 @@ JNIEXPORT void JNICALL Java_android_view_Window_set_1title(JNIEnv *env, jobject 
 	if (!activity_window_shown(env, app, this))
 		return;
 	char *title = jstring_to_utf8(env, title_jstr);
+	if (!title && (*env)->ExceptionCheck(env))
+		return;
 	ui_window_set_title(app->window, title);
 	free(title);
 }

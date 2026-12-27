@@ -32,6 +32,13 @@ static char *out_of_memory_summary(JNIEnv *env, jobject error)
 	return summary;
 }
 
+static char *text_at(JNIEnv *env, jobjectArray texts, int i)
+{
+	char *text = jstring_to_utf8(env, (*env)->GetObjectArrayElement(env, texts, i));
+	cleared(env);
+	return text;
+}
+
 struct atl_failed_exception atl_failure_describe(JNIEnv *env, jthrowable exception)
 {
 	struct atl_failed_exception failed = {.code = ATL_FAILURE_EXCEPTION};
@@ -48,8 +55,8 @@ struct atl_failed_exception atl_failure_describe(JNIEnv *env, jthrowable excepti
 
 	jobjectArray texts = jc_ATLFailures_describe(env, exception);
 	if (!cleared(env) && texts) {
-		failed.summary = jstring_to_utf8(env, (*env)->GetObjectArrayElement(env, texts, 0));
-		failed.details = jstring_to_utf8(env, (*env)->GetObjectArrayElement(env, texts, 1));
+		failed.summary = text_at(env, texts, 0);
+		failed.details = text_at(env, texts, 1);
 	} else {
 		if (out_of_memory)
 			failed.summary = out_of_memory_summary(env, out_of_memory);

@@ -9,10 +9,12 @@
 
 #include "intents.h"
 
-// takes over string; empty for NULL
+// takes over string; empty for NULL; NULL with an exception pending
 static GVariant *string_variant(JNIEnv *env, jstring string)
 {
 	char *utf8 = jstring_to_utf8(env, string);
+	if (!utf8 && (*env)->ExceptionCheck(env))
+		return NULL;
 	GVariant *variant = g_variant_new_string(utf8 ? utf8 : "");
 	free(utf8);
 	(*env)->DeleteLocalRef(env, string);
@@ -51,6 +53,10 @@ static void add_extras(JNIEnv *env, GVariantBuilder *extras, jobject bundle)
 		GVariant *variant = value ? extra_variant(env, value) : NULL;
 		if (variant) {
 			char *key_utf8 = jstring_to_utf8(env, key);
+			if (!key_utf8 && (*env)->ExceptionCheck(env)) {
+				g_variant_unref(variant);
+				break;
+			}
 			g_variant_builder_add(extras, "{sv}", key_utf8, variant);
 			free(key_utf8);
 		}
@@ -80,20 +86,26 @@ GVariant *intent_serialize(JNIEnv *env, jobject intent)
 		return NULL;
 	}
 
-	GVariant *action = string_variant(env, jc_get_Intent_action(env, intent));
-	GVariant *class_variant = string_variant(env, class_name);
-	GVariant *data = string_variant(env, jc_Intent_getDataString(env, intent));
+	jstring action = jc_get_Intent_action(env, intent), data = jc_Intent_getDataString(env, intent);
+	GVariant *texts[] = {string_variant(env, action), string_variant(env, class_name), string_variant(env, data)};
+	if ((*env)->ExceptionCheck(env)) {
+		for (int i = 0; i < 3; i++)
+			g_clear_pointer(&texts[i], g_variant_unref);
+		g_variant_builder_clear(&extras);
+		return NULL;
+	}
 	const char *sender = g_application_get_application_id(g_application_get_default());
-	return g_variant_new("(@s@s@sa{sv}s)", action, class_variant, data, &extras, sender ? sender : "");
+	return g_variant_new("(@s@s@sa{sv}s)", texts[0], texts[1], texts[2], &extras, sender ? sender : "");
 }
 
-static void put_extra(JNIEnv *env, jobject context, jobject intent, const char *key, GVariant *value)
+// what putExtra returned, the intent, or NULL
+static jobject put_named(JNIEnv *env, jobject context, jobject intent, jstring name, GVariant *value)
 {
-	jstring name = utf8_to_jstring(env, key);
-	jobject same = NULL; // putExtra returns the intent
+	jobject same = NULL;
 	if (g_variant_is_of_type(value, G_VARIANT_TYPE_STRING)) {
 		jstring string = utf8_to_jstring(env, g_variant_get_string(value, NULL));
-		same = jc_Intent_putExtraCharSequence(env, intent, name, string);
+		if (string)
+			same = jc_Intent_putExtraCharSequence(env, intent, name, string);
 		(*env)->DeleteLocalRef(env, string);
 	} else if (g_variant_is_of_type(value, G_VARIANT_TYPE_INT32)) {
 		same = jc_Intent_putExtraInt(env, intent, name, g_variant_get_int32(value));
@@ -120,6 +132,13 @@ static void put_extra(JNIEnv *env, jobject context, jobject intent, const char *
 		(*env)->DeleteLocalRef(env, parcel);
 		(*env)->DeleteLocalRef(env, loader);
 	}
+	return same;
+}
+
+static void put_extra(JNIEnv *env, jobject context, jobject intent, const char *key, GVariant *value)
+{
+	jstring name = utf8_to_jstring(env, key);
+	jobject same = name ? put_named(env, context, intent, name, value) : NULL;
 	if ((*env)->ExceptionCheck(env)) {
 		fprintf(stderr, "intent: can't read the extra %s:\n", key);
 		(*env)->ExceptionDescribe(env);
@@ -135,26 +154,29 @@ jobject intent_deserialize(JNIEnv *env, jobject context, GVariant *tuple)
 	GVariantIter *extras;
 	g_variant_get(tuple, "(&s&s&sa{sv}&s)", &action, &class_name, &data, &extras, NULL);
 	jobject intent = jc_Intent_new(env);
-	if (*action) {
+	if (intent && *action) {
 		jstring string = utf8_to_jstring(env, action);
-		jc_set_Intent_action(env, intent, string);
+		if (string)
+			jc_set_Intent_action(env, intent, string);
 		(*env)->DeleteLocalRef(env, string);
 	}
-	if (*class_name) {
+	if (*class_name && !(*env)->ExceptionCheck(env)) {
 		jstring string = utf8_to_jstring(env, class_name);
-		(*env)->DeleteLocalRef(env, jc_Intent_setClassName(env, intent, context, string));
+		if (string)
+			(*env)->DeleteLocalRef(env, jc_Intent_setClassName(env, intent, context, string));
 		(*env)->DeleteLocalRef(env, string);
 	}
-	if (*data) {
+	if (*data && !(*env)->ExceptionCheck(env)) {
 		jstring string = utf8_to_jstring(env, data);
-		jobject uri = jc_Uri_parse(env, string);
-		jc_set_Intent_data(env, intent, uri);
+		jobject uri = string ? jc_Uri_parse(env, string) : NULL;
+		if (uri)
+			jc_set_Intent_data(env, intent, uri);
 		(*env)->DeleteLocalRef(env, uri);
 		(*env)->DeleteLocalRef(env, string);
 	}
 	const char *key;
 	GVariant *value;
-	while (g_variant_iter_next(extras, "{&sv}", &key, &value)) {
+	while (!(*env)->ExceptionCheck(env) && g_variant_iter_next(extras, "{&sv}", &key, &value)) {
 		put_extra(env, context, intent, key, value);
 		g_variant_unref(value);
 	}
@@ -192,6 +214,8 @@ void host_start_external_service(struct atl_app *app, struct atl_ref *ref)
 	(*env)->DeleteLocalRef(env, component);
 	char *package = jstring_to_utf8(env, package_name);
 	(*env)->DeleteLocalRef(env, package_name);
+	if (!package && (*env)->ExceptionCheck(env))
+		return;
 	GDBusConnection *bus = package && g_application_id_is_valid(package) ? g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL) : NULL;
 	GVariant *tuple = bus ? intent_serialize(env, intent) : NULL; // a Parcelable's exception goes to the caller
 	if (tuple) {

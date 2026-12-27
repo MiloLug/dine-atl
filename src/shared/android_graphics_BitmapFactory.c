@@ -10,6 +10,8 @@
 JNIEXPORT jlong JNICALL Java_android_graphics_BitmapFactory_nativeDecodeByteArray(JNIEnv *env, jclass class, jbyteArray data, jint offset, jint length)
 {
 	jbyte *bytes = (*env)->GetByteArrayElements(env, data, NULL);
+	if (!bytes)
+		return 0;
 	struct gfx_bitmap *bitmap = gfx_bitmap_decode(bytes + offset, length);
 	(*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
 	return _INTPTR(bitmap);
@@ -19,13 +21,16 @@ JNIEXPORT jlong JNICALL Java_android_graphics_BitmapFactory_nativeDecodeByteArra
 JNIEXPORT jbyteArray JNICALL Java_android_graphics_BitmapFactory_nativeNinePatchChunk(JNIEnv *env, jclass class, jbyteArray data, jint offset, jint length)
 {
 	jbyte *bytes = (*env)->GetByteArrayElements(env, data, NULL);
+	if (!bytes)
+		return NULL;
 	size_t size;
 	void *chunk = ninepatch_chunk_from_png((const uint8_t *)bytes + offset, length, &size);
 	(*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
 	if (!chunk)
 		return NULL;
 	jbyteArray array = (*env)->NewByteArray(env, size);
-	(*env)->SetByteArrayRegion(env, array, 0, size, chunk);
+	if (array)
+		(*env)->SetByteArrayRegion(env, array, 0, size, chunk);
 	free(chunk);
 	return array;
 }

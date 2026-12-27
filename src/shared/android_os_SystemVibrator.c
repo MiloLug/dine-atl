@@ -35,11 +35,17 @@ JNIEXPORT void JNICALL Java_android_os_SystemVibrator_nativeVibrate(JNIEnv *env,
 	    || (*env)->GetArrayLength(env, amplitudes) != vibration.n)
 		abort();
 	(*env)->GetIntArrayRegion(env, effects, 0, vibration.n_effects, vibration.effects);
+	struct atl_app *app = owner ? _PTR(jc_get_ATLLoadedApp_native_app(env, owner)) : NULL;
 	jlong *timing_elements = (*env)->GetLongArrayElements(env, timings, NULL);
+	if (!timing_elements)
+		return;
 	jint *amplitude_elements = (*env)->GetIntArrayElements(env, amplitudes, NULL);
+	if (!amplitude_elements) {
+		(*env)->ReleaseLongArrayElements(env, timings, timing_elements, JNI_ABORT);
+		return;
+	}
 	vibration.timings = timing_elements;
 	vibration.amplitudes = amplitude_elements;
-	struct atl_app *app = owner ? _PTR(jc_get_ATLLoadedApp_native_app(env, owner)) : NULL;
 	vibrator_service_vibrate(app, token, &vibration);
 	(*env)->ReleaseIntArrayElements(env, amplitudes, amplitude_elements, JNI_ABORT);
 	(*env)->ReleaseLongArrayElements(env, timings, timing_elements, JNI_ABORT);

@@ -98,6 +98,8 @@ JNIEXPORT void JNICALL Java_android_os_Process_readProcLines(JNIEnv *env, jclass
 		return;
 	}
 	char *path = jstring_to_utf8(env, path_jstr);
+	if (!path && (*env)->ExceptionCheck(env))
+		return;
 	int fd = open(path, O_RDONLY | O_CLOEXEC);
 	free(path);
 	if (fd < 0)
@@ -110,18 +112,18 @@ JNIEXPORT void JNICALL Java_android_os_Process_readProcLines(JNIEnv *env, jclass
 	char **fields = calloc(count + 1, sizeof(*fields));
 	jlong *values = calloc(count + 1, sizeof(*values));
 	jsize read = 0;
-	while (read < count) {
+	while (read < count && !(*env)->ExceptionCheck(env)) {
 		jstring field = (*env)->GetObjectArrayElement(env, fields_array, read);
 		if (!field)
 			break;
 		fields[read++] = jstring_to_utf8(env, field);
 		(*env)->DeleteLocalRef(env, field);
 	}
-	if (read == count) {
+	if (read < count && !(*env)->ExceptionCheck(env)) {
+		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_NullPointerException), "Element in reqFields");
+	} else if (!(*env)->ExceptionCheck(env)) {
 		parse_proc_lines(buffer, fields, values, count);
 		(*env)->SetLongArrayRegion(env, values_array, 0, count, values);
-	} else {
-		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_NullPointerException), "Element in reqFields");
 	}
 	while (read > 0)
 		free(fields[--read]);

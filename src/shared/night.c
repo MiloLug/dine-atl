@@ -19,9 +19,9 @@ void atl_night_apply(JNIEnv *env, struct atl_app *app)
 		return;
 	(*env)->PushLocalFrame(env, 8); // posted callbacks run in the base JNI frame, which never pops
 	jobjectArray activities = (*env)->NewObjectArray(env, app->n_activities, jc_class(env, JC_CLASS_Activity), NULL);
-	for (size_t i = 0; i < app->n_activities; i++)
+	for (size_t i = 0; activities && i < app->n_activities; i++)
 		(*env)->SetObjectArrayElement(env, activities, i, app->activities[i]);
-	bool changed = jc_ATLLoadedApp_applyNight(env, app->record, night, activities);
+	bool changed = activities && jc_ATLLoadedApp_applyNight(env, app->record, night, activities);
 	exit_on_exception(env);
 	if (changed)
 		windows_dispatch_configuration(app);

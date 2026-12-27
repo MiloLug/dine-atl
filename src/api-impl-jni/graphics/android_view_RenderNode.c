@@ -66,9 +66,11 @@ JNIEXPORT jlong JNICALL Java_android_view_RenderNode_native_1build(JNIEnv *env, 
                                                                   jboolean clip_bounds, jint width, jint height,
                                                                   jboolean clip_outline, jint left, jint top, jint right, jint bottom, jfloat radius)
 {
+	jlong *nodes = (*env)->GetLongArrayElements(env, child_nodes, NULL);
+	if (!nodes)
+		return 0;
 	struct gfx_canvas *canvas = gfx_canvas_new();
 	GtkSnapshot *snapshot = GTK_SNAPSHOT(canvas);
-	jlong *nodes = (*env)->GetLongArrayElements(env, child_nodes, NULL);
 	GskRenderNode *node = content ? with_children(_PTR(content), &(struct children){nodes, (*env)->GetArrayLength(env, child_nodes)}) : NULL;
 	(*env)->ReleaseLongArrayElements(env, child_nodes, nodes, JNI_ABORT);
 	if (node) {

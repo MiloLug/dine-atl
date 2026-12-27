@@ -152,7 +152,14 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeAddAction(JNIE
 	if (!action)
 		return;
 	char *title = jstring_to_utf8(env, title_jstr);
-	g_notification_add_button_with_target_value(_PTR(builder), title ?: "", action, intent_serialize(env, intent));
+	if (!title && (*env)->ExceptionCheck(env))
+		return;
+	GVariant *target = intent_serialize(env, intent);
+	if ((*env)->ExceptionCheck(env)) {
+		free(title);
+		return;
+	}
+	g_notification_add_button_with_target_value(_PTR(builder), title ?: "", action, target);
 	free(title);
 }
 
@@ -191,9 +198,18 @@ static GIcon *apk_icon(struct atl_app *app, const char *path)
 JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowNotification(JNIEnv *env, jobject this, jobject context, jlong builder, jint id, jstring title_jstr, jstring text_jstr, jstring icon_jstr, jboolean ongoing, jint type, jobject intent)
 {
 	GNotification *notification = _PTR(builder);
+	const char *action = intent_actionname_from_type(type);
 	char *title = jstring_to_utf8(env, title_jstr);
 	char *text = jstring_to_utf8(env, text_jstr);
 	char *icon_path = jstring_to_utf8(env, icon_jstr);
+	GVariant *target = action && !(*env)->ExceptionCheck(env) ? intent_serialize(env, intent) : NULL;
+	if ((*env)->ExceptionCheck(env)) {
+		free(title);
+		free(text);
+		free(icon_path);
+		g_clear_object(&notification);
+		return;
+	}
 
 	g_notification_set_title(notification, title ?: "");
 	if (text)
@@ -204,9 +220,8 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowNotificati
 		g_notification_set_icon(notification, icon);
 		g_object_unref(icon);
 	}
-	const char *action = intent_actionname_from_type(type);
 	if (action)
-		g_notification_set_default_action_and_target_value(notification, action, intent_serialize(env, intent));
+		g_notification_set_default_action_and_target_value(notification, action, target);
 	enqueue(id, notification, ongoing);
 
 	free(title);
@@ -312,6 +327,10 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowMPRIS(JNIE
 	struct mpris_show *show = g_new(struct mpris_show, 1);
 	show->package = jstring_to_utf8(env, package_jstr);
 	show->identity = jstring_to_utf8(env, identity_jstr);
+	if ((*env)->ExceptionCheck(env)) {
+		free_mpris_show(show);
+		return;
+	}
 	g_idle_add_full(G_PRIORITY_DEFAULT, show_mpris, show, free_mpris_show);
 }
 

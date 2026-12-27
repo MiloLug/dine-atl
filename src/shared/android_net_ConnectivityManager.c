@@ -16,6 +16,8 @@ JNIEXPORT void JNICALL Java_android_net_ConnectivityManager_nativeGetNetwork(JNI
 	atl_device_connectivity_get(&network);
 	network.interface[sizeof(network.interface) - 1] = '\0';
 	jstring iface = _JSTRING(network.interface);
+	if (!iface)
+		return;
 	jc_set_ConnectivityManager_DeviceNetwork_connected(env, out, network.connected);
 	jc_set_ConnectivityManager_DeviceNetwork_validated(env, out, network.validated);
 	jc_set_ConnectivityManager_DeviceNetwork_metered(env, out, network.metered);

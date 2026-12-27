@@ -291,8 +291,6 @@ android.speech.tts.TextToSpeech
   hostInit
   hostEvent
 # android.util
-android.util.AttributeSet
-  getAttributeValue(String, String)
 android.util.TypedValue
   field type
   field data

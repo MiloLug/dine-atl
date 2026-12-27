@@ -16,6 +16,8 @@ JNIEXPORT jboolean JNICALL Java_android_util_Log_isLoggable(JNIEnv *env, jclass 
 	if (!tag_jstr)
 		return false;
 	char *tag = jstring_to_utf8(env, tag_jstr);
+	if (!tag && (*env)->ExceptionCheck(env))
+		return false;
 	bool loggable = __android_log_is_loggable(level, tag, ANDROID_LOG_INFO);
 	free(tag);
 	return loggable;
@@ -34,7 +36,12 @@ JNIEXPORT jint JNICALL Java_android_util_Log_println_1native(JNIEnv *env, jclass
 	}
 	char *tag = jstring_to_utf8(env, tag_jstr);
 	char *message = jstring_to_utf8(env, message_jstr);
-	int written = message ? __android_log_buf_write(buffer, priority, tag, message) : -1;
+	if ((*env)->ExceptionCheck(env)) {
+		free(tag);
+		free(message);
+		return -1;
+	}
+	int written = __android_log_buf_write(buffer, priority, tag, message);
 	free(tag);
 	free(message);
 	return written;

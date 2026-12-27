@@ -15,6 +15,8 @@ _Static_assert(android_media_SoundPool_STATE_LOADING == MEDIA_SERVICE_SOUND_LOAD
 JNIEXPORT jlong JNICALL Java_android_media_SoundPool_native_1load(JNIEnv *env, jclass class, jstring path, jlong key)
 {
 	char *path_utf8 = jstring_to_utf8(env, path);
+	if (!path_utf8 && (*env)->ExceptionCheck(env))
+		return 0;
 	struct media_service_sound *sound = path_utf8 ? media_service_sound_load(atl_app_current(), path_utf8, key) : NULL;
 	free(path_utf8);
 	return _INTPTR(sound);

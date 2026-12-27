@@ -158,7 +158,8 @@ int atl_vm_init(JNIEnv *env, const struct atl_window_config *window)
 	jobject loader = jc_JavaClass_getClassLoader(env, jc_class(env, JC_CLASS_ATLLoadedApp));
 	jobject runtime = jc_Runtime_getRuntime(env);
 	jstring library = _JSTRING("translation_layer_main");
-	jc_Runtime_loadLibrary(env, runtime, library, loader);
+	if (library)
+		jc_Runtime_loadLibrary(env, runtime, library, loader);
 	(*env)->DeleteLocalRef(env, library);
 	(*env)->DeleteLocalRef(env, runtime);
 	if (failed(env))
@@ -180,7 +181,8 @@ int atl_vm_init(JNIEnv *env, const struct atl_window_config *window)
 		return -1;
 	for (size_t i = 0; ATL_ONE_PROCESS && i < sizeof(initialized_early) / sizeof(*initialized_early); i++) {
 		jstring name = utf8_to_jstring(env, initialized_early[i]);
-		(*env)->DeleteLocalRef(env, jc_JavaClass_forName(env, name, JNI_TRUE, loader));
+		if (name)
+			(*env)->DeleteLocalRef(env, jc_JavaClass_forName(env, name, JNI_TRUE, loader));
 		(*env)->DeleteLocalRef(env, name);
 		if (failed(env))
 			return -1;
@@ -276,9 +278,10 @@ JNIEnv *atl_vm_start(const struct atl_paths *paths, char *const *extra_jvm_optio
 static jobjectArray string_array(JNIEnv *env, char *const *strings, int n)
 {
 	jobjectArray array = (*env)->NewObjectArray(env, n, jc_class(env, JC_CLASS_String), NULL);
-	for (int i = 0; i < n; i++) {
+	for (int i = 0; array && i < n && !(*env)->ExceptionCheck(env); i++) {
 		jstring string = utf8_to_jstring(env, strings[i]);
-		(*env)->SetObjectArrayElement(env, array, i, string);
+		if (string)
+			(*env)->SetObjectArrayElement(env, array, i, string);
 		(*env)->DeleteLocalRef(env, string);
 	}
 	return array;
@@ -296,7 +299,8 @@ int atl_app_prepare(JNIEnv *env, struct atl_app *app, char *const *apks, int nap
 	}
 	(*env)->PushLocalFrame(env, 16);
 	jobjectArray paths = package ? NULL : string_array(env, apks, napks);
-	jobject record = jc_ATLInstaller_prepareApp(env, paths, utf8_to_jstring(env, package), _INTPTR(app));
+	jstring name = !(*env)->ExceptionCheck(env) ? utf8_to_jstring(env, package) : NULL;
+	jobject record = !(*env)->ExceptionCheck(env) ? jc_ATLInstaller_prepareApp(env, paths, name, _INTPTR(app)) : NULL;
 	bool prepared = !failed(env) && record;
 	if (prepared)
 		atl_app_bind(env, app, record);
@@ -337,8 +341,11 @@ jobject atl_app_create(JNIEnv *env, struct atl_app *app, struct ui_window *windo
 
 jobject atl_activity_create_main(JNIEnv *env, struct atl_app *app, const char *activity_class, const char *uri)
 {
-	jstring class_name = utf8_to_jstring(env, activity_class), uri_string = utf8_to_jstring(env, uri);
-	jobject activity = jc_Activity_createMainActivity(env, app->record, class_name, _INTPTR(app->window), uri_string);
+	jstring class_name = utf8_to_jstring(env, activity_class);
+	jstring uri_string = !(*env)->ExceptionCheck(env) ? utf8_to_jstring(env, uri) : NULL;
+	jobject activity = NULL;
+	if (!(*env)->ExceptionCheck(env))
+		activity = jc_Activity_createMainActivity(env, app->record, class_name, _INTPTR(app->window), uri_string);
 	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, class_name);
 	(*env)->DeleteLocalRef(env, uri_string);
@@ -348,7 +355,7 @@ jobject atl_activity_create_main(JNIEnv *env, struct atl_app *app, const char *a
 int atl_install(JNIEnv *env, char *const *apks, int napks, bool allow_fake_signature)
 {
 	jobjectArray paths = string_array(env, apks, napks);
-	int status = jc_ATLInstaller_cliInstall(env, paths, allow_fake_signature);
+	int status = !(*env)->ExceptionCheck(env) ? jc_ATLInstaller_cliInstall(env, paths, allow_fake_signature) : 1;
 	(*env)->DeleteLocalRef(env, paths);
 	return failed(env) ? 1 : status;
 }
@@ -356,7 +363,7 @@ int atl_install(JNIEnv *env, char *const *apks, int napks, bool allow_fake_signa
 int atl_uninstall(JNIEnv *env, const char *package)
 {
 	jstring name = utf8_to_jstring(env, package);
-	int status = jc_ATLInstaller_cliUninstall(env, name);
+	int status = !(*env)->ExceptionCheck(env) ? jc_ATLInstaller_cliUninstall(env, name) : 1;
 	(*env)->DeleteLocalRef(env, name);
 	return failed(env) ? 1 : status;
 }

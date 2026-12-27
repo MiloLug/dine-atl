@@ -214,7 +214,9 @@ static void read_lines(int fd, void (*take)(void *data, char *line), void *data)
 
 static void start_instrumentation(JNIEnv *env, struct atl_app *app, const char *class_name)
 {
-	jc_Instrumentation_create(env, app->record, _JSTRING(class_name), NULL);
+	jstring name = _JSTRING(class_name);
+	if (name)
+		jc_Instrumentation_create(env, app->record, name, NULL);
 	if ((*env)->ExceptionCheck(env)) {
 		// create handles Exceptions itself; after an Error no runner thread would ever exit
 		(*env)->ExceptionDescribe(env);

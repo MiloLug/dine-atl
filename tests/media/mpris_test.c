@@ -78,7 +78,13 @@ static void drop_ref(JNIEnv *env, jobject object)
 {
 }
 
+static jboolean nothing_pending(JNIEnv *env)
+{
+	return JNI_FALSE;
+}
+
 static const struct JNINativeInterface_ functions = {
+	.ExceptionCheck = nothing_pending,
 	.CallVoidMethod = call_void,
 	.NewLocalRef = same_ref,
 	.DeleteLocalRef = drop_ref,

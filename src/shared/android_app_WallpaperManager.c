@@ -35,7 +35,8 @@ JNIEXPORT jbyteArray JNICALL Java_android_atl_ATLTestHooks_wallpaperPng(JNIEnv *
 	if (!png)
 		return NULL;
 	jbyteArray array = (*env)->NewByteArray(env, len);
-	(*env)->SetByteArrayRegion(env, array, 0, len, png);
+	if (array)
+		(*env)->SetByteArrayRegion(env, array, 0, len, png);
 	free(png);
 	return array;
 }

@@ -55,7 +55,8 @@ JNIEXPORT jbyteArray JNICALL Java_android_atl_ATLTestHooks_lockPixels(JNIEnv *en
 #endif
 	size_t size = (size_t)row_bytes(bitmap) * bitmap->height;
 	jbyteArray array = (*env)->NewByteArray(env, size);
-	(*env)->SetByteArrayRegion(env, array, 0, size, pixels);
+	if (array)
+		(*env)->SetByteArrayRegion(env, array, 0, size, pixels);
 #ifndef ATL_LIBANDROID
 	free(pixels);
 #endif
@@ -72,9 +73,68 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_unlockPixels(JNIEnv *env, j
 #else
 	struct gfx_bitmap *bitmap = bitmap_of(env, bitmap_object);
 	jbyte *bytes = (*env)->GetByteArrayElements(env, pixels, NULL);
+	if (!bytes)
+		return;
 	bitmap_unpack(bitmap, (const uint8_t *)bytes, row_bytes(bitmap));
 	(*env)->ReleaseByteArrayElements(env, pixels, bytes, JNI_ABORT);
 #endif
+}
+
+static __thread JNIEnv real_functions; // this thread's; NULL: no failGet yet
+static __thread int gets_to_failure;
+
+static bool get_fails(JNIEnv *env)
+{
+	if (!gets_to_failure || --gets_to_failure)
+		return false;
+	(*env)->ThrowNew(env, jc_class(env, JC_CLASS_OutOfMemoryError), "failGet");
+	return true;
+}
+
+#define FAILING(type, name, object) \
+	static type name(JNIEnv *env, object from, jboolean *copy) \
+	{ \
+		return get_fails(env) ? NULL : real_functions->name(env, from, copy); \
+	}
+FAILING(const jchar *, GetStringChars, jstring)
+FAILING(const char *, GetStringUTFChars, jstring)
+FAILING(const jchar *, GetStringCritical, jstring)
+FAILING(jboolean *, GetBooleanArrayElements, jbooleanArray)
+FAILING(jbyte *, GetByteArrayElements, jbyteArray)
+FAILING(jchar *, GetCharArrayElements, jcharArray)
+FAILING(jshort *, GetShortArrayElements, jshortArray)
+FAILING(jint *, GetIntArrayElements, jintArray)
+FAILING(jlong *, GetLongArrayElements, jlongArray)
+FAILING(jfloat *, GetFloatArrayElements, jfloatArray)
+FAILING(jdouble *, GetDoubleArrayElements, jdoubleArray)
+FAILING(void *, GetPrimitiveArrayCritical, jarray)
+
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLTestHooks_failGet(JNIEnv *env, jclass class, jint n)
+{
+	static __thread __typeof_unqual__(**env) functions; // each jni.h names the struct otherwise
+	bool failed = real_functions && !gets_to_failure;
+	if (!real_functions && n) {
+		real_functions = *env;
+		functions = **env;
+		functions.GetStringChars = GetStringChars;
+		functions.GetStringUTFChars = GetStringUTFChars;
+		functions.GetStringCritical = GetStringCritical;
+		functions.GetBooleanArrayElements = GetBooleanArrayElements;
+		functions.GetByteArrayElements = GetByteArrayElements;
+		functions.GetCharArrayElements = GetCharArrayElements;
+		functions.GetShortArrayElements = GetShortArrayElements;
+		functions.GetIntArrayElements = GetIntArrayElements;
+		functions.GetLongArrayElements = GetLongArrayElements;
+		functions.GetFloatArrayElements = GetFloatArrayElements;
+		functions.GetDoubleArrayElements = GetDoubleArrayElements;
+		functions.GetPrimitiveArrayCritical = GetPrimitiveArrayCritical;
+		*env = &functions;
+	} else if (real_functions && !n) {
+		*env = real_functions;
+		real_functions = NULL;
+	}
+	gets_to_failure = n;
+	return failed;
 }
 
 #ifdef ATL_LIBANDROID
@@ -115,7 +175,7 @@ JNIEXPORT jobjectArray JNICALL Java_android_atl_ATLTestHooks_ndkSensorEvents(JNI
 	ASensorEventQueue *queue = ASensorManager_createEventQueue(manager, ALooper_prepare(ALOOPER_PREPARE_ALLOW_NON_CALLBACKS), ident, NULL, NULL);
 	ASensorEventQueue_registerSensor(queue, sensor, period_us, 0);
 	jobjectArray lines = (*env)->NewObjectArray(env, count, jc_class(env, JC_CLASS_String), NULL);
-	for (int n = 0; n < count && ALooper_pollOnce(timeout_ms, NULL, NULL, NULL) == ident;) {
+	for (int n = 0; lines && n < count && ALooper_pollOnce(timeout_ms, NULL, NULL, NULL) == ident;) {
 		ASensorEvent events[8];
 		int wanted = count - n < 8 ? count - n : 8;
 		int got = ASensorEventQueue_getEvents(queue, events, wanted);
@@ -124,10 +184,13 @@ JNIEXPORT jobjectArray JNICALL Java_android_atl_ATLTestHooks_ndkSensorEvents(JNI
 			snprintf(text, sizeof(text), "%lld %d %d %g %g %g", (long long)events[i].timestamp, events[i].type,
 			         events[i].acceleration.status, events[i].data[0], events[i].data[1], events[i].data[2]);
 			jstring line = _JSTRING(text);
+			if (!line)
+				goto done;
 			(*env)->SetObjectArrayElement(env, lines, n++, line);
 			(*env)->DeleteLocalRef(env, line);
 		}
 	}
+done:
 	ASensorEventQueue_disableSensor(queue, sensor);
 	ASensorManager_destroyEventQueue(manager, queue);
 	return lines;
@@ -151,7 +214,8 @@ JNIEXPORT jbooleanArray JNICALL Java_android_atl_ATLTestHooks_frame(JNIEnv *env,
 		return NULL;
 	jboolean flags[] = {app->frame.fullscreen, app->frame.cover_top, app->frame.hide_navigation, app->frame.immersive};
 	jbooleanArray array = (*env)->NewBooleanArray(env, 4);
-	(*env)->SetBooleanArrayRegion(env, array, 0, 4, flags);
+	if (array)
+		(*env)->SetBooleanArrayRegion(env, array, 0, 4, flags);
 	return array;
 }
 
@@ -182,6 +246,11 @@ JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_addSensor(JNIEnv *env, jcla
                                                                jint min_delay_us, jint max_delay_us)
 {
 	char *name_utf8 = jstring_to_utf8(env, name), *vendor_utf8 = jstring_to_utf8(env, vendor);
+	if ((*env)->ExceptionCheck(env)) {
+		free(name_utf8);
+		free(vendor_utf8);
+		return -1;
+	}
 	struct device_sensor sensor = {
 		.type = type,
 		.name = name_utf8,
@@ -217,6 +286,8 @@ JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_sensorQueues(JNIEnv *env, j
 JNIEXPORT jint JNICALL Java_android_atl_ATLTestHooks_addLocationProvider(JNIEnv *env, jclass class, jstring name, jint accuracy, jint power, jint flags)
 {
 	char *name_utf8 = jstring_to_utf8(env, name);
+	if (!name_utf8 && (*env)->ExceptionCheck(env))
+		return -1;
 	struct device_location_provider provider = {
 		.name = name_utf8,
 		.accuracy = accuracy,
@@ -280,6 +351,8 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setNetwork(JNIEnv *env, jcl
 		.id = id,
 	};
 	char *interface_utf8 = jstring_to_utf8(env, interface);
+	if (!interface_utf8 && (*env)->ExceptionCheck(env))
+		return;
 	if (interface_utf8)
 		snprintf(network.interface, sizeof(network.interface), "%s", interface_utf8);
 	free(interface_utf8);
@@ -441,7 +514,8 @@ JNIEXPORT jfloatArray JNICALL Java_android_atl_ATLTestHooks_mediaPlayerGain(JNIE
 	if (!atl_test_media_player_gain(&gain[0], &gain[1]))
 		return NULL;
 	jfloatArray array = (*env)->NewFloatArray(env, 2);
-	(*env)->SetFloatArrayRegion(env, array, 0, 2, gain);
+	if (array)
+		(*env)->SetFloatArrayRegion(env, array, 0, 2, gain);
 	return array;
 }
 
@@ -492,10 +566,13 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_writePermissionsReset(JNIEn
 JNIEXPORT jobjectArray JNICALL Java_android_atl_ATLTestHooks_describeFailure(JNIEnv *env, jclass class, jthrowable exception)
 {
 	struct atl_failed_exception failed = atl_failure_describe(env, exception);
+	const char *utf8[] = {atl_failure_id(failed.code), failed.summary, failed.details};
 	jobjectArray texts = (*env)->NewObjectArray(env, 3, jc_class(env, JC_CLASS_String), NULL);
-	(*env)->SetObjectArrayElement(env, texts, 0, _JSTRING(atl_failure_id(failed.code)));
-	(*env)->SetObjectArrayElement(env, texts, 1, utf8_to_jstring(env, failed.summary));
-	(*env)->SetObjectArrayElement(env, texts, 2, utf8_to_jstring(env, failed.details));
+	for (int i = 0; texts && i < 3 && !(*env)->ExceptionCheck(env); i++) {
+		jstring text = utf8_to_jstring(env, utf8[i]);
+		if (text)
+			(*env)->SetObjectArrayElement(env, texts, i, text);
+	}
 	atl_failed_exception_free(&failed);
 	return texts;
 }

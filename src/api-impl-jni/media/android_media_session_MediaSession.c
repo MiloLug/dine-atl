@@ -242,6 +242,12 @@ static void set_track(MediaPlayer2Player *player, char *texts[3])
 JNIEXPORT void JNICALL Java_android_media_session_MediaSession_nativeSetState(JNIEnv *env, jobject this, jint state, jlong actions, jlong position, jlong update_time, jstring title, jstring subtitle, jstring icon_uri)
 {
 	char *texts[] = {jstring_to_utf8(env, title), jstring_to_utf8(env, subtitle), jstring_to_utf8(env, icon_uri)};
+	if ((*env)->ExceptionCheck(env)) {
+		free(texts[0]);
+		free(texts[1]);
+		free(texts[2]);
+		return;
+	}
 	pthread_mutex_lock(&lock);
 	MediaPlayer2Player *player = mpris_player ? mpris_player : new_player();
 	playback.state = state;

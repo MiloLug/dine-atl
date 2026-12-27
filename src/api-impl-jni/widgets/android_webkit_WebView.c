@@ -116,8 +116,9 @@ static void report_load(WebKitWebView *web, WebKitLoadEvent event, const char *u
 	JNIEnv *env = get_jni_env();
 	(*env)->PushLocalFrame(env, 4);
 	jobject view = view_of(env, web);
-	if (view)
-		jc_WebView_internalLoadChanged(env, view, event, uri ? utf8_to_jstring(env, uri) : NULL);
+	jstring uri_string = utf8_to_jstring(env, uri);
+	if (view && !(*env)->ExceptionCheck(env))
+		jc_WebView_internalLoadChanged(env, view, event, uri_string);
 	clear_app_exception(env);
 	(*env)->PopLocalFrame(env, NULL);
 }
@@ -149,7 +150,8 @@ static bool app_takes(WebKitWebView *web, const char *uri)
 	JNIEnv *env = get_jni_env();
 	(*env)->PushLocalFrame(env, 4);
 	jobject view = view_of(env, web);
-	bool taken = view && jc_WebView_internalShouldOverrideUrlLoading(env, view, utf8_to_jstring(env, uri));
+	jstring uri_string = utf8_to_jstring(env, uri);
+	bool taken = view && !(*env)->ExceptionCheck(env) && jc_WebView_internalShouldOverrideUrlLoading(env, view, uri_string);
 	if (clear_app_exception(env))
 		taken = false;
 	(*env)->PopLocalFrame(env, NULL);
@@ -224,6 +226,8 @@ JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1loadUrl(JNIEnv *env, 
 	if (!web)
 		return;
 	char *uri = jstring_to_utf8(env, url);
+	if (!uri && (*env)->ExceptionCheck(env))
+		return;
 	webkit_web_view_load_uri(web, uri);
 	free(uri);
 }
@@ -234,8 +238,14 @@ JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1loadBytes(JNIEnv *env
 	if (!web)
 		return;
 	char *type = jstring_to_utf8(env, mime_type), *encoding = jstring_to_utf8(env, charset), *base = jstring_to_utf8(env, base_url);
+	jbyte *elements = (*env)->ExceptionCheck(env) ? NULL : (*env)->GetByteArrayElements(env, data, NULL);
+	if (!elements) {
+		free(type);
+		free(encoding);
+		free(base);
+		return;
+	}
 	jsize length = (*env)->GetArrayLength(env, data);
-	jbyte *elements = (*env)->GetByteArrayElements(env, data, NULL);
 	GBytes *bytes = names_urls(type) ? rename_assets((const char *)elements, length) : g_bytes_new(elements, length);
 	(*env)->ReleaseByteArrayElements(env, data, elements, JNI_ABORT);
 	webkit_web_view_load_bytes(web, bytes, type, encoding, base);

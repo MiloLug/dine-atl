@@ -59,6 +59,8 @@ JNIEXPORT jint JNICALL Java_android_graphics_Bitmap_native_1get_1generation_1id(
 JNIEXPORT void JNICALL Java_android_graphics_Bitmap_native_1get_1pixels(JNIEnv *env, jclass class, jlong bitmap, jintArray pixels, jint offset, jint stride, jint x, jint y, jint width, jint height)
 {
 	jint *array = (*env)->GetIntArrayElements(env, pixels, NULL);
+	if (!array)
+		return;
 	gfx_bitmap_read(_PTR(bitmap), x, y, width, height, (uint32_t *)array + offset, stride);
 	(*env)->ReleaseIntArrayElements(env, pixels, array, 0);
 }
@@ -73,6 +75,8 @@ JNIEXPORT jint JNICALL Java_android_graphics_Bitmap_native_1get_1pixel(JNIEnv *e
 JNIEXPORT void JNICALL Java_android_graphics_Bitmap_native_1set_1pixels(JNIEnv *env, jclass class, jlong bitmap, jintArray pixels, jint offset, jint stride, jint x, jint y, jint width, jint height)
 {
 	jint *array = (*env)->GetIntArrayElements(env, pixels, NULL);
+	if (!array)
+		return;
 	gfx_bitmap_write(_PTR(bitmap), x, y, width, height, (const uint32_t *)array + offset, stride);
 	(*env)->ReleaseIntArrayElements(env, pixels, array, JNI_ABORT);
 }

@@ -34,6 +34,12 @@ JNIEXPORT jboolean JNICALL Java_android_speech_tts_TextToSpeech_nativeSpeak(JNIE
 	char *text_utf8 = jstring_to_utf8(env, text);
 	char *id_utf8 = jstring_to_utf8(env, id);
 	char *voice_utf8 = jstring_to_utf8(env, voice);
+	if ((*env)->ExceptionCheck(env)) {
+		free(text_utf8);
+		free(id_utf8);
+		free(voice_utf8);
+		return false;
+	}
 	struct media_speech_params params = {voice_utf8, rate, pitch, volume};
 	bool queued = speech_service_speak(_PTR(client), text_utf8, mode, id_utf8, &params);
 	free(text_utf8);
@@ -46,6 +52,8 @@ JNIEXPORT jboolean JNICALL Java_android_speech_tts_TextToSpeech_nativeSilence(JN
                                                                               jint mode, jstring id)
 {
 	char *id_utf8 = jstring_to_utf8(env, id);
+	if (!id_utf8 && (*env)->ExceptionCheck(env))
+		return false;
 	bool queued = speech_service_silence(_PTR(client), duration_ms, mode, id_utf8);
 	free(id_utf8);
 	return queued;
@@ -114,7 +122,8 @@ void speech_object_event(void *object, enum speech_event event, const char *id, 
 {
 	JNIEnv *env = get_jni_env();
 	jstring id_string = utf8_to_jstring(env, id);
-	jc_TextToSpeech_hostEvent(env, object, event, id_string, arg);
+	if (!(*env)->ExceptionCheck(env))
+		jc_TextToSpeech_hostEvent(env, object, event, id_string, arg);
 	clear_app_exception(env);
 	(*env)->DeleteLocalRef(env, id_string);
 	(*env)->DeleteLocalRef(env, object);

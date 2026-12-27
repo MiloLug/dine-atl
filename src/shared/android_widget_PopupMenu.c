@@ -57,10 +57,16 @@ void atl_menu_answer(struct atl_menu *menu, int index)
 JNIEXPORT jlong JNICALL Java_android_widget_PopupMenu_nativeShow(JNIEnv *env, jobject this, jlong anchor, jobjectArray titles, jintArray parents, jintArray flags)
 {
 	int n = (*env)->GetArrayLength(env, titles);
-	struct ui_menu_item *items = calloc(n ? n : 1, sizeof(*items));
 	jint *parent = (*env)->GetIntArrayElements(env, parents, NULL);
+	if (!parent)
+		return 0;
 	jint *flag = (*env)->GetIntArrayElements(env, flags, NULL);
-	for (int i = 0; i < n; i++) {
+	if (!flag) {
+		(*env)->ReleaseIntArrayElements(env, parents, parent, JNI_ABORT);
+		return 0;
+	}
+	struct ui_menu_item *items = calloc(n ? n : 1, sizeof(*items));
+	for (int i = 0; i < n && !(*env)->ExceptionCheck(env); i++) {
 		jstring title = (*env)->GetObjectArrayElement(env, titles, i);
 		items[i] = (struct ui_menu_item){
 			.title = jstring_to_utf8(env, title),
@@ -74,10 +80,13 @@ JNIEXPORT jlong JNICALL Java_android_widget_PopupMenu_nativeShow(JNIEnv *env, jo
 	}
 	(*env)->ReleaseIntArrayElements(env, parents, parent, JNI_ABORT);
 	(*env)->ReleaseIntArrayElements(env, flags, flag, JNI_ABORT);
-	struct atl_menu *menu = calloc(1, sizeof(*menu));
-	menu->app = atl_app_current();
-	menu->popup = _REF(this);
-	menu->backend = ui_menu_show(atl_thread_app_window(), _PTR(anchor), items, n, menu);
+	struct atl_menu *menu = NULL;
+	if (!(*env)->ExceptionCheck(env)) {
+		menu = calloc(1, sizeof(*menu));
+		menu->app = atl_app_current();
+		menu->popup = _REF(this);
+		menu->backend = ui_menu_show(atl_thread_app_window(), _PTR(anchor), items, n, menu);
+	}
 	for (int i = 0; i < n; i++)
 		free((char *)items[i].title);
 	free(items);

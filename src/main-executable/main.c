@@ -152,6 +152,7 @@ static GdkTexture *app_icon(jobject application)
 {
 	jstring path_string = jc_Application_get_app_icon_path(env, application);
 	char *path = clear_app_exception(env) ? NULL : jstring_to_utf8(env, path_string);
+	clear_app_exception(env);
 	(*env)->DeleteLocalRef(env, path_string);
 	GdkTexture *icon = NULL;
 	if (path) {
@@ -344,7 +345,9 @@ static void entry_answered(GObject *portal, GAsyncResult *result, gpointer data)
 static char *take_string(jstring string)
 {
 	exit_on_exception(env);
-	char *utf8 = jstring_to_utf8(env, string), *copy = g_strdup(utf8);
+	char *utf8 = jstring_to_utf8(env, string);
+	exit_on_exception(env);
+	char *copy = g_strdup(utf8);
 	free(utf8);
 	(*env)->DeleteLocalRef(env, string);
 	return copy;
@@ -435,10 +438,15 @@ static gboolean dropped(GtkDropTarget *target, const GValue *value, double x, do
 	if (!text || !host_app->running)
 		return FALSE;
 	(*env)->PushLocalFrame(env, 16);
-	jobject intent = jc_Intent_new(env);
-	jc_set_Intent_action(env, intent, _JSTRING("android.intent.action.SEND"));
-	jc_set_Intent_data(env, intent, jc_Uri_parse(env, utf8_to_jstring(env, text)));
-	jobject activity = jc_Context_resolveActivityInternal(env, host_app->record, intent);
+	jobject intent = jc_Intent_new(env), activity = NULL;
+	jstring action = intent ? _JSTRING("android.intent.action.SEND") : NULL;
+	jstring data_string = action ? utf8_to_jstring(env, text) : NULL;
+	jobject uri = data_string ? jc_Uri_parse(env, data_string) : NULL;
+	if (uri) {
+		jc_set_Intent_action(env, intent, action);
+		jc_set_Intent_data(env, intent, uri);
+		activity = jc_Context_resolveActivityInternal(env, host_app->record, intent);
+	}
 	exit_on_exception(env);
 	if (activity)
 		activity_start(env, host_app, activity);
@@ -539,8 +547,11 @@ static void put_extras(jobject activity)
 		char *escaped = g_strndup(*extra, separator - *extra);
 		char **parts = g_strsplit(escaped, "\\=", -1);
 		char *key = g_strjoinv("=", parts);
-		jstring key_string = utf8_to_jstring(env, key), value = utf8_to_jstring(env, separator + 1);
-		(*env)->DeleteLocalRef(env, jc_Intent_putExtraCharSequence(env, intent, key_string, value));
+		jstring key_string = utf8_to_jstring(env, key);
+		jstring value = key_string ? utf8_to_jstring(env, separator + 1) : NULL;
+		if (value)
+			(*env)->DeleteLocalRef(env, jc_Intent_putExtraCharSequence(env, intent, key_string, value));
+		exit_on_exception(env);
 		(*env)->DeleteLocalRef(env, value);
 		(*env)->DeleteLocalRef(env, key_string);
 		g_free(key);
@@ -552,7 +563,9 @@ static void put_extras(jobject activity)
 
 static void start_instrumentation(void)
 {
-	jc_Instrumentation_create(env, host_app->record, utf8_to_jstring(env, options.instrumentation), NULL);
+	jstring name = utf8_to_jstring(env, options.instrumentation);
+	if (name)
+		jc_Instrumentation_create(env, host_app->record, name, NULL);
 	if ((*env)->ExceptionCheck(env)) { // an Error: no runner thread would ever end the process
 		(*env)->ExceptionDescribe(env);
 		exit(1);

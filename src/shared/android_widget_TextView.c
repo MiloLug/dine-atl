@@ -62,7 +62,13 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setText(JNIEnv *env,
 	struct ui_text_run *runs = NULL;
 	if (n) {
 		jint *ints = (*env)->GetIntArrayElements(env, run_ints, NULL);
+		if (!ints)
+			return;
 		jfloat *floats = (*env)->GetFloatArrayElements(env, run_floats, NULL);
+		if (!floats) {
+			(*env)->ReleaseIntArrayElements(env, run_ints, ints, JNI_ABORT);
+			return;
+		}
 		runs = malloc(n * sizeof(*runs));
 		for (size_t i = 0; i < n; i++)
 			runs[i] = read_run(ints + i * RUN_INTS, floats + i * RUN_FLOATS);
@@ -70,6 +76,10 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setText(JNIEnv *env,
 		(*env)->ReleaseIntArrayElements(env, run_ints, ints, JNI_ABORT);
 	}
 	char *utf8 = jstring_to_utf8(env, text);
+	if (!utf8 && (*env)->ExceptionCheck(env)) {
+		free(runs);
+		return;
+	}
 	ui_text_set_styled(text_view(env, this), utf8 ?: "", runs, n);
 	free(utf8);
 	free(runs);

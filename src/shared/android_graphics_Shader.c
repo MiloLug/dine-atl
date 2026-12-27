@@ -14,7 +14,13 @@ static jlong create(JNIEnv *env, enum shader_kind kind, jint tile, const float g
 {
 	jsize n = (*env)->GetArrayLength(env, colors_array);
 	jint *colors = (*env)->GetIntArrayElements(env, colors_array, NULL);
+	if (!colors)
+		return 0;
 	jfloat *positions = positions_array ? (*env)->GetFloatArrayElements(env, positions_array, NULL) : NULL;
+	if (positions_array && !positions) {
+		(*env)->ReleaseIntArrayElements(env, colors_array, colors, JNI_ABORT);
+		return 0;
+	}
 	struct gfx_shader *shader = shader_new(kind, tile, geometry, _PTR(matrix), (const uint32_t *)colors, positions, n);
 	if (positions)
 		(*env)->ReleaseFloatArrayElements(env, positions_array, positions, JNI_ABORT);

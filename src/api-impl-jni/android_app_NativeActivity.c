@@ -126,7 +126,10 @@ static ANativeActivity_createFunc *load(const char *path, const char *function)
 // as Android, "" for a directory that there is none of
 static char *path_of(JNIEnv *env, jstring path)
 {
-	return jstring_to_utf8(env, path) ?: strdup("");
+	char *utf8 = jstring_to_utf8(env, path);
+	if (!utf8 && (*env)->ExceptionCheck(env))
+		return NULL;
+	return utf8 ?: strdup("");
 }
 
 JNIEXPORT jlong JNICALL Java_android_app_NativeActivity_loadNativeCode(JNIEnv *env, jobject this, jstring path, jstring function, jstring internal_data_path, jstring obb_path, jstring external_data_path, jint sdk_version, jobject asset_manager, jbyteArray saved_state)
@@ -134,16 +137,35 @@ JNIEXPORT jlong JNICALL Java_android_app_NativeActivity_loadNativeCode(JNIEnv *e
 	static unsigned long last_id;
 	char *path_utf8 = jstring_to_utf8(env, path);
 	char *function_utf8 = jstring_to_utf8(env, function);
+	if ((*env)->ExceptionCheck(env)) {
+		free(path_utf8);
+		free(function_utf8);
+		return 0;
+	}
 	ANativeActivity_createFunc *create = load(path_utf8, function_utf8);
 	free(path_utf8);
 	free(function_utf8);
 	if (!create)
 		return 0;
 
+	jbyte *state = saved_state ? (*env)->GetByteArrayElements(env, saved_state, NULL) : NULL;
+	if (saved_state && !state)
+		return 0;
+	char *internal = path_of(env, internal_data_path);
+	char *external = path_of(env, external_data_path);
+	char *obb = path_of(env, obb_path);
+	if ((*env)->ExceptionCheck(env)) {
+		if (state)
+			(*env)->ReleaseByteArrayElements(env, saved_state, state, JNI_ABORT);
+		free(internal);
+		free(external);
+		free(obb);
+		return 0;
+	}
 	struct native_code *code = calloc(1, sizeof(*code));
-	code->internal_data_path = path_of(env, internal_data_path);
-	code->external_data_path = path_of(env, external_data_path);
-	code->obb_path = path_of(env, obb_path);
+	code->internal_data_path = internal;
+	code->external_data_path = external;
+	code->obb_path = obb;
 	code->asset_manager = _REF(asset_manager);
 	code->loop = atl_app_current()->loop;
 	code->id = ++last_id;
@@ -161,7 +183,6 @@ JNIEXPORT jlong JNICALL Java_android_app_NativeActivity_loadNativeCode(JNIEnv *e
 		.obbPath = code->obb_path,
 	};
 
-	jbyte *state = saved_state ? (*env)->GetByteArrayElements(env, saved_state, NULL) : NULL;
 	create(&code->activity, state, saved_state ? (*env)->GetArrayLength(env, saved_state) : 0);
 	if (state)
 		(*env)->ReleaseByteArrayElements(env, saved_state, state, 0);

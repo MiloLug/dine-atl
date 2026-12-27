@@ -39,6 +39,14 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_unlockPixels
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    failGet
+ * Signature: (I)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLTestHooks_failGet
+  (JNIEnv *, jclass, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    ndkConfiguration
  * Signature: (Landroid/content/res/AssetManager;)Ljava/lang/String;
  */

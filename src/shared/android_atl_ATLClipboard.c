@@ -13,9 +13,10 @@ static jobjectArray strings_of(JNIEnv *env, const struct system_clip *clip)
 {
 	const char *fields[] = {clip->text, clip->html, clip->uri};
 	jobjectArray strings = (*env)->NewObjectArray(env, 3, jc_class(env, JC_CLASS_String), NULL);
-	for (int i = 0; strings && i < 3; i++) {
+	for (int i = 0; strings && i < 3 && !(*env)->ExceptionCheck(env); i++) {
 		jstring string = utf8_to_jstring(env, fields[i]);
-		(*env)->SetObjectArrayElement(env, strings, i, string);
+		if (string)
+			(*env)->SetObjectArrayElement(env, strings, i, string);
 		(*env)->DeleteLocalRef(env, string);
 	}
 	return strings;
@@ -54,6 +55,10 @@ JNIEXPORT jobjectArray JNICALL Java_android_atl_ATLClipboard_nativeRead(JNIEnv *
 JNIEXPORT jlong JNICALL Java_android_atl_ATLClipboard_nativeWrite(JNIEnv *env, jclass class, jstring text, jstring html, jstring uri)
 {
 	struct system_clip clip = clip_of(env, text, html, uri);
+	if ((*env)->ExceptionCheck(env)) {
+		system_clip_free(&clip);
+		return 0;
+	}
 	uint64_t count = atl_system_clipboard_write(&clip);
 	system_clip_free(&clip);
 	// not every backend tells of Dine's own writes; a second notice of a count is ignored
@@ -84,6 +89,10 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_setClipboard(JNIEnv *env, j
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_hostCopy(JNIEnv *env, jclass class, jstring text, jstring html, jstring uri)
 {
 	struct system_clip clip = clip_of(env, text, html, uri);
+	if ((*env)->ExceptionCheck(env)) {
+		system_clip_free(&clip);
+		return;
+	}
 	atl_test_system_host_copy(&clip);
 	system_clip_free(&clip);
 }

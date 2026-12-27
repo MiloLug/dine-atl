@@ -161,6 +161,8 @@ bool atl_crash_window(const struct atl_failure *failure, const char *report)
 JNIEXPORT jboolean JNICALL Java_android_atl_ATLTestHooks_showCrashWindow(JNIEnv *env, jclass class, jstring report)
 {
 	char *path = jstring_to_utf8(env, report);
+	if (!path && (*env)->ExceptionCheck(env))
+		return false;
 	bool started = atl_crash_window(&(struct atl_failure){.code = ATL_FAILURE_EXCEPTION, .app = atl_app_current()->label}, path);
 	free(path);
 	return started;

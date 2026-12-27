@@ -47,6 +47,11 @@ static bool same_bytes(int fd, int other_fd)
 JNIEXPORT jboolean JNICALL Java_android_atl_ATLInstaller_sameBytes(JNIEnv *env, jclass class, jstring path_jstr, jstring other_jstr)
 {
 	char *path = jstring_to_utf8(env, path_jstr), *other = jstring_to_utf8(env, other_jstr);
+	if ((*env)->ExceptionCheck(env)) {
+		free(path);
+		free(other);
+		return false;
+	}
 	int fd = open(path, O_RDONLY | O_CLOEXEC), other_fd = open(other, O_RDONLY | O_CLOEXEC);
 	bool same = fd >= 0 && other_fd >= 0 && same_bytes(fd, other_fd);
 	if (fd >= 0)

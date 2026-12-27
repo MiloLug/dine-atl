@@ -16,7 +16,6 @@
 
 #include "util.h"
 
-#define ANDROID_NAMESPACE "http://schemas.android.com/apk/res/android"
 #define LOG_LINE_SIZE     1024 // LOG_BUF_SIZE of liblog's __android_log_print
 
 JavaVM *jvm;
@@ -30,7 +29,7 @@ JNIEnv *get_jni_env(void)
 
 char *jstring_to_utf8(JNIEnv *env, jstring string)
 {
-	if (!string)
+	if (!string || (*env)->ExceptionCheck(env))
 		return NULL;
 	size_t length = (*env)->GetStringLength(env, string);
 	const jchar *units = (*env)->GetStringChars(env, string, NULL);
@@ -51,6 +50,8 @@ char *jstring_to_utf8(JNIEnv *env, jstring string)
 		*out = '\0';
 	}
 	(*env)->ReleaseStringChars(env, string, units);
+	if (!utf8)
+		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_OutOfMemoryError), NULL);
 	return utf8;
 }
 
@@ -78,20 +79,6 @@ jstring utf8_to_jstring(JNIEnv *env, const char *utf8)
 	jstring string = (*env)->NewString(env, units, length);
 	free(units);
 	return string;
-}
-
-char *attribute_set_get_string(JNIEnv *env, jobject attrs, char *attribute, char *schema)
-{
-	if (!attrs)
-		return NULL;
-	jstring namespace = _JSTRING(schema ? schema : ANDROID_NAMESPACE);
-	jstring name = namespace ? _JSTRING(attribute) : NULL;
-	jstring value = name ? jc_AttributeSet_getAttributeValue(env, attrs, namespace, name) : NULL;
-	char *utf8 = jstring_to_utf8(env, value);
-	(*env)->DeleteLocalRef(env, value);
-	(*env)->DeleteLocalRef(env, name);
-	(*env)->DeleteLocalRef(env, namespace);
-	return utf8;
 }
 
 void extract_from_apk(struct atl_app *app, const char *path, const char *target)

@@ -75,9 +75,11 @@ static void on_done(void *data, struct zwp_input_method_v2 *im)
 	if (pending.text) {
 		jsize length = strlen(pending.text);
 		text = (*env)->NewByteArray(env, length);
-		(*env)->SetByteArrayRegion(env, text, 0, length, (const jbyte *)pending.text);
+		if (text)
+			(*env)->SetByteArrayRegion(env, text, 0, length, (const jbyte *)pending.text);
 	}
-	jc_InputMethodService_atlActiveChanged(env, service, active, changed, text, pending.cursor, pending.anchor);
+	if (!(*env)->ExceptionCheck(env))
+		jc_InputMethodService_atlActiveChanged(env, service, active, changed, text, pending.cursor, pending.anchor);
 	exit_on_exception(env);
 	if (text)
 		(*env)->DeleteLocalRef(env, text);

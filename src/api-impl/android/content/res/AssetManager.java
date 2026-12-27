@@ -7,6 +7,7 @@ import android.atl.ATLLoadedAppManager;
 import android.os.ParcelFileDescriptor;
 import android.util.Log;
 import android.util.TypedValue;
+import com.android.internal.util.Preconditions;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
@@ -214,6 +215,7 @@ public final class AssetManager implements AutoCloseable {
 
 	/* Copyright (C) 2006 The Android Open Source Project */
 	public InputStream open(String fileName, int accessMode) throws IOException {
+		Preconditions.checkNotNull(fileName, "fileName");
 		long asset = openAsset(0, "assets/" + fileName, accessMode);
 		if (asset == 0)
 			throw new FileNotFoundException("Asset file: " + fileName);
@@ -221,6 +223,7 @@ public final class AssetManager implements AutoCloseable {
 	}
 
 	public AssetFileDescriptor openFd(String fileName) throws IOException {
+		Preconditions.checkNotNull(fileName, "fileName");
 		AssetFileDescriptor fd = openAssetFd(0, "assets/" + fileName);
 		if (fd == null)
 			throw new FileNotFoundException("Asset file: " + fileName);
@@ -241,6 +244,7 @@ public final class AssetManager implements AutoCloseable {
 
 	/* Copyright (C) 2006 The Android Open Source Project */
 	public InputStream openNonAsset(int cookie, String fileName, int accessMode) throws IOException {
+		Preconditions.checkNotNull(fileName, "fileName");
 		long asset = openAsset(cookie, fileName, accessMode);
 		if (asset == 0)
 			throw new FileNotFoundException("Asset absolute file: " + fileName);
@@ -252,6 +256,7 @@ public final class AssetManager implements AutoCloseable {
 	}
 
 	public AssetFileDescriptor openNonAssetFd(int cookie, String fileName) throws IOException {
+		Preconditions.checkNotNull(fileName, "fileName");
 		AssetFileDescriptor fd = openAssetFd(cookie, fileName);
 		if (fd == null)
 			throw new FileNotFoundException("Asset absolute file: " + fileName);
@@ -288,6 +293,7 @@ public final class AssetManager implements AutoCloseable {
 
 	/** The tree's references resolve through the source that held the file, whatever cookie asked. */
 	/*package*/ XmlBlock openXmlBlockAsset(int cookie, String fileName) throws IOException {
+		Preconditions.checkNotNull(fileName, "fileName");
 		Source[] sources = this.sources;
 		for (int i : openOrder(cookie, sources.length)) {
 			long tree = nativeOpenXml(mObject, i, sources[i].alone, fileName);

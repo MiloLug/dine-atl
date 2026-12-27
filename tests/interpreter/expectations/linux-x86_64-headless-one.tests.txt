@@ -71,12 +71,15 @@ fail:home-stop
 fail:home-throw
 fail:input-stop
 fail:input-throw
+fail:jni-error
+fail:jni-error-in-text
 fail:layout-stop
 fail:layout-throw
 fail:loopers
 fail:message
 fail:next-stop
 fail:next-throw
+fail:null-name
 fail:outside
 fail:references
 fail:start-stop

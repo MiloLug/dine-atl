@@ -148,6 +148,15 @@ dev.dine.framework.basics.MemoryFileTest#testReadsWhatWasWritten
 dev.dine.framework.basics.MemoryFileTest#testSizeOfItsDescriptor
 dev.dine.framework.basics.MemoryFileTest#testStreams
 dev.dine.framework.basics.MessageTest#testRecyclingAMessageInUseThrowsFromTarget21On
+dev.dine.framework.basics.NativeGetsTest#testAssets
+dev.dine.framework.basics.NativeGetsTest#testDatabase
+dev.dine.framework.basics.NativeGetsTest#testGraphics
+dev.dine.framework.basics.NativeGetsTest#testGtk
+dev.dine.framework.basics.NativeGetsTest#testHooks
+dev.dine.framework.basics.NativeGetsTest#testMedia
+dev.dine.framework.basics.NativeGetsTest#testNullNames
+dev.dine.framework.basics.NativeGetsTest#testSystem
+dev.dine.framework.basics.NativeGetsTest#testWidgets
 dev.dine.framework.basics.PackageManagerTest#testAComponentWithoutAnApplicationParcels
 dev.dine.framework.basics.PackageManagerTest#testAComponentsOwnProcess
 dev.dine.framework.basics.PackageManagerTest#testAnActivityInfoParcels

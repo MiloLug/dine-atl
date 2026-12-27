@@ -16,12 +16,11 @@ extern JavaVM *jvm; // NULL until atl_vm_init
 JNIEnv *get_jni_env(void);
 
 /* Standard UTF-8 for free(), each unpaired surrogate and U+0000 as U+FFFD: as many UTF-16 units as
- * the string. NULL for NULL or without memory. */
+ * the string. NULL for NULL, and with an exception pending: one that was already, or an
+ * OutOfMemoryError. */
 char *jstring_to_utf8(JNIEnv *env, jstring string);
 /* A local ref; malformed UTF-8 gives U+FFFD. NULL for NULL, or with an OutOfMemoryError pending. */
 jstring utf8_to_jstring(JNIEnv *env, const char *utf8);
-/* An XML attribute's raw value as from jstring_to_utf8, or NULL. A NULL schema is Android's namespace. */
-char *attribute_set_get_string(JNIEnv *env, jobject attrs, char *attribute, char *schema);
 
 /* Copies path from app's APKs to target in its data dir (AssetManager.extractFromAPK). A failure is
  * printed; no exception is left. */

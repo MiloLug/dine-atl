@@ -19,6 +19,8 @@ JNIEXPORT void JNICALL Java_android_atl_GVariantBuilderParcel_native_1writeInt(J
 JNIEXPORT void JNICALL Java_android_atl_GVariantBuilderParcel_native_1writeString(JNIEnv *env, jclass class, jlong builder, jstring value)
 {
 	char *utf8 = jstring_to_utf8(env, value);
+	if (!utf8 && (*env)->ExceptionCheck(env))
+		return;
 	g_variant_builder_add(_PTR(builder), "b", utf8 != NULL);
 	if (utf8)
 		g_variant_builder_add(_PTR(builder), "s", utf8);

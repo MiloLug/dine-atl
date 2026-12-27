@@ -169,7 +169,7 @@ JNIEXPORT jboolean JNICALL Java_android_media_MediaPlayer_native_1open(JNIEnv *e
 	char **cookies_utf8 = calloc(n + 1, sizeof(*cookies_utf8));
 	if (!cookies_utf8)
 		abort();
-	for (int i = 0; i < n; i++) {
+	for (int i = 0; i < n && !(*env)->ExceptionCheck(env); i++) {
 		jstring cookie = (*env)->GetObjectArrayElement(env, cookies, i);
 		cookies_utf8[i] = jstring_to_utf8(env, cookie);
 		(*env)->DeleteLocalRef(env, cookie);
@@ -177,7 +177,7 @@ JNIEXPORT jboolean JNICALL Java_android_media_MediaPlayer_native_1open(JNIEnv *e
 	char *path_utf8 = jstring_to_utf8(env, path);
 	char *user_agent_utf8 = jstring_to_utf8(env, user_agent);
 	struct media_player_source source = {path_utf8, user_agent_utf8, n ? (const char *const *)cookies_utf8 : NULL};
-	bool opened = media_player_service_open(player, (uint64_t)prepare, path_utf8 ? &source : NULL);
+	bool opened = !(*env)->ExceptionCheck(env) && media_player_service_open(player, (uint64_t)prepare, path_utf8 ? &source : NULL);
 	media_player_service_drop(player);
 	free(path_utf8);
 	free(user_agent_utf8);

@@ -188,7 +188,8 @@ JNIEXPORT jintArray JNICALL Java_android_view_Window_get_1insets(JNIEnv *env, jo
 		px[i * 4 + 3] = width ? overlap(px[i * 4 + 3], screen_height - top - height) : 0;
 	}
 	jintArray array = (*env)->NewIntArray(env, N_EDGES * 4);
-	(*env)->SetIntArrayRegion(env, array, 0, N_EDGES * 4, px);
+	if (array)
+		(*env)->SetIntArrayRegion(env, array, 0, N_EDGES * 4, px);
 	return array;
 }
 

@@ -44,6 +44,8 @@ JNIEXPORT void JNICALL Java_android_widget_EditText_native_1setConfig(JNIEnv *en
                                                                      jboolean tap_keyboard, jboolean editable, jstring hint)
 {
 	char *hint_utf8 = jstring_to_utf8(env, hint);
+	if (!hint_utf8 && (*env)->ExceptionCheck(env))
+		return;
 	ui_edit_set_config(edit_view(env, this), &(struct ui_edit_config){
 		.keyboard = keyboard,
 		.return_key = return_key,
@@ -63,6 +65,8 @@ JNIEXPORT void JNICALL Java_android_widget_EditText_native_1setConfig(JNIEnv *en
 JNIEXPORT void JNICALL Java_android_widget_EditText_native_1setState(JNIEnv *env, jobject this, jstring text, jint start, jint end, jint ack)
 {
 	char *utf8 = jstring_to_utf8(env, text);
+	if (!utf8 && (*env)->ExceptionCheck(env))
+		return;
 	ui_edit_set_state(edit_view(env, this), utf8 ?: "", start, end, (uint32_t)ack);
 	free(utf8);
 }

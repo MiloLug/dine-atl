@@ -68,10 +68,12 @@ static void bind_failure_texts(JNIEnv *env, struct atl_app *app, jobject record)
 	jstring label = jc_ATLFailures_label(env, record);
 	exit_on_exception(env);
 	app->label = jstring_to_utf8(env, label);
+	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, label);
 	jstring version = jc_ATLFailures_version(env, record);
 	exit_on_exception(env);
 	app->version = jstring_to_utf8(env, version);
+	exit_on_exception(env);
 	(*env)->DeleteLocalRef(env, version);
 	jc_ATLFailures_takeReserve(env);
 	exit_on_exception(env);

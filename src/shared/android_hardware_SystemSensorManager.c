@@ -24,9 +24,11 @@ JNIEXPORT jboolean JNICALL Java_android_hardware_SystemSensorManager_nativeGetSe
 		return false;
 	const struct device_sensor *sensor = &sensors[index];
 	jstring name = _JSTRING(sensor->name ?: "");
-	jstring vendor = _JSTRING(sensor->vendor ?: "");
-	jstring none = _JSTRING("");
-	jstring permission = _JSTRING(sensor_service_permission(sensor));
+	jstring vendor = name ? _JSTRING(sensor->vendor ?: "") : NULL;
+	jstring none = vendor ? _JSTRING("") : NULL;
+	jstring permission = none ? _JSTRING(sensor_service_permission(sensor)) : NULL;
+	if ((*env)->ExceptionCheck(env))
+		return false;
 	jc_set_Sensor_mName(env, java_sensor, name);
 	jc_set_Sensor_mVendor(env, java_sensor, vendor);
 	jc_set_Sensor_mVersion(env, java_sensor, sensor->version);
