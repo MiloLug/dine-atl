@@ -30,6 +30,7 @@ import java.io.StringWriter;
 import java.io.Writer;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.lang.ref.AppStatic;
 import java.net.UnknownHostException;
 
 /**
@@ -114,7 +115,7 @@ public final class Log {
         void onTerribleFailure(String tag, TerribleFailure what, boolean system);
     }
 
-    private static TerribleFailureHandler sWtfHandler = new TerribleFailureHandler() {
+    @AppStatic private static TerribleFailureHandler sWtfHandler = new TerribleFailureHandler() {
             public void onTerribleFailure(String tag, TerribleFailure what, boolean system) {
             }
         };

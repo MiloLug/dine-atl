@@ -37,6 +37,8 @@ import android.view.animation.LinearInterpolator;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.lang.ref.AppStatic;
+import java.lang.ref.PerApp;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -91,10 +93,20 @@ public class ValueAnimator extends Animator implements AnimationHandler.Animatio
      * <p>To check whether animations are enabled system-wise use {@link #areAnimatorsEnabled()}.
      */
     @UnsupportedAppUsage(maxTargetSdk = Build.VERSION_CODES.P)
+    @AppStatic
     private static float sDurationScale = 1.0f;
 
-    private static final ArrayList<WeakReference<DurationScaleChangeListener>>
-            sDurationScaleChangeListeners = new ArrayList<>();
+    private static final PerApp<ArrayList<WeakReference<DurationScaleChangeListener>>>
+            sDurationScaleChangeListeners =
+            new PerApp<ArrayList<WeakReference<DurationScaleChangeListener>>>() {
+                @Override
+                protected ArrayList<WeakReference<DurationScaleChangeListener>> make() {
+                    return new ArrayList<>();
+                }
+
+                @Override
+                protected void close(ArrayList<WeakReference<DurationScaleChangeListener>> value) {}
+            };
 
     /**
      * Process wide requirement if {@link #mTraceName} required to be set
@@ -308,8 +320,10 @@ public class ValueAnimator extends Animator implements AnimationHandler.Animatio
         sDurationScale = durationScale;
         List<WeakReference<DurationScaleChangeListener>> listenerCopy;
 
-        synchronized (sDurationScaleChangeListeners) {
-            listenerCopy = new ArrayList<>(sDurationScaleChangeListeners);
+        final List<WeakReference<DurationScaleChangeListener>> listeners =
+                sDurationScaleChangeListeners.get();
+        synchronized (listeners) {
+            listenerCopy = new ArrayList<>(listeners);
         }
 
         int listenersSize = listenerCopy.size();
@@ -346,10 +360,11 @@ public class ValueAnimator extends Animator implements AnimationHandler.Animatio
     public static boolean registerDurationScaleChangeListener(
             @NonNull DurationScaleChangeListener listener) {
         int posToReplace = -1;
-        synchronized (sDurationScaleChangeListeners) {
-            for (int i = 0; i < sDurationScaleChangeListeners.size(); i++) {
-                final WeakReference<DurationScaleChangeListener> ref =
-                        sDurationScaleChangeListeners.get(i);
+        final List<WeakReference<DurationScaleChangeListener>> listeners =
+                sDurationScaleChangeListeners.get();
+        synchronized (listeners) {
+            for (int i = 0; i < listeners.size(); i++) {
+                final WeakReference<DurationScaleChangeListener> ref = listeners.get(i);
                 if (ref.get() == null) {
                     if (posToReplace == -1) {
                         posToReplace = i;
@@ -359,10 +374,10 @@ public class ValueAnimator extends Animator implements AnimationHandler.Animatio
                 }
             }
             if (posToReplace != -1) {
-                sDurationScaleChangeListeners.set(posToReplace, new WeakReference<>(listener));
+                listeners.set(posToReplace, new WeakReference<>(listener));
                 return true;
             } else {
-                return sDurationScaleChangeListeners.add(new WeakReference<>(listener));
+                return listeners.add(new WeakReference<>(listener));
             }
         }
     }
@@ -376,16 +391,17 @@ public class ValueAnimator extends Animator implements AnimationHandler.Animatio
      */
     public static boolean unregisterDurationScaleChangeListener(
             @NonNull DurationScaleChangeListener listener) {
-        synchronized (sDurationScaleChangeListeners) {
+        final List<WeakReference<DurationScaleChangeListener>> listeners =
+                sDurationScaleChangeListeners.get();
+        synchronized (listeners) {
             WeakReference<DurationScaleChangeListener> listenerRefToRemove = null;
-            for (WeakReference<DurationScaleChangeListener> listenerRef :
-                    sDurationScaleChangeListeners) {
+            for (WeakReference<DurationScaleChangeListener> listenerRef : listeners) {
                 if (listenerRef.get() == listener) {
                     listenerRefToRemove = listenerRef;
                     break;
                 }
             }
-            return sDurationScaleChangeListeners.remove(listenerRefToRemove);
+            return listeners.remove(listenerRefToRemove);
         }
     }
 

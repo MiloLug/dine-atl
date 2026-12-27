@@ -65,6 +65,7 @@ android.atl.ATLKeystore$Entry
   new
 android.atl.ATLLoadedApp
   packageName
+  targetSdkVersion
   classPath()
   dataDir
   getApplication

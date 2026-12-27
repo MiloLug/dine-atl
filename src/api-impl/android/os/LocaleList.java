@@ -30,6 +30,7 @@ import android.util.ArraySet;
 
 import com.android.internal.annotations.GuardedBy;
 
+import java.lang.ref.AppStatic;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -511,14 +512,27 @@ public final class LocaleList implements Parcelable {
 
     private final static Object sLock = new Object();
 
+    @AppStatic
     @GuardedBy("sLock")
     private static LocaleList sLastExplicitlySetLocaleList = null;
+    @AppStatic
     @GuardedBy("sLock")
-    private static LocaleList sDefaultLocaleList = null;
-    @GuardedBy("sLock")
-    private static LocaleList sDefaultAdjustedLocaleList = null;
-    @GuardedBy("sLock")
-    private static Locale sLastDefaultLocale = null;
+    private static Defaults sDefaults = null;
+
+    /** The default lists, with the two values that they were made from. */
+    private static final class Defaults {
+        final Locale locale;
+        final LocaleList explicitlySet;
+        final LocaleList list;
+        final LocaleList adjusted;
+
+        Defaults(Locale locale, LocaleList explicitlySet, LocaleList list, LocaleList adjusted) {
+            this.locale = locale;
+            this.explicitlySet = explicitlySet;
+            this.list = list;
+            this.adjusted = adjusted;
+        }
+    }
 
     /**
      * The result is guaranteed to include the default Locale returned by Locale.getDefault(), but
@@ -535,25 +549,26 @@ public final class LocaleList implements Parcelable {
     public static LocaleList getDefault() {
         final Locale defaultLocale = Locale.getDefault();
         synchronized (sLock) {
-            if (!defaultLocale.equals(sLastDefaultLocale)) {
-                sLastDefaultLocale = defaultLocale;
+            final LocaleList explicitlySet = sLastExplicitlySetLocaleList;
+            Defaults defaults = sDefaults;
+            // An app that has made its own defaults still follows the VM's explicit list.
+            final boolean sameList = defaults != null && defaults.explicitlySet == explicitlySet;
+            if (!sameList || !defaultLocale.equals(defaults.locale)) {
                 // It's either the first time someone has asked for the default locale list, or
                 // someone has called Locale.setDefault() since we last set or adjusted the default
                 // locale list. So let's recalculate the locale list.
-                if (sDefaultLocaleList != null
-                        && defaultLocale.equals(sDefaultLocaleList.get(0))) {
+                if (sameList && defaultLocale.equals(defaults.list.get(0))) {
                     // The default Locale has changed, but it happens to be the first locale in the
                     // default locale list, so we don't need to construct a new locale list.
-                    return sDefaultLocaleList;
+                    defaults = new Defaults(
+                            defaultLocale, explicitlySet, defaults.list, defaults.adjusted);
+                } else {
+                    final LocaleList list = new LocaleList(defaultLocale, explicitlySet);
+                    defaults = new Defaults(defaultLocale, explicitlySet, list, list);
                 }
-                sDefaultLocaleList = new LocaleList(defaultLocale, sLastExplicitlySetLocaleList);
-                sDefaultAdjustedLocaleList = sDefaultLocaleList;
+                sDefaults = defaults;
             }
-            // sDefaultLocaleList can't be null, since it can't be set to null by
-            // LocaleList.setDefault(), and if getDefault() is called before a call to
-            // setDefault(), sLastDefaultLocale would be null and the check above would set
-            // sDefaultLocaleList.
-            return sDefaultLocaleList;
+            return defaults.list;
         }
     }
 
@@ -565,7 +580,7 @@ public final class LocaleList implements Parcelable {
     public static LocaleList getAdjustedDefault() {
         getDefault(); // to recalculate the default locale list, if necessary
         synchronized (sLock) {
-            return sDefaultAdjustedLocaleList;
+            return sDefaults.adjusted;
         }
     }
 
@@ -596,16 +611,11 @@ public final class LocaleList implements Parcelable {
             throw new IllegalArgumentException("locales is empty");
         }
         synchronized (sLock) {
-            sLastDefaultLocale = locales.get(localeIndex);
-            Locale.setDefault(sLastDefaultLocale);
+            final Locale defaultLocale = locales.get(localeIndex);
+            Locale.setDefault(defaultLocale);
             sLastExplicitlySetLocaleList = locales;
-            sDefaultLocaleList = locales;
-            if (localeIndex == 0) {
-                sDefaultAdjustedLocaleList = sDefaultLocaleList;
-            } else {
-                sDefaultAdjustedLocaleList = new LocaleList(
-                        sLastDefaultLocale, sDefaultLocaleList);
-            }
+            sDefaults = new Defaults(defaultLocale, locales, locales,
+                    localeIndex == 0 ? locales : new LocaleList(defaultLocale, locales));
         }
     }
 }

@@ -1309,6 +1309,14 @@ dev.dine.framework.shell.ShareTest#testTheSheetByComponent
 dev.dine.framework.shell.ShareTest#testTheSheetComesBeforeTheAppsOwnTarget
 dev.dine.framework.shell.ShareTest#testTheTextAndSubject
 dev.dine.framework.shell.ShareTest#testWithoutASheetASendThrows
+dev.dine.framework.statics.StaticsTest#testAClassNamedByAProperty
+dev.dine.framework.statics.StaticsTest#testEachAppHasItsOwn
+dev.dine.framework.statics.StaticsTest#testTargetSdk
+dev.dine.framework.statics.StaticsTest#testTemporaryFiles
+dev.dine.framework.staticsother.StaticsOtherTest#testAClassNamedByAProperty
+dev.dine.framework.staticsother.StaticsOtherTest#testEachAppHasItsOwn
+dev.dine.framework.staticsother.StaticsOtherTest#testTargetSdk
+dev.dine.framework.staticsother.StaticsOtherTest#testTemporaryFiles
 dev.dine.framework.system.AccountManagerTest#testAChoiceBetweenAccountsIsAnAuthenticatorException
 dev.dine.framework.system.AccountManagerTest#testAGrantedAppSeesTheAccountAndHearsOfIt
 dev.dine.framework.system.AccountManagerTest#testAListenerHearsChangesUntilItIsRemoved

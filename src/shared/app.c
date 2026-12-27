@@ -94,6 +94,8 @@ void atl_app_bind(JNIEnv *env, struct atl_app *app, jobject record)
 	// a thread or a child group copies the tag when it is made: before the app's first of either
 	jobject local_group = jc_get_ATLLoadedApp_group(env, record);
 	jc_set_ThreadGroup_embedderTag(env, local_group, _INTPTR(app));
+	art_set_app_info(env, local_group, jc_ATLLoadedApp_targetSdkVersion(env, record), app->package, app->data_dir);
+	exit_on_exception(env);
 	jobject group = _REF(local_group), global_record = _REF(record);
 	(*env)->DeleteLocalRef(env, local_group);
 	pthread_mutex_lock(&app->insets_lock); // the platform's UI thread takes it: no JNI call under it

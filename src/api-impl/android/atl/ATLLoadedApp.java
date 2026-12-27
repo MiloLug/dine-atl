@@ -234,8 +234,12 @@ public final class ATLLoadedApp {
 		ClassLoader loader = class_loader;
 		if (loader == null) {
 			synchronized (lock) {
-				if ((loader = class_loader) == null)
-					class_loader = loader = makeClassLoader();
+				if ((loader = class_loader) == null) {
+					loader = makeClassLoader();
+					if (process == this)
+						cleanup_domain.classLoader = loader; // first: class_loader is read without the lock
+					class_loader = loader;
+				}
 			}
 		}
 		return loader;
@@ -372,6 +376,11 @@ public final class ATLLoadedApp {
 	/** Providers before Application.onCreate, as AOSP's bind. */
 	public Application start(long window) {
 		started = true;
+		if (ATLLoadedAppManager.isOneProcess()) {
+			File cache = new File(dataDir(), "cache");
+			cache.mkdirs();
+			System.setProperty("java.io.tmpdir", cache.getPath());
+		}
 		Application app = getApplication();
 		app.native_window = window;
 		ContentProvider.createContentProviders(this);
@@ -386,6 +395,10 @@ public final class ATLLoadedApp {
 
 	public String packageName() {
 		return pkg.packageName;
+	}
+
+	public int targetSdkVersion() {
+		return pkg.applicationInfo.targetSdkVersion;
 	}
 
 	public String dataDir() {

@@ -30,6 +30,7 @@ import android.os.Trace;
 import android.util.Log;
 
 import java.io.PrintWriter;
+import java.lang.ref.AppStatic;
 
 /**
  * Coordinates the timing of animations, input and drawing.
@@ -93,6 +94,7 @@ public final class Choreographer {
     private static final long DEFAULT_FRAME_DELAY = 10;
 
     // The number of milliseconds between animation frames.
+    @AppStatic
     private static volatile long sFrameDelay = DEFAULT_FRAME_DELAY;
 
     // Thread local storage for the choreographer.

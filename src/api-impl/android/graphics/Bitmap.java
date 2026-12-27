@@ -9,6 +9,7 @@ import android.util.DisplayMetrics;
 import android.util.Log;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.ref.AppStatic;
 import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
@@ -41,7 +42,7 @@ public final class Bitmap implements Parcelable {
 
 	public int mDensity = getDefaultDensity();
 
-	private static volatile int sDefaultDensity = -1;
+	@AppStatic private static volatile int sDefaultDensity = -1;
 
 	/** @hide */
 	public static void setDefaultDensity(int density) {
@@ -50,11 +51,8 @@ public final class Bitmap implements Parcelable {
 
 	/* Copyright (C) 2006 The Android Open Source Project */
 	static int getDefaultDensity() {
-		if (sDefaultDensity >= 0) {
-			return sDefaultDensity;
-		}
-		sDefaultDensity = DisplayMetrics.DENSITY_DEVICE;
-		return sDefaultDensity;
+		int density = sDefaultDensity;
+		return density >= 0 ? density : DisplayMetrics.DENSITY_DEVICE;
 	}
 
 	private Bitmap(long native_bitmap, Config config, boolean mutable) {
