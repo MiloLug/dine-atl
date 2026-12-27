@@ -24,12 +24,16 @@
 #include "media_focus.h"
 #include "test_ends.h"
 #include "test_fail.h"
+#include "timed_wait.h"
+#include "watchdog.h"
 
 #define END_STACK          (1024 * 1024) // a Java thread's
 #define START_FAILED_STATUS 1
+#ifndef TEXTS_MS // else a test's
 #define TEXTS_MS           2000          // for a failure's texts, which the app's own code makes
+#endif
 #define FIRST_FAILURE_MS   5000
-#ifndef GONE_MS // else a test's
+#ifndef GONE_MS
 #define GONE_MS            7000          // for the app's threads, the deadline of ART's own line about them
 #endif
 #ifndef HOOKS_MS
@@ -66,6 +70,8 @@ static bool win(struct atl_app *app, enum atl_end_reason reason, int status)
 		app->outcome = reason + 1;
 	}
 	pthread_mutex_unlock(&app->end_lock);
+	if (first)
+		atl_watch_over(app);
 	return first;
 }
 
@@ -73,17 +79,7 @@ static bool win(struct atl_app *app, enum atl_end_reason reason, int status)
 static int wait_slice(struct atl_app *app, int ms)
 {
 	int64_t before = atl_uptime_ms();
-#ifdef __APPLE__
-	struct timespec slice = {.tv_nsec = ms * 1000000};
-	pthread_cond_timedwait_relative_np(&app->end_changed, &app->end_lock, &slice);
-#else
-	struct timespec end;
-	clock_gettime(CLOCK_MONOTONIC, &end);
-	end.tv_nsec += ms * 1000000;
-	end.tv_sec += end.tv_nsec / 1000000000;
-	end.tv_nsec %= 1000000000;
-	pthread_cond_timedwait(&app->end_changed, &app->end_lock, &end);
-#endif
+	atl_cond_wait_ms(&app->end_changed, &app->end_lock, ms);
 	int64_t waited = atl_uptime_ms() - before;
 	return waited > ms + SUSPENDED_MS ? ms : waited;
 }
@@ -142,6 +138,10 @@ static void report(struct atl_app *app)
 	pthread_mutex_lock(&app->end_lock);
 	bool first = !app->texts_closed;
 	app->texts_closed = true; // from here on failure is this thread's
+	if (first) {
+		app->failure.threads = app->threads;
+		app->threads = NULL;
+	}
 	pthread_mutex_unlock(&app->end_lock);
 	if (!first)
 		return;
@@ -382,21 +382,6 @@ static void go_on_later(struct atl_app *app, int ms)
 	pthread_cond_broadcast(&queue_changed);
 }
 
-static void timed_wait_queue(int ms)
-{
-#ifdef __APPLE__
-	struct timespec time = {.tv_sec = ms / 1000, .tv_nsec = ms % 1000 * 1000000};
-	pthread_cond_timedwait_relative_np(&queue_changed, &queue_lock, &time);
-#else
-	struct timespec time;
-	clock_gettime(CLOCK_MONOTONIC, &time);
-	time.tv_nsec += ms % 1000 * 1000000;
-	time.tv_sec += ms / 1000 + time.tv_nsec / 1000000000;
-	time.tv_nsec %= 1000000000;
-	pthread_cond_timedwait(&queue_changed, &queue_lock, &time);
-#endif
-}
-
 static bool has_texts(const struct atl_app *app)
 {
 	return app->texts_here;
@@ -536,6 +521,14 @@ static bool cleaned_up(const struct atl_app *app)
 	return app->end_parts[ATL_END_CLEANUP].state != ATL_END_PART_RUNS;
 }
 
+static bool stacks_run(struct atl_app *app)
+{
+	pthread_mutex_lock(&app->end_lock);
+	bool runs = app->threads_record && !app->threads_over;
+	pthread_mutex_unlock(&app->end_lock);
+	return runs;
+}
+
 static bool can_go_on(JNIEnv *env, struct atl_app *app)
 {
 	if (app->wants_ender || (!app->group_stopped && group_of(app)))
@@ -544,7 +537,7 @@ static bool can_go_on(JNIEnv *env, struct atl_app *app)
 		if (part_state(app, id) == ATL_END_PART_RUNS)
 			return false;
 	}
-	return is_gone(env, app);
+	return !stacks_run(app) && is_gone(env, app);
 }
 
 static bool exit_thread_is_done(const struct atl_app *app)
@@ -575,6 +568,71 @@ static void *run_exit(void *data)
 	return NULL;
 }
 
+/* The threads of a hang */
+
+// text becomes app's in place of an earlier one, or is freed when the report didn't wait for it
+static void take_threads(struct atl_app *app, char *text)
+{
+	pthread_mutex_lock(&app->end_lock);
+	char *unused = text;
+	if (text && !app->texts_closed) {
+		unused = app->threads;
+		app->threads = text;
+	}
+	pthread_mutex_unlock(&app->end_lock);
+	free(unused);
+}
+
+static void add_name(const char *name, void *data)
+{
+	char **text = data, *longer;
+	if (asprintf(&longer, "%s%s\n", *text, name) < 0)
+		abort();
+	free(*text);
+	*text = longer;
+}
+
+/* On a thread of no app that nothing waits for without a limit: a thread that can't be paused holds up
+ * its stack for 10 s. The names come first, for a report without the stacks. */
+static void *run_stacks(void *data)
+{
+	struct atl_app *app = data;
+	JNIEnv *env = attach("atl-stacks", atl_no_app_group);
+	if (env) {
+		char *names = strdup("(no stacks: they didn't come in time)\n");
+		art_app_threads(env, app, add_name, &names);
+		take_threads(app, names);
+		take_threads(app, jstring_to_utf8(env, jc_ATLFailures_threads(env, app->threads_record)));
+		clear_app_exception(env);
+		(*jvm)->DetachCurrentThread(jvm);
+	}
+	set_flag(app, &app->threads_over);
+	return NULL;
+}
+
+// false: none come
+static bool start_stacks(JNIEnv *env, struct atl_app *app)
+{
+	pthread_mutex_lock(&app->end_lock);
+	int code = app->failure.code;
+	pthread_mutex_unlock(&app->end_lock);
+	pthread_mutex_lock(&app->insets_lock); // the bind may be publishing it
+	jobject record = app->record;
+	pthread_mutex_unlock(&app->insets_lock);
+	if (!failed(app) || !record || (code != ATL_FAILURE_FINALIZER && code != ATL_FAILURE_HUNG && code != ATL_FAILURE_START_HUNG))
+		return false;
+	app->threads_record = (*env)->NewGlobalRef(env, record);
+	if (app->threads_record && start_thread(run_stacks, app))
+		return true;
+	set_flag(app, &app->threads_over);
+	return false;
+}
+
+static bool threads_are_over(const struct atl_app *app)
+{
+	return app->threads_over;
+}
+
 // before the stop, which would take the hooks' threads
 static void begin(JNIEnv *env, struct atl_app *app)
 {
@@ -587,7 +645,12 @@ static void begin(JNIEnv *env, struct atl_app *app)
 	}
 	bool described = true;
 	if (failed(app)) {
+		int64_t until = atl_uptime_ms() + TEXTS_MS;
+		bool stacks = start_stacks(env, app);
 		described = atl_app_end_wait(app, exits ? has_texts_or_none : has_texts, TEXTS_MS);
+		int left = until - atl_uptime_ms();
+		if (stacks && left > 0)
+			atl_app_end_wait(app, threads_are_over, left);
 		report(app);
 	}
 	if (exits && !described)
@@ -631,6 +694,8 @@ static void say_what_stays(JNIEnv *env, struct atl_app *app)
 
 static void let_go(JNIEnv *env, struct atl_app *app)
 {
+	(*env)->DeleteGlobalRef(env, app->threads_record);
+	app->threads_record = NULL;
 	if (app->group_stopped) {
 #ifdef ATL_TEST_HOOKS
 		jc_ATLTestHooks_letGo(env, app->record);
@@ -700,7 +765,7 @@ static void end_app(JNIEnv *env, struct atl_app *app)
 		}
 		runs |= part_state(app, id) == ATL_END_PART_RUNS;
 	}
-	if (!runs && is_gone(env, app))
+	if (!runs && !stacks_run(app) && is_gone(env, app))
 		let_go(env, app);
 }
 
@@ -771,7 +836,7 @@ static bool give(struct atl_app *app)
 	app->wants_ender = true;
 	int64_t end = atl_uptime_ms() + ATTACH_MS;
 	while (!spare && spare_starts && atl_uptime_ms() < end)
-		timed_wait_queue(WAIT_SLICE_MS);
+		atl_cond_wait_ms(&queue_changed, &queue_lock, WAIT_SLICE_MS);
 	if (!spare)
 		return false;
 	app->wants_ender = false;
@@ -869,7 +934,7 @@ static void *run_ends(void *data)
 		} else if ((app = take_due(&ms))) {
 			go_on(env, app);
 		} else if (ms >= 0) {
-			timed_wait_queue(ms);
+			atl_cond_wait_ms(&queue_changed, &queue_lock, ms);
 		} else {
 			pthread_cond_wait(&queue_changed, &queue_lock);
 		}
@@ -880,15 +945,7 @@ static void *run_ends(void *data)
 
 static int start_ends(void)
 {
-#ifdef __APPLE__
-	pthread_cond_init(&queue_changed, NULL);
-#else
-	pthread_condattr_t attr;
-	pthread_condattr_init(&attr);
-	pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
-	pthread_cond_init(&queue_changed, &attr);
-	pthread_condattr_destroy(&attr);
-#endif
+	atl_cond_init(&queue_changed);
 	struct ends_start start = {0};
 	bool started = start_thread(run_ends, &start);
 	pthread_mutex_lock(&queue_lock);
@@ -1063,6 +1120,21 @@ void atl_app_end(struct atl_app *app, enum atl_end_reason reason, int status)
 
 void atl_app_close(struct atl_app *app)
 {
+#if ATL_ONE_PROCESS
+	int limit_ms;
+	enum atl_hang hang = atl_watch_asked(app, &limit_ms);
+	if (hang) {
+		if (!win(app, ATL_END_FAILED, ATL_FAILED_STATUS))
+			return;
+		struct atl_failure failure = {.code = hang == ATL_HANG_START ? ATL_FAILURE_START_HUNG : ATL_FAILURE_HUNG, .thread = strdup("main")};
+		if (asprintf((char **)&failure.summary, hang == ATL_HANG_START ? "the start didn't finish in %g s" : "no answer to an input for %g s",
+		             limit_ms / 1000.0) < 0)
+			abort();
+		hand_over(app, &failure);
+		begin_end(app); // the host hears of it here: "atl-ends" isn't there while the VM is made
+		return;
+	}
+#endif
 	atl_app_end(app, ATL_END_CLOSED, 0);
 }
 

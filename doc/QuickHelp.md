@@ -122,6 +122,12 @@ the app in a global reference goes in `atl_app_release`, a thread or a service i
 Java collection drops the app's entries in `clean_up_java`. The `ends:garbage-*` rows fail when something that
 `Holder.java` of the `ends` APK uses still holds an ended app: a new service or static gets a use there.
 
+What a person does (a touch, a key, Back, an alert's button, a picker's answer) goes to the app's main thread through
+`atl_input_post` (`src/shared/watchdog.h`) instead of `loop_main_post`. With several apps in one process that is how
+an app that hangs is found: an input is answered once the function and the messages it sent have run. A main thread
+that waits for a person's answer in a system dialog says so with `atl_watch_person`. A new way for input gets a
+`way-*` row in `tests/interpreter/hang.py`.
+
 `tests/interpreter/fail.py` makes each such call fail on the usual paths of an app. When you add C that calls
 Java elsewhere, add its path there.
 

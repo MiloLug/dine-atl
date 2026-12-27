@@ -179,7 +179,7 @@ static void command(void *data, char *line)
 		                "key down|up|cancel <code> [<meta> [<unicode>]], text commit|compose <text>, text delete <before> <after>, "
 		                "text select <start> <end>, text tap <x> <y>, text action|dismiss|hold|release"
 		                "%s; not \"%s\"\n",
-		        ATL_ONE_PROCESS ? ", close, start <activity> <apk>, fail <n> throw|stop, fail settle|end (test builds)" : "", line);
+		        ATL_ONE_PROCESS ? ", close, wait, start <activity> <apk>, fail <n> throw|stop, fail settle|end (test builds)" : "", line);
 }
 
 /* Lines of fd, one at a time; the loop slot has no fd watch. read(2), not getline: stdio holds stdin's lock
@@ -270,8 +270,11 @@ static void start_reader(void *(*reader)(void *data), void *data)
 static bool start_code(JNIEnv *env, struct cli_app *cli)
 {
 	struct atl_app *app = cli->app;
-	if (cli->instrumentation)
-		return atl_instrumentation_create(env, app, cli->instrumentation);
+	if (cli->instrumentation) {
+		bool created = atl_instrumentation_create(env, app, cli->instrumentation);
+		atl_watch_started(app);
+		return created;
+	}
 	jobject main_activity = atl_activity_create_main(env, app, cli->activity, NULL);
 	if (!main_activity)
 		return false;
@@ -294,6 +297,7 @@ static void *run_app(void *data)
 	bool reads = false;
 	JNIEnv *env;
 	JavaVMAttachArgs args = {.version = JNI_VERSION_1_6, .name = "main"};
+	atl_watch_start(app);
 	if ((*vm)->AttachCurrentThread(vm, (void **)&env, &args) != JNI_OK) {
 		atl_app_start_failed(NULL, app, "its main thread can't attach to the VM");
 		close_commands(cli);
@@ -410,8 +414,16 @@ static void route(void *data, char *line)
 		fprintf(stderr, "commands: app %d has ended; not \"%s\"\n", n, line);
 	else if (!strcmp(rest, "close")) // here: the app may have no thread for commands yet, or a stuck main thread
 		atl_app_close(cli->app);
-	else
+#if ATL_ONE_PROCESS
+	else if (!strcmp(rest, "wait"))
+		atl_app_wait(cli->app);
+#endif
+	else {
+		bool home = !strcmp(rest, "minimize");
+		if (home || !strcmp(rest, "restore")) // at once, for the same reason
+			atl_watch_shown(cli->app, !home);
 		dprintf(cli->commands[1], "%s\n", rest);
+	}
 }
 
 static void *read_stdin(void *data)

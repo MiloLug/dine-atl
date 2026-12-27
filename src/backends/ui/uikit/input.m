@@ -8,6 +8,7 @@
 #include "src/shared/input.h"
 #include "src/shared/pointers.h"
 #include "src/shared/upcall.h"
+#include "src/shared/watchdog.h"
 #include "src/slots/loop.h"
 
 #include "../records/records.h"
@@ -98,7 +99,7 @@ static void post(ATLInput *input, const struct atl_touch *event)
 	posted->touch = *event;
 	input->pendingMove = event->action == ATL_ACTION_MOVE ? posted : NULL;
 	pthread_mutex_unlock(&input->lock);
-	if (!loop_main_post(atl_app_loop(app), deliver_touch, posted)) {
+	if (!atl_input_post(app, deliver_touch, posted)) {
 		pthread_mutex_lock(&input->lock);
 		if (input->pendingMove == posted)
 			input->pendingMove = NULL;
@@ -254,7 +255,7 @@ void input_native_down(UIView *surface, CGPoint point)
 	posted->touch = (struct atl_touch){.action = ATL_ACTION_DOWN, .down_time = atl_uptime_ms(), .count = 1};
 	posted->touch.time = posted->touch.down_time;
 	posted->touch.pointers[0] = (struct atl_pointer){.id = 0, .x = point.x * scale, .y = point.y * scale};
-	if (!loop_main_post(atl_app_loop(app), deliver_native_down, posted))
+	if (!atl_input_post(app, deliver_native_down, posted))
 		free(posted);
 }
 
@@ -298,7 +299,7 @@ void input_presses(UIView *view, NSSet<UIPress *> *presses, enum input_press wha
 		if (what == INPUT_PRESS_DOWN)
 			*down_time = posted->time;
 		posted->down_time = *down_time;
-		if (!loop_main_post(atl_app_loop(app), deliver_key, posted_key))
+		if (!atl_input_post(app, deliver_key, posted_key))
 			free(posted_key);
 	}
 }

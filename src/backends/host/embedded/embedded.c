@@ -114,6 +114,30 @@ void host_app_ended(struct atl_app *app, const struct atl_failure *failure, cons
 		app->listener.ended(app->listener.context, app, failure, report, status);
 }
 
+void host_app_hung(struct atl_app *app, bool start)
+{
+	if (app->listener.hung)
+		app->listener.hung(app->listener.context, app, start);
+}
+
+void host_app_answered(struct atl_app *app)
+{
+	if (app->listener.answered)
+		app->listener.answered(app->listener.context, app);
+}
+
+void host_vm_stuck(struct atl_app *app)
+{
+	if (app->listener.vm_stuck)
+		app->listener.vm_stuck(app->listener.context);
+}
+
+void host_vm_answered(struct atl_app *app)
+{
+	if (app->listener.vm_answered)
+		app->listener.vm_answered(app->listener.context);
+}
+
 // no calls between Dine's apps yet
 bool host_starts_external_services(void)
 {
@@ -136,6 +160,11 @@ static bool start(JNIEnv *env, struct atl_app *app, const struct atl_embedded_co
 	if (app->listener.started && !atl_app_has_ended(app))
 		app->listener.started(app->listener.context, app);
 	return true;
+}
+
+void atl_embedded_app_starts(struct atl_app *app)
+{
+	atl_watch_start(app);
 }
 
 int atl_embedded_main(JNIEnv *env, const struct atl_embedded_config *config)

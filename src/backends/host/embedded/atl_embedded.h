@@ -38,6 +38,9 @@ JavaVMOption *atl_embedded_vm_options(const struct atl_embedded_config *config, 
 void atl_embedded_vm_options_free(JavaVMOption *options, int count);
 /* Once, on the new VM: the screen from config's window. -1 on error. */
 int atl_embedded_vm_init(JNIEnv *env, const struct atl_embedded_config *config);
+/* First on the app's own thread, before that attaches to the VM or creates it: a start that doesn't
+ * finish is watched from here on. */
+void atl_embedded_app_starts(struct atl_app *app);
 /* Runs config's app until it ends; also returns when it can't start, or has ended before its start.
  * The status it ended with, which the listener hears too: ended comes before this returns or after it. */
 int atl_embedded_main(JNIEnv *env, const struct atl_embedded_config *config);

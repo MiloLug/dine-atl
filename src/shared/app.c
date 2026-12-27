@@ -28,6 +28,7 @@
 #include "push_service.h"
 #include "sensor_service.h"
 #include "speech_service.h"
+#include "timed_wait.h"
 #include "upcall.h"
 #include "vibrator_service.h"
 
@@ -40,15 +41,7 @@ struct atl_app *atl_app_new(void)
 	pthread_mutex_init(&app->end_lock, NULL);
 	pthread_mutex_init(&app->free_lock, NULL);
 	app->unfreed_tail = &app->unfreed;
-#ifdef __APPLE__
-	pthread_cond_init(&app->end_changed, NULL);
-#else
-	pthread_condattr_t attr;
-	pthread_condattr_init(&attr);
-	pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
-	pthread_cond_init(&app->end_changed, &attr);
-	pthread_condattr_destroy(&attr);
-#endif
+	atl_cond_init(&app->end_changed);
 	app->task_front = app->front_wanted = true;
 	app->screen_brightness = app->activity_state.brightness = -1;
 	return app;

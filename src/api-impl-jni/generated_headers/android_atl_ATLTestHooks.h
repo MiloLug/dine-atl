@@ -231,6 +231,14 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_block
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    holdVm
+ * Signature: (I)V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_holdVm
+  (JNIEnv *, jclass, jint);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    unblock
  * Signature: ()V
  */

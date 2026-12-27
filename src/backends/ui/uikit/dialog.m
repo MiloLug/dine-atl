@@ -8,6 +8,7 @@
 #include "src/shared/alert.h"
 #include "src/shared/app_end.h"
 #include "src/shared/upcall.h"
+#include "src/shared/watchdog.h"
 #include "src/slots/loop.h"
 #include "src/slots/ui.h"
 
@@ -183,7 +184,7 @@ static void post_answer(ATLDialog *dialog, int which)
 {
 	struct answer *answer = malloc(sizeof(*answer));
 	*answer = (struct answer){(void *)CFBridgingRetain(dialog), which};
-	if (!loop_main_post(atl_app_loop(dialog->app), give_answer, answer)) {
+	if (!atl_input_post(dialog->app, give_answer, answer)) {
 		CFRelease(answer->dialog);
 		free(answer);
 	}

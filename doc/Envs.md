@@ -69,6 +69,8 @@ Only builds with the meson option `test_hooks` read these; it is on by default. 
 | `ATL_DUMP_DISPLAYLIST` | set | prints a view's display list after each of its draws | headless, iOS |
 | `ATL_DBG_AGENT` | a path for a socket | starts the agent through which `tools/dine dbg` and the tests read and drive the UI, and lets any process of the user attach a debugger. The crash window's process has its own at that path with `.crash-window` at its end | gtk |
 | `ATL_DBG_ATTACH` | set | lets any process of the user attach a debugger | headless |
+| `ATL_WATCH_LIMITS` | `<input ms>,<start ms>` | after how long an app that doesn't answer an input, or doesn't finish its start, counts as hung | several apps in one process |
+| `ATL_WATCH_LOG` | set | prints an app's longest start and longest answer to an input so far, each time one is longer | several apps in one process |
 | `ATL_TEST_MEDIA_SINK` | `realtime` | sound goes to a silent output that runs at the real speed | all |
 | `ATL_TEST_PLAYER_STALL_MS` | milliseconds | how long a player may wait for data before it fails | iOS |
 | `ATL_TEST_PLAYER_PAUSES_MS` | milliseconds | pauses a player by itself, that long after its start | iOS |

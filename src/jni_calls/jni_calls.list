@@ -58,6 +58,7 @@ android.atl.ATLFailures
   outOfMemory
   lacksNativeCode
   describe
+  threads
 android.atl.ATLInstallSession
   appEnded
 android.atl.ATLInstaller
@@ -75,6 +76,7 @@ android.atl.ATLLoadedApp
   start
   applyNight
   getSystemApplication
+  atlInputRan
   atlCloseServices
   atlQuitMainQueue
   atlLetGo

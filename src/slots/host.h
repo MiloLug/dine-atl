@@ -37,6 +37,13 @@ void host_app_end(struct atl_app *app);
  * is. status: its exit status. */
 void host_app_ended(struct atl_app *app, const struct atl_failure *failure, const char *report, int status);
 
+/* The watch for hangs (watchdog.h), with several apps in the process only, on its own thread: what the
+ * listener's calls of those names say (nav.h). */
+void host_app_hung(struct atl_app *app, bool start);
+void host_app_answered(struct atl_app *app);
+void host_vm_stuck(struct atl_app *app);
+void host_vm_answered(struct atl_app *app);
+
 struct atl_ref;
 /* Whether the host starts services of apps outside the VM: bindService answers with it before any
  * start. Any thread. */

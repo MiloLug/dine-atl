@@ -8,6 +8,7 @@
 #include "clipboard_service.h"
 #include "system_hooks.h"
 #include "upcall.h"
+#include "watchdog.h"
 
 static jobjectArray strings_of(JNIEnv *env, const struct system_clip *clip)
 {
@@ -45,7 +46,13 @@ JNIEXPORT jbooleanArray JNICALL Java_android_atl_ATLClipboard_nativeKinds(JNIEnv
 JNIEXPORT jobjectArray JNICALL Java_android_atl_ATLClipboard_nativeRead(JNIEnv *env, jclass class)
 {
 	struct system_clip clip;
-	if (!atl_system_clipboard_read(&clip))
+	struct atl_app *app = loop_main_current() ? atl_app_current() : NULL;
+	if (app) // iOS may ask the person first, for as long as they take
+		atl_watch_person(app, true);
+	bool found = atl_system_clipboard_read(&clip);
+	if (app)
+		atl_watch_person(app, false);
+	if (!found)
 		return NULL;
 	jobjectArray strings = strings_of(env, &clip);
 	system_clip_free(&clip);

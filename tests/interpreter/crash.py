@@ -5,6 +5,8 @@ its start and has a thread that only the app's end stops.
 CALLBACKS are the failures that need input: callbacks of views and windows, and components that can't be made. Each is
 a label of CallbacksActivity. An exception that Android gives to the caller of `dismiss()` is caught there (CAUGHT).
 
+Two kinds don't fail by themselves but hang (`hung`), until the user's Close: hang.py has the rest of that.
+
 A kind's row alone is one app in its process. `beside-<kind>` has the watch APK in the same process: only the app that
 fails ends, no thread of it stays, and the watch app answers. In `beside-back` it fails in the back, with a dialog
 open. `twenty` is all kinds in a row in one process, then a further app starts."""
@@ -13,11 +15,12 @@ import dataclasses
 import re
 from dataclasses import dataclass
 
-from scenario import (APKS, Apk, Ends, Scenario, Start, Wait, absent, activate, answer, at, check, dump, ends, fails, home,
+from scenario import (APKS, Apk, Ends, Scenario, Start, Wait, absent, activate, answer, at, check, close, dump, ends, fails, home,
                       insert, key, logged, on, only, press, renamed, restore, source, start, tap, text, wait)
 
 CRASH = source("crash")
-WATCH = Start(source("watch"), "dev/dine/watch/MainActivity")
+INPUT_S, START_S = 5, 10   # the second is the VM's start too
+WATCH = Start(source("watch"), "dev/dine/watch/MainActivity", env={"ATL_WATCH_LIMITS": f"{INPUT_S * 1000},{START_S * 1000}"})
 FAIL = source("fail")
 BROKEN = Apk("broken", file=APKS / "broken.apk", bundled="dev/broken.apk")
 CHECKJNI = r"^crash checkjni true$"
@@ -42,6 +45,18 @@ class Kind:
     lines: tuple[str, ...] = ()
     alone: tuple[str, ...] = ()   # the targets of its row without another app
     beside: tuple[str, ...] = BOTH
+    hung: str | None = None   # what it hangs in, as the host hears it
+
+    def ends(self, app: int) -> list:
+        """The steps from its activity's start to its end, as that app of the process."""
+        if not self.hung:
+            return [on(app, self.end)]
+        clicks = [wait("^crash hang ready$"), on(app, tap("hang"))] if self.hung == "input" else []
+        return [*clicks, wait(hung(self.hung)), on(app, close()), on(app, self.end)]
+
+
+def hung(what: str) -> str:
+    return rf"^atl: hung: dev\.dine\.crash(\.n\d+)? {what}$"
 
 
 ALONE = ("headless", "ios")
@@ -75,6 +90,8 @@ KINDS = [
          fails("A05", "JNI global reference table: more than 51200 entries of one app"), beside=("ios",)),
     Kind("own-exit", "OwnExit", fails("A03", r"java\.lang\.IllegalStateException: crash under an exiting handler", status=7),
          ("^crash handled crash under an exiting handler$",), beside=("ios",)),
+    Kind("hang", "Hang", fails("A07", rf"no answer to an input for {INPUT_S} s"), hung="input"),
+    Kind("start-hang", "StartHang", fails("A08", rf"the start didn't finish in {START_S} s"), hung="start"),
 ]
 
 
@@ -188,9 +205,10 @@ def alone(kind: Kind) -> Scenario:
 
 
 def beside(kind: Kind) -> Scenario:
-    return Scenario(f"beside-{kind.name}", WATCH, targets=kind.beside, forbid=(HOOK_RAN, STAYS), steps=[
+    return Scenario(f"beside-{kind.name}", WATCH, targets=kind.beside, forbid=(HOOK_RAN, STAYS),
+                    allow=(hung(kind.hung),) if kind.hung else (), steps=[
         wait("^watch ready$"), *event(1, 1), *home(1, kind.beside),
-        start(CRASH, activity(kind.activity)), on(2, kind.end), logged(CHECKJNI, *kind.lines),
+        start(CRASH, activity(kind.activity)), *kind.ends(2), logged(CHECKJNI, *kind.lines),
         *comes_back(1), *finishes(kind.end.status)])
 
 
@@ -214,9 +232,9 @@ def callback_beside(c: Callback) -> Scenario:
 def in_a_row() -> Scenario:
     steps = [wait("^watch ready$"), *event(1, 1), *home(1), size_after("the watch app's start")]
     for n, kind in enumerate(KINDS, 1):
-        steps += [start(renamed(CRASH, n), activity(kind.activity)), on(n + 1, kind.end), size_after(kind.name)]
+        steps += [start(renamed(CRASH, n), activity(kind.activity)), *kind.ends(n + 1), size_after(kind.name)]
     last = len(KINDS) + 2
-    return Scenario("twenty", WATCH, targets=BOTH, forbid=(HOOK_RAN, STAYS), timeout=300, steps=[
+    return Scenario("twenty", WATCH, targets=BOTH, forbid=(HOOK_RAN, STAYS), allow=(hung("(input|start)"),), timeout=300, steps=[
         *steps,
         start(BROKEN, "none/None"),
         on(last, fails("A10", r"java\.io\.IOException: base\.apk is no valid APK \(-101\)",

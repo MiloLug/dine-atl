@@ -25,6 +25,14 @@ JNIEXPORT void JNICALL Java_android_atl_ATLLoadedApp_nativeEnd
 
 /*
  * Class:     android_atl_ATLLoadedApp
+ * Method:    nativeInputAnswered
+ * Signature: ()V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLLoadedApp_nativeInputAnswered
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLLoadedApp
  * Method:    nativeHasEnded
  * Signature: (J)Z
  */

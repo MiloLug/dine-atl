@@ -12,6 +12,7 @@
 
 #include "app_end.h"
 #include "nav.h"
+#include "watchdog.h"
 
 struct device_delivery;
 struct loop_main;
@@ -62,6 +63,9 @@ struct atl_app {
 	pthread_mutex_t end_lock; // held for a few statements, and nothing is taken under it
 	pthread_cond_t end_changed;
 	struct atl_failure failure; // why it failed: the code, and its own copies of the texts
+	char *threads;     // of a hang, what is known until the report takes it
+	bool threads_over; // nothing comes to it any more
+	jobject threads_record; // global, NULL: no thread gets them; app's end deletes it after that thread
 	bool texts_here, texts_closed; // failure is complete; the report didn't wait for it
 	bool report_written;
 	char *report;   // its path, NULL without one
@@ -79,6 +83,8 @@ struct atl_app {
 	bool wants_ender;                        // no thread could be had for its end
 	int64_t unthreaded_ms, look_ms;          // since when; when "atl-ends" looks at it again
 	int look_step_ms;
+
+	struct atl_watch watch;
 #ifdef ATL_TEST_HOOKS
 	bool fail_stopped, fail_go_on; // test_fail.c's
 #endif

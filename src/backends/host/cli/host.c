@@ -99,6 +99,12 @@ void host_app_ended(struct atl_app *app, const struct atl_failure *failure, cons
 	pthread_mutex_unlock(&lock);
 }
 
+// watchdog.c prints them
+void host_app_hung(struct atl_app *app, bool start) {}
+void host_app_answered(struct atl_app *app) {}
+void host_vm_stuck(struct atl_app *app) {}
+void host_vm_answered(struct atl_app *app) {}
+
 bool host_task_to_back(struct atl_app *app)
 {
 	return true;

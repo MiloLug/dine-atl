@@ -2,6 +2,7 @@
 package android.atl;
 
 import android.app.NativeActivity;
+import dalvik.system.VMStack;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.Collections;
@@ -106,6 +107,40 @@ final class ATLFailures {
 		} finally {
 			takeReserve();
 		}
+	}
+
+	/** The app's threads with their stacks, its main thread first; runs no code of the app. Null without the memory. */
+	static String threads(ATLLoadedApp app) {
+		try {
+			Thread[] threads = new Thread[64];
+			int n;
+			while ((n = app.group.enumerate(threads)) == threads.length)
+				threads = new Thread[threads.length * 2];
+			StringBuilder text = new StringBuilder();
+			Thread main = app.getMainThread();
+			if (main != null)
+				addThread(text, main);
+			for (int i = 0; i < n; i++)
+				if (threads[i] != main)
+					addThread(text, threads[i]);
+			return text.toString();
+		} catch (OutOfMemoryError e) {
+			return null;
+		}
+	}
+
+	private static void addThread(StringBuilder text, Thread thread) {
+		text.append(thread.getName());
+		try { // an app's Thread may have a getState of its own
+			if (thread.getClass().getMethod("getState").getDeclaringClass() == Thread.class)
+				text.append(" (").append(thread.getState()).append(')');
+		} catch (NoSuchMethodException e) {
+			throw new AssertionError(e);
+		}
+		text.append('\n');
+		StackTraceElement[] trace = VMStack.getThreadStackTrace(thread);
+		for (int i = 0; trace != null && i < trace.length; i++)
+			text.append("\tat ").append(trace[i]).append('\n');
 	}
 
 	private static String[] describeWithoutCauses(Throwable exception, String reason) {

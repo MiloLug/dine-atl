@@ -20,6 +20,7 @@
 #include "app_end.h"
 #include "startup.h"
 #include "test_ends.h"
+#include "watchdog.h"
 
 struct atl_window_config atl_screen;
 
@@ -178,7 +179,7 @@ int atl_vm_init(JNIEnv *env, const struct atl_window_config *window)
 #if ATL_ONE_PROCESS
 	jcrt_find_classes(env); // a lookup of a stopping thread would fail
 #endif
-	if (atl_ends_init(env) < 0)
+	if (atl_ends_init(env) < 0 || atl_watch_vm_init() < 0)
 		return -1;
 	for (size_t i = 0; ATL_ONE_PROCESS && i < sizeof(initialized_early) / sizeof(*initialized_early); i++) {
 		jstring name = utf8_to_jstring(env, initialized_early[i]);

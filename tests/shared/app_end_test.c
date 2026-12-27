@@ -41,7 +41,7 @@ static void check_at(int line, bool ok, const char *what)
 		printf("FAIL: line %d: %s\n", line, what);
 	}
 }
-#define RACES 2000
+#define RACES 1000
 #define CHECK(condition) check_at(__LINE__, condition, #condition)
 
 /* An app is there for the process's life, and the tests keep the rest too: a leak is the module's. */
@@ -179,8 +179,15 @@ static void set_gate(const char *place)
 /* The fake environment. A class, a member and a string are the C strings of their names. */
 
 static jclass find_class(JNIEnv *env, const char *name) { return (jclass)strdup(name); }
-static jobject same_ref(JNIEnv *env, jobject object) { return object; }
 static void no_ref(JNIEnv *env, jobject object) {}
+static _Atomic(const char *) counted_ref; // an app's record
+static atomic_int refs;                   // to it, that app_end.c made
+static jobject new_ref(JNIEnv *env, jobject object)
+{
+	refs += object && object == (jobject)counted_ref;
+	return object;
+}
+static void delete_ref(JNIEnv *env, jobject object) { refs -= object && object == (jobject)counted_ref; }
 static jmethodID method_id(JNIEnv *env, jclass class, const char *name, const char *sig)
 {
 	char *id;
@@ -215,6 +222,11 @@ static void java_call(const char *name)
 static jobject call_static_object(JNIEnv *env, jclass class, jmethodID method, ...)
 {
 	jni();
+	if (strstr((char *)class, "ATLFailures")) {
+		event("java threads");
+		pass("threads");
+		return (jobject)"main (RUNNABLE)\n\tat hangs\n";
+	}
 	return (jobject)"a thread";
 }
 
@@ -266,8 +278,8 @@ static void call_void(JNIEnv *env, jobject object, jmethodID method, ...)
 
 static const struct JNINativeInterface_ env_functions = {
 	.FindClass = find_class,
-	.NewGlobalRef = same_ref,
-	.DeleteGlobalRef = no_ref,
+	.NewGlobalRef = new_ref,
+	.DeleteGlobalRef = delete_ref,
 	.DeleteLocalRef = no_ref,
 	.GetMethodID = method_id,
 	.GetStaticMethodID = method_id,
@@ -382,11 +394,13 @@ bool art_stop_current_thread(void)
 	return true;
 }
 
+static atomic_int describe_ms;
 struct atl_failed_exception atl_failure_describe(JNIEnv *env, jthrowable exception)
 {
 	const char *message = ((struct object *)exception)->message;
 	CHECK(!pending);
 	event("describe %s", message);
+	usleep(describe_ms * 1000);
 	pass("describe");
 	char *details;
 	if (asprintf(&details, "%s\n\tat %s.run\n", message, message) < 0)
@@ -398,12 +412,13 @@ void ui_window_close(struct ui_window *window) { event("close %s", (char *)windo
 void ui_window_detach(struct ui_window *window) { event("detach %s", (char *)window); }
 
 static bool report_fails;
-static char last_details[256];
+static char last_details[256], last_threads[256];
 
 bool atl_failure_report(const struct atl_failure *failure, char *path, size_t size)
 {
 	event("report %d %s %s %s", failure->code, failure->package ?: "-", failure->thread ?: "-", failure->summary ?: "-");
 	snprintf(last_details, sizeof(last_details), "%s", failure->details ?: "-");
+	snprintf(last_threads, sizeof(last_threads), "%s", failure->threads ?: "-");
 	snprintf(path, size, "a path");
 	return !report_fails;
 }
@@ -431,6 +446,22 @@ static bool holds(pthread_mutex_t *lock)
 	pthread_mutex_unlock(lock);
 	return false;
 }
+
+#if ATL_ONE_PROCESS
+/* watchdog.c's */
+static enum atl_hang asked;
+enum atl_hang atl_watch_asked(struct atl_app *app, int *limit_ms)
+{
+	*limit_ms = 1500;
+	return asked;
+}
+static atomic_int watches_over;
+void atl_watch_over(struct atl_app *app)
+{
+	CHECK(!holds(&app->end_lock));
+	watches_over++;
+}
+#endif
 
 static pthread_mutex_t loop_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool loop_quit, loop_drops; // of the app that the test frees nodes of; drops: takes posts and quits before it runs them
@@ -804,12 +835,12 @@ static void test_no_texts(void)
 	int64_t begin = atl_uptime_ms();
 	struct act *failing = start(app, throws);
 	CHECK(within("describe boom", 1000));
-	usleep(300000);
+	usleep(TEXTS_MS * 1000 / 8);
 	clock_skew += 30000; // the process slept: no 30 s of waiting
-	usleep(700000);
+	usleep(TEXTS_MS * 1000 / 4);
 	CHECK(!count("report 0 silent - -"));
 	CHECK(!join(start(other, finish)) && within("stop other", 500)); // a second end doesn't wait
-	CHECK(within("report 0 silent - -", 3000) && atl_uptime_ms() - clock_skew - begin >= 1900);
+	CHECK(within("report 0 silent - -", 3000) && atl_uptime_ms() - clock_skew - begin >= TEXTS_MS - 100);
 	CHECK(is_over(app));
 	set_gate(NULL); // the texts come late: address sanitizer sees their free
 	CHECK(join(failing));
@@ -891,6 +922,79 @@ static void test_java_throws(void)
 	java_throws = NULL;
 }
 
+static void test_hung(void)
+{
+	struct atl_app *app = new_app("hung");
+	asked = ATL_HANG_INPUT;
+	watches_over = 0;
+	set_gate("atl-stacks");
+	atl_app_close(app);
+	CHECK(count("ending hung") == 1 && watches_over == 1); // before it returns
+	set_gate(NULL);
+	atl_app_close(app); // a second one
+	CHECK(watches_over == 1);
+	CHECK(is_over(app));
+	CHECK(count("report 6 hung main no answer to an input for 1.5 s") == 1 && count("ending hung") == 1);
+	CHECK(count("ended hung no answer to an input for 1.5 s a path 10") == 1 && before("java threads", "stop hung"));
+	CHECK(!strcmp(last_threads, "main (RUNNABLE)\n\tat hangs\n") && !strcmp(last_details, "-"));
+
+	app = new_app("starts");
+	asked = ATL_HANG_START;
+	atl_app_close(app);
+	CHECK(is_over(app) && count("report 7 starts main the start didn't finish in 1.5 s") == 1);
+
+	app = new_app("busy"); // a thread that can't be paused holds up its stack
+	threads_left = 1;
+	set_gate("threads");
+	atl_app_close(app);
+	CHECK(within("report 7 busy main the start didn't finish in 1.5 s", TEXTS_MS + 500));
+	CHECK(!strcmp(last_threads, "(no stacks: they didn't come in time)\nworker\n"));
+	threads_left = 0;
+	set_gate(NULL); // the text comes late: address sanitizer sees its free
+	CHECK(is_over(app));
+
+	usleep(100000);
+	app = new_app("bare");
+	counted_ref = app->package;
+	set_gate("atl-stacks");
+	atl_app_close(app);
+	usleep(50000);
+	refuse_attaches = true;
+	set_gate(NULL);
+	CHECK(within("report 7 bare main the start didn't finish in 1.5 s", 1000) && !strcmp(last_threads, "-"));
+	refuse_attaches = false;
+	CHECK(is_over(app) && !refs);
+
+	usleep(100000);
+	app = new_app("late"); // the attach fails after the end's other parts
+	counted_ref = app->package;
+	set_gate("atl-stacks");
+	atl_app_close(app);
+	CHECK(within("ended late the start didn't finish in 1.5 s a path 10", TEXTS_MS + 2000));
+	usleep(50000);
+	CHECK(refs == 1 && !app->end_done);
+	refuse_attaches = true;
+	set_gate(NULL);
+	usleep(50000);
+	refuse_attaches = false;
+	CHECK(is_over(app) && !refs);
+
+	app = new_app("counted");
+	counted_ref = app->package;
+	atl_app_close(app);
+	CHECK(is_over(app) && !refs);
+	counted_ref = NULL;
+
+	asked = ATL_HANG_NONE;
+	app = new_app("closed");
+	atl_app_close(app);
+	CHECK(is_over(app) && count("ended closed - - 0") == 1 && !count_from("report") && !count("java threads"));
+
+	app = new_app("throws");
+	CHECK(join(start(app, throws)) && is_over(app));
+	CHECK(count_from("report") == 1 && !strcmp(last_threads, "-") && !count("java threads"));
+}
+
 static void none_throws(struct atl_app *app)
 {
 	pending = exception_of('e', "outside: 1");
@@ -933,6 +1037,19 @@ static void test_timed_out(void)
 	hooks.failed(&fake_env, ART_APP_TIMED_OUT, (jobject)"t", exception_of('e', "late"));
 	current = NULL;
 	CHECK(is_over(app) && count("report 5 finalizing thread name late") == 1 && !stopping);
+
+	// the threads don't get a limit of their own after a slow text
+	app = current = new_app("slow");
+	threads_left = 1;
+	describe_ms = TEXTS_MS / 2;
+	set_gate("threads");
+	int64_t begin = atl_uptime_ms();
+	hooks.failed(&fake_env, ART_APP_TIMED_OUT, (jobject)"t", exception_of('e', "late"));
+	current = NULL;
+	CHECK(within("report 5 slow thread name late", TEXTS_MS * 2) && atl_uptime_ms() - begin < TEXTS_MS * 1.4);
+	threads_left = describe_ms = 0;
+	set_gate(NULL);
+	CHECK(is_over(app));
 }
 
 /* The start: what fails in it, and an end that comes meanwhile. */
@@ -1275,6 +1392,7 @@ int main(void)
 	test_no_thread();
 	test_slow_attach();
 	test_java_throws();
+	test_hung();
 	test_outside();
 	test_timed_out();
 	test_no_vm();

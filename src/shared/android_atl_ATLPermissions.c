@@ -12,6 +12,7 @@
 #include "device_hooks.h"
 #include "permissions_reset.h"
 #include "upcall.h"
+#include "watchdog.h"
 
 _Static_assert(DEVICE_ACCESS_LOCATION == android_atl_ATLPermissions_KIND_LOCATION && DEVICE_ACCESS_MOTION == android_atl_ATLPermissions_KIND_MOTION &&
                    DEVICE_ACCESS_MICROPHONE == android_atl_ATLPermissions_KIND_MICROPHONE && DEVICE_ACCESS_KINDS == android_atl_ATLPermissions_KINDS,
@@ -43,7 +44,7 @@ static void deliver(void *data)
 static void done(void *owner)
 {
 	struct access_wait *wait = owner;
-	if (!loop_main_post(atl_app_loop(wait->app), deliver, wait))
+	if (!atl_input_post(wait->app, deliver, wait))
 		free(wait);
 }
 

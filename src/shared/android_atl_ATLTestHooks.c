@@ -3,6 +3,7 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 #include "src/api-impl-jni/defines.h"
 #include "src/api-impl-jni/generated_headers/android_atl_ATLTestHooks.h"
@@ -430,6 +431,11 @@ JNIEXPORT jboolean JNICALL Java_android_atl_ATLTestHooks_appHasEnded(JNIEnv *env
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_hangCleanUp(JNIEnv *env, jclass class)
 {
 	atl_test_hang_clean_up(atl_app_current());
+}
+
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_holdVm(JNIEnv *env, jclass class, jint ms)
+{
+	usleep(ms * 1000);
 }
 
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_block(JNIEnv *env, jclass class)

@@ -118,6 +118,8 @@ SCENARIOS = [
 | `touch(action, pointer, x, y)`, `key(action, code, meta, unicode)`, `text(op, *args)` | sends the input line; `text commit\|compose` escape a newline and a backslash |
 | `activate(label)`, `insert(hint, text, key)`, `gdkkey(action, keyval, keycode, state)`, `state(label)`, `settle(ms)` | gtk: the agent's verbs (a view's tap, an EditText's focus or a dialog button's activation; text into the field with that hint, `key` pressed after it; a GDK key event; the element's `sensitive` and `focused`; the wait for the last action) |
 | `fail(n, kind)`, `fail("settle")`, `fail("end")` | headless-one: the n-th call from here on fails; waits until the app's main thread is quiet; that, and then the window closes |
+| `close()`, `go_on_waiting()` | headless-one, ios: the user's Close, or the Wait of an app that hangs |
+| `freeze(seconds)` | headless-one: the whole process stands still for that long, by a signal |
 | `on(n, step)` | headless-one, ios: the command, poll, dump or `ends` for app n |
 | `start(apk, activity, title)` | headless-one (which needs the activity), ios (while no other app is in front): the next app |
 | `away(seconds)`, `declined(label)`, `drag(start, end, ms)`, `press(key)`, `appearance(style)`, `gone(label)` | ios: iOS's Settings in front of Dine for that long, then Dine again; an activation the element must decline; a finger's drag; a keyboard key (`uidrive.client.KEYS`); `light`, `dark` or `system`; polls `ls` until the label is off the screen |
@@ -143,7 +145,7 @@ SCENARIOS = [
   line of the classes, so a checked line after the last expected one fails. ATL must still be
   running then; the runner kills it and fails the row on a fault anywhere in its output (a Java
   stack line, `UnsatisfiedLinkError`, `JNI DETECTED ERROR`, `Runtime aborting`, the uncaught
-  handler, a `dump: busy` line: the dump waited 1 s, for a due Java message on headless, for the main
+  handler, an `atl: hung:` line, a `dump: busy` line: the dump waited 1 s, for a due Java message on headless, for the main
   loop's ready work on gtk; an `atl: fail: busy` line: the main thread wasn't quiet within 5 s).
 - Each `fails` step lets one failure through: its report, the one stack trace it names, up to the report, and for
   A04 one `JNI DETECTED ERROR` line. Another app's, a second one, or one that is missing fails the row. On ios each

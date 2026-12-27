@@ -9,6 +9,7 @@
 #include "picked_files.h"
 #include "shell_hooks.h"
 #include "upcall.h"
+#include "watchdog.h"
 
 struct grant {
 	uint64_t id;
@@ -188,7 +189,7 @@ void atl_upcall_shell_picked(uint64_t request, const struct shell_picked *files,
 		if (!answer->files[i].path)
 			abort();
 	}
-	if (!loop_main_post(atl_app_loop(asked.app), deliver, answer))
+	if (!atl_input_post(asked.app, deliver, answer))
 		answer_free(answer, true);
 }
 

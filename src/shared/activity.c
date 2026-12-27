@@ -190,6 +190,8 @@ static void settle(JNIEnv *env, struct atl_app *app, jobject arrived, bool forwa
 		atl_window_state_reset(app);
 	windows_update(env, app);
 	update_back(env, app);
+	if (ATL_ONE_PROCESS && app->front_activity && !app->starts_posted && jc_get_Activity_lifecycle(env, app->front_activity) == RESUMED)
+		atl_watch_started(app);
 }
 
 // joined: its views are in the window
@@ -417,7 +419,7 @@ static void back(void *data)
 
 bool atl_nav_back(struct atl_app *app)
 {
-	return app->running && loop_main_post(app->loop, back, app);
+	return app->running && atl_input_post(app, back, app);
 }
 
 static void move_task(struct atl_app *app, bool front, bool by_host)
@@ -429,6 +431,8 @@ static void move_task(struct atl_app *app, bool front, bool by_host)
 	if (!front && app->front_activity)
 		step_down(env, app, app->front_activity);
 	app->task_front = front;
+	if (front || !by_host)
+		atl_watch_left(app, !front);
 	settle(env, app, NULL, true);
 	if (!front)
 		atl_toast_hide(app);
@@ -454,13 +458,16 @@ static void app_to_back(void *data)
 // the wish before the start and running's change are under one lock: a call is a wish or a post, never both
 static void want_task(struct atl_app *app, bool front)
 {
+	atl_watch_shown(app, front);
 	pthread_mutex_lock(&app->insets_lock);
 	bool running = app->running;
 	if (!running)
 		app->front_wanted = front;
 	pthread_mutex_unlock(&app->insets_lock);
-	if (running)
-		loop_main_post(app->loop, front ? host_to_front : host_to_back, app);
+	if (running && front) // counted: an app that hung in the back is found
+		atl_input_post(app, host_to_front, app);
+	else if (running)
+		loop_main_post(app->loop, host_to_back, app);
 }
 
 void atl_nav_home(struct atl_app *app)

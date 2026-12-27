@@ -5,6 +5,7 @@
 
 #include "src/shared/input.h"
 #include "src/shared/upcall.h"
+#include "src/shared/watchdog.h"
 #include "src/shared/windows.h"
 #include "src/slots/loop.h"
 
@@ -322,6 +323,6 @@ void headless_text(struct ui_window *window, const struct headless_text *line)
 	struct posted_text *posted = malloc(sizeof(*posted) + size);
 	*posted = (struct posted_text){window, *line};
 	posted->line.text = memcpy((char *)(posted + 1), line->text, size);
-	if (!loop_main_post(atl_app_loop(window->app), on_text, posted))
+	if (!atl_input_post(window->app, on_text, posted))
 		free(posted);
 }

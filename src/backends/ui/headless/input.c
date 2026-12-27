@@ -6,6 +6,7 @@
 
 #include "src/shared/input.h"
 #include "src/shared/upcall.h"
+#include "src/shared/watchdog.h"
 #include "src/shared/windows.h"
 #include "src/slots/loop.h"
 
@@ -198,7 +199,7 @@ void headless_touch(struct ui_window *window, enum headless_touch what, int id, 
 {
 	struct posted_touch *posted = malloc(sizeof(*posted));
 	*posted = (struct posted_touch){window, what, id, x, y};
-	if (!loop_main_post(atl_app_loop(window->app), on_touch, posted))
+	if (!atl_input_post(window->app, on_touch, posted))
 		free(posted);
 }
 
@@ -274,7 +275,7 @@ void headless_tap(struct ui_window *window, const char *label)
 {
 	struct posted_tap *posted = malloc(sizeof(*posted));
 	*posted = (struct posted_tap){window, strdup(label)};
-	if (!loop_main_post(atl_app_loop(window->app), on_tap, posted)) {
+	if (!atl_input_post(window->app, on_tap, posted)) {
 		free(posted->label);
 		free(posted);
 	}
@@ -301,7 +302,7 @@ void headless_key(struct ui_window *window, enum headless_key what, int code, in
 {
 	struct posted_key *posted = malloc(sizeof(*posted));
 	*posted = (struct posted_key){window, {.action = what == HEADLESS_KEY_DOWN ? ATL_KEY_DOWN : ATL_KEY_UP, .canceled = what == HEADLESS_KEY_CANCEL, .code = code, .meta = meta, .unicode = unicode}};
-	if (!loop_main_post(atl_app_loop(window->app), on_key, posted))
+	if (!atl_input_post(window->app, on_key, posted))
 		free(posted);
 }
 

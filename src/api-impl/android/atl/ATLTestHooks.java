@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 package android.atl;
 
+import dalvik.annotation.optimization.FastNative;
 import android.graphics.Bitmap;
 
 /**
@@ -120,6 +121,9 @@ public final class ATLTestHooks {
 	public static native void hangCleanUp();
 	/* Waits in native code until any app calls unblock. */
 	public static native void block();
+	/** Keeps the calling thread runnable for ms: no thread gets past a collection or a pause of all until then. */
+	@FastNative
+	public static native void holdVm(int ms);
 	public static native void unblock();
 
 	/** One for all apps, with code of an app's under its locks. */

@@ -25,7 +25,7 @@ import java.util.TreeSet;
  * logs that a heap that got full has room again, "shared" asks for a key that an ending app may hold,
  * "turns" takes all turns of ATLTestHooks once they are free; "give" gives the network's back before,
  * "garbage" logs what is left of the apps that ended; "clip" keeps what it reads from the clipboard; "go"
- * lets the crash APK's BackActivity crash. */
+ * lets the crash APK's BackActivity crash, "release" lets the hang APK's main thread go on. */
 public class MainActivity extends Activity {
 	private int changes, events;
 	private ClipData clip; // another app's
@@ -123,6 +123,7 @@ public class MainActivity extends Activity {
 		}).start());
 		add(list, "clip", this::readClip);
 		add(list, "go", () -> ATLTestHooks.shared.put("crash", "go"));
+		add(list, "release", () -> ATLTestHooks.shared.put("hang", "release"));
 		add(list, "give", ATLTestHooks::releaseNetwork);
 		add(list, "turns", () -> new Thread(() -> {
 			try {

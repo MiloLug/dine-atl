@@ -10,6 +10,7 @@
 #include "src/shared/alert.h"
 #include "src/shared/input.h"
 #include "src/shared/upcall.h"
+#include "src/shared/watchdog.h"
 #include "src/shared/windows.h"
 #include "src/slots/gfx.h"
 #include "src/slots/loop.h"
@@ -674,7 +675,7 @@ FORWARD_TOUCHES
 {
 	if (!_enabled || !_record)
 		return NO;
-	loop_main_post(view_loop(_record), click_post, _record);
+	atl_input_post(view_app(_record), click_post, _record);
 	return YES;
 }
 @end
@@ -756,7 +757,7 @@ FORWARD_TOUCHES
 	bool post = !_report->posted;
 	_report->posted = true;
 	pthread_mutex_unlock(&report_lock);
-	if (post && !loop_main_post(view_loop(_report->view), deliver_report, _report)) {
+	if (post && !atl_input_post(view_app(_report->view), deliver_report, _report)) {
 		pthread_mutex_lock(&report_lock);
 		_report->posted = false;
 		pthread_mutex_unlock(&report_lock);
@@ -1877,7 +1878,7 @@ static void deliver_edit(void *data)
 static void edit_post(void (*fn)(void *), struct ui_view *view)
 {
 	if (view)
-		loop_main_post(view_loop(view), fn, view);
+		atl_input_post(view_app(view), fn, view);
 }
 
 static void action_post(void *data)
@@ -1975,7 +1976,7 @@ static void editor_changed(UIView<UITextInput> *editor, ATLEditState *state)
 	state.prev = text;
 	state.prevStart = selection.location;
 	state.prevEnd = NSMaxRange(selection);
-	if (post && !loop_main_post(view_loop(box->view), deliver_edit, box)) {
+	if (post && !atl_input_post(view_app(box->view), deliver_edit, box)) {
 		pthread_mutex_lock(&edit_lock);
 		box->posted = false;
 		pthread_mutex_unlock(&edit_lock);

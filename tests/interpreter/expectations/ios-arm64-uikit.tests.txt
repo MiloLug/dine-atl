@@ -12,6 +12,7 @@ crash:beside-dialog
 crash:beside-draw
 crash:beside-finalizer
 crash:beside-handler
+crash:beside-hang
 crash:beside-hook
 crash:beside-jni-error
 crash:beside-key
@@ -26,6 +27,7 @@ crash:beside-post
 crash:beside-references
 crash:beside-resume
 crash:beside-start
+crash:beside-start-hang
 crash:beside-text
 crash:beside-thread
 crash:beside-throwing-handler
@@ -65,6 +67,20 @@ fail:device-ios
 failures:report
 frames:move
 frames:passes-ios
+hang:click
+hang:click-report
+hang:start
+hang:vm-collection
+hang:way-action
+hang:way-activate
+hang:way-back
+hang:way-dialog
+hang:way-front
+hang:way-key
+hang:way-menu
+hang:way-scroll
+hang:way-text
+hang:way-touch
 initializers:early
 installer:app-context
 keyboard:dialogbottom-ios

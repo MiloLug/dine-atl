@@ -53,3 +53,4 @@ ui-crash-window
 ui-records
 ui-redraw
 ui-title-bar
+watchdog

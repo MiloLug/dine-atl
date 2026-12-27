@@ -8,6 +8,7 @@
 #include "src/shared/alert.h"
 #include "src/shared/test_hooks.h"
 #include "src/shared/upcall.h"
+#include "src/shared/watchdog.h"
 #include "src/slots/loop.h"
 #include "src/slots/ui.h"
 
@@ -199,7 +200,7 @@ void headless_answer(struct atl_app *app, const char *label)
 {
 	struct posted_answer *posted = malloc(sizeof(*posted));
 	*posted = (struct posted_answer){app, strdup(label)};
-	if (!loop_main_post(atl_app_loop(app), answer_post, posted)) {
+	if (!atl_input_post(app, answer_post, posted)) {
 		free(posted->label);
 		free(posted);
 	}

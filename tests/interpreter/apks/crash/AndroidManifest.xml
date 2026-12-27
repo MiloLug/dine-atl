@@ -29,6 +29,8 @@
 		<activity android:name=".OwnExitActivity"/>
 		<activity android:name=".PoolActivity"/>
 		<activity android:name=".FinalizerActivity"/>
+		<activity android:name=".HangActivity"/>
+		<activity android:name=".StartHangActivity"/>
 		<activity android:name=".BackActivity"/>
 		<activity android:name=".CallbacksActivity"/>
 		<activity android:name=".AttachActivity"/>

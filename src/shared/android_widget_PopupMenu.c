@@ -63,7 +63,7 @@ void atl_menu_answer(struct atl_menu *menu, int index)
 {
 	struct posted_answer *answer = malloc(sizeof(*answer));
 	*answer = (struct posted_answer){menu, index};
-	if (!loop_main_post(atl_app_loop(menu->app), answer_posted, answer))
+	if (!atl_input_post(menu->app, answer_posted, answer))
 		free(answer); // the app ended
 }
 

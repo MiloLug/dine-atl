@@ -274,9 +274,11 @@ shared_sources = files(
   'src/shared/speech_service.c',
   'src/shared/startup.c',
   'src/shared/text.c',
+  'src/shared/thread_names.c',
   'src/shared/upcall.c',
   'src/shared/utf8.c',
   'src/shared/vibrator_service.c',
+  'src/shared/watchdog.c',
   'src/shared/windows.c',
 )
 if test_hooks
@@ -719,8 +721,9 @@ if not apple
     'test': 'tests/shared/app_end_test.c',
     'with': ['src/shared/app_end.c', 'src/shared/android_atl_ATLAudioFocus.c', jni_calls_c, 'src/jni_calls/jni_calls_rt.c'],
     # shorter waits than a phone needs
-    'args': [no_hooks, '-fsanitize=address', '-DGONE_MS=700', '-DHOOKS_MS=500', '-DCLEAN_UP_MS=300', '-DLOOK_MS=100'],
+    'args': [no_hooks, '-fsanitize=address', '-DTEXTS_MS=800', '-DGONE_MS=700', '-DHOOKS_MS=500', '-DCLEAN_UP_MS=300', '-DLOOK_MS=100'],
     'link_args': ['-fsanitize=address', '-Wl,--wrap=_exit'],
+    'timeout': 90, # it waits out each of those, which takes most of its 20 s
     'deps': [art_headers, jni, jni_generated, threads],
   }
   queue_test = {
@@ -733,6 +736,14 @@ if not apple
     'queue-one': queue_test + {'args': ['-UATL_ONE_PROCESS', '-DATL_ONE_PROCESS=1']},
     'app-end': app_end_test + {'args': app_end_test['args'] + ['-UATL_ONE_PROCESS', '-DATL_ONE_PROCESS=0']},
     'app-end-one': app_end_test + {'args': app_end_test['args'] + ['-UATL_ONE_PROCESS', '-DATL_ONE_PROCESS=1']},
+    'watchdog': {
+      'test': 'tests/shared/watchdog_test.c',
+      'with': ['src/shared/watchdog.c', 'src/shared/thread_names.c', 'src/shared/android_atl_ATLClipboard.c', jni_calls_c, 'src/jni_calls/jni_calls_rt.c'],
+      'args': [hooks, '-UATL_ONE_PROCESS', '-DATL_ONE_PROCESS=1'],
+      'link_args': ['-Wl,--wrap=pthread_mutex_lock,--wrap=pthread_mutex_unlock,--wrap=pthread_cond_wait',
+                    '-Wl,--wrap=pthread_cond_signal,--wrap=pthread_create'],
+      'deps': [art_headers, jni, jni_generated, threads],
+    },
     'device-access': {
       'test': 'tests/device/access_test.c',
       'with': ['src/shared/access_service.c'],
@@ -897,7 +908,7 @@ if not apple
     'shell-picked-files': {
       'test': 'tests/shell/picked_files_test.c',
       'with': ['src/shared/picked_files.c'],
-      'args': [no_hooks],
+      'args': [no_hooks, '-UATL_ONE_PROCESS', '-DATL_ONE_PROCESS=0'],
       'deps': [threads],
     },
     'system-hooks': {

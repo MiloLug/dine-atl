@@ -65,6 +65,7 @@ import java.util.function.Function;
  */
 public final class ATLLoadedApp {
 	private static final String TAG = "ATLLoadedApp";
+	private static final Runnable INPUT_ANSWERED = ATLLoadedApp::nativeInputAnswered;
 
 	public final PackageParser.Package pkg;
 	public final int effective_sdk_compat;
@@ -81,6 +82,7 @@ public final class ATLLoadedApp {
 	final HashMap<Integer, ATLPermissions.Request> permission_requests = new HashMap<>();
 	ATLPermissions.Request permission_review;
 	public volatile Looper main_looper;
+	private Handler input_handler; // the main thread's
 	public volatile boolean started;
 	public boolean instrumented;
 	/** Read without a lock by ConnectivityManager. */
@@ -274,6 +276,7 @@ public final class ATLLoadedApp {
 	}
 
 	private static native void nativeEnd(long app);
+	private static native void nativeInputAnswered();
 	private static native boolean nativeHasEnded(long app);
 
 	public SensorManager sensorManager() {
@@ -380,6 +383,19 @@ public final class ATLLoadedApp {
 			app = native_app;
 		}
 		nativeEnd(app);
+	}
+
+	/** An input's function has run on the main thread: the input is answered behind the messages it sent. */
+	private void atlInputRan() {
+		if (input_handler == null)
+			input_handler = new Handler(main_looper);
+		input_handler.post(INPUT_ANSWERED);
+	}
+
+	/** Null until its main thread runs Java. */
+	Thread getMainThread() {
+		Looper looper = main_looper;
+		return looper == null ? null : looper.getThread();
 	}
 
 	/** Ends the pools of the run, once its threads are being stopped. */
