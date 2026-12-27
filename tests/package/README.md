@@ -23,7 +23,9 @@ check runs in a prefix of its own (`DINE_PREFIX`).
   phase on a row the harness made stale.
 - Rows `scenario:*`: the `driver` app installs the way apps do (sessions, intents, a content URI from
   its own provider), one process per scenario, its dialogs answered in order by `ATL_DIALOG_ANSWERS`;
-  after each, every stored APK must exist and staging and the trash must be empty.
+  after each, every stored APK must exist and staging and the trash must be empty. `session_forged_*`: the driver
+  forges a signature block and changes its own providers so that it would hold, or changes a signed package and brings a charset with the alias `UTF-8`;
+  ATL must see an unsigned package.
 - On the phone, the dev build's atl screen has an `installer` tile: `driver` installs `ext` through a
   session and confirms from its Application context, the dialog answered by hand or `dbg ui activate`.
 - `expectations/linux-x86_64-headless.json`: rows expected to fail; `.tests.txt` beside it: the rows a

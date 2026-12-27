@@ -193,6 +193,10 @@ failures:full-heap
 failures:report
 frames:main
 initializers:early
+installer:forged-alias
+installer:forged-charset
+installer:forged-providers
+installer:forged-verification
 keyboard:dialogbottom
 keyboard:dialogmodes
 keyboard:dialogover

@@ -9,6 +9,8 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.IntentSender;
 import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -49,6 +51,12 @@ public class Main extends Activity {
 				case "session-named":
 					session(fixture(argument), "my:app.apk");
 					break;
+				case "session-forged": {
+					int comma = argument.indexOf(',');
+					File signed = fixture(argument.substring(comma + 1));
+					session(Forged.apk(argument.substring(0, comma), signed, new File(getCacheDir(), "forged.apk")), "base.apk");
+					break;
+				}
 				case "intent-install":
 					install(Uri.fromFile(fixture(argument)));
 					break;
@@ -92,6 +100,15 @@ public class Main extends Activity {
 		log("installer " + getPackageManager().getInstallerPackageName(name));
 	}
 
+	private void logSigner(String name) {
+		try {
+			Signature[] signers = getPackageManager().getPackageInfo(name, PackageManager.GET_SIGNATURES).signatures;
+			log("signers " + (signers == null ? 0 : signers.length));
+		} catch (PackageManager.NameNotFoundException e) {
+			log("failed " + e);
+		}
+	}
+
 	private void listenForPackages() {
 		IntentFilter scoped = new IntentFilter();
 		scoped.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -122,6 +139,8 @@ public class Main extends Activity {
 				log("status " + status + " " + intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME));
 				if (status == PackageInstaller.STATUS_SUCCESS && !kind.equals("status-uninstall"))
 					logInstaller(intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME));
+				if (status == PackageInstaller.STATUS_SUCCESS && kind.equals("session-forged"))
+					logSigner(intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME));
 				if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
 					Intent confirm = (Intent)intent.getParcelableExtra(Intent.EXTRA_INTENT);
 					Context starter = kind.equals("session-app-context") ? getApplicationContext() : Main.this;

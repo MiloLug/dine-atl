@@ -105,6 +105,10 @@ scenario:self_uninstall
 scenario:self_update
 scenario:session_cancel
 scenario:session_downgrade
+scenario:session_forged_alias
+scenario:session_forged_charset
+scenario:session_forged_providers
+scenario:session_forged_verification
 scenario:session_install
 scenario:session_named
 scenario:session_other_signer
