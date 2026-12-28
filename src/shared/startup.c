@@ -152,7 +152,8 @@ static const char *const initialized_early[] = {
  * Uri, so two threads that begin at either end would wait for each other. */
 int atl_vm_init(JNIEnv *env, const struct atl_window_config *window)
 {
-	atl_screen = *window;
+	if (window != &atl_screen) // an embedder's, which other threads read by now
+		atl_screen = *window;
 	jc_set_Display_window_width(env, window->width);
 	jc_set_Display_window_height(env, window->height);
 	jc_set_Display_density_dpi(env, window->density_dpi);

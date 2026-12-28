@@ -25,6 +25,7 @@ enum atl_failure_code {
 	ATL_FAILURE_NO_START,          // A10: its package can't be loaded
 	ATL_FAILURE_VM_STUCK,          // D01
 	ATL_FAILURE_OUTSIDE_APPS,      // D02: an exception on a thread of no app
+	ATL_FAILURE_NO_VM,             // D03: the VM can't be made
 	ATL_FAILURE_CODES,
 };
 
@@ -35,7 +36,7 @@ const char *atl_failure_id(enum atl_failure_code code);
  * English for every other one and NULL. A07's and A08's ask whether to wait, D01's too. */
 
 /* With the app's name in it, cut to size. app: never NULL, also for an A10 whose label can't be read
- * (then the name the host shows, or the APK's file name); D01 and D02 leave it out. */
+ * (then the name the host shows, or the APK's file name); the D codes leave it out. */
 void atl_failure_title(enum atl_failure_code code, const char *language, const char *app, char *title, size_t size);
 const char *atl_failure_message(enum atl_failure_code code, const char *language);
 

@@ -2,10 +2,11 @@
 """Two apps in one VM: each gets its own commands and answers, a night change reaches both, one's end leaves
 the other, and the process ends with the first status that isn't 0."""
 
+import dataclasses
 from pathlib import Path
 
 from scenario import (Apk, Scenario, Start, absent, activate, answer, appearance, back, check, declined, dump, ends, fails,
-                      gone, home, logged, minimize, night, on, only, restore, shows, source, start, tap, wait)
+                      gone, home, in_order, logged, minimize, night, on, only, restore, shows, source, start, tap, wait)
 
 DIALOG, WIDGETS = source("dialog"), source("widgets")
 LATE = Start(DIALOG, "dev/dine/dialog/LateActivity")   # its alert's "No" keeps it open, Back ends the app
@@ -14,7 +15,7 @@ LATE_SHOWN = 'dialog: (show title=|presented )"Late test"'
 BOTH = ("headless-one", "ios")
 OWNER = Start(source("code"), "dev/dine/code/MainActivity")
 USER = Start(source("codeuser"), "dev/dine/codeuser/MainActivity")   # loads the owner's code
-SECOND = "^atl app start$"   # artbridge's, for an app after the first
+SECOND = r"^atl app start widgets\.apk$"   # artbridge's
 
 
 def once(*patterns: str):
@@ -72,9 +73,18 @@ def still_filled(app: int) -> list:
     return [only("ios", on(app, shows("show"))), on(app, tap("show")), wait('^text show "filled" ')]
 
 
+VM_READY = "^atl vm ready$"
+
+
+def same_size(ctx) -> str | None:
+    """The screen the VM was made with is the app's window."""
+    screen, window = ([(m[1], m[2]) for m in ctx.matches(rf"^nav: {what} (\d+)x(\d+)$")] for what in ("the VM's screen", "app window"))
+    return None if len(screen) == 1 and screen == window else f"the VM's screen {screen}, the app's window {window}"
+
+
 SCENARIOS = [
     # each click is one the other app has no view for, so a command that went to the wrong one waits forever. On
-    # ios the second app is in front first, and the first made the VM
+    # ios the second app is in front first
     Scenario("first-ends", (LATE, TEXT), targets=BOTH, steps=[
         only("headless-one", wait(LATE_SHOWN, "^text shown$")),
         only("ios", wait("^text shown$")),
@@ -136,6 +146,18 @@ SCENARIOS = [
         wait("^atl: app 2 started: ", "^atl: app 3 started: ", "^text shown$", "^watch ready$"),
         *fills(2, ("headless-one",)), on(3, tap("net")), wait("^watch event 1 available$"), *late_ends(1, ("headless-one",)),
     ]),
+    # started while the VM is made
+    Scenario("tap-early", dataclasses.replace(TEXT, env={"DINE_HOLD_VM": "3"}), targets=("ios",), steps=[
+        wait("nav: container shown widgets", "^text shown$"),
+        in_order("^atl vm held$", "^atl app start ", "nav: container shown widgets", VM_READY, "^text shown$"), check(same_size), absent("nav: window size"),
+        *fills(1, ("ios",)), *still_filled(1),
+    ]),
+    Scenario("two-early", dataclasses.replace(LATE, env={"DINE_HOLD_VM": "8"}), targets=("ios",), steps=[
+        wait("nav: container shown dialog"), minimize(), wait("nav: container dismissed home"),
+        start(WIDGETS, TEXT.activity), wait("nav: container shown widgets", "^text shown$"),
+        in_order(r"^atl app start dialog\.apk$", SECOND, VM_READY, "^text shown$"),
+        *fills(2, ("ios",)), *home(2, ("ios",)), on(1, restore()), wait("nav: container shown dialog", LATE_SHOWN), *late_ends(1, ("ios",)),
+    ]),
     # forbid: the second's Close reaching the first's alert, which has no click listener left after "No"
     Scenario("two-apps", Start(DIALOG, "dev/dine/dialog/LateActivity"), targets=("ios",),
              forbid=("late onClick",), steps=[
@@ -168,7 +190,7 @@ SCENARIOS = [
         wait("late night 16", "text night 16"),
         appearance("system"),
         back(),
-        wait("late done", "nav: container dismissed exit", "atl main returned 0"),
+        wait("late done", "nav: container dismissed exit", "atl app main returned 0"),
         on(1, ends(0)),
         on(2, restore()),
         wait("nav: text runs already: front", "nav: container shown text"),

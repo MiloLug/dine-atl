@@ -39,8 +39,9 @@ step that holds on those targets alone. On gtk, scripted dialog answers come fro
 
 On ios:
 - `start` and the system verbs run Dine's own paths: the atl tiles' start, the gestures' Back and
-  Home, the apps list's return (`restore()` opens the list and takes its "back to app"). A control
-  start gets a fresh `DINE_PREFIX` per launch. `on(n, restore())` brings app n back through its
+  Home, the apps list's return (`restore()` opens the list and takes its "back to app"). Dine makes its VM when it
+  opens, with a `DINE_PREFIX` that is empty at each launch; the first `Start`'s `env` goes into that launch, so a
+  later one can't have any. `on(n, restore())` brings app n back through its
   tile's start, and `start(apk, activity, title)` starts the next app amid the steps.
 - What a person can't do on Dine's screen fails: Back, minimize and input for an app that isn't in front, and a
   start or restore while another app is. `on(n, dump())` and the log steps reach an app in the back too.

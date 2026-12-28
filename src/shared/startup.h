@@ -25,7 +25,7 @@ struct atl_paths {
 #define ATL_WINDOW_HEIGHT_DEFAULT 540
 #define ATL_DENSITY_DPI_DEFAULT   160
 
-/* The screen, set by atl_vm_init (atl_screen_get). */
+/* The screen (atl_screen_get): an embedder's from its opening, else set by atl_vm_init. */
 extern struct atl_window_config atl_screen;
 
 /* Opens the prefix ($DINE_PREFIX, else ~/.dine). -1 on error, after printing it. */

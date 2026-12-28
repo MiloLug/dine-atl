@@ -1,6 +1,8 @@
 apps:first-ends
 apps:second-ends
+apps:tap-early
 apps:two-apps
+apps:two-early
 config:appearance
 controls:main-ios
 crash:beside-back
@@ -56,6 +58,8 @@ dialog:stack-ios
 dialog:view-ios
 draw:stay
 ends:alert-ends
+ends:closed-early
+ends:closed-early-next
 ends:closed-ios
 ends:exit-pool-ios
 ends:halt-ios

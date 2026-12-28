@@ -106,10 +106,16 @@ struct atl_embedded_listener {
 	 * answers. Both go to the listener of the app that was waited for, also when it has ended meanwhile. */
 	void (*vm_stuck)(void *context);
 	void (*vm_answered)(void *context);
-	/* Something failed that belongs to no app (D02); the like within a minute only counts up in the log.
-	 * report: as failed's. Any thread, which may not wait. It goes to the listener of the app made last,
-	 * so all apps of a process share one context. */
+};
+
+/* What an embedding host hears of the VM, which belongs to no app. Any thread, which may not wait. report: the
+ * file's path, valid during the call, NULL without one. */
+struct atl_embedded_vm_listener {
+	void *context;
+	/* Something failed on a thread of no app (D02); the like within a minute only counts up in the log. */
 	void (*failed_outside)(void *context, const char *report);
+	/* There is no VM and won't be in this process (D03), so no app can run. Once. */
+	void (*no_vm)(void *context, const char *report);
 };
 #ifdef __swift__
 #pragma clang attribute pop

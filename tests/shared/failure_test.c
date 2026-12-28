@@ -109,7 +109,7 @@ static bool exists(const char *name)
 static void check_texts(void)
 {
 	static const char *const ids[ATL_FAILURE_CODES] = {
-		"A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10", "D01", "D02",
+		"A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10", "D01", "D02", "D03",
 	};
 	for (int code = 0; code < ATL_FAILURE_CODES; code++) {
 		char english[128], spanish[128];

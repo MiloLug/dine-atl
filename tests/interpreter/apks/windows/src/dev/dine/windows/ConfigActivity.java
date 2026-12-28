@@ -6,6 +6,7 @@ import android.app.Dialog;
 import android.content.ComponentCallbacks;
 import android.content.Context;
 import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
@@ -84,6 +85,7 @@ public class ConfigActivity extends Activity {
 		float px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 48, getResources().getDisplayMetrics());
 		Log.i(TAG, "screen: " + now.screenWidthDp + "x" + now.screenHeightDp + " dp, 48 dp " + Math.round(px) + " px");
 		Log.i(TAG, "config: activity created color " + color());
+		Log.i(TAG, "night at the start: own " + night(now) + ", system " + night(Resources.getSystem().getConfiguration()));
 	}
 
 	@Override

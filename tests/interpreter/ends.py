@@ -3,9 +3,9 @@
 crash or hang, with its own crash handler, and while it holds a lock of shared code. The host hears that it ends before
 its hooks run, and its exit status after them; its threads go, and the watch APK answers all along."""
 
-import re
+import dataclasses
 
-from scenario import Ends, Scenario, Start, absent, activate, check, close, close_window, ends, fails, logged, minimize, on, restore, shows, source, start, tap, wait
+from scenario import Ends, Scenario, Start, absent, activate, check, close, close_window, ends, fails, in_order, logged, minimize, on, restore, shows, source, start, tap, wait
 
 ENDS = Start(source("ends"), "dev/dine/ends/MainActivity")
 WATCH = Start(source("watch"), "dev/dine/watch/MainActivity")
@@ -19,19 +19,7 @@ ISE = r"java\.lang\.IllegalStateException: "
 FAILS = fails("A01", f"{ISE}later", "main")   # "alert crash", "toast crash"
 NO_HOOK = "^ends hook runs$"
 WENT_ON = "^ends went on "
-
-
-def in_order(*patterns: str):
-    """The first line of each pattern comes after that of the one before it."""
-    def look(ctx):
-        at = -1
-        for pattern in patterns:
-            found = next((i for i, line in enumerate(ctx.lines) if re.search(pattern, line)), None)
-            if found is None or found < at:
-                return f"{pattern} {'is missing' if found is None else 'came too early'}"
-            at = found
-        return None
-    return check(look)
+CLOSED, VM_READY = "^nav: app ending ends$", "^atl vm ready$"
 
 
 def steps_were(steps: tuple):
@@ -134,6 +122,14 @@ SCENARIOS = [
     garbage("finished", ends(0), tap("finish")), garbage("exited", ends(3), tap("exit")),
     garbage("failed", fails("A01", f"{ISE}with much held", "main"), tap("crash")), garbage("closed", ends(0), close()),
     on_phone("closed-ios", ends(0), [on(2, close())]),
+    # the user closes the app while it waits for the VM
+    Scenario("closed-early", dataclasses.replace(ENDS, env={"DINE_HOLD_VM": "3", "ATL_HOLD_START": "prepare"}), targets=("ios",),
+             forbid=("^atl: start held at prepare$",), steps=[
+        wait("nav: container shown ends"), on(1, close()), wait("^nav: app ending ends$"), on(1, ends(0)), ends(0), in_order(CLOSED, VM_READY)]),
+    Scenario("closed-early-next", dataclasses.replace(ENDS, env={"DINE_HOLD_VM": "3"}), targets=("ios",), forbid=("^ends ready$",), steps=[
+        wait("nav: container shown ends"), on(1, close()), wait("^nav: app ending ends$", "nav: container dismissed exit"),
+        start(WATCH.apk, WATCH.activity, "watch"), wait("^watch ready$"), in_order(CLOSED, VM_READY),
+        on(1, ends(0)), on(2, tap("net")), wait("^watch event 1 available$"), on(2, tap("finish")), on(2, ends(0)), ends(0)]),
     on_phone("hooks-ios", ends(3), [on(2, tap("hooks"))], "^ends hook two done$", "^ends hook one done$"),
     on_phone("hook-hangs-ios", ends(3), [on(2, tap("hook hangs"))], r"^atl: the end of dev\.dine\.ends: an exit hook hangs$"),
     on_phone("kill-ios", ends(0), [on(2, tap("kill"))], forbid=(NO_HOOK,)),

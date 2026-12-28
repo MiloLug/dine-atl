@@ -1,10 +1,14 @@
 /* SPDX-License-Identifier: MIT */
+#include <limits.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "src/api-impl-jni/app/android_app_Activity.h"
 #include "src/shared/app.h"
+#include "src/shared/app_end.h"
+#include "src/shared/failure.h"
 #include "src/shared/permissions_reset.h"
 #include "src/shared/startup.h"
 #include "src/shared/test_hooks.h"
@@ -29,8 +33,6 @@ JavaVMOption *atl_embedded_vm_options(const struct atl_embedded_config *config, 
 		.runtime_jar = (char *)config->api_impl_jar,
 		.framework_apk = (char *)config->framework_res_apk,
 	};
-	if (atl_open_prefix() < 0)
-		return NULL;
 	return atl_vm_options(&paths, count);
 }
 
@@ -44,10 +46,19 @@ static struct atl_window_config window_config(const struct atl_embedded_config *
 	};
 }
 
-int atl_embedded_vm_init(JNIEnv *env, const struct atl_embedded_config *config)
+static struct atl_embedded_vm_listener vm_listener; // set before the VM and any app
+
+int atl_embedded_open(const struct atl_embedded_config *config, const char *prefix, const struct atl_embedded_vm_listener *listener)
 {
-	struct atl_window_config window = window_config(config);
-	return atl_vm_init(env, &window);
+	atl_screen = window_config(config);
+	if (listener)
+		vm_listener = *listener;
+	return prefix && !setenv("DINE_PREFIX", prefix, 1) ? atl_open_prefix() : -1;
+}
+
+int atl_embedded_vm_init(JNIEnv *env)
+{
+	return atl_vm_init(env, &atl_screen);
 }
 
 void atl_embedded_vm_options_free(JavaVMOption *options, int count)
@@ -55,18 +66,11 @@ void atl_embedded_vm_options_free(JavaVMOption *options, int count)
 	atl_vm_options_free(options, count);
 }
 
-static pthread_mutex_t newest_lock = PTHREAD_MUTEX_INITIALIZER;
-static struct atl_embedded_listener newest; // of the app made last, for what belongs to no app
-
 struct atl_app *atl_embedded_app_new(const struct atl_embedded_listener *listener)
 {
 	struct atl_app *app = atl_app_new();
-	if (listener) {
+	if (listener)
 		app->listener = *listener;
-		pthread_mutex_lock(&newest_lock);
-		newest = *listener;
-		pthread_mutex_unlock(&newest_lock);
-	}
 	return app;
 }
 
@@ -148,11 +152,8 @@ void host_vm_answered(struct atl_app *app)
 
 void host_failed_outside(const char *report)
 {
-	pthread_mutex_lock(&newest_lock);
-	struct atl_embedded_listener listener = newest;
-	pthread_mutex_unlock(&newest_lock);
-	if (listener.failed_outside)
-		listener.failed_outside(listener.context, report);
+	if (vm_listener.failed_outside)
+		vm_listener.failed_outside(vm_listener.context, report);
 }
 
 // no calls between Dine's apps yet
@@ -188,7 +189,7 @@ int atl_embedded_main(JNIEnv *env, const struct atl_embedded_config *config)
 {
 	struct atl_app *app = config->app;
 	struct atl_window_config window = window_config(config);
-	pthread_mutex_lock(&app->insets_lock); // each app's own, not only the first's (atl_embedded_vm_init)
+	pthread_mutex_lock(&app->insets_lock); // each app's own, not the screen's (atl_embedded_open)
 	if (!app->host_width) {
 		app->host_width = window.width;
 		app->host_height = window.height;
@@ -196,7 +197,7 @@ int atl_embedded_main(JNIEnv *env, const struct atl_embedded_config *config)
 	if (!app->night) // 0: the host set none before the start (atl_nav_set_night)
 		app->night = window.night;
 	pthread_mutex_unlock(&app->insets_lock);
-	if (start(env, app, config))
+	if (!atl_app_has_ended(app) && start(env, app, config)) // closed while it waited for the VM: nothing is installed
 		loop_main_run(app->loop);
 	atl_app_main_over(app);
 	return app->end_status;
@@ -208,9 +209,19 @@ void atl_embedded_start_failed(struct atl_app *app, const char *why)
 	atl_app_main_over(app);
 }
 
-void atl_embedded_no_vm(void)
+void atl_embedded_no_vm(const char *why)
 {
 	atl_ends_no_vm();
+	struct atl_failure failure = {.code = ATL_FAILURE_NO_VM, .summary = why};
+	char path[PATH_MAX];
+	const char *report = atl_failure_report(&failure, path, sizeof(path)) ? path : NULL;
+	if (vm_listener.no_vm)
+		vm_listener.no_vm(vm_listener.context, report);
+}
+
+void atl_embedded_no_start(struct atl_app *app)
+{
+	atl_app_main_over(app);
 }
 
 /* Temporary (:=general-todo::DINE-18=:): Dine's launcher reset of every app's permission answers */

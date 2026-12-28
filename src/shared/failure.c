@@ -96,6 +96,12 @@ static const struct {
 		{"Something failed outside the apps. They may not work as they should.",
 		 "Algo ha fallado fuera de las aplicaciones. Es posible que no funcionen correctamente."},
 	},
+	[ATL_FAILURE_NO_VM] = {
+		"D03", "the VM can't be made",
+		{"Dine can't run apps", "Dine no puede ejecutar aplicaciones"},
+		{"Something Dine needs failed to start. Close Dine and open it again.",
+		 "No se ha podido iniciar algo que Dine necesita. Cierra Dine y vuelve a abrirlo."},
+	},
 };
 
 static const char *const labels[ATL_FAILURE_LABELS][LANGUAGES] = {

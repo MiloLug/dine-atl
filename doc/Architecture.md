@@ -56,7 +56,8 @@ Every host goes through the same steps, which are in `src/shared/startup.c`:
 
 1. **Prefix.** Open the folder with the installed packages, `$DINE_PREFIX`.
 2. **VM.** Create it with `api-impl.jar` and `framework-res.apk` on the class path, and load ATL's native
-   library, `translation_layer_main`. The embedded host leaves the creation to the app around it.
+   library, `translation_layer_main`. The embedded host leaves the creation to the app around it, which may start
+   apps before the VM is there: their threads wait for it.
 3. **Package.** `android.atl.ATLInstaller` finds the package in the prefix's registry (`registry.sqlite`). An
    APK given by path is installed first unless the registry has it. The result is an `ATLLoadedApp`: one app
    in the VM, with its class loader, resources, managers and thread group. Its C half is `struct atl_app`
