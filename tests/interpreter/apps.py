@@ -149,7 +149,9 @@ SCENARIOS = [
     # started while the VM is made
     Scenario("tap-early", dataclasses.replace(TEXT, env={"DINE_HOLD_VM": "3"}), targets=("ios",), steps=[
         wait("nav: container shown widgets", "^text shown$"),
-        in_order("^atl vm held$", "^atl app start ", "nav: container shown widgets", VM_READY, "^text shown$"), check(same_size), absent("nav: window size"),
+        # the app's thread and UIKit's: their lines have no order between them
+        in_order("^atl vm held$", "^atl app start ", VM_READY, "^text shown$"), in_order("^atl vm held$", "nav: container shown widgets", VM_READY),
+        check(same_size), absent("nav: window size"),
         *fills(1, ("ios",)), *still_filled(1),
     ]),
     Scenario("two-early", dataclasses.replace(LATE, env={"DINE_HOLD_VM": "8"}), targets=("ios",), steps=[
