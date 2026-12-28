@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include <pthread.h>
 #include <stdbool.h>
 #include <stdio.h>
 
@@ -54,11 +55,18 @@ void atl_embedded_vm_options_free(JavaVMOption *options, int count)
 	atl_vm_options_free(options, count);
 }
 
+static pthread_mutex_t newest_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct atl_embedded_listener newest; // of the app made last, for what belongs to no app
+
 struct atl_app *atl_embedded_app_new(const struct atl_embedded_listener *listener)
 {
 	struct atl_app *app = atl_app_new();
-	if (listener)
+	if (listener) {
 		app->listener = *listener;
+		pthread_mutex_lock(&newest_lock);
+		newest = *listener;
+		pthread_mutex_unlock(&newest_lock);
+	}
 	return app;
 }
 
@@ -136,6 +144,15 @@ void host_vm_answered(struct atl_app *app)
 {
 	if (app->listener.vm_answered)
 		app->listener.vm_answered(app->listener.context);
+}
+
+void host_failed_outside(const char *report)
+{
+	pthread_mutex_lock(&newest_lock);
+	struct atl_embedded_listener listener = newest;
+	pthread_mutex_unlock(&newest_lock);
+	if (listener.failed_outside)
+		listener.failed_outside(listener.context, report);
 }
 
 // no calls between Dine's apps yet

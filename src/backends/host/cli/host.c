@@ -105,6 +105,8 @@ void host_app_answered(struct atl_app *app) {}
 void host_vm_stuck(struct atl_app *app) {}
 void host_vm_answered(struct atl_app *app) {}
 
+void host_failed_outside(const char *report) {}
+
 bool host_task_to_back(struct atl_app *app)
 {
 	return true;

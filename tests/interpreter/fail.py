@@ -8,8 +8,8 @@ Then the ends themselves (EndsActivity), with the watch APK beside it: whatever 
 of its threads or its device thread, an error of a native, a full heap, one report comes, all its threads
 go, and the other app gets its network events before and after."""
 
-from scenario import (FAILS, Ends, Scenario, Start, Sweep, absent, answer, back, check, ends, fails, insets, key, logged, minimize, night, on, restore,
-                      size, source, tap, text, touch, wait)
+from scenario import (FAILS, Ends, Scenario, Start, Sweep, absent, answer, back, check, close_window, ends, fails, insets, key, logged, minimize, night, on, restore,
+                      size, source, tap, text, touch, wait, window)
 
 FAIL = source("fail")
 MAIN = Start(FAIL, "dev/dine/fail/MainActivity")
@@ -61,7 +61,7 @@ SCENARIOS = [
     Scenario("message", Start(FAIL, "dev/dine/fail/MessageActivity"), steps=[fails("A01", r"dev\.dine\.fail\.MessageActivity\$1")]),
     beside("device", "device", DELIVERY),
     Scenario("device-ios", (WATCH, ENDS), targets=("ios",), steps=[
-        wait("^fail ready ends$"), logged("^watch ready$"), on(2, tap("device")), on(2, DELIVERY), on(1, restore()),
+        wait("^fail ready ends$"), logged("^watch ready$"), on(2, tap("device")), window("A01"), on(2, DELIVERY), *close_window(), on(1, restore()),
         wait("nav: container shown watch"), on(1, tap("net")), wait("^watch event 1 available$"), on(1, tap("left")), wait("^watch left none$"),
         on(1, tap("finish")), on(1, ends(0)), ends(10),
     ]),

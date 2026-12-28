@@ -5,7 +5,7 @@ its hooks run, and its exit status after them; its threads go, and the watch APK
 
 import re
 
-from scenario import Ends, Scenario, Start, absent, activate, check, close, ends, fails, logged, minimize, on, restore, shows, source, start, tap, wait
+from scenario import Ends, Scenario, Start, absent, activate, check, close, close_window, ends, fails, logged, minimize, on, restore, shows, source, start, tap, wait
 
 ENDS = Start(source("ends"), "dev/dine/ends/MainActivity")
 WATCH = Start(source("watch"), "dev/dine/watch/MainActivity")
@@ -76,7 +76,8 @@ def on_phone(name: str, end: Ends, commands: list, *gone: str, forbid: tuple[str
     return Scenario(name, LATE, targets=("ios",), forbid=(WENT_ON, *forbid), steps=[
         wait("nav: container shown dialog", LATE_SHOWN), minimize(), wait("nav: container dismissed home"),
         start(ENDS.apk, ENDS.activity, "ends"), wait("^ends ready$", "nav: container shown ends"), *commands,
-        wait("^nav: app ending ends$", "nav: container dismissed exit", *gone), on(2, end),
+        wait("^nav: app ending ends$", "nav: container dismissed exit", *gone, *([f"^window: open {end.failure.code} "] if end.failure else [])),
+        on(2, end), *(close_window() if end.failure else []),
         on(1, restore()), wait("nav: container shown dialog", LATE_SHOWN), on(1, shows("Yes")), on(1, activate("Yes")), wait("late done"),
         on(1, ends(0)), ends(end.status)])
 

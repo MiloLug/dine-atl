@@ -15,8 +15,8 @@ import dataclasses
 import re
 from dataclasses import dataclass
 
-from scenario import (APKS, Apk, Ends, Scenario, Start, Wait, absent, activate, answer, at, check, close, dump, ends, fails, home,
-                      insert, key, logged, on, only, press, renamed, restore, source, start, tap, text, wait)
+from scenario import (APKS, Apk, Ends, Scenario, Start, Wait, absent, activate, answer, at, check, close, close_window, dump, ends, fails, home,
+                      insert, key, logged, on, only, press, renamed, restore, source, start, tap, text, wait, window)
 
 CRASH = source("crash")
 INPUT_S, START_S = 5, 10   # the second is the VM's start too
@@ -50,9 +50,14 @@ class Kind:
     def ends(self, app: int) -> list:
         """The steps from its activity's start to its end, as that app of the process."""
         if not self.hung:
-            return [on(app, self.end)]
+            return ends_with_window(app, self.end)
         clicks = [wait("^crash hang ready$"), on(app, tap("hang"))] if self.hung == "input" else []
-        return [*clicks, wait(hung(self.hung)), on(app, close()), on(app, self.end)]
+        # after the user's Close Dine opens no window
+        return [*clicks, wait(hung(self.hung)), window(self.end.failure.code), on(app, close()), on(app, self.end)]
+
+
+def ends_with_window(app: int, end: Ends) -> list:
+    return [window(end.failure.code), on(app, end), *close_window()]
 
 
 def hung(what: str) -> str:
@@ -226,7 +231,7 @@ def callback_beside(c: Callback) -> Scenario:
         start(CRASH, activity("Callbacks")), only("headless-one", READY),
         *([] if c.ios is None else [only("ios", wait(*READY.patterns, "nav: container shown crash"))]),
         *to("headless-one", c.headless), *to("ios", c.ios or ()),
-        on(2, c.end), logged(CHECKJNI, *c.lines), *comes_back(1, targets), *finishes(c.end.status)])
+        *(ends_with_window(2, c.end) if c.ios is not None else [on(2, c.end)]), logged(CHECKJNI, *c.lines), *comes_back(1, targets), *finishes(c.end.status)])
 
 
 def in_a_row() -> Scenario:
@@ -234,11 +239,11 @@ def in_a_row() -> Scenario:
     for n, kind in enumerate(KINDS, 1):
         steps += [start(renamed(CRASH, n), activity(kind.activity)), *kind.ends(n + 1), size_after(kind.name)]
     last = len(KINDS) + 2
-    return Scenario("twenty", WATCH, targets=BOTH, forbid=(HOOK_RAN, STAYS), allow=(hung("(input|start)"),), timeout=300, steps=[
+    return Scenario("twenty", WATCH, targets=BOTH, forbid=(HOOK_RAN, STAYS), allow=(hung("(input|start)"),), timeout=400, steps=[
         *steps,
         start(BROKEN, "none/None"),
-        on(last, fails("A10", r"java\.io\.IOException: base\.apk is no valid APK \(-101\)",
-                       trace=r"^java\.io\.IOException: .* is no valid APK", status=1)),
+        *ends_with_window(last, fails("A10", r"java\.io\.IOException: base\.apk is no valid APK \(-101\)",
+                                      trace=r"^java\.io\.IOException: .* is no valid APK", status=1)),
         size_after("broken"),
         logged(*(line for kind in KINDS for line in kind.lines)),
         *comes_back(1), *home(1),
@@ -261,7 +266,9 @@ SCENARIOS = [
         wait("^watch ready$"), *event(1, 1), *home(1),
         start(CRASH, activity("Back")), wait('dialog: (show title=|presented )"Crash test"'), *home(2),
         on(1, restore()), only("ios", wait("nav: container shown watch")),
-        on(1, tap("go")), on(2, a01("crash in the back")), absent("nav: container dismissed exit"),
+        on(1, tap("go")), window("A01"), on(2, a01("crash in the back")), absent("nav: container dismissed exit"),
+        # under the window the watch app goes on; it takes no touch before the window's Close
+        only("ios", on(1, dump())), *close_window(),
         *answers(1), *finishes(10)]),
     in_a_row(),
 ]

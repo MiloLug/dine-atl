@@ -42,6 +42,8 @@ void host_app_failed(struct atl_app *app, const struct atl_failure *failure, con
 	atl_crash_window(failure, report);
 }
 
+void host_failed_outside(const char *report) {}
+
 static int end_status;
 
 // main ends the process

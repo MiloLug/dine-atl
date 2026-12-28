@@ -15,8 +15,8 @@ import dalvik.system.VMDebug;
 import java.util.concurrent.CountDownLatch;
 
 /* An app whose main thread hangs: each button's click handler is one way. "hang" goes on when the watch APK
- * releases it. "hold collection" and "hold pause" keep the VM for 9 s, "hang, hold" from 5 s on. A touch of
- * "slow touch" and a key take 400 ms each. */
+ * releases it, "hang a while" by itself. "hold collection", "hold pause" and "hold long" keep the VM, "hang, hold"
+ * later than the hang. "hang, crash" has another thread crash meanwhile. "slow touch" and a key are slow, no hang. */
 public class MainActivity extends Activity {
 	private static final int VM_HELD_MS = 9000;
 	private boolean hangs_in_the_back;
@@ -26,8 +26,8 @@ public class MainActivity extends Activity {
 		Runtime.getRuntime().gc();
 	}
 
-	private static void holdVm(Runnable stuck) {
-		new Thread(() -> ATLTestHooks.holdVm(VM_HELD_MS), "hang-holds").start();
+	private static void holdVm(int ms, Runnable stuck) {
+		new Thread(() -> ATLTestHooks.holdVm(ms), "hang-holds").start();
 		new Thread(() -> {
 			SystemClock.sleep(200); // the VM is held by then
 			stuck.run();
@@ -80,23 +80,38 @@ public class MainActivity extends Activity {
 			Hang.log("was slow");
 		});
 		add(list, "hold collection", () -> {
-			holdVm(MainActivity::collect);
+			holdVm(VM_HELD_MS, MainActivity::collect);
 			Hang.here("a click");
 		});
 		add(list, "hold pause", () -> {
-			holdVm(MainActivity::pauseAll);
+			holdVm(VM_HELD_MS, MainActivity::pauseAll);
 			Hang.here("a click");
 		});
 		add(list, "hang, hold", () -> {
 			new Thread(() -> {
 				SystemClock.sleep(5000);
-				holdVm(MainActivity::collect);
+				holdVm(VM_HELD_MS, MainActivity::collect);
 			}).start();
 			Hang.here("a click");
 		});
 		add(list, "hang in the back", () -> {
 			hangs_in_the_back = true;
 			Hang.log("later");
+		});
+		add(list, "hang a while", () -> {
+			SystemClock.sleep(13000);
+			Hang.log("went on");
+		});
+		add(list, "hold long", () -> {
+			holdVm(20000, MainActivity::collect);
+			Hang.here("a click");
+		});
+		add(list, "hang, crash", () -> {
+			new Thread(() -> {
+				SystemClock.sleep(5000);
+				throw new IllegalStateException("crash beside a hang");
+			}, "hang-crashes").start();
+			Hang.here("a click");
 		});
 		View slow = new View(this) {
 			@Override

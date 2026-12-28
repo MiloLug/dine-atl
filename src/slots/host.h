@@ -44,6 +44,10 @@ void host_app_answered(struct atl_app *app);
 void host_vm_stuck(struct atl_app *app);
 void host_vm_answered(struct atl_app *app);
 
+/* A failure of no app (D02) was reported, on any thread and without JNI. report: its path, NULL when there
+ * is none. */
+void host_failed_outside(const char *report);
+
 struct atl_ref;
 /* Whether the host starts services of apps outside the VM: bindService answers with it before any
  * start. Any thread. */

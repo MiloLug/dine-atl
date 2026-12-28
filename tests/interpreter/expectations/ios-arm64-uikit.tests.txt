@@ -69,6 +69,7 @@ frames:move
 frames:passes-ios
 hang:click
 hang:click-report
+hang:crash
 hang:start
 hang:vm-collection
 hang:way-action
@@ -81,6 +82,7 @@ hang:way-menu
 hang:way-scroll
 hang:way-text
 hang:way-touch
+initializers:deep
 initializers:early
 installer:app-context
 keyboard:dialogbottom-ios

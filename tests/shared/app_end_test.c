@@ -512,6 +512,7 @@ void host_app_ended(struct atl_app *app, const struct atl_failure *failure, cons
 	check_host_call(app);
 	event("ended %s %s %s %d", known_as(app), failure ? failure->summary ?: "?" : "-", report ?: "-", status);
 }
+void host_failed_outside(const char *report) { event("outside told %s", report ?: "-"); }
 
 /* android_atl_ATLAudioFocus.c's. */
 void media_focus_app_end(struct atl_app *app) {}
@@ -1017,6 +1018,11 @@ static void test_outside(void)
 	CHECK(count("report 11 - thread name lost") == 2);
 	hooks.failed(&fake_env, ART_APP_TIMED_OUT, (jobject)"t", exception_of('e', "outside: 1"));
 	CHECK(count("report 11 - thread name outside: 1") == 3); // another kind
+	CHECK(count_from("report 11 ") == 5 && count("outside told a path") == 5);
+	report_fails = true;
+	hooks.failed(&fake_env, ART_APP_TIMED_OUT, (jobject)"t", exception_of('e', "unwritten"));
+	CHECK(count("outside told -") == 1);
+	report_fails = false;
 
 	forget();
 	no_jni = true;
@@ -1028,6 +1034,7 @@ static void test_outside(void)
 	no_jni = false;
 	CHECK(within("report 11 - a bad: 2", 2000));
 	CHECK(count("report 11 - a bad: 1") == 2 && count("report 11 - b bad: 1") == 1);
+	CHECK(within("outside told a path", 2000));
 }
 
 static void test_timed_out(void)
@@ -1262,6 +1269,8 @@ static void test_races(void)
 		bool right = over && count("ending raced") == 1 && count_from("ended") == 1 && count("java atlLetGo") == 1 && count("stop raced") == 1 &&
 		             count_from("window") == (reason == ATL_END_FAILED) && before("ending raced", "stop raced");
 		right = right && (reason == ATL_END_FAILED ? (raced->end_status == 10 || raced->end_status == 7) && count_from("report") == 1 : count(ends[reason]) == 1);
+		const char *window = strstr(events, "\nwindow ");
+		right = right && (!window || strstr(events, "ending raced") < window);
 		CHECK(right);
 		if (!right) {
 			printf("race %d: %s", i, events);

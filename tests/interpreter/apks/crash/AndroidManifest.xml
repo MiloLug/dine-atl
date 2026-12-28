@@ -32,6 +32,8 @@
 		<activity android:name=".HangActivity"/>
 		<activity android:name=".StartHangActivity"/>
 		<activity android:name=".BackActivity"/>
+		<activity android:name=".StopActivity"/>
+		<activity android:name=".StopMemoryActivity"/>
 		<activity android:name=".CallbacksActivity"/>
 		<activity android:name=".AttachActivity"/>
 		<activity android:name=".NoActivity"/>

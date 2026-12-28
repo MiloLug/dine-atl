@@ -198,6 +198,7 @@ hang:back-hung
 hang:click
 hang:click-released
 hang:click-report
+hang:crash
 hang:deadlock
 hang:frozen
 hang:home

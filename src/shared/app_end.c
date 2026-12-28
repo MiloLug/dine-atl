@@ -298,7 +298,7 @@ static void report_outside(const struct atl_failure *failure)
 	struct atl_failure outside = *failure;
 	outside.code = ATL_FAILURE_OUTSIDE_APPS;
 	char path[PATH_MAX];
-	atl_failure_report(&outside, path, sizeof(path));
+	host_failed_outside(atl_failure_report(&outside, path, sizeof(path)) ? path : NULL);
 }
 
 static void fail_outside(enum outside_kind kind, const struct atl_failure *failure)

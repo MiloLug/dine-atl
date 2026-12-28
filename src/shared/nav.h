@@ -73,6 +73,9 @@ struct atl_gesture_exclusion {
 
 /* What ATL tells an embedding host about an app, on its Android main thread unless a line says
  * otherwise. NULL callbacks are skipped. */
+#ifdef __swift__ // a closure that is bound to Swift's main actor traps on ATL's threads: no callback takes one
+#pragma clang attribute push(__attribute__((swift_attr("@Sendable"))), apply_to = field)
+#endif
 struct atl_embedded_listener {
 	void *context;
 	/* by_host: atl_nav_home or atl_nav_front moved it, else the app (Back on the task root) */
@@ -103,7 +106,14 @@ struct atl_embedded_listener {
 	 * answers. Both go to the listener of the app that was waited for, also when it has ended meanwhile. */
 	void (*vm_stuck)(void *context);
 	void (*vm_answered)(void *context);
+	/* Something failed that belongs to no app (D02); the like within a minute only counts up in the log.
+	 * report: as failed's. Any thread, which may not wait. It goes to the listener of the app made last,
+	 * so all apps of a process share one context. */
+	void (*failed_outside)(void *context, const char *report);
 };
+#ifdef __swift__
+#pragma clang attribute pop
+#endif
 
 #ifdef __cplusplus
 }
