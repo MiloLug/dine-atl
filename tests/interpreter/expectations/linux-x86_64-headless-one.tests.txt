@@ -222,6 +222,7 @@ hang:way-pick
 hang:way-scroll
 hang:way-text
 hang:way-touch
+initializers:deep
 initializers:early
 installer:forged-alias
 installer:forged-charset

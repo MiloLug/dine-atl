@@ -27,7 +27,7 @@
 #include "timed_wait.h"
 #include "watchdog.h"
 
-#define END_STACK          (1024 * 1024) // a Java thread's
+#define END_STACK          (2 * 1024 * 1024) // a Java thread's 1 MiB and what ART adds to it
 #define START_FAILED_STATUS 1
 #ifndef TEXTS_MS // else a test's
 #define TEXTS_MS           2000          // for a failure's texts, which the app's own code makes
@@ -512,7 +512,7 @@ static bool is_gone(JNIEnv *env, struct atl_app *app)
 	pthread_mutex_unlock(&app->end_lock);
 	if (!main_over || !app->group_stopped)
 		return main_over && !group_of(app); // its main thread binds it
-	// ART counts what attached
+	// ART doesn't count a native thread before it attaches
 	return exit_over && atl_device_delivery_over(app) && !art_app_threads(env, app, NULL, NULL);
 }
 

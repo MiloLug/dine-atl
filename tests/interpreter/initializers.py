@@ -7,7 +7,10 @@ boot jars; its scan.py and its trap app (apks/initializers/src/App.java) are use
 The APK installs its own time zone, security provider, log handler, class loader and so on in the first code of it
 that runs, then initializes every class of api-impl. An initializer that asks for the app's Application hangs there,
 as that isn't attached yet: the row ends without "initializers: done". The per-process build initializes none early:
-there the traps have to be reached."""
+there the traps have to be reached.
+
+`deep`: the APK's first copy uses each class for the first time at the end of a full stack, then its second uses them all
+(dine-art's dine-0055-initializer-overflow does it for the boot jars)."""
 
 import re
 import subprocess
@@ -15,9 +18,12 @@ import sys
 
 from apk import HEADLESS
 from common import PREFIX, ROOT
-from scenario import Scenario, Start, absent, check, ends, logged, only, source, wait
+from scenario import Scenario, Start, absent, check, ends, home, logged, on, only, renamed, restore, source, start, tap, wait
 
-START = Start(source("initializers"), "dev/dine/initializers/MainActivity")
+APK = source("initializers")
+ACTIVITY = "dev/dine/initializers/MainActivity"
+START = Start(APK, ACTIVITY)
+WATCH = Start(source("watch"), "dev/dine/watch/MainActivity")
 SCAN = ROOT / "dine-art/tests/runtime/authored/dine-0024-shared-initializers/scan.py"
 STARTUP = ROOT / "dine-atl/src/shared/startup.c"
 EARLY = re.findall(r'"([\w.$]+)"', re.search(r"initialized_early\[\] = \{(.*?)\};", STARTUP.read_text(), re.S)[1])
@@ -94,5 +100,13 @@ SCENARIOS = [
         ends(0),
         absent(" in the initializer of ", BROKEN),
         only("headless-one", check(scanned)),
+    ]),
+    Scenario("deep", WATCH, targets=("headless-one", "ios"), timeout=120, steps=[
+        wait("^watch ready$"), *home(1),
+        start(renamed(APK, 1), ACTIVITY), on(2, ends(0)),
+        logged(r"^initializers: \d{4} first uses at the end of a stack, \d{4,} overflows$"),
+        start(renamed(APK, 2), ACTIVITY), on(3, ends(0)),
+        logged("^initializers: done$"), absent(BROKEN),
+        on(1, restore()), only("ios", wait("nav: container shown watch")), on(1, tap("finish")), on(1, ends(0)), ends(0),
     ]),
 ]
