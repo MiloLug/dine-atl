@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import sun.misc.Cleaner;
 
 /**
  * Files and resources of a list of sources: class-path entries (APKs and jars), then a directory,
@@ -56,8 +57,9 @@ public final class AssetManager implements AutoCloseable {
 		}
 	}
 
-	// androidfw's AssetManager, which libandroid and WebView also read; never freed
-	private long mObject;
+	// androidfw's AssetManager, which WebView also reads
+	private final long mObject;
+	private final Users users = new Users();
 	private volatile Source[] sources;
 	// sources[0, first_added) are the class path and the directory; the directory, when there is one, is last of them
 	private final int first_added;
@@ -83,6 +85,7 @@ public final class AssetManager implements AutoCloseable {
 		first_added = list.size();
 		sources = list.toArray(new Source[0]);
 		mObject = nativeCreate();
+		freeAfter(this, mObject, users);
 		nativeSetApkAssets(mObject, apks(sources));
 	}
 
@@ -126,13 +129,22 @@ public final class AssetManager implements AutoCloseable {
 		}
 	}
 
-	/** Nothing to release: androidfw can't free a manager, so each lives as long as the process. */
+	/** Does nothing yet: the native manager goes at a collection, once no theme uses it either (:=bug-tracker::ATL-82=:). */
 	@Override
 	public void close() {}
 
-	@Override
-	protected void finalize() throws Throwable {
-		close();
+	// a Cleaner and no finalizer: a Theme's own finalizer still needs the manager
+	private static void freeAfter(AssetManager assets, long ptr, Users users) {
+		Cleaner.create(assets, () -> {
+			if (!users.nativeCode)
+				nativeDestroy(ptr);
+		});
+	}
+
+	private static final class Users {
+		// set by libandroid's AAssetManager_fromJava: from then on never freed, as a native thread of the app may use
+		// it after the app's end
+		volatile boolean nativeCode;
 	}
 
 	/*package*/ void xmlBlockGone(int id) {}
@@ -651,20 +663,22 @@ public final class AssetManager implements AutoCloseable {
 	private static native long nativeLoadSource(String path, boolean dir, boolean system);
 	private static native long nativeSourceManager(long apk);
 	private static native long nativeCreate();
-	private static native void nativeSetApkAssets(long ptr, long[] apks);
-	private static native void nativeSetConfiguration(long ptr, int mcc, int mnc, String locale, int orientation,
+	private static native void nativeDestroy(long ptr);
+	// not static: the object, and with it the native manager, stays for the time of the call
+	private native void nativeSetApkAssets(long ptr, long[] apks);
+	private native void nativeSetConfiguration(long ptr, int mcc, int mnc, String locale, int orientation,
 	                                                  int touchscreen, int density, int keyboard, int keyboardHidden,
 	                                                  int navigation, int screenWidth, int screenHeight,
 	                                                  int smallestScreenWidthDp, int screenWidthDp, int screenHeightDp,
 	                                                  int screenLayout, int uiMode, int majorVersion);
-	private static native void nativeSetLocale(long ptr, String locale);
-	private static native String[] nativeList(long ptr, String path);
+	private native void nativeSetLocale(long ptr, String locale);
+	private native String[] nativeList(long ptr, String path);
 	// 0: the manager has no such file
 	private static native long nativeOpen(long manager, String name, int mode);
 	// -1: no such file, -2: compressed
 	private static native int nativeOpenFd(long manager, String name, long[] outOffsets);
 	// cookie: native, of ptr's source that manager reads; 0: no such file, -1: not compiled XML
-	private static native long nativeOpenXml(long ptr, int cookie, long manager, String name);
+	private native long nativeOpenXml(long ptr, int cookie, long manager, String name);
 	private static native void nativeAssetDestroy(long asset);
 	private static native int nativeAssetReadChar(long asset);
 	private static native int nativeAssetRead(long asset, byte[] buffer, int offset, int len);
@@ -672,28 +686,28 @@ public final class AssetManager implements AutoCloseable {
 	private static native long nativeAssetSeek(long asset, long offset, int whence);
 	private static native long nativeAssetGetLength(long asset);
 	private static native long nativeAssetGetRemainingLength(long asset);
-	private static native int nativeGetResourceValue(long ptr, int resid, short density, TypedValue outValue, boolean resolveRefs);
-	private static native int nativeGetResourceBagValue(long ptr, int resid, int bagEntryId, TypedValue outValue);
-	private static native long nativeGetStringPool(long ptr, int cookie);
-	private static native String[] nativeGetResourceStringArray(long ptr, int resid);
-	private static native int[] nativeGetResourceStringArrayInfo(long ptr, int resid);
-	private static native int[] nativeGetResourceIntArray(long ptr, int resid);
-	private static native int nativeGetResourceArraySize(long ptr, int resid);
-	private static native int nativeGetResourceArray(long ptr, int resid, int[] outData);
-	private static native int nativeGetResourceIdentifier(long ptr, String name, String defType, String defPackage);
-	private static native String[] nativeGetResourceNameParts(long ptr, int resid);
-	private static native String[] nativeGetLocales(long ptr, boolean excludeSystem);
-	private static native void nativeApplyStyle(long ptr, long theme, int defStyleAttr, int defStyleRes, long parser,
+	private native int nativeGetResourceValue(long ptr, int resid, short density, TypedValue outValue, boolean resolveRefs);
+	private native int nativeGetResourceBagValue(long ptr, int resid, int bagEntryId, TypedValue outValue);
+	private native long nativeGetStringPool(long ptr, int cookie);
+	private native String[] nativeGetResourceStringArray(long ptr, int resid);
+	private native int[] nativeGetResourceStringArrayInfo(long ptr, int resid);
+	private native int[] nativeGetResourceIntArray(long ptr, int resid);
+	private native int nativeGetResourceArraySize(long ptr, int resid);
+	private native int nativeGetResourceArray(long ptr, int resid, int[] outData);
+	private native int nativeGetResourceIdentifier(long ptr, String name, String defType, String defPackage);
+	private native String[] nativeGetResourceNameParts(long ptr, int resid);
+	private native String[] nativeGetLocales(long ptr, boolean excludeSystem);
+	private native void nativeApplyStyle(long ptr, long theme, int defStyleAttr, int defStyleRes, long parser,
 	                                            int[] attrs, int attrsLength, long outValuesAddress, long outIndicesAddress);
-	private static native boolean nativeResolveAttrs(long ptr, long theme, int defStyleAttr, int defStyleRes,
+	private native boolean nativeResolveAttrs(long ptr, long theme, int defStyleAttr, int defStyleRes,
 	                                                 int[] inValues, int[] attrs, int[] outValues, int[] outIndices);
-	private static native boolean nativeRetrieveAttributes(long ptr, long parser, int[] attrs, int attrsLength,
+	private native boolean nativeRetrieveAttributes(long ptr, long parser, int[] attrs, int attrsLength,
 	                                                       long outValuesAddress, long outIndicesAddress);
-	private static native long nativeThemeCreate(long ptr);
-	private static native void nativeThemeDestroy(long ptr, long theme);
-	private static native void nativeThemeApplyStyle(long ptr, long theme, int resid, boolean force);
-	private static native void nativeThemeCopy(long ptr, long dstTheme, long srcTheme);
-	private static native int nativeThemeGetAttributeValue(long ptr, long theme, int resid, TypedValue outValue, boolean resolveRefs);
+	private native long nativeThemeCreate(long ptr);
+	private native void nativeThemeDestroy(long ptr, long theme);
+	private native void nativeThemeApplyStyle(long ptr, long theme, int resid, boolean force);
+	private native void nativeThemeCopy(long ptr, long dstTheme, long srcTheme);
+	private native int nativeThemeGetAttributeValue(long ptr, long theme, int resid, TypedValue outValue, boolean resolveRefs);
 	private static native int nativeGetGlobalAssetCount();
 	private static native int nativeGetGlobalAssetManagerCount();
 }

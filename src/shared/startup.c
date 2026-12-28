@@ -158,6 +158,8 @@ int atl_vm_init(JNIEnv *env, const struct atl_window_config *window)
 	jc_set_Display_window_height(env, window->height);
 	jc_set_Display_density_dpi(env, window->density_dpi);
 
+	jc_CloseGuard_setEnabled(env, false); // as on Android; an open guard's stack would hold the app that opened it
+
 	jobject loader = jc_JavaClass_getClassLoader(env, jc_class(env, JC_CLASS_ATLLoadedApp));
 	jobject runtime = jc_Runtime_getRuntime(env);
 	jstring library = _JSTRING("translation_layer_main");

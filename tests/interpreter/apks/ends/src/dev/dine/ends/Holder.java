@@ -21,13 +21,16 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Parcel;
 import android.os.Parcelable;
+import android.text.Editable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
+import android.text.method.TextKeyListener;
 import android.text.style.CharacterStyle;
 import android.text.style.ClickableSpan;
 import android.text.style.StyleSpan;
 import android.text.style.UnderlineSpan;
+import android.view.KeyEvent;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
@@ -35,12 +38,43 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.Serializable;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.nio.ByteBuffer;
+import java.nio.channels.AsynchronousFileChannel;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.Temporal;
+import java.time.temporal.TemporalAccessor;
+import java.time.temporal.TemporalField;
+import java.time.temporal.TemporalUnit;
+import java.time.temporal.ValueRange;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.RecursiveAction;
 
 /* What an app leaves behind when it ends in the middle of things. */
 final class Holder {
+	private static PendingIntent held;
+
 	private Holder() {}
+
+	public enum Kind {
+		KEPT,
+		DROPPED
+	}
+
+	@Retention(RetentionPolicy.RUNTIME)
+	public @interface Marked {
+		Kind value();
+	}
+
+	@Marked(Kind.KEPT)
+	public static class MarkedOne implements Serializable {}
 
 	public static class Bar extends View {
 		public Bar(Context context) {
@@ -124,9 +158,87 @@ final class Holder {
 		}
 	}
 
+	public enum Era implements TemporalField {
+		ONLY;
+
+		@Override
+		public TemporalUnit getBaseUnit() {
+			return ChronoUnit.ERAS;
+		}
+		@Override
+		public TemporalUnit getRangeUnit() {
+			return ChronoUnit.FOREVER;
+		}
+		@Override
+		public ValueRange range() {
+			return ValueRange.of(1, 1);
+		}
+		@Override
+		public boolean isDateBased() {
+			return true;
+		}
+		@Override
+		public boolean isTimeBased() {
+			return false;
+		}
+		@Override
+		public boolean isSupportedBy(TemporalAccessor temporal) {
+			return true;
+		}
+		@Override
+		public ValueRange rangeRefinedBy(TemporalAccessor temporal) {
+			return range();
+		}
+		@Override
+		public long getFrom(TemporalAccessor temporal) {
+			return 1;
+		}
+		@Override
+		@SuppressWarnings("unchecked")
+		public <R extends Temporal> R adjustInto(R temporal, long value) {
+			return temporal;
+		}
+	}
+
+	private static void expect(boolean right) {
+		if (!right)
+			throw new IllegalStateException();
+	}
+
+	// what the shared classes keep in statics
+	private static void fillCaches(Activity activity, View view) {
+		expect(MarkedOne.class.getAnnotation(Marked.class).value() == Kind.valueOf("KEPT"));
+		expect(MarkedOne.class.getGenericInterfaces().length == 1);
+		expect(activity.getClassLoader().getResource("nothing") == null);
+		expect(new DateTimeFormatterBuilder().appendText(Era.ONLY).toFormatter().format(LocalDate.now()).equals("1"));
+		try {
+			ForkJoinPool.commonPool().invoke(new RecursiveAction() {
+				@Override
+				protected void compute() {
+					throw new IllegalStateException("held");
+				}
+			});
+			expect(false);
+		} catch (IllegalStateException e) {
+			expect(e.getMessage() != null);
+		}
+		try (AsynchronousFileChannel channel = AsynchronousFileChannel.open(Paths.get(activity.getPackageCodePath()))) {
+			expect(channel.read(ByteBuffer.allocate(4), 0).get() == 4);
+		} catch (IOException | InterruptedException | ExecutionException e) {
+			throw new IllegalStateException(e);
+		}
+		Editable text = Editable.Factory.getInstance().newEditable("");
+		TextKeyListener.getInstance().onKeyDown(view, text, KeyEvent.KEYCODE_A, new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A));
+		expect(text.toString().equals("a"));
+		Intent selecting = new Intent("dev.dine.ends.SELECT");
+		selecting.setSelector(new Intent("dev.dine.ends.SELECTED").putExtra("mark", new Mark()));
+		held = PendingIntent.getActivity(activity, 0, selecting, PendingIntent.FLAG_IMMUTABLE);
+	}
+
 	static void hold(Activity activity, LinearLayout list) {
 		Bar bar = new Bar(activity);
 		list.addView(bar);
+		fillCaches(activity, bar);
 		ObjectAnimator animator = ObjectAnimator.ofFloat(bar, "length", 0, 1);
 		animator.setRepeatCount(ObjectAnimator.INFINITE);
 		animator.start();

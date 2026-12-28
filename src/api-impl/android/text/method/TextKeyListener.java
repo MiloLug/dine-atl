@@ -35,6 +35,7 @@ import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.View;
 
+import java.lang.ref.AppStatic;
 import java.lang.ref.WeakReference;
 
 /**
@@ -46,8 +47,8 @@ import java.lang.ref.WeakReference;
  * the methods in this class.
  */
 public class TextKeyListener extends BaseKeyListener implements SpanWatcher {
-    private static TextKeyListener[] sInstance =
-        new TextKeyListener[Capitalize.values().length * 2];
+    @AppStatic // the observer of the settings holds the app it was made in
+    private static TextKeyListener[] sInstance;
 
     /* package */ static final Object ACTIVE = new NoCopySpan.Concrete();
     /* package */ static final Object CAPPED = new NoCopySpan.Concrete();
@@ -90,6 +91,9 @@ public class TextKeyListener extends BaseKeyListener implements SpanWatcher {
                                               Capitalize cap) {
         int off = cap.ordinal() * 2 + (autotext ? 1 : 0);
 
+        if (sInstance == null) {
+            sInstance = new TextKeyListener[Capitalize.values().length * 2];
+        }
         if (sInstance[off] == null) {
             sInstance[off] = new TextKeyListener(cap, autotext);
         }

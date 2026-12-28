@@ -100,7 +100,13 @@ JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeCreate(JNIEn
 	return _INTPTR(AssetManager_new());
 }
 
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeSetApkAssets(JNIEnv *env, jclass class, jlong ptr, jlongArray java_apks)
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeDestroy(JNIEnv *env, jclass class, jlong ptr)
+{
+	AssetManager_delete(_PTR(ptr));
+	atomic_fetch_sub(&manager_count, 1);
+}
+
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeSetApkAssets(JNIEnv *env, jobject this, jlong ptr, jlongArray java_apks)
 {
 	struct AssetManager *am = _PTR(ptr);
 	jsize len = (*env)->GetArrayLength(env, java_apks);
@@ -118,7 +124,7 @@ JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeSetApkAssets(
 }
 
 /* Copyright (C) 2006 The Android Open Source Project */
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeSetConfiguration(JNIEnv *env, jclass class, jlong ptr, jint mcc, jint mnc, jstring locale, jint orientation, jint touchscreen, jint density, jint keyboard, jint keyboard_hidden, jint navigation, jint screen_width, jint screen_height, jint smallest_screen_width_dp, jint screen_width_dp, jint screen_height_dp, jint screen_layout, jint ui_mode, jint major_version)
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeSetConfiguration(JNIEnv *env, jobject this, jlong ptr, jint mcc, jint mnc, jstring locale, jint orientation, jint touchscreen, jint density, jint keyboard, jint keyboard_hidden, jint navigation, jint screen_width, jint screen_height, jint smallest_screen_width_dp, jint screen_width_dp, jint screen_height_dp, jint screen_layout, jint ui_mode, jint major_version)
 {
 	struct AssetManager *am = _PTR(ptr);
 	struct ResTable_config configuration;
@@ -156,7 +162,7 @@ JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeSetConfigurat
 	AssetManager_unlock(am);
 }
 
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeSetLocale(JNIEnv *env, jclass class, jlong ptr, jstring locale)
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeSetLocale(JNIEnv *env, jobject this, jlong ptr, jstring locale)
 {
 	struct AssetManager *am = _PTR(ptr);
 	const char *locale_utf8 = (*env)->GetStringUTFChars(env, locale, NULL);
@@ -177,7 +183,7 @@ static jobjectArray string_array(JNIEnv *env, size_t len)
 }
 
 // null: no such directory
-JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeList(JNIEnv *env, jclass class, jlong ptr, jstring path)
+JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeList(JNIEnv *env, jobject this, jlong ptr, jstring path)
 {
 	struct AssetManager *am = _PTR(ptr);
 	const char *path_utf8 = (*env)->GetStringUTFChars(env, path, NULL);
@@ -244,7 +250,7 @@ JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeOpenFd(JNIEnv
 
 /* Copyright (C) 2006 The Android Open Source Project; the tree takes ptr's dynamic reference table
  * of cookie, the source the bytes came from. 0: no such file, -1: not compiled XML */
-JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeOpenXml(JNIEnv *env, jclass class, jlong ptr, jint cookie, jlong manager, jstring name)
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeOpenXml(JNIEnv *env, jobject this, jlong ptr, jint cookie, jlong manager, jstring name)
 {
 	struct Asset *asset = open_asset(env, _PTR(manager), name, ACCESS_BUFFER);
 	if (!asset)
@@ -327,7 +333,7 @@ static jint copy_value(JNIEnv *env, ApkAssetsCookie cookie, const struct Res_val
 }
 
 /* Copyright (C) 2006 The Android Open Source Project */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceValue(JNIEnv *env, jclass class, jlong ptr, jint resid, jshort density, jobject typed_value, jboolean resolve_references)
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceValue(JNIEnv *env, jobject this, jlong ptr, jint resid, jshort density, jobject typed_value, jboolean resolve_references)
 {
 	struct AssetManager *am = _PTR(ptr);
 	struct Res_value value;
@@ -345,7 +351,7 @@ JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceVa
 }
 
 /* Copyright (C) 2006 The Android Open Source Project */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceBagValue(JNIEnv *env, jclass class, jlong ptr, jint resid, jint bag_entry_id, jobject typed_value)
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceBagValue(JNIEnv *env, jobject this, jlong ptr, jint resid, jint bag_entry_id, jobject typed_value)
 {
 	struct AssetManager *am = _PTR(ptr);
 	AssetManager_lock(am);
@@ -382,7 +388,7 @@ JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceBa
 }
 
 // the pool of cookie's strings, which lives as long as the process: ApkAssets are never freed
-JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeGetStringPool(JNIEnv *env, jclass class, jlong ptr, jint cookie)
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeGetStringPool(JNIEnv *env, jobject this, jlong ptr, jint cookie)
 {
 	struct AssetManager *am = _PTR(ptr);
 	AssetManager_lock(am);
@@ -402,7 +408,7 @@ static jstring pool_string(JNIEnv *env, const struct ResStringPool *pool, uint32
 }
 
 /* Copyright (C) 2006 The Android Open Source Project */
-JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetResourceStringArray(JNIEnv *env, jclass class, jlong ptr, jint resid)
+JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetResourceStringArray(JNIEnv *env, jobject this, jlong ptr, jint resid)
 {
 	struct AssetManager *am = _PTR(ptr);
 	jobjectArray array = NULL;
@@ -435,7 +441,7 @@ JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetRe
 
 /* Copyright (C) 2006 The Android Open Source Project; per entry its Java cookie and its string's
  * index in that cookie's pool, -1 for a value of another type */
-JNIEXPORT jintArray JNICALL Java_android_content_res_AssetManager_nativeGetResourceStringArrayInfo(JNIEnv *env, jclass class, jlong ptr, jint resid)
+JNIEXPORT jintArray JNICALL Java_android_content_res_AssetManager_nativeGetResourceStringArrayInfo(JNIEnv *env, jobject this, jlong ptr, jint resid)
 {
 	struct AssetManager *am = _PTR(ptr);
 	AssetManager_lock(am);
@@ -465,7 +471,7 @@ JNIEXPORT jintArray JNICALL Java_android_content_res_AssetManager_nativeGetResou
 }
 
 /* Copyright (C) 2006 The Android Open Source Project */
-JNIEXPORT jintArray JNICALL Java_android_content_res_AssetManager_nativeGetResourceIntArray(JNIEnv *env, jclass class, jlong ptr, jint resid)
+JNIEXPORT jintArray JNICALL Java_android_content_res_AssetManager_nativeGetResourceIntArray(JNIEnv *env, jobject this, jlong ptr, jint resid)
 {
 	struct AssetManager *am = _PTR(ptr);
 	AssetManager_lock(am);
@@ -493,7 +499,7 @@ JNIEXPORT jintArray JNICALL Java_android_content_res_AssetManager_nativeGetResou
 	return array;
 }
 
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceArraySize(JNIEnv *env, jclass class, jlong ptr, jint resid)
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceArraySize(JNIEnv *env, jobject this, jlong ptr, jint resid)
 {
 	struct AssetManager *am = _PTR(ptr);
 	AssetManager_lock(am);
@@ -504,7 +510,7 @@ JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceAr
 }
 
 /* Copyright (C) 2006 The Android Open Source Project */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceArray(JNIEnv *env, jclass class, jlong ptr, jint resid, jintArray out_data)
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceArray(JNIEnv *env, jobject this, jlong ptr, jint resid, jintArray out_data)
 {
 	struct AssetManager *am = _PTR(ptr);
 	jsize out_data_length = (*env)->GetArrayLength(env, out_data);
@@ -554,7 +560,7 @@ JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceAr
 	return ok ? (jint)count : -1;
 }
 
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceIdentifier(JNIEnv *env, jclass class, jlong ptr, jstring name, jstring def_type, jstring def_package)
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeGetResourceIdentifier(JNIEnv *env, jobject this, jlong ptr, jstring name, jstring def_type, jstring def_package)
 {
 	struct AssetManager *am = _PTR(ptr);
 	const char *name_utf8 = (*env)->GetStringUTFChars(env, name, NULL);
@@ -592,7 +598,7 @@ static jstring name_part(JNIEnv *env, const char *utf8, const char16_t *utf16, s
 }
 
 // {package, type, entry}, each null when the name lacks it; null when resid has no name
-JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetResourceNameParts(JNIEnv *env, jclass class, jlong ptr, jint resid)
+JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetResourceNameParts(JNIEnv *env, jobject this, jlong ptr, jint resid)
 {
 	struct AssetManager *am = _PTR(ptr);
 	struct resource_name name;
@@ -616,7 +622,7 @@ JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetRe
 	return parts;
 }
 
-JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetLocales(JNIEnv *env, jclass class, jlong ptr, jboolean exclude_system)
+JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetLocales(JNIEnv *env, jobject this, jlong ptr, jboolean exclude_system)
 {
 	struct AssetManager *am = _PTR(ptr);
 	AssetManager_lock(am);
@@ -640,7 +646,7 @@ JNIEXPORT jobjectArray JNICALL Java_android_content_res_AssetManager_nativeGetLo
 }
 
 /* Copyright (C) 2006 The Android Open Source Project */
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeApplyStyle(JNIEnv *env, jclass class, jlong ptr, jlong theme, jint def_style_attr, jint def_style_resid, jlong xml_parser, jintArray java_attrs, jint attrs_len, jlong out_values, jlong out_indices)
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeApplyStyle(JNIEnv *env, jobject this, jlong ptr, jlong theme, jint def_style_attr, jint def_style_resid, jlong xml_parser, jintArray java_attrs, jint attrs_len, jlong out_values, jlong out_indices)
 {
 	struct AssetManager *am = _PTR(ptr);
 	jint *attrs = (*env)->GetIntArrayElements(env, java_attrs, NULL);
@@ -653,7 +659,7 @@ JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeApplyStyle(JN
 }
 
 /* Copyright (C) 2006 The Android Open Source Project */
-JNIEXPORT jboolean JNICALL Java_android_content_res_AssetManager_nativeResolveAttrs(JNIEnv *env, jclass class, jlong ptr, jlong theme, jint def_style_attr, jint def_style_resid, jintArray java_values, jintArray java_attrs, jintArray out_java_values, jintArray out_java_indices)
+JNIEXPORT jboolean JNICALL Java_android_content_res_AssetManager_nativeResolveAttrs(JNIEnv *env, jobject this, jlong ptr, jlong theme, jint def_style_attr, jint def_style_resid, jintArray java_values, jintArray java_attrs, jintArray out_java_values, jintArray out_java_indices)
 {
 	struct AssetManager *am = _PTR(ptr);
 	jsize attrs_len = (*env)->GetArrayLength(env, java_attrs);
@@ -693,7 +699,7 @@ release:
 }
 
 /* Copyright (C) 2006 The Android Open Source Project; into native memory at the two addresses */
-JNIEXPORT jboolean JNICALL Java_android_content_res_AssetManager_nativeRetrieveAttributes(JNIEnv *env, jclass class, jlong ptr, jlong xml_parser, jintArray java_attrs, jint attrs_len, jlong out_values, jlong out_indices)
+JNIEXPORT jboolean JNICALL Java_android_content_res_AssetManager_nativeRetrieveAttributes(JNIEnv *env, jobject this, jlong ptr, jlong xml_parser, jintArray java_attrs, jint attrs_len, jlong out_values, jlong out_indices)
 {
 	struct AssetManager *am = _PTR(ptr);
 	jint *attrs = (*env)->GetIntArrayElements(env, java_attrs, NULL);
@@ -706,7 +712,7 @@ JNIEXPORT jboolean JNICALL Java_android_content_res_AssetManager_nativeRetrieveA
 	return result;
 }
 
-JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeThemeCreate(JNIEnv *env, jclass class, jlong ptr)
+JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeThemeCreate(JNIEnv *env, jobject this, jlong ptr)
 {
 	struct AssetManager *am = _PTR(ptr);
 	AssetManager_lock(am);
@@ -715,7 +721,7 @@ JNIEXPORT jlong JNICALL Java_android_content_res_AssetManager_nativeThemeCreate(
 	return _INTPTR(theme);
 }
 
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeThemeDestroy(JNIEnv *env, jclass class, jlong ptr, jlong theme)
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeThemeDestroy(JNIEnv *env, jobject this, jlong ptr, jlong theme)
 {
 	struct AssetManager *am = _PTR(ptr);
 	AssetManager_lock(am);
@@ -723,7 +729,7 @@ JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeThemeDestroy(
 	AssetManager_unlock(am);
 }
 
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeThemeApplyStyle(JNIEnv *env, jclass class, jlong ptr, jlong theme, jint resid, jboolean force)
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeThemeApplyStyle(JNIEnv *env, jobject this, jlong ptr, jlong theme, jint resid, jboolean force)
 {
 	struct AssetManager *am = _PTR(ptr);
 	AssetManager_lock(am);
@@ -731,7 +737,7 @@ JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeThemeApplySty
 	AssetManager_unlock(am);
 }
 
-JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeThemeCopy(JNIEnv *env, jclass class, jlong ptr, jlong dst_theme, jlong src_theme)
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeThemeCopy(JNIEnv *env, jobject this, jlong ptr, jlong dst_theme, jlong src_theme)
 {
 	struct AssetManager *am = _PTR(ptr);
 	AssetManager_lock(am);
@@ -740,7 +746,7 @@ JNIEXPORT void JNICALL Java_android_content_res_AssetManager_nativeThemeCopy(JNI
 }
 
 /* Copyright (C) 2006 The Android Open Source Project */
-JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeThemeGetAttributeValue(JNIEnv *env, jclass class, jlong ptr, jlong theme, jint resid, jobject typed_value, jboolean resolve_references)
+JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_nativeThemeGetAttributeValue(JNIEnv *env, jobject this, jlong ptr, jlong theme, jint resid, jobject typed_value, jboolean resolve_references)
 {
 	struct AssetManager *am = _PTR(ptr);
 	struct Res_value value;

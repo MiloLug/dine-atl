@@ -1140,11 +1140,15 @@ dev.dine.framework.permissionslegacy.SettingsWriteTest#testSystemRefusesWithoutT
 dev.dine.framework.permissionslegacy.StepSensorsTest#testADenialWithholdsAgain
 dev.dine.framework.permissionslegacy.StepSensorsTest#testWithheldUntilTheGrant
 dev.dine.framework.platform.AssetManagerTest#testACookieOpensItsOwnApk
+dev.dine.framework.platform.AssetManagerTest#testAManagerGivenToNativeCodeStays
 dev.dine.framework.platform.AssetManagerTest#testAValueNamesTheResourceItCameFrom
+dev.dine.framework.platform.AssetManagerTest#testEachUserAloneKeepsTheManager
 dev.dine.framework.platform.AssetManagerTest#testExtractingToAShortName
 dev.dine.framework.platform.AssetManagerTest#testLocalesAreThoseOfTheResources
+dev.dine.framework.platform.AssetManagerTest#testManagersThatNobodyHoldsAreFreed
 dev.dine.framework.platform.AssetManagerTest#testMissingFilesThrowFileNotFound
 dev.dine.framework.platform.AssetManagerTest#testSkipMarkAndResetReadTheRightBytes
+dev.dine.framework.platform.AssetManagerTest#testThemeParserAndStreamOutliveClose
 dev.dine.framework.platform.ContentObserverTest#testOnItsHandler
 dev.dine.framework.platform.ContentObserverTest#testTheCollectionOverload
 dev.dine.framework.platform.ContentObserverTest#testTheOldestOverload
@@ -1180,6 +1184,7 @@ dev.dine.framework.platform.PowerManagerTest#testAnUncountedLockGoesOnOneRelease
 dev.dine.framework.platform.PowerManagerTest#testReleaseWithFlagsReleases
 dev.dine.framework.platform.ProcessTest#testANewThreadsPriority
 dev.dine.framework.platform.ProcessTest#testAnUnknownThreadsPriority
+dev.dine.framework.platform.ProcessTest#testCloseGuardsAreOff
 dev.dine.framework.platform.ProcessTest#testCpuTimeGrowsUnderLoad
 dev.dine.framework.platform.ProcessTest#testIs64Bit
 dev.dine.framework.platform.ProviderContractsTest#testDocumentUris

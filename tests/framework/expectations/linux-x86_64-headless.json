@@ -159,6 +159,10 @@
     "expect": "fail",
     "reason": "InputMethodService's natives are built only with ui=gtk"
   },
+  "dev.dine.framework.platform.AssetManagerTest#testAManagerGivenToNativeCodeStays": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk"
+  },
   "dev.dine.framework.platform.NdkConfigurationTest#testAfterANightChange": {
     "expect": "fail",
     "reason": "libandroid is built only with ui=gtk"

@@ -119,6 +119,8 @@ public final class PendingIntent implements Parcelable {
         private static Intent filterFields(Intent intent) {
             Intent copy = new Intent(intent).replaceExtras((Bundle) null);
             copy.setClipData(null);
+            if (copy.getSelector() != null)
+                copy.setSelector(filterFields(copy.getSelector()));
             return copy;
         }
 

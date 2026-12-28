@@ -34,6 +34,9 @@ struct AAssetDir {
 
 AAssetManager *AAssetManager_fromJava(JNIEnv *env, jobject asset_manager)
 {
+	jobject users = jc_get_AssetManager_users(env, asset_manager);
+	jc_set_AssetManager_Users_nativeCode(env, users, JNI_TRUE);
+	(*env)->DeleteLocalRef(env, users);
 	return _PTR(jc_get_AssetManager_mObject(env, asset_manager));
 }
 

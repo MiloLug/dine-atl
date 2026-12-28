@@ -132,6 +132,9 @@ android.content.Intent
 android.content.res.AssetManager
   extractFromAPK
   field mObject
+  field users
+android.content.res.AssetManager$Users
+  field nativeCode
 android.content.res.Configuration
   field screenWidthDp
   field screenHeightDp
@@ -279,6 +282,8 @@ com.google.android.gles_jni.EGLDisplayImpl
   field mEGLDisplay
 com.google.android.gles_jni.EGLSurfaceImpl
   field mEGLSurface
+dalvik.system.CloseGuard
+  setEnabled(boolean)
 # android.os
 android.os.Bundle
   get

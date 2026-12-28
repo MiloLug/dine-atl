@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 package dev.dine.framework.platform;
 
+import android.atl.ATLTestHooks;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.res.AssetManager;
@@ -54,6 +55,99 @@ public class AssetManagerTest extends android.test.InstrumentationTestCase {
 			assertEquals(5, in.read(rest));
 			assertEquals("56789", new String(rest, 0, 5, "US-ASCII"));
 		}
+	}
+
+	/** What works on an AssetManager's native part, each with what it reads. */
+	private static final class Users {
+		final Resources.Theme theme;
+		final XmlResourceParser parser;
+		final InputStream stream;
+
+		Users(Context context) throws Exception {
+			AssetManager assets = AssetManager.class.newInstance();
+			assertTrue(assets.addAssetPath(context.getPackageCodePath()) != 0);
+			Resources resources = new Resources(assets, null, null);
+			theme = resources.newTheme();
+			theme.applyStyle(android.R.style.Theme_Material, true);
+			parser = resources.getXml(R.xml.sample);
+			stream = resources.openRawResource(R.raw.digits);
+			assets.close();
+		}
+
+		void read() throws Exception {
+			TypedValue value = new TypedValue();
+			theme.applyStyle(android.R.style.Theme_Material_Light, true);
+			assertTrue(theme.resolveAttribute(android.R.attr.textColorPrimary, value, true));
+			while (parser.next() != XmlPullParser.START_TAG)
+				;
+			assertEquals("root", parser.getName());
+			assertEquals('0', stream.read());
+		}
+	}
+
+	private static void collect() throws Exception {
+		Runtime.getRuntime().gc();
+		System.runFinalization();
+		Thread.sleep(20);
+	}
+
+	public void testThemeParserAndStreamOutliveClose() throws Exception {
+		Users[] users = new Users[20];
+		for (int i = 0; i < users.length; i++)
+			users[i] = new Users(context());
+		for (int i = 0; i < 5; i++)
+			collect();
+		for (Users one : users)
+			one.read();
+	}
+
+	private static Object[] parts(Context context) throws Exception {
+		Users users = new Users(context);
+		return new Object[] {users.theme, users.parser, users.stream};
+	}
+
+	public void testEachUserAloneKeepsTheManager() throws Exception {
+		Resources.Theme[] themes = new Resources.Theme[20];
+		XmlResourceParser[] parsers = new XmlResourceParser[20];
+		for (int i = 0; i < 20; i++) {
+			themes[i] = (Resources.Theme)parts(context())[0];
+			parsers[i] = (XmlResourceParser)parts(context())[1];
+		}
+		for (int i = 0; i < 5; i++)
+			collect();
+		TypedValue value = new TypedValue();
+		for (int i = 0; i < 20; i++) {
+			themes[i].applyStyle(android.R.style.Theme_Material_Light, true);
+			assertTrue(themes[i].resolveAttribute(android.R.attr.textColorPrimary, value, true));
+			while (parsers[i].next() != XmlPullParser.START_TAG)
+				;
+			assertEquals("root", parsers[i].getName());
+		}
+	}
+
+	// the themes and parsers go in the same collection as their managers, in no order
+	public void testManagersThatNobodyHoldsAreFreed() throws Exception {
+		collect();
+		int before = AssetManager.getGlobalAssetManagerCount();
+		for (int i = 0; i < 50; i++)
+			new Users(context()).read();
+		int left = 50;
+		for (int i = 0; i < 100 && left >= 10; i++) {
+			collect();
+			left = AssetManager.getGlobalAssetManagerCount() - before;
+		}
+		assertTrue(left + " of 50 are left", left < 10);
+	}
+
+	// one of the app's native threads may use it, also after the app's end
+	public void testAManagerGivenToNativeCodeStays() throws Exception {
+		collect();
+		int before = AssetManager.getGlobalAssetManagerCount();
+		for (int i = 0; i < 20; i++)
+			assertNotNull(ATLTestHooks.ndkConfiguration(AssetManager.class.newInstance()));
+		for (int i = 0; i < 10; i++)
+			collect();
+		assertEquals(20, AssetManager.getGlobalAssetManagerCount() - before);
 	}
 
 	public void testMissingFilesThrowFileNotFound() throws Exception {

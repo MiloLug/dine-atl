@@ -15,6 +15,11 @@ public class ProcessTest extends junit.framework.TestCase {
 		assertTrue("50 ms of one thread are in the process's " + grown, grown >= 49);
 	}
 
+	// else each open file and database keeps the stack of its opener
+	public void testCloseGuardsAreOff() throws Exception {
+		assertEquals(false, Class.forName("dalvik.system.CloseGuard").getMethod("isEnabled").invoke(null));
+	}
+
 	public void testANewThreadsPriority() throws Exception {
 		final int[] priority = {-1000};
 		Thread thread = new Thread() {
