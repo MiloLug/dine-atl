@@ -159,8 +159,12 @@ the main thread with a Java message or with `loop_main_post`.
 On iOS the backend collects UIKit's changes on the Android main thread and sends them to UIKit's thread once
 per layout or draw pass. The Android thread may wait for UIKit's; UIKit's never waits for an Android one.
 
-Events of the `device` slot reach Java on one delivery thread that belongs to no app
-(`src/shared/device_delivery.h`).
+Events of the `device` slot reach Java on a delivery thread (`src/shared/device_delivery.h`). An app that uses devices has its
+own, in its thread group: its jobs take locks of the app, so one that hangs holds up that app alone. One more serves no app.
+
+With several apps in one process a native thread that never attaches to the VM watches for an app on screen that
+doesn't answer (`src/shared/watchdog.h`), and an app ends in one place, `src/shared/app_end.h`
+([`QuickHelp.md`](QuickHelp.md), "calling Java from C").
 
 ## Resources
 
