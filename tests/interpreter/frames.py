@@ -8,7 +8,7 @@ and a main loop that still runs the message posted for the end of it. It finishe
 
 import re
 
-from scenario import Scenario, Start, activate, check, ends, expect, gone, logged, minimize, shows, source, wait
+from scenario import Scenario, Start, activate, check, ends, expect, gone, logged, minimize, only, shows, source, wait
 
 DRAWN = "displaylist: dev.dine.widgets.PassesActivity$Drawing 960x540"
 LINES = (re.compile(r"^passes (invalidate )?predraw \d+ (cancel|go)"), re.compile(r"^passes round [12]"),
@@ -56,5 +56,11 @@ SCENARIOS = [
         wait("passes drawn after 4 calls", "passes invalidate drawn after 2 calls", "passes round 2", "passes frame",
              r"passes layouts ([2-9]\d|[1-3]\d\d) in [56]\d\d ms", "nav: container dismissed exit"),
         ends(0),
+    ]),
+    # PlainActivity: nothing in its window draws. GTK's frame clock decides how many passes there are
+    Scenario("plain", Start(source("widgets"), "dev/dine/widgets/PlainActivity"), targets=("headless", "gtk", "ios"),
+             forbid=("plain (invalidated|resized): no pass",), steps=[
+        wait("plain invalidated: ", "plain resized: "), only("ios", wait("nav: container dismissed exit")), ends(0),
+        *(only(t, logged("plain invalidated: one pass$", "plain resized: one pass$")) for t in ("headless", "ios")),
     ]),
 ]

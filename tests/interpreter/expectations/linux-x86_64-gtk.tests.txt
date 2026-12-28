@@ -55,6 +55,7 @@ failures:crash-window-spanish
 failures:crash-window-unreadable
 failures:no-library
 failures:report
+frames:plain
 input:controls-touch
 input:hidden-activity
 input:key-codes

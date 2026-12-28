@@ -194,6 +194,7 @@ fail:start-throw
 failures:full-heap
 failures:report
 frames:main
+frames:plain
 hang:back-hung
 hang:click
 hang:click-released

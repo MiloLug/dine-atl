@@ -72,6 +72,7 @@ fail:message
 failures:full-heap
 failures:report
 frames:main
+frames:plain
 initializers:traps
 jit:main
 keyboard:dialogbottom

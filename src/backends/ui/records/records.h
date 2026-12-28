@@ -94,6 +94,7 @@ struct ui_window {
 	bool frame_pending;  // the Choreographer's frame is asked for: ui_window_frame runs the pass again
 	bool frames_moved; // a view laid out or moved since the frames last went out (a list's scroll or fill)
 	bool in_pass;      // a pass runs: a layout it is asked for only waits, and its end sends the frames
+	bool will_draw;    // the layout part of a pass runs, its draw is still to come
 	bool ready;
 	bool closed;       // ui_window_close came: no hook of the window is called any more
 	struct ui_frame frame;

@@ -181,12 +181,13 @@ static void next_frame(struct ui_window *window)
  * next frame; so does a layout requested after the layout, from the draw or an observer. */
 static void traverse(struct ui_window *window)
 {
-	window->in_pass = true;
+	window->in_pass = window->will_draw = true;
 	for (int round = 0; round < 2 && window->layout_pending; round++) {
 		window->layout_pending = false;
 		lay_out(window);
 		notify_observers(window, UI_OBSERVE_LAYOUT);
 	}
+	window->will_draw = false;
 	bool cancelled = notify_observers(window, UI_OBSERVE_DRAW);
 	if (!cancelled)
 		draw_frame(window);
@@ -235,7 +236,7 @@ void records_draw_pass(struct ui_window *window)
 
 static void schedule_draw(struct ui_window *window)
 {
-	if (window->closed || window->draw_pending || window->layout_pending)
+	if (window->closed || window->draw_pending || window->layout_pending || window->will_draw)
 		return;
 	window->draw_pending = true;
 	records_draw_wanted(window);
@@ -638,13 +639,12 @@ void ui_view_set_visibility(struct ui_view *view, int visibility, float alpha, b
 
 void ui_view_invalidate(struct ui_view *view)
 {
-	if (!draws(view) && !view->scrolls)
-		return;
 	if (draws(view))
 		view->dirty = true;
 	if (view->scrolls)
 		view->scroll_due = true;
-	if (view->window)
+	// for one that draws nothing too: the pass runs the pre-draw listeners. A hidden one waits until it shows
+	if (view->window && view->visibility == UI_VIEW_VISIBLE)
 		schedule_draw(view->window);
 }
 
