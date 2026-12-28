@@ -30,8 +30,7 @@
 #include "thread_names.h"
 #include "timed_wait.h"
 
-// first values, until :=MA3::T20=: has measured them on the phone
-#define INPUT_LIMIT_MS 10000
+#define INPUT_LIMIT_MS 10000 // twice Android's: app code is interpreted
 #define START_LIMIT_MS 30000
 
 #define TICK_MS        250
@@ -435,6 +434,9 @@ void atl_watch_started(struct atl_app *app)
 	if (app->watch.starting) {
 		longest = went_on(&app->watch);
 		app->watch.starting = false;
+#ifdef ATL_TEST_HOOKS
+		app->watch.longest_ms = 0; // the start's; from now on the answers'
+#endif
 	}
 	pthread_mutex_unlock(&watch_lock);
 	say_longest(app, "start", longest);
