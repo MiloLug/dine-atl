@@ -3,35 +3,27 @@ package dev.dine.screen;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.util.Log;
 import android.view.WindowManager;
-import android.widget.TextView;
+import android.widget.Button;
 
-/* A window with FLAG_FULLSCREEN, which it clears after 5 s. */
+/* A window with FLAG_FULLSCREEN; its button clears the flag and sets it again. */
 public class FullscreenActivity extends Activity {
-	private static final String TAG = "screen";
+	private boolean fullscreen = true;
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
-		final TextView state = new TextView(this);
+		Button state = new Button(this);
 		state.setText("screen fullscreen");
+		state.setOnClickListener(view -> {
+			fullscreen = !fullscreen;
+			if (fullscreen)
+				getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+			else
+				getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+			state.setText(fullscreen ? "screen fullscreen" : "screen windowed");
+		});
 		setContentView(state);
 		getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-		new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
-			public void run() {
-				getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-				state.setText("screen windowed");
-				Log.i(TAG, "screen fullscreen off");
-			}
-		}, 5000);
-	}
-
-	@Override
-	protected void onResume() {
-		super.onResume();
-		Log.i(TAG, "screen shown");
 	}
 }

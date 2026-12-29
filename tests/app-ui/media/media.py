@@ -62,11 +62,11 @@ SCENARIOS = [
         logged("^media: waiting released read -1$", r"^media: waiting release took \d{1,3} ms$"),
         absent("Dine is away for too long"),  # a read that gave up by itself, after a minute
     ]),
-    # Dine behind another app for 12 s, longer than a wait for data may take here: players keep their place and play on, and the
+    # Dine behind another app for longer than a wait for data may take here: players keep their place and play on, and the
     # http one's wait starts anew
-    Scenario("away-ios", Start(START.apk, "dev/dine/media/AwayActivity", env={"ATL_TEST_PLAYER_STALL_MS": "8000"}), targets=("ios",), steps=[
+    Scenario("away-ios", Start(START.apk, "dev/dine/media/AwayActivity", env={"ATL_TEST_PLAYER_STALL_MS": "6000"}), targets=("ios",), steps=[
         wait("media: away playing"),
-        away(12),
+        away(8),
         wait("media: away done", "nav: container dismissed exit"),
         ends(0),
         check(stood),

@@ -6,6 +6,20 @@
 		<provider android:name=".StepProvider" android:authorities="dev.dine.exits.step"/>
 		<meta-data android:name="trace" android:value="none"/>
 		<activity android:name=".AgainActivity"/>
+		<activity android:name=".ByItself$Hooks"/>
+		<activity android:name=".ByItself$HookHangs"/>
+		<activity android:name=".ByItself$Kill"/>
+		<activity android:name=".ByItself$Halt"/>
+		<activity android:name=".ByItself$ExitPool"/>
+		<activity android:name=".ByItself$AlertCrash"/>
+		<activity android:name=".ByItself$ToastCrash"/>
+		<activity android:name=".AgainByItself$Exited"/>
+		<activity android:name=".AgainByItself$Killed"/>
+		<activity android:name=".AgainByItself$Closed"/>
+		<activity android:name=".AgainByItself$Crashed"/>
+		<activity android:name=".AgainByItself$OwnHandler"/>
+		<activity android:name=".AgainByItself$LeftOver"/>
+		<activity android:name=".AgainByItself$LeftOverOpen"/>
 		<activity android:name=".MainActivity">
 			<intent-filter>
 				<action android:name="android.intent.action.MAIN"/>

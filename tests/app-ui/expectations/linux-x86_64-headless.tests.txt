@@ -142,6 +142,7 @@ popups:popup
 popups:toast
 popups:toast-at-home
 screen:draw
+screen:edges-under-dialog
 screen:immersive
 screen:main
 screen:night

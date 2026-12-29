@@ -5,6 +5,7 @@ import android.graphics.Rect;
 import android.os.Bundle;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.TextView;
 import dev.dine.helpers.LoggingActivity;
 import java.util.Arrays;
 
@@ -23,6 +24,7 @@ public class SecondActivity extends LoggingActivity {
 	protected void onCreate(Bundle savedInstanceState) {
 		getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
 		super.onCreate(savedInstanceState);
+		((TextView)content).setText("second");
 		getWindow().setStatusBarColor(0xff2196f3);
 		int width = getResources().getDisplayMetrics().widthPixels;
 		content.setSystemGestureExclusionRects(Arrays.asList(new Rect(width - 30, 200, width, 300), new Rect(width - 30, 250, width, 540)));

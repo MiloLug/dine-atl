@@ -22,6 +22,7 @@
 		<activity android:name=".ScrollActivity"/>
 		<activity android:name=".DialogActivity"/>
 		<activity android:name=".MenuActivity"/>
+		<activity android:name=".OutsideActivity"/>
 		<activity android:name=".PickActivity"/>
 		<activity android:name=".PermissionActivity"/>
 	</application>

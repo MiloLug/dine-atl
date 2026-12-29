@@ -4,8 +4,8 @@ bare window."""
 
 import re
 
-from scenario import (NO_APP, Command, Poll, Start, activate, answer, back, dump, ends, on, only, seek, shows, source, start,
-                      tap, wait)
+from scenario import (NO_APP, Command, Poll, Start, activate, answer, back, drag, dump, ends, on, only, restore, seek, shows, source,
+                      start, tap, wait)
 
 LATE = Start(source("dialogs"), "dev/dine/dialogs/LateActivity")   # its alert's "No" keeps it open, Back ends the app
 TEXT = Start(source("text"), "dev/dine/text/TextActivity")
@@ -14,6 +14,7 @@ WATCH = Start(source("bystander"), "dev/dine/bystander/MainActivity")   # goes o
 LATE_SHOWN = 'dialog: (show title=|presented )"Late test"'
 BOTH = ("headless-one", "ios")
 VM_READY = "^atl vm ready$"
+STAYS = r"^atl: the thread .* is left over$"
 HOST = (re.compile(r"^host: (keep screen on|brightness|exclusion|task)"),)
 A_FRAME = "window: frame #ff1a1b20"   # Theme.DeviceDefault's colorPrimaryDark
 NONE = "0 0 0 0 0 0 0 0 0 0 0 0"
@@ -51,6 +52,20 @@ def still_filled(app: int) -> list:
 def want(*lines: str) -> list:
     """Each line in turn; a host line of the classes on the way fails."""
     return [seek(f"^{re.escape(line)}$") for line in lines]
+
+
+SWIPE = 200   # ms
+
+
+def swipe(y: int) -> Command:
+    """A finger from the right edge inward at that height, points: the Back gesture, unless the app keeps the edge there."""
+    return drag((389, y), (250, y), SWIPE)
+
+
+def away_and_back(name: str, by: Command, how: str, *then: str) -> list:
+    """The app leaves the screen by `by`, "nav: container dismissed <how>", and the apps list brings it back, with the lines `then`."""
+    return [by, wait(f"nav: container dismissed {how}", "- onStop - yay!"), restore(),
+            wait("nav: apps list shown", f"nav: container shown {name}", *then)]
 
 
 def windows(*want_: str):

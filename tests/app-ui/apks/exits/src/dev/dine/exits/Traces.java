@@ -43,6 +43,11 @@ class Traces {
 		    " label " + activity.getApplicationInfo().nonLocalizedLabel + files;
 	}
 
+	/* The number of this run, once `found` has counted it. */
+	static int runs(Activity activity) {
+		return activity.getSharedPreferences("runs", 0).getInt("run", 0);
+	}
+
 	private static ApplicationInfo info(Activity activity) throws PackageManager.NameNotFoundException {
 		return activity.getPackageManager().getApplicationInfo(activity.getPackageName(), PackageManager.GET_META_DATA);
 	}

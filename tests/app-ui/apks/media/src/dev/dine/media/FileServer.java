@@ -8,6 +8,8 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 
 /* One file over http://127.0.0.1: with range requests, or live, a stream without a length that closes at its end.
@@ -18,6 +20,7 @@ class FileServer {
 	private final String type;
 	private final boolean live;
 	private final CountDownLatch answers;
+	private final List<Socket> clients = new CopyOnWriteArrayList<>();
 
 	FileServer(byte[] file, String type, boolean live) throws IOException {
 		this(file, type, live, new CountDownLatch(0));
@@ -40,6 +43,8 @@ class FileServer {
 	void close() {
 		try {
 			socket.close();
+			for (Socket client : clients)
+				client.close();
 		} catch (IOException e) {
 			throw new RuntimeException(e);
 		}
@@ -55,6 +60,7 @@ class FileServer {
 		while (!socket.isClosed()) {
 			try {
 				Socket client = socket.accept();
+				clients.add(client);
 				daemon(() -> serve(client));
 			} catch (IOException e) {
 				// closed

@@ -3,18 +3,22 @@
 kind of input, in its start or in a deadlock, until the bystander APK releases it or the user closes it. The host hears of
 it once per limit and hears when it answers again; a VM that lets no thread go on is no app's fault (D01).
 
+On the phone the app is alone; Dine's question and the app that goes on beside it are dine-ui's. `way-*-ios` is one row for each of UIKit's ways
+to hand an input to the app: each posts it by itself (`atl_input_post`), and an input posted any other way is never watched, so its
+hang would be nobody's. Back, a menu's pick and the return to the front are posted by code that headless-one shares.
+
 The limits are short (LIMITS). `happened` is every line of the watch in the row, in order."""
 
 import dataclasses
 import re
 
-from scenario import (Ends, Only, Scenario, Start, Wait, activate, answer, at, back, check, close, close_window, drag, dump, fails, freeze, go_on_waiting, insert, key,
-                      minimize, night, on, only, pause, press, restore, shows, source, tap, text, touch, wait, window)
+from scenario import (Ends, Scenario, Start, Wait, activate, answer, at, back, check, close, drag, dump, fails, freeze, go_on_waiting, insert, key,
+                      minimize, night, on, pause, press, restore, shows, source, tap, text, touch, wait)
 
-INPUT_S, START_S = 3, 10   # a start may be the VM's too
+INPUT_S, START_S = 2, 10   # Dine's own are longer (watchdog.c); a start may be the VM's too
+START_IOS_S = 5   # the VM is up already
 WATCH = Start(source("bystander"), "dev/dine/bystander/MainActivity", env={"ATL_WATCH_LIMITS": f"{INPUT_S * 1000},{START_S * 1000}"})
 ONE = ("headless-one",)
-BOTH = ("headless-one", "ios")
 OF = r"dev\.dine\.hangs"
 HUNG = rf"^atl: hung: {OF} input$"
 HUNG_START = rf"^atl: hung: {OF} start$"
@@ -24,8 +28,8 @@ VM_ANSWERS = "^atl: vm answers$"
 A07 = fails("A07", rf"no answer to an input for {INPUT_S} s")
 A08 = fails("A08", rf"the start didn't finish in {START_S} s")
 KEYCODE_A = 29
-ASKS = [wait(HUNG), window("A07")]   # the host's question
-ASKS_START = [wait(HUNG_START), window("A08")]
+ASKS = [wait(HUNG)]
+ASKS_START = [wait(HUNG_START)]
 
 
 def happened(*lines: str):
@@ -56,75 +60,84 @@ def report(code: str, *patterns: str):
 
 
 def watch_answers(n: int) -> list:
-    """App 1 runs Java meanwhile: its n-th event of the network, or on the phone, where it is in the back, a dump."""
-    return [only("headless-one", on(1, tap("net"))), only("headless-one", wait(f"^watch event {n} {'available' if n % 2 else 'lost'}$")),
-            only("ios", on(1, dump()))]
+    """App 1 runs Java meanwhile: its n-th event of the network."""
+    return [on(1, tap("net")), wait(f"^watch event {n} {'available' if n % 2 else 'lost'}$")]
 
 
-RELEASE = [only("headless-one", on(1, tap("release")))]
+RELEASE = [on(1, tap("release"))]
 
 
-def row(name: str, activity: str, steps: list, *lines: str, end: Ends | None = None, targets=ONE, env: dict | None = None, ready: str = "^hang ready$",
+def row(name: str, activity: str, steps: list, *lines: str, end: Ends | None = None, then: list = (), env: dict | None = None, ready: str = "^hang ready$",
         **options) -> Scenario:
-    """The hangs APK's activity, app 2, beside the watch app; end: the user's Close ends it so."""
+    """The hangs APK's activity, app 2, beside the watch app; end: the user's Close ends it so, `then` after that."""
     closed = [] if end is None else [on(2, close()), on(2, end)]
-    steps = [step for step in steps if not isinstance(step, Only) or {*step.targets} & {*targets}]
     return Scenario(name, (dataclasses.replace(WATCH, env={**WATCH.env, **(env or {})}), Start(source("hangs"), f"dev/dine/hangs/{activity}")),
-                    targets=targets, allow=(HUNG, HUNG_START, STUCK), steps=[wait(*([ready] if ready else [])), *steps, *closed, happened(*lines)], **options)
+                    targets=ONE, allow=(HUNG, HUNG_START, STUCK), steps=[wait(*([ready] if ready else [])), *steps, *closed, *then, happened(*lines)], **options)
 
 
-def way(name: str, activity: str, headless: list | None, ios: list | None, where: str, **options) -> Scenario:
+def way(name: str, activity: str, steps: list, where: str, **options) -> Scenario:
     """One input of its kind, whose handler hangs."""
-    targets = tuple(t for t, steps in zip(BOTH, (headless, ios)) if steps is not None)
-    sends = [only(t, step if isinstance(step, Wait) else on(2, step)) for t, steps in zip(BOTH, (headless, ios)) for step in steps or []]
-    return row(f"way-{name}", activity, [*sends, wait(f"^hang in {where}$"), *ASKS, *watch_answers(1)], HUNG, end=A07, targets=targets, **options)
+    sends = [step if isinstance(step, Wait) else on(2, step) for step in steps]
+    return row(f"way-{name}", activity, [*sends, wait(f"^hang in {where}$"), *ASKS, *watch_answers(1)], HUNG, end=A07, **options)
+
+
+def on_phone(name: str, activity: str, steps: list, where: str, hung: str = HUNG, end: Ends = A07) -> Scenario:
+    return Scenario(f"{name}-ios", Start(source("hangs"), f"dev/dine/hangs/{activity}", env={"ATL_WATCH_LIMITS": f"{INPUT_S * 1000},{START_IOS_S * 1000}"}), targets=("ios",), allow=(hung,), steps=[
+        *steps, wait(f"^hang in {where}$"), wait(hung), on(1, close()), end, happened(hung)])
 
 
 def field(n: int) -> list:
     return [dump(), text("tap", at(cls="android.widget.EditText", nth=n))]
 
 
+STACK = report("A07", "^thread: main$", r"^main \(", r"^\tat dev\.dine\.hangs\.Hang\.here\(")
 HANGS = [on(2, tap("hang")), wait("^hang in a click$")]
+SHOWN = wait("^hang ready$", "nav: container shown hangs")
 LISTENS = 1.5 * INPUT_S   # s of quiet that show that no event comes
 
 SCENARIOS = [
     # one tap: the question, Wait, a second one a full limit later, Close
-    row("click", "MainActivity", [*HANGS, *ASKS, *watch_answers(1), on(2, go_on_waiting()), only("headless-one", on(1, tap("net"))),
-                                  only("headless-one", wait("^watch event 2 lost$")), *ASKS],
-        HUNG, HUNG, end=A07, targets=BOTH),
+    row("click", "MainActivity", [*HANGS, *ASKS, *watch_answers(1), on(2, go_on_waiting()), *watch_answers(2), *ASKS],
+        HUNG, HUNG, end=A07),
     row("click-released", "MainActivity", [*HANGS, *ASKS, *RELEASE, wait("^hang went on$", ANSWERS), on(2, tap("slow")), wait("^hang was slow$")],
         HUNG, ANSWERS),
-    row("click-report", "MainActivity", [*HANGS, *ASKS, on(2, close()), on(2, A07),
-                                         report("A07", "^thread: main$", r"^main \(", r"^\tat dev\.dine\.hangs\.Hang\.here\(")], HUNG, targets=BOTH),
+    row("click-report", "MainActivity", [*HANGS, *ASKS], HUNG, end=A07, then=[STACK]),
     row("deadlock", "MainActivity", [on(2, tap("deadlock")), wait("^hang waits for the other lock$"), *ASKS, *watch_answers(1), on(2, close()), on(2, A07),
                                      report("A07", r"^main \(BLOCKED\)$", r"^hang-other \(BLOCKED\)$", r"^\tat dev\.dine\.hangs\.MainActivity\.lockBoth\(")], HUNG),
-    row("start", "CreateActivity", [wait("^hang in onCreate$"), *ASKS_START, *watch_answers(1)], HUNG_START, end=A08, targets=BOTH, ready=""),
+    row("start", "CreateActivity", [wait("^hang in onCreate$"), *ASKS_START, *watch_answers(1)], HUNG_START, end=A08, ready=""),
     *(row(name, activity, [wait("^hang in onCreate$"), *ASKS_START, *watch_answers(1)], HUNG_START, end=A08, ready="")
       for name, activity in (("start-second", "SplashActivity"), ("start-second-finished", "FinishedSplashActivity"))),
-    way("touch", "TouchActivity", [touch("down", 0, 20, 20)], [drag((195, 400), (195, 420), 100)], "onTouchEvent"),
-    way("key", "KeyActivity", [key("down", KEYCODE_A)], [press("a")], "onKeyDown"),
-    way("back", "BackActivity", [back()], [back()], "onBackPressed"),
-    way("text", "TextActivity", [*field(0), text("commit", "x")], [insert("text", "x")], "a text watcher"),
-    way("action", "TextActivity", [*field(1), text("action")], [tap("action"), wait("^hang field focused$"), press("return")], "an editor action"),
-    way("scroll", "ScrollActivity", [touch("down", 0, 100, 300), touch("move", 0, 100, 200), touch("move", 0, 100, 100)],
-        [drag((195, 600), (195, 300), 300)], "a scroll listener"),
-    way("dialog", "DialogActivity", [answer("Yes")], [shows("Yes"), activate("Yes")], "a dialog button"),
-    way("menu", "MenuActivity", [], [shows("Copy"), tap("Copy")], "a menu item", env={"ATL_DIALOG_ANSWERS": "Copy"}),
-    way("pick", "PickActivity", [], None, "onActivityResult"),
-    way("permission", "PermissionActivity", [answer("Allow")], None, "onRequestPermissionsResult", ready='^dialog: show title="Allow hangs '),
-    way("activate", "MainActivity", None, [activate("hang")], "a click"),
-    row("way-front", "ReturnActivity", [on(2, minimize()), only("headless-one", wait("- onStop - yay!")), only("ios", wait("- onStop - yay!", "nav: container dismissed home")), on(2, restore()),
-                                        wait("^hang in onRestart$"), *ASKS, *watch_answers(1)], HUNG, end=A07, targets=BOTH),
+    way("touch", "TouchActivity", [touch("down", 0, 20, 20)], "onTouchEvent"),
+    way("key", "KeyActivity", [key("down", KEYCODE_A)], "onKeyDown"),
+    way("back", "BackActivity", [back()], "onBackPressed"),
+    way("text", "TextActivity", [*field(0), text("commit", "x")], "a text watcher"),
+    way("action", "TextActivity", [*field(1), text("action")], "an editor action"),
+    way("scroll", "ScrollActivity", [touch("down", 0, 100, 300), touch("move", 0, 100, 200), touch("move", 0, 100, 100)], "a scroll listener"),
+    way("dialog", "DialogActivity", [answer("Yes")], "a dialog button"),
+    way("menu", "MenuActivity", [], "a menu item", env={"ATL_DIALOG_ANSWERS": "Copy"}),
+    way("pick", "PickActivity", [], "onActivityResult"),
+    way("permission", "PermissionActivity", [answer("Allow")], "onRequestPermissionsResult", ready='^dialog: show title="Allow hangs '),
+    on_phone("way-touch", "TouchActivity", [SHOWN, drag((195, 400), (195, 420), 100)], "onTouchEvent"),
+    on_phone("way-key", "KeyActivity", [SHOWN, press("a")], "onKeyDown"),
+    on_phone("way-text", "TextActivity", [SHOWN, insert("text", "x")], "a text watcher"),
+    on_phone("way-action", "TextActivity", [SHOWN, tap("action"), wait("^hang field focused$"), press("return")], "an editor action"),
+    on_phone("way-scroll", "ScrollActivity", [SHOWN, drag((195, 600), (195, 300), 300)], "a scroll listener"),
+    on_phone("way-dialog", "DialogActivity", [shows("Yes"), activate("Yes")], "a dialog button"),
+    # a touch that a text view of UIKit's takes, beside a popup that hears of it; a tap would tell the app of a click too
+    on_phone("way-outside", "OutsideActivity", [SHOWN, shows("popup"), drag((195, 445), (235, 445), 100)], "a touch outside"),
+    on_phone("way-activate", "MainActivity", [SHOWN, activate("hang")], "a click"),
+    on_phone("start", "CreateActivity", [], "onCreate", HUNG_START, fails("A08", rf"the start didn't finish in {START_IOS_S} s")),
+    row("way-front", "ReturnActivity", [on(2, minimize()), wait("- onStop - yay!"), on(2, restore()), wait("^hang in onRestart$"), *ASKS, *watch_answers(1)],
+        HUNG, end=A07),
     # the VM is held for 9 s, then the app alone hangs
-    *(row(name, "MainActivity", [on(2, tap(label)), wait(STUCK), wait(VM_ANSWERS), *ASKS, only("headless-one", report(
-        "D01", "^dev.dine.hangs: running, on screen$", "^dev.dine.bystander: running, on screen$", "^atl-pulse$", r"^The VM answered again after \d+ s: the apps went on\.$"))],
-        STUCK, VM_ANSWERS, HUNG, end=A07, targets=targets, serial=True, own_process=True)
-      for name, label, targets in (("vm-collection", "hold collection", BOTH), ("vm-pause", "hold pause", ONE))),
+    *(row(name, "MainActivity", [on(2, tap(label)), wait(STUCK), wait(VM_ANSWERS), *ASKS, report(
+        "D01", "^dev.dine.hangs: running, on screen$", "^dev.dine.bystander: running, on screen$", "^atl-pulse$", r"^The VM answered again after \d+ s: the apps went on\.$")],
+        STUCK, VM_ANSWERS, HUNG, end=A07, serial=True)
+      for name, label in (("vm-collection", "hold collection"), ("vm-pause", "hold pause"))),
     row("vm-while-hung", "MainActivity", [on(2, tap("hang, hold")), *ASKS, wait(STUCK), wait(VM_ANSWERS), report("D01", "^dev.dine.hangs: running, on screen, hung$")],
         HUNG, STUCK, VM_ANSWERS, end=A07, serial=True),
-    # its question goes with it: the crash window is the only one
-    row("crash", "MainActivity", [on(2, tap("hang, crash")), *ASKS, window("A01"), on(2, fails("A01", "java.lang.IllegalStateException: crash beside a hang", "hang-crashes")),
-                                  *close_window(), *watch_answers(1)], HUNG, targets=BOTH),
+    row("crash", "MainActivity", [on(2, tap("hang, crash")), *ASKS, on(2, fails("A01", "java.lang.IllegalStateException: crash beside a hang", "hang-crashes")),
+                                  *watch_answers(1)], HUNG),
     row("home", "MainActivity", [*HANGS, *ASKS, on(2, minimize()), wait(ANSWERS), pause(LISTENS), happened(HUNG, ANSWERS), on(2, restore()), *ASKS],
         HUNG, ANSWERS, HUNG, end=A07, serial=True),
     row("back-hung", "MainActivity", [on(2, tap("hang in the back")), wait("^hang later$"), on(2, minimize()), wait("^hang in the back$"), on(2, key("down", KEYCODE_A)), pause(LISTENS), happened(),

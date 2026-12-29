@@ -95,6 +95,10 @@
     "expect": "fail",
     "reason": "a toast shows over Home (ATL-93)"
   },
+  "screen:edges-under-dialog": {
+    "expect": "fail",
+    "reason": "an open dialog's areas count, the activity's don't (ATL-533)"
+  },
   "screen:night-relaunch": {
     "expect": "fail",
     "reason": "the activity starts again with the new configuration (ATL-523)"

@@ -8,9 +8,9 @@ Then the ends themselves (EndsActivity), with the bystander APK beside it: whate
 of its threads or its device thread, an error of a native, a full heap, one report comes, all its threads
 go, and the other app gets its network events before and after."""
 
-from scenario import (FAILS, Ends, Scenario, Start, Sweep, absent, answer, back, check, close_window, ends, fails, insets, key, logged, minimize, night, on, restore,
-                      size, source, tap, text, touch, wait, window)
-from shared import WATCH
+from scenario import (FAILS, Ends, Scenario, Start, Sweep, absent, answer, back, check, ends, fails, insets, key, logged, minimize, night, on, restore,
+                      size, source, tap, text, touch, wait)
+from shared import STAYS, WATCH
 
 FAIL = source("crashes-native")
 MAIN = Start(FAIL, "dev/dine/crashesnative/MainActivity")
@@ -60,11 +60,7 @@ SCENARIOS = [
     # what the report asks the exception for fails too
     Scenario("native-message", Start(FAIL, "dev/dine/crashesnative/MessageActivity"), steps=[fails("A01", r"dev\.dine\.crashesnative\.MessageActivity\$1")]),
     beside("device", "device", DELIVERY),
-    Scenario("native-device-ios", (WATCH, ENDS), targets=("ios",), steps=[
-        wait("^fail ready ends$"), logged("^watch ready$"), on(2, tap("device")), window("A01"), on(2, DELIVERY), *close_window(), on(1, restore()),
-        wait("nav: container shown bystander"), on(1, tap("net")), wait("^watch event 1 available$"), on(1, tap("left")), wait("^watch left none$"),
-        on(1, tap("finish")), on(1, ends(0)), ends(10),
-    ]),
+    Scenario("native-device-ios", Start(FAIL, "dev/dine/crashesnative/DeviceActivity"), targets=("ios",), forbid=(STAYS,), steps=[DELIVERY]),
     beside("device-handler", "device handler", fails("A01", f"{ISE}in a delivery"), then=[
         logged("^fail handled on atl-device of the app true: in a delivery$"),
         check(lambda ctx: None if len(ctx.matches("^fail handled ")) == 1 else "want one call of the handler")]),

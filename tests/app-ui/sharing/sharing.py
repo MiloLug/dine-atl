@@ -4,7 +4,8 @@ logs; FilesActivity ends with two picked files, whose tokens the app's end gives
 What only a person can check (the host's apps opening a link and a file, the host's share sheet and picker) `ByHandActivity` (the
 "sharing by hand" tile) shows."""
 
-from scenario import PRIVATE_BUS, Scenario, Start, activate, back, drag, ends, logged, only, shows, source, wait
+from scenario import PRIVATE_BUS, Scenario, Start, absent, back, close, ends, finger, logged, on, only, pause, shows, source, tap, wait
+from shared import swipe
 
 START = Start(source("sharing"), "dev/dine/sharing/MainActivity")
 FILES = Start(source("sharing"), "dev/dine/sharing/FilesActivity")
@@ -24,25 +25,39 @@ SCENARIOS = [
         only("ios", wait("nav: container dismissed exit")),
         ends(0),
     ]),
-    # iOS's own share sheet: out of process; `ui ls` sees only its dimming view, whose label follows
-    # the phone's language, so a tap above the sheet dismisses it
+    # iOS's own share sheet runs outside Dine, so `ls` sees its dimming view alone: a finger above the sheet cancels it
     Scenario("sheet-ios", SHEET, targets=("ios",), steps=[
         wait("shell: share shown"),
-        drag((195, 120), (195, 120), 60),
+        finger(195, 120),
         wait("shell: share dismissed cancel"),
-        activate("share"),
+        tap("share"),
         wait("shell: share shown"),
-        back(),   # over the app: its container goes, and the sheet with it
-        wait("nav: container dismissed back", "shell: share dismissed cancel"),
     ]),
-    # iOS's picker: out of process, the agent's taps don't reach its Cancel; going back ends the
-    # app's container and the picker with it, with no delegate call
+    # Android's sheet and picker are activities: Back closes them and nothing below. Expected failures (:=bug-tracker::ATL-534=:)
+    Scenario("sheet-back-ios", SHEET, targets=("ios",), steps=[
+        wait("shell: share shown"),
+        swipe(500),
+        wait("shell: share dismissed cancel"),
+        pause(1),
+        absent("nav: container dismissed"),
+    ]),
+    # iOS's picker runs outside Dine too, and none of its own ways out takes the agent's finger; it goes with its app
     Scenario("picker-ios", BY_HAND, targets=("ios",), steps=[
         shows("pick a file"),
-        activate("pick a file"),
+        tap("pick a file"),
         wait("shell: by-hand pick started", "shell: pick shown"),
+        on(1, close()),
+        wait("shell: pick dismissed gone"),
+        ends(0),
+    ]),
+    Scenario("picker-back-ios", BY_HAND, targets=("ios",), steps=[
+        shows("pick a file"),
+        tap("pick a file"),
+        wait("shell: pick shown"),
         back(),
-        wait("nav: container dismissed back", "shell: pick dismissed gone", "shell: by-hand pick result 0$"),
+        wait("shell: pick dismissed ", "shell: by-hand pick result 0$"),
+        pause(1),
+        absent("nav: container dismissed"),
     ]),
     # another app's service: headless has no host to send it to; gtk sends it over a private bus,
     # never the user's, where no app answers

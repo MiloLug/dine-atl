@@ -4,7 +4,9 @@ package dev.dine.activities;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.os.Bundle;
 import android.util.Log;
+import android.widget.TextView;
 import dev.dine.helpers.LoggingActivity;
 
 /* A: starts B on its first onResume, so Back has an activity to finish before the task root; its
@@ -15,6 +17,12 @@ public class MainActivity extends LoggingActivity {
 
 	public MainActivity() {
 		super("A");
+	}
+
+	@Override
+	protected void onCreate(Bundle savedInstanceState) {
+		super.onCreate(savedInstanceState);
+		((TextView)content).setText("first");
 	}
 
 	@Override

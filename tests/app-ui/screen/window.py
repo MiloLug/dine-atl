@@ -5,7 +5,7 @@ shows, not while the task is in the back or after Back closed it; a dialog's roo
 the insets its frame overlaps (also at 480 dpi); dialogs and a popup placed in the bars and the
 display; a dialog's views drawn. Each row's host lines of those kinds come in the order wanted."""
 
-from scenario import Scenario, Start, back, dump, insets, minimize, restore, source, wait
+from scenario import Scenario, Start, back, dump, insets, minimize, restore, screen, source, wait
 from shared import HOST, want, windows
 
 # system gestures 20 left and right, 15 at the top, 25 at the bottom, navigation bar 30 at the bottom
@@ -88,12 +88,15 @@ SCENARIOS = [
     ]),
     # the records draw a window over the activity as they draw the activity's own
     row("draw", start("DrawActivity"), want("draw activity", "draw dialog")),
-    # a dialog's keep-screen-on, its exclusion rect at the left edge and its share of the insets; its brightness
-    # reaches Dine, which ignores it (:=general-todo::DINE-11=:)
-    Scenario("state-ios", start("StateActivity"), targets=("ios",), steps=[
-        wait("state dialog shown", "state dialog laid out", "nav: keep screen on true", "nav: exclusion left 1 right 0",
-             r"state insets [1-9]\d* 0 0 0"),
+    # a dialog keeps the screen on; its brightness reaches Dine, which ignores it (:=general-todo::DINE-11=:)
+    Scenario("stay-on-ios", start("StateActivity"), targets=("ios",), steps=[
+        wait("state dialog laid out"),
+        screen(staysOn=True),
         minimize(),
-        wait("nav: keep screen on false"),
+        screen(staysOn=False),
+        wait("nav: container dismissed home", "- onStop - yay!"),
+        restore(),
+        wait("nav: container shown screen"),
+        screen(staysOn=True),
     ]),
 ]

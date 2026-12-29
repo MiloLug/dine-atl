@@ -20,7 +20,7 @@ keyboard's dialog a title and cancel-on-touch-outside, on a private D-Bus."""
 import re
 
 from scenario import (Command, PRIVATE_BUS, Scenario, Start, absent, check, dump, ends, expect, field, insets, logged,
-                      minimize, poll, press, restore, shows, source, tap, wait)
+                      minimize, pause, poll, press, restore, shows, source, tap, wait)
 
 LINES = ("keyboard: ",)
 SCREEN_H, PX = 844, 3   # the phone's, in points and px a point
@@ -36,6 +36,11 @@ def start(activity: str, **kw) -> Start:
 
 def want(*lines: str):
     return expect(*(f"keyboard: {line}" for line in lines))
+
+
+def resized(name: str, rest: str):
+    """The window's new size and its field; `resize-insets` alone has the insets (:=bug-tracker::ATL-532=:)."""
+    return expect(re.compile(rf"keyboard: {name} ime \d+ nav \d+ {re.escape(rest)}"))
 
 
 def placed(line: str):
@@ -93,7 +98,7 @@ SCENARIOS = [
         want("resize ime 0 nav 0 size 960x540 field 400"),
         on("resize field"),   # the window resizes for the keyboard: going forward into a field opens it
         insets(*KEYBOARD),
-        want("resize ime 0 nav 0 size 960x340 field 323"),
+        resized("resize", "size 960x340 field 323"),
         dump(golden="keyboard-resize.viewtree"),
         insets(*BAR),
         want("resize ime 0 nav 30 size 960x540 field 400"),
@@ -110,7 +115,7 @@ SCENARIOS = [
         want("unspecified ime 0 nav 0 size 960x540 field 400"),
         on("unspecified field"),   # a scroll container: it resizes
         insets(*KEYBOARD),
-        want("unspecified ime 0 nav 0 size 960x340 field 323"),
+        resized("unspecified", "size 960x340 field 323"),
     ]),
     # the field's bottom, 417, comes up to the keyboard's top, 340: 77 of the keyboard's 200
     row("panscroll", "PanScrollActivity", [
@@ -123,7 +128,7 @@ SCENARIOS = [
         want("resizeplain ime 0 nav 0 size 960x540 field 523"),
         on("resizeplain field"),
         insets(*KEYBOARD),
-        want("resizeplain ime 0 nav 0 size 960x340 field 323"),
+        resized("resizeplain", "size 960x340 field 323"),
     ]),
     row("unspecifiedplain", "UnspecifiedPlainActivity", [
         want("plain ime 0 nav 0 size 960x540 field 523"),
@@ -138,13 +143,13 @@ SCENARIOS = [
         insets(*KEYBOARD),
         want("modes ime 200 nav 30 size 960x540 field 323"),
         tap("container"),
-        want("modes ime 0 nav 0 size 960x340 field 323"),
+        resized("modes", "size 960x340 field 323"),
         tap("pan"),
         want("modes ime 200 nav 30 size 960x540 field 323"),
         tap("nothing"),
         want("modes ime 200 nav 30 size 960x540 field 523"),
         tap("resize"),
-        want("modes ime 0 nav 0 size 960x340 field 323"),
+        resized("modes", "size 960x340 field 323"),
         tap("nothing"),
         want("modes ime 200 nav 30 size 960x540 field 523"),
         tap("attributes"),
@@ -274,7 +279,7 @@ SCENARIOS = [
         want("resize ime 0 nav 0 size 960x540 field 400"),
         on("resize field"),
         insets(*KEYBOARD_480),
-        want("resize ime 0 nav 0 size 960x360 field 309"),
+        resized("resize", "size 960x360 field 309"),
     ]),
     # the keyboard's natives own the D-Bus name sm.puri.OSK0: a private bus keeps it off the user's
     # session bus, and one without activation (a default config's starts services that take over its
@@ -306,9 +311,9 @@ SCENARIOS = [
     Scenario("room-ios", start("ResizeActivity"), targets=("ios",), steps=[
         wait(r"keyboard: resize ime 0 nav [1-9]\d* size"),
         shows("resize field"),
-        absent("nav: window size"),   # the start doesn't resize the window
         # InputMethodManagerService opens the keyboard by itself for a focused field in a window that can resize
         wait(r"keyboard: resize ime \d+ nav \d+ size"),
+        absent("nav: window size"),   # the start doesn't resize the window
         poll(Command("ls"), lambda reply: ends_at(reply, "resize field") < SCREEN_H * 0.62, 10, "the field isn't above the keyboard"),
         check(lower),
         minimize(),
@@ -331,6 +336,7 @@ SCENARIOS = [
     Scenario("dialog-ios", start("DialogBottomActivity"), targets=("ios",), steps=[
         shows("dialogbottom field"),
         poll(Command("ls"), lambda reply: ends_at(reply, "dialogbottom field") < SCREEN_H * 0.62, 10, "the field isn't above the keyboard"),
+        pause(0.5),
         absent("nav: window size"),
         tap("dialogbottom field"),
         press("1"),

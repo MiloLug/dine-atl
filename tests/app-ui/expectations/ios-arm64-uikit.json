@@ -15,13 +15,21 @@
     "expect": "fail",
     "reason": "an alert goes while a dialog with a view covers it (ATL-531)"
   },
-  "exits:again-left-over-open": {
+  "exits:again-left-over-open-ios": {
     "expect": "fail",
     "reason": "what a left over run had open is free for the next (ART-98)"
   },
   "input:keep-drag-ios": {
     "expect": "fail",
     "reason": "a page takes a drag that its child asked to keep (ATL-142)"
+  },
+  "sharing:picker-back-ios": {
+    "expect": "fail",
+    "reason": "Back closes the sheet or the picker alone (ATL-534)"
+  },
+  "sharing:sheet-back-ios": {
+    "expect": "fail",
+    "reason": "Back closes the sheet or the picker alone (ATL-534)"
   },
   "text:cursor-word-ios": {
     "expect": "fail",

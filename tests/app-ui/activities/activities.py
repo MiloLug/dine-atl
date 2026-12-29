@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: MIT
-"""The activities APK (apks/activities/). The headless rows check the cli host's exact values; `main-ios`
-Dine's on the phone (px at 3x, its container and apps list lines)."""
+"""The activities APK (apks/activities/). The headless rows check the cli host's exact values; `back-home-ios`
+is Dine's part on the phone."""
 
 import re
 
-from scenario import (Scenario, Start, absent, activate, apart, back, check, ends, expect, insets, logged, minimize, restore, size,
-                      source, tap, touch, wait)
-from shared import A_FRAME, INSETS
+from scenario import (Scenario, Start, absent, apart, back, check, ends, expect, insets, logged, minimize, restore, shows, size, source, tap,
+                      touch, wait)
+from shared import A_FRAME, INSETS, away_and_back, swipe
 
 # when a window hears its insets and its size isn't an activity callback's business: rows that are about them wait for them
 LINES = (re.compile(r"^nav: (?!\w (?:insets|edges|size) )"), "host: ", "dialog: ", "window: ")
@@ -21,7 +21,6 @@ LIST = 'dialog: show title="Nav list" items="Close","Odd ��\U0001f600��"
 STARTS = ("onCreate", "onStart", "onResume")
 A_TO_B = ("nav: A onCreate", "nav: A onStart", A_FRAME, "nav: A onResume", "nav: A onPause", "nav: A onStop",
           "nav: B onCreate", "nav: B onStart", "window: frame none", "nav: B onResume", "window: frame #ff2196f3 light")
-ODD = "Odd ��\U0001f600��"   # the list's second item
 
 
 def start(activity: str, **kw) -> Start:
@@ -44,12 +43,6 @@ def resumes(x: str) -> tuple[str, ...]:
 
 def opens(x: str) -> tuple[str, ...]:
     return (f"nav: {x} onCreate", f"nav: {x} onStart", A_FRAME, f"nav: {x} onResume")
-
-
-def answered_once(ctx) -> str | None:
-    """The list's one answer is the one given: none came before it."""
-    got = [m.string for m in ctx.matches(r"nav: list \d")]
-    return None if len(got) == 1 else f"the list's answers: {got}, want the one given"
 
 
 def went(*wanted: str):
@@ -390,35 +383,16 @@ SCENARIOS = [
         own("nav: Q touch ACTION_DOWN", "nav: Q onPause", "nav: Q onStop", *resumes("U"), "nav: Q onDestroy"),
         touch("up", 0, 100, 100),   # Q's window was hidden, then went: its posted CANCEL finds the decor detached
     ]),
-    # px at 3x: 20 pt side strips, the home indicator at the bottom; B's two rects at its right edge make one span.
-    # forbid: a cancel nobody gave
-    Scenario("main-ios", start("MainActivity"), targets=("ios",), forbid=("nav: list canceled",), steps=[
-        wait("nav: B onResume", "nav: container shown activities",
-             r"nav: B insets 60 0 60 [1-9]\d* 0 0 0 [1-9]\d* 0 0 0 [1-9]\d*", "nav: exclusion left 0 right 1"),
-        absent("nav: window size"),   # the start doesn't resize the window
-        back(),
+    # Back finishes the one in front, and sends a task root to the back (Activity.onBackPressed since Android 12), as it was
+    Scenario("back-home-ios", start("MainActivity"), targets=("ios",), steps=[
+        wait("nav: B onResume", "nav: container shown activities"),
+        shows("second"),
+        swipe(500),
         wait("nav: B onDestroy", "nav: A onResume", "nav: exclusion left 0 right 0"),
-        back(),   # on the task root
-        wait("nav: A onStop", "nav: container dismissed back"),
-        restore(),
-        wait("nav: apps list shown", "nav: A onRestart", "nav: A onResume", "nav: container shown activities"),
-        minimize(),
-        wait("nav: A onStop"),
-        # A showed its list in that onStop, while in the back: it waits for the front
-        restore(),
-        wait("nav: apps list shown", "nav: container shown activities", "dialog: presented"),
-        minimize(),
-        wait("nav: container dismissed home", "nav: A onStop"),
-        restore(),
-        wait("nav: apps list shown", "nav: container shown activities", "dialog: presented"),
-        activate(ODD),
-        wait("dialog: closed", "nav: list 1"),
-        check(answered_once),
-        # from the app: it goes to the back, the list shows in its place
-        restore(),
-        wait("nav: A onStop", "nav: container dismissed list", "nav: apps list shown", "nav: A onRestart",
-             "nav: container shown activities"),
-        minimize(),
-        wait("nav: A onStop"),
+        absent("nav: window size"),   # the start doesn't resize the window
+        shows("first"),
+        *away_and_back("activities", swipe(500), "back", "nav: A onResume"),
+        shows("first"),
+        went("nav: B onDestroy", "nav: A onPause", "nav: A onStop", *resumes("A")),
     ]),
 ]

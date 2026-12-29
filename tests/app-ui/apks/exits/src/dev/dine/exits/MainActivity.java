@@ -12,10 +12,13 @@ import android.util.Log;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.Toast;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.ForkJoinPool;
 
 /* A button for each way the app exits. Its threads' names start with "ends-". */
 public class MainActivity extends Activity {
+	private final Map<String, Runnable> buttons = new HashMap<>();
 	private LinearLayout list, row;
 
 	public MainActivity() {
@@ -51,7 +54,12 @@ public class MainActivity extends Activity {
 		Button button = new Button(this);
 		button.setText(label);
 		button.setOnClickListener(v -> body.run());
+		buttons.put(label, body);
 		row.addView(button, new LinearLayout.LayoutParams(150, 40));
+	}
+
+	void does(String label) {
+		buttons.get(label).run();
 	}
 
 	static void exit(int status) {

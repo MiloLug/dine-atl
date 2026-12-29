@@ -15,11 +15,16 @@ import dalvik.system.VMDebug;
 import java.util.concurrent.CountDownLatch;
 
 /* An app whose main thread hangs: each button's click handler is one way. "hang" goes on when the bystander APK
- * releases it, "hang a while" by itself. "hold collection", "hold pause" and "hold long" keep the VM, "hang, hold"
+ * releases it, "hang a while" by itself after three limits. "hold collection", "hold pause" and "hold long" keep the VM, "hang, hold"
  * later than the hang. "hang, crash" has another thread crash meanwhile. "slow touch" and a key are slow, no hang. */
 public class MainActivity extends Activity {
 	private static final int VM_HELD_MS = 9000;
 	private boolean hangs_in_the_back;
+
+	// set by every start of the suites
+	private static int inputLimit() {
+		return Integer.parseInt(System.getenv("ATL_WATCH_LIMITS").split(",")[0]);
+	}
 
 	// not System.gc, which may leave it for later
 	private static void collect() {
@@ -99,7 +104,7 @@ public class MainActivity extends Activity {
 			Hang.log("later");
 		});
 		add(list, "hang a while", () -> {
-			SystemClock.sleep(13000);
+			SystemClock.sleep(3 * inputLimit());
 			Hang.log("went on");
 		});
 		add(list, "hold long", () -> {

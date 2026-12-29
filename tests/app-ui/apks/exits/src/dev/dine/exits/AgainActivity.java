@@ -40,6 +40,7 @@ public class AgainActivity extends MainActivity {
 			ATLTestHooks.shared.put("run", getApplication());
 			finish();
 		});
+		add("unblock", ATLTestHooks::unblock);
 		add("hold end", () -> {
 			ATLTestHooks.holdEnd();
 			exit(3);

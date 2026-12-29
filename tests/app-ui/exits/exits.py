@@ -3,12 +3,11 @@
 crash or hang, with its own crash handler, and while it holds a lock of shared code. The host hears that it ends before
 its hooks run, and its exit status after them; its threads go, and the bystander APK answers all along."""
 
-from scenario import (Ends, Scenario, Start, absent, activate, check, close, close_window, ends, fails, gone, in_order,
-                      logged, minimize, on, restore, shows, source, start, tap, wait)
-from shared import ENDS, LATE, WATCH
+from scenario import (Ends, Scenario, Start, absent, check, close, ends, fails, gone, in_order,
+                      logged, on, source, tap, wait)
+from shared import ENDS, STAYS, WATCH
 
 FAIL = Start(source("crashes-native"), "dev/dine/crashesnative/EndsActivity")
-LATE_SHOWN = 'dialog: presented "Late test"'
 ENDING = r"^atl: app 1 ending: dev\.dine\.exits$"
 ENDED = r"^atl: app 1 ended: dev\.dine\.exits "
 ATTACH = r"java\.lang\.RuntimeException: Unable to instantiate application dev\.dine\.exits\.StepApplication: "
@@ -70,15 +69,9 @@ def reads_beside() -> Scenario:
         on(1, tap("finish")), on(1, ends(0)), on(2, tap("finish")), on(2, ends(0)), ends(0)])
 
 
-def on_phone(name: str, end: Ends, commands: list, *gone: str, forbid: tuple[str, ...] = ()) -> Scenario:
-    """The app in front ends; the other one, in the back with an alert up, comes back with it."""
-    return Scenario(name, LATE, targets=("ios",), forbid=(WENT_ON, *forbid), steps=[
-        wait("nav: container shown dialogs", LATE_SHOWN), minimize(), wait("nav: container dismissed home"),
-        start(ENDS.apk, ENDS.activity), wait("^ends ready$", "nav: container shown exits"), *commands,
-        wait("^nav: app ending exits$", "nav: container dismissed exit", *gone, *([f"^window: open {end.failure.code} "] if end.failure else [])),
-        on(2, end), *(close_window() if end.failure else []),
-        on(1, restore()), wait("nav: container shown dialogs", LATE_SHOWN), on(1, shows("Yes")), on(1, activate("Yes")), wait("late done"),
-        on(1, ends(0)), ends(end.status)])
+def on_phone(name: str, activity: str, end: Ends, *lines: str, forbid: tuple[str, ...] = (STAYS,)) -> Scenario:
+    """The app alone, which ends by itself."""
+    return Scenario(name, Start(ENDS.apk, f"dev/dine/exits/ByItself${activity}"), targets=("ios",), forbid=(WENT_ON, *forbid), steps=[end, logged(*lines)])
 
 
 STEPS = ("attach", "provider", "application", "constructor", "create", "resume")
@@ -138,14 +131,13 @@ SCENARIOS = [
     garbage("exited", ends(3), tap("exit")),
     garbage("failed", fails("A01", f"{ISE}with much held", "main"), tap("crash")),
     garbage("closed", ends(0), close()),
-    on_phone("closed-ios", ends(0), [on(2, close())]),
-    on_phone("hooks-ios", ends(3), [on(2, tap("hooks"))], "^ends hook two done$", "^ends hook one done$"),
-    on_phone("hook-hangs-ios", ends(3), [on(2, tap("hook hangs"))], r"^atl: the end of dev\.dine\.exits: an exit hook hangs$"),
-    on_phone("kill-ios", ends(0), [on(2, tap("kill"))], forbid=(NO_HOOK,)),
-    on_phone("halt-ios", ends(5), [on(2, tap("halt"))], forbid=(NO_HOOK,)),
-    on_phone("exit-pool-ios", ends(3), [on(2, tap("exit pool"))], "^ends exits on ForkJoinPool"),
-    on_phone("alert-ends", FAILS, [on(2, tap("alert crash")), wait('^dialog: presented "Ends test"$')], "^dialog: gone with its app$"),
-    on_phone("toast-ends", FAILS, [on(2, tap("toast crash")), wait('^toast: shown "ends toast"$')], "^toast: gone with its window$"),
+    on_phone("hooks-ios", "Hooks", ends(3), "^ends hook two done$", "^ends hook one done$"),
+    on_phone("hook-hangs-ios", "HookHangs", ends(3), r"^atl: the end of dev\.dine\.exits: an exit hook hangs$", forbid=()),
+    on_phone("kill-ios", "Kill", ends(0), "^ends ready$", forbid=(NO_HOOK, STAYS)),
+    on_phone("halt-ios", "Halt", ends(5), "^ends ready$", forbid=(NO_HOOK, STAYS)),
+    on_phone("exit-pool-ios", "ExitPool", ends(3), "^ends exits on ForkJoinPool"),
+    on_phone("alert-ends", "AlertCrash", FAILS, '^dialog: presented "Ends test"$', "^dialog: gone with its app$"),
+    on_phone("toast-ends", "ToastCrash", FAILS, '^toast: shown "ends toast"$', "^toast: gone with its window$"),
     # ATLTestHooks' turns, which a test app takes and gives back in two calls
     Scenario("turns", (ENDS, WATCH), targets=("headless-one",), steps=[
         wait("^ends ready$", "^watch ready$"), on(2, tap("give")), on(1, tap("turns")), wait("^ends has all turns$"), on(2, tap("turns")),

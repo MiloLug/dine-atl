@@ -25,7 +25,7 @@ this run's dump; review the diff before committing it.
 | headless | `out/linux/build/dine-atl-headless`, driven through the cli host's `-c` (`tools/py/dine/headless.py`, which `tools/dine dbg --target headless` shares) | `linux-x86_64-headless` | `back`, `minimize`, `restore`, `insets`, `size`, `night`, `tap`, `touch`, `key`, `text`, `answer`, `dump` |
 | headless-one | `out/linux/build/dine-atl-headless-one`, the same host built for several apps in one process; the same `-c`, where `@<n> <verb>` names the app | `linux-x86_64-headless-one` | as headless, `fail`, `close`, `start` |
 | gtk | `out/linux/build/dine-atl`, driven through its debug agent's socket (`src/backends/ui/gtk/agent.c`, `tools/py/dine/gtkdrive.py`), one row at a time | `linux-x86_64-gtk` | `back`, `touch`, `activate`, `insert`, `gdkkey`, `state`, `settle`, `ls`, `dump` |
-| ios | Dine's dev build on the phone, which rows share (below): the APK starts through Dine's dev control (`apps/Dine/Sources/Dine/Dev/DevControl.swift`, `tools/py/dine/iosdrive.py`), input goes through uidrive's agent, output is the debug server's syslog capture | `ios-arm64-uikit` | `back`, `minimize`, `restore`, `close`, `wait`, `start`, `away`, `activate`, `declined`, `insert`, `tap`, `tap_window`, `dine_window`, `drag`, `pinch`, `press`, `appearance`, `ls`, `dump` |
+| ios | Dine's dev build on the phone, which rows share (below): the APK starts through Dine's dev control (`apps/Dine/Sources/Dine/Dev/DevControl.swift`, `tools/py/dine/iosdrive.py`), input goes through uidrive's agent, output is the debug server's syslog capture | `ios-arm64-uikit` | `back`, `minimize`, `restore`, `close`, `wait`, `start`, `away`, `activate`, `declined`, `insert`, `tap`, `tap_window`, `dine_window`, `screen`, `drag`, `pinch`, `press`, `appearance`, `ls`, `dump` |
 
 A scenario lists its targets (default `headless`). One that lists `headless` runs on headless-one too, where its
 `only("headless", …)` items hold as well; `one_process=False` keeps out a row that is about the per-process mode, with
@@ -79,7 +79,7 @@ On ios:
 | `activities` | start, result, Back, Home, lifecycle; an app without Java | `activities`, `nativeapp` |
 | `background` | notifications | `background` |
 | `controls` | buttons, switches, bars, settings pages | `controls` |
-| `crashes` | an app fails, the others go on: every way to crash, C after a failure (`native-*`), the report and the crash window | `crashes`, `crashes-native`, `crashes-report` |
+| `crashes` | an app fails, the others go on: every way to crash (on the phone the app is alone; its windows are dine-ui's), C after a failure (`native-*`), the report and the crash window | `crashes`, `crashes-native`, `crashes-report` |
 | `device` | sensors, location, vibration, network | `device` |
 | `dialogs` | alerts, an app's own dialogs, pickers | `dialogs`, `controls` |
 | `exits` | an app ends by itself or is closed, and starts again (`again-*`) | `exits` |
@@ -90,7 +90,7 @@ On ios:
 | `isolation` | what the apps of one VM share: two apps, shared code, static initializers, the process mode | `isolation`, `isolation-lib`, `isolation-lib-user`, `isolation-initializers`, `isolation-overflows` |
 | `keyboard` | when the keyboard opens and the room left above it | `keyboard` |
 | `media` | sound, video, recording, speech | `media` |
-| `permissions` | the review of an app that targets 22 | `permissions-legacy` |
+| `permissions` | the question for a permission; the review of an app that targets 22 | `permissions`, `permissions-legacy` |
 | `popups` | popup windows, menus, drop-down lists, toasts | `popups` |
 | `screen` | window size, bars, fullscreen, dark mode | `screen` |
 | `sharing` | opening links and files, sharing, picking files | `sharing` |
@@ -165,6 +165,7 @@ SCENARIOS = [
 | `dine_window(event, **values)` | ios: an event of Dine's windows, as the control's `window` takes it, from an app that isn't there; its buttons only log |
 | `finger(x, y, ms)` | ios: a finger on a screen point that long: a tap, or a hold |
 | `pinch(x, y, start, end, ms)` | ios: two fingers left and right of a screen point, `start` points apart, then `end` |
+| `screen(statusBar=…, staysOn=…)` | ios: polls until iOS shows or hides its status bar, or keeps the screen on, as named |
 | `freeze(seconds)` | headless-one: the whole process stands still for that long, by a signal |
 | `on(n, step)` | headless-one, ios: the command, poll, dump or `ends` for app n |
 | `start(apk, activity, title)` | headless-one (which needs the activity), ios (while no other app is in front): the next app |
