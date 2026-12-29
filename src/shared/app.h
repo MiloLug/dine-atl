@@ -62,6 +62,8 @@ struct atl_app {
 	bool loop_over;      // the loop was told to quit, if there was one; under insets_lock
 	bool ending_sent;    // the host heard that it ends; before it is in the queue of ends
 	atomic_bool ended_sent;
+	bool over;      // the host heard that it ended, and all that isn't left over is let go
+	bool preparing; // its main thread is where the package is installed and loaded
 	struct atl_app *next_end;
 	pthread_mutex_t end_lock; // held for a few statements, and nothing is taken under it
 	pthread_cond_t end_changed;

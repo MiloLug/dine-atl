@@ -324,10 +324,12 @@ int atl_app_prepare(JNIEnv *env, struct atl_app *app, char *const *apks, int nap
 			return -1;
 		}
 	}
+	atl_app_set_preparing(app, true);
 	(*env)->PushLocalFrame(env, 16);
 	jobjectArray paths = package ? NULL : string_array(env, apks, napks);
 	jstring name = !(*env)->ExceptionCheck(env) ? utf8_to_jstring(env, package) : NULL;
 	jobject record = !(*env)->ExceptionCheck(env) ? jc_ATLInstaller_prepareApp(env, paths, name, _INTPTR(app)) : NULL;
+	atl_app_set_preparing(app, false);
 	int result = 0;
 	if ((*env)->ExceptionCheck(env) || !record || atl_app_bind(env, app, record))
 		result = start_failed(env, app, "no memory for the app");

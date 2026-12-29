@@ -456,6 +456,11 @@ enum atl_hang atl_watch_asked(struct atl_app *app, int *limit_ms)
 	return asked;
 }
 static atomic_int watches_over;
+void atl_watch_person(struct atl_app *app, bool waits)
+{
+	CHECK(!holds(&app->end_lock));
+	event("person %s %d", app->package, waits);
+}
 void atl_watch_over(struct atl_app *app)
 {
 	CHECK(!holds(&app->end_lock));
@@ -1047,16 +1052,16 @@ static void test_outside(void)
 	only = NULL;
 	for (int i = 0; i < 4; i++)
 		CHECK(!join(start(NULL, none_throws)));
-	CHECK(count("report 11 - thread name outside: 1") == 1);
+	CHECK(count("report 12 - thread name outside: 1") == 1);
 	clock_skew += 61000;
 	CHECK(!join(start(NULL, none_throws)));
-	CHECK(count("report 11 - thread name outside: 1") == 2);
+	CHECK(count("report 12 - thread name outside: 1") == 2);
 	hooks.failed(&fake_env, ART_APP_SERVICE_LOST, (jobject)"t", exception_of('e', "lost"));
 	hooks.failed(&fake_env, ART_APP_SERVICE_LOST, (jobject)"t", exception_of('e', "lost"));
-	CHECK(count("report 11 - thread name lost") == 2);
+	CHECK(count("report 12 - thread name lost") == 2);
 	hooks.failed(&fake_env, ART_APP_TIMED_OUT, (jobject)"t", exception_of('e', "outside: 1"));
-	CHECK(count("report 11 - thread name outside: 1") == 3); // another kind
-	CHECK(count_from("report 11 ") == 5 && count("outside told a path") == 5);
+	CHECK(count("report 12 - thread name outside: 1") == 3); // another kind
+	CHECK(count_from("report 12 ") == 5 && count("outside told a path") == 5);
 	report_fails = true;
 	hooks.failed(&fake_env, ART_APP_TIMED_OUT, (jobject)"t", exception_of('e', "unwritten"));
 	CHECK(count("outside told -") == 1);
@@ -1070,8 +1075,8 @@ static void test_outside(void)
 	failure_hook(ART_FAILURE_JNI, NULL, "b", "bad: 1", "bad: 1\n  at x\n");
 	failure_hook(ART_FAILURE_JNI, NULL, "a", "bad: 2", "bad: 2\n  at x\n");
 	no_jni = false;
-	CHECK(within("report 11 - a bad: 2", 2000));
-	CHECK(count("report 11 - a bad: 1") == 2 && count("report 11 - b bad: 1") == 1);
+	CHECK(within("report 12 - a bad: 2", 2000));
+	CHECK(count("report 12 - a bad: 1") == 2 && count("report 12 - b bad: 1") == 1);
 	CHECK(within("outside told a path", 2000));
 }
 
@@ -1234,6 +1239,87 @@ static void test_sleep_while_waiting(void)
 	CHECK(!count_from("ended")); // of 700 ms
 	threads_left = 0;
 	CHECK(is_over(app));
+}
+
+/* The next run of a package that is still ending. */
+static struct atl_app *last_run;
+
+static void starts_again(struct atl_app *app)
+{
+	bool goes_on = atl_app_await_over(&fake_env, last_run, app);
+	CHECK(goes_on == !atl_app_has_ended(app));
+	event(goes_on ? "begins %s" : "gives up %s", known_as(app));
+}
+
+static struct act *start_again(const char *name)
+{
+	struct atl_app *next = new_app(name);
+	next->running = next->main_over = false;
+	return start(next, starts_again);
+}
+
+static void test_next_run(void)
+{
+	last_run = new_app("last");
+	threads_left = 1;
+	finish(last_run);
+	struct act *next = start_again("next");
+	CHECK(within("person next 1", 2000) && !atl_app_is_over(last_run));
+	set_gate("atlLetGo"); // the host has heard of the end before
+	threads_left = 0;
+	CHECK(within("ended last - - 0", 3000));
+	usleep(100000);
+	CHECK(!atl_app_is_over(last_run) && !count("begins next"));
+	set_gate(NULL);
+	join(next);
+	CHECK(before("java atlLetGo", "person next 0") && before("person next 0", "begins next"));
+	CHECK(atl_app_is_over(last_run));
+
+	// a thread that is left over holds up nothing
+	last_run = new_app("leaves one");
+	threads_left = 1;
+	finish(last_run);
+	next = start_again("beside");
+	join(next);
+	CHECK(before("ended leaves one - - 0", "begins beside") && !count("java atlLetGo"));
+	threads_left = 0;
+	CHECK(is_over(last_run));
+
+	// its main thread is where it loads the package
+	last_run = new_app("loads");
+	atl_app_set_preparing(last_run, true);
+	finish(last_run);
+	next = start_again("after a load");
+	CHECK(is_over(last_run) && !atl_app_is_over(last_run) && !count("begins after a load"));
+	atl_app_set_preparing(last_run, false);
+	join(next);
+	CHECK(count("begins after a load") == 1);
+}
+
+static void test_next_run_gives_up(void)
+{
+	last_run = new_app("never");
+	atl_app_set_preparing(last_run, true);
+	finish(last_run);
+	CHECK(is_over(last_run));
+	struct act *closed = start_again("closed");
+	CHECK(within("person closed 1", 2000));
+	int64_t begin = atl_uptime_ms();
+	atl_app_close(closed->app);
+	join(closed);
+	CHECK(count("gives up closed") == 1 && atl_uptime_ms() - begin < 1000 && !count_from("report"));
+
+	begin = atl_uptime_ms();
+	struct act *late = start_again("late");
+	usleep(200000);
+	clock_skew += 60000; // the process was suspended
+	join(late);
+	int64_t waited = atl_uptime_ms() - begin - 60000;
+	CHECK(within("report 10 late - its last run hasn't finished ending", 1000) && count("gives up late") == 1);
+	int limit = TEXTS_MS + HOOKS_MS + GONE_MS + CLEAN_UP_MS + OVER_SPARE_MS;
+	CHECK(waited >= limit && waited < limit + 1500);
+	atl_app_set_preparing(last_run, false);
+	CHECK(atl_app_is_over(last_run));
 }
 
 /* Ends of all kinds at once: one ending, one ended, with what the first one said. */
@@ -1490,6 +1576,8 @@ int main(void)
 	test_hangs();
 	test_no_thread_for_the_rest();
 	test_sleep_while_waiting();
+	test_next_run();
+	test_next_run_gives_up();
 	test_nodes();
 	test_free_after_posts();
 	test_late_delivery();
@@ -1615,7 +1703,7 @@ static void test_other_threads(void)
 	only = NULL;
 	forget();
 	hooks.failed(&fake_env, ART_APP_UNCAUGHT, (jobject)"t", exception_of('e', "install")); // no app yet
-	CHECK(count("report 11 - thread name install") == 1 && !strstr(events, "window"));
+	CHECK(count("report 12 - thread name install") == 1 && !strstr(events, "window"));
 }
 
 static void test_exit_alone(void)

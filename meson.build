@@ -721,7 +721,7 @@ if not apple
     'test': 'tests/shared/app_end_test.c',
     'with': ['src/shared/app_end.c', 'src/shared/android_atl_ATLAudioFocus.c', jni_calls_c, 'src/jni_calls/jni_calls_rt.c'],
     # shorter waits than a phone needs
-    'args': [no_hooks, '-fsanitize=address', '-DTEXTS_MS=800', '-DGONE_MS=700', '-DHOOKS_MS=500', '-DCLEAN_UP_MS=300', '-DLOOK_MS=100'],
+    'args': [no_hooks, '-fsanitize=address', '-DTEXTS_MS=800', '-DGONE_MS=700', '-DHOOKS_MS=500', '-DCLEAN_UP_MS=300', '-DOVER_SPARE_MS=200', '-DLOOK_MS=100'],
     'link_args': ['-fsanitize=address', '-Wl,--wrap=_exit'],
     'timeout': 90, # it waits out each of those, which takes most of its 20 s
     'deps': [art_headers, jni, jni_generated, threads],

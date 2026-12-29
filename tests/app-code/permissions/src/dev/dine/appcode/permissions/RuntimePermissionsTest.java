@@ -319,7 +319,7 @@ public class RuntimePermissionsTest extends android.test.InstrumentationTestCase
 	}
 
 	public void testAPermissionTheManifestLacksIsNotAsked() throws Exception {
-		List<String> requested = ATLLoadedAppManager.getPackageFromPackageName(PKG).requestedPermissions;
+		List<String> requested = ATLLoadedAppManager.peekAppFromPackageName(PKG).pkg.requestedPermissions;
 		requested.remove(FINE); // COARSE, which it implied, stays
 		try {
 			ATLTestHooks.answerPermissions(PKG, ALLOW_LOCATION);

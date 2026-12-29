@@ -240,6 +240,21 @@ JNIEXPORT jobject JNICALL Java_android_atl_ATLLoadedApp_ofCurrentThread(JNIEnv *
 	return app ? (*env)->NewLocalRef(env, app->record) : NULL;
 }
 
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLLoadedAppManager_nativeHasEnded(JNIEnv *env, jclass class, jlong app)
+{
+	return atl_app_has_ended(_PTR(app));
+}
+
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLLoadedAppManager_nativeIsOver(JNIEnv *env, jclass class, jlong app)
+{
+	return atl_app_is_over(_PTR(app));
+}
+
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLLoadedAppManager_nativeAwaitOver(JNIEnv *env, jclass class, jlong last, jlong next)
+{
+	return atl_app_await_over(env, _PTR(last), _PTR(next));
+}
+
 JNIEXPORT jboolean JNICALL Java_android_atl_ATLLoadedAppManager_isOneProcess(JNIEnv *env, jclass class)
 {
 	return ATL_ONE_PROCESS;

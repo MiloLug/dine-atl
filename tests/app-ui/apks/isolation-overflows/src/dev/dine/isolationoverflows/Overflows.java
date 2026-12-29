@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-package dev.dine.isolationinitializers;
+package dev.dine.isolationoverflows;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -72,5 +72,6 @@ class Overflows {
 				System.out.println(name + ": " + e);
 			}
 		}
+		System.out.println("initializers: used " + names.size() + " classes");
 	}
 }

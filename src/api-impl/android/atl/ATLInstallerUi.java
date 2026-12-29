@@ -296,10 +296,15 @@ public final class ATLInstallerUi {
 		}
 	}
 
-	// the app of the replaced or removed package, if it runs, once it has heard of it
+	// the app of the replaced or removed package, if it runs, once it has heard of it; not one that has started since from what is installed
 	private static void endOld(String name) {
 		ATLLoadedApp app = ATLLoadedAppManager.peekAppFromPackageName(name);
-		Looper looper = app != null ? app.main_looper : null;
+		if (app == null)
+			return;
+		PackageParser.Package installed = ATLRegistry.get().pkg(name);
+		if (installed != null && installed.mPath.equals(app.pkg.mPath))
+			return;
+		Looper looper = app.main_looper;
 		if (looper != null)
 			new Handler(looper).post(app::end);
 	}

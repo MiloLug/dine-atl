@@ -77,6 +77,7 @@ public final class ATLLoadedApp {
 	/** The run's threads; C tags it with the app's struct atl_app (ofCurrentThread). */
 	public final ThreadGroup group;
 	final CleanupDomain cleanup_domain;
+	final ATLLoadedAppManager.Opened opened;
 	/** 0 until a host runs the app; under the record's lock. */
 	long native_app;
 	final HashMap<Integer, ATLPermissions.Request> permission_requests = new HashMap<>();
@@ -142,6 +143,7 @@ public final class ATLLoadedApp {
 			this.process = process;
 			this.group = process.group;
 			this.cleanup_domain = process.cleanup_domain;
+			this.opened = process.opened;
 		} else {
 			this.process = this;
 			ThreadGroup root = Thread.currentThread().getThreadGroup();
@@ -149,6 +151,7 @@ public final class ATLLoadedApp {
 				root = root.getParent();
 			this.group = new ThreadGroup(root, pkg.packageName);
 			this.cleanup_domain = new CleanupDomain(group); // now: a subgroup copies it when it is made
+			this.opened = new ATLLoadedAppManager.Opened(cleanup_domain);
 		}
 		live_resources.add(new Tracked(defaultResources, true));
 	}
@@ -411,10 +414,10 @@ public final class ATLLoadedApp {
 
 	/** Lets go of the run, once its threads are gone. */
 	private void atlLetGo() {
+		ATLLoadedAppManager.remove(this); // allocates nothing: the heap may be full
 		try {
 			cleanup_domain.cleanUpEnded();
 		} finally {
-			ATLLoadedAppManager.remove(this);
 			group.destroy();
 		}
 	}

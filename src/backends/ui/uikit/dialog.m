@@ -6,7 +6,7 @@
 #include <string.h>
 
 #include "src/shared/alert.h"
-#include "src/shared/app_end.h"
+#include "src/shared/nav.h"
 #include "src/shared/upcall.h"
 #include "src/shared/watchdog.h"
 #include "src/slots/loop.h"

@@ -106,6 +106,19 @@ public final class ATLTestHooks {
 	/* Runs job that many times, one run after the other, on the calling app's device delivery thread, or
 	 * (ofApp false) on the one of no app. */
 	public static native void deliver(Runnable job, int times, boolean ofApp);
+	/* Makes file, which a slow finalizer of shared code deletes: an ended app's own ones no longer run. */
+	public static Object slowlyFinalized(java.io.File file) throws java.io.IOException {
+		requireHooks();
+		file.createNewFile();
+		return new Object() {
+			@Override
+			protected void finalize() {
+				android.os.SystemClock.sleep(500);
+				file.delete();
+			}
+		};
+	}
+
 	/* A job of shared code, which a stop doesn't end: it takes ms, without a wait. */
 	public static Runnable busy(int ms) {
 		return () -> {
@@ -119,6 +132,8 @@ public final class ATLTestHooks {
 
 	/* The Java clean-up at the end of the calling thread's app hangs until unblock. */
 	public static native void hangCleanUp();
+	/* The end of the calling thread's app isn't over until unblock. */
+	public static native void holdEnd();
 	/* Waits in native code until any app calls unblock. */
 	public static native void block();
 	/** Keeps the calling thread runnable for ms: no thread gets past a collection or a pause of all until then. */
@@ -188,6 +203,7 @@ public final class ATLTestHooks {
 	}
 
 	private static final java.util.Map<String, java.lang.ref.WeakReference<Object>> let_go = new java.util.LinkedHashMap<>();
+	private static int runs_let_go;
 	private static final java.util.List<String> posted_after_end = new java.util.ArrayList<>();
 
 	/* From C, before the end lets go of the run. */
@@ -200,9 +216,10 @@ public final class ATLTestHooks {
 		}
 		Object[] parts = {"record", app, "group", app.group, "domain", app.cleanup_domain, "loader", app.class_loader, "application", app.application};
 		synchronized (let_go) {
+			String run = name + " (run " + ++runs_let_go + ")";
 			for (int i = 0; i < parts.length; i += 2) {
 				if (parts[i + 1] != null)
-					let_go.put(name + "'s " + parts[i], new java.lang.ref.WeakReference<>(parts[i + 1]));
+					let_go.put(run + "'s " + parts[i], new java.lang.ref.WeakReference<>(parts[i + 1]));
 			}
 		}
 	}

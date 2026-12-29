@@ -54,6 +54,15 @@ dialogs:modal-ios
 dialogs:progress-ios
 dialogs:stack-ios
 dialogs:view-ios
+exits:again-closed
+exits:again-crashed
+exits:again-exited
+exits:again-finished
+exits:again-killed
+exits:again-left-over
+exits:again-left-over-open
+exits:again-own-handler
+exits:again-while-ending
 exits:alert-ends
 exits:closed-ios
 exits:exit-pool-ios

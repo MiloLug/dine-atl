@@ -42,6 +42,10 @@
 #ifndef CLEAN_UP_MS
 #define CLEAN_UP_MS        3000
 #endif
+#ifndef OVER_SPARE_MS
+#define OVER_SPARE_MS      3000          // for the ends before it and a slow device
+#endif
+#define OVER_MS            (TEXTS_MS + HOOKS_MS + GONE_MS + CLEAN_UP_MS + OVER_SPARE_MS) // all that an end waits for
 #ifndef LOOK_MS
 #define LOOK_MS            1000          // at threads left over: the first look, each next one after twice the time
 #endif
@@ -55,6 +59,8 @@
 #define OUTSIDE_FORGOTTEN_MS 60000
 
 jobject atl_no_app_group;
+
+static void start_failed(JNIEnv *env, struct atl_app *app, enum atl_failure_code code, const char *summary);
 
 bool atl_app_has_ended(struct atl_app *app)
 {
@@ -101,6 +107,42 @@ static void set_flag(struct atl_app *app, bool *flag)
 	*flag = true;
 	pthread_cond_broadcast(&app->end_changed);
 	pthread_mutex_unlock(&app->end_lock);
+}
+
+void atl_app_set_preparing(struct atl_app *app, bool preparing)
+{
+	pthread_mutex_lock(&app->end_lock);
+	app->preparing = preparing;
+	pthread_cond_broadcast(&app->end_changed);
+	pthread_mutex_unlock(&app->end_lock);
+}
+
+static bool is_over(const struct atl_app *app)
+{
+	return app->over && !app->preparing;
+}
+
+bool atl_app_is_over(struct atl_app *last)
+{
+	pthread_mutex_lock(&last->end_lock);
+	bool over = is_over(last);
+	pthread_mutex_unlock(&last->end_lock);
+	return over;
+}
+
+bool atl_app_await_over(JNIEnv *env, struct atl_app *last, struct atl_app *next)
+{
+	int64_t waited = 0;
+	bool over;
+	atl_watch_person(next, true); // not a start that hangs
+	pthread_mutex_lock(&last->end_lock);
+	while (!(over = is_over(last)) && !next->outcome && waited < OVER_MS)
+		waited += wait_slice(last, WAIT_SLICE_MS);
+	pthread_mutex_unlock(&last->end_lock);
+	atl_watch_person(next, false);
+	if (!over && !next->outcome)
+		start_failed(env, next, ATL_FAILURE_NOT_OVER, "its last run hasn't finished ending");
+	return !next->outcome;
 }
 
 static bool failed(const struct atl_app *app)
@@ -708,6 +750,7 @@ static void let_go(JNIEnv *env, struct atl_app *app)
 	jc_ATLFailures_takeReserve(env);
 	clear_app_exception(env);
 	app->end_done = true;
+	atl_test_let_go(name_of(app));
 }
 
 static void start_first_parts(struct atl_app *app)
@@ -754,11 +797,13 @@ static void end_app(JNIEnv *env, struct atl_app *app)
 	if (!app->ended_sent) {
 		detach_window(app);
 		say_what_stays(env, app);
+		atl_test_before_ended(app);
 		send_ended(app);
 	}
 	bool runs = false;
 	for (int id = 0; id < ATL_END_PARTS; id++) {
 		if (part_state(app, id) == ATL_END_PART_REFUSED) {
+			set_flag(app, &app->over); // nothing limits what follows
 			fprintf(stderr, "atl: no thread for %s of %s\n", parts[id].thread, name_of(app));
 			parts[id].run(env, app);
 			set_part(&app->end_parts[id], ATL_END_PART_DONE);
@@ -767,6 +812,7 @@ static void end_app(JNIEnv *env, struct atl_app *app)
 	}
 	if (!runs && !stacks_run(app) && is_gone(env, app))
 		let_go(env, app);
+	set_flag(app, &app->over);
 }
 
 /* No thread can be had: what the host waits for, on "atl-ends", which waits for no app. */
@@ -789,6 +835,7 @@ static void go_on_unthreaded(JNIEnv *env, struct atl_app *app)
 	detach_window(app);
 	fprintf(stderr, "atl: no thread to end %s: what it holds stays\n", name_of(app));
 	send_ended(app);
+	set_flag(app, &app->over);
 	app->look_step_ms = LOOK_MS;
 }
 
@@ -1138,12 +1185,12 @@ void atl_app_close(struct atl_app *app)
 	atl_app_end(app, ATL_END_CLOSED, 0);
 }
 
-void atl_app_start_failed(JNIEnv *env, struct atl_app *app, const char *summary)
+static void start_failed(JNIEnv *env, struct atl_app *app, enum atl_failure_code code, const char *summary)
 {
 	jthrowable exception = env ? take_exception(env) : NULL;
 	if (win(app, ATL_END_FAILED, START_FAILED_STATUS)) {
-		app->failure.code = ATL_FAILURE_NO_START;
-		struct atl_failure failure = {.code = ATL_FAILURE_NO_START, .summary = summary ? strdup(summary) : NULL};
+		app->failure.code = code;
+		struct atl_failure failure = {.code = code, .summary = summary ? strdup(summary) : NULL};
 		if (!exception || summary) // texts first: without a VM the end is over when begin_end returns
 			hand_over(app, &failure);
 		begin_end(app);
@@ -1159,6 +1206,11 @@ void atl_app_start_failed(JNIEnv *env, struct atl_app *app, const char *summary)
 	}
 	if (exception)
 		(*env)->DeleteLocalRef(env, exception);
+}
+
+void atl_app_start_failed(JNIEnv *env, struct atl_app *app, const char *summary)
+{
+	start_failed(env, app, ATL_FAILURE_NO_START, summary);
 }
 
 struct unfreed {

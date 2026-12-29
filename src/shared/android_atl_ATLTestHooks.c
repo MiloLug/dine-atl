@@ -433,6 +433,11 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_hangCleanUp(JNIEnv *env, jc
 	atl_test_hang_clean_up(atl_app_current());
 }
 
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_holdEnd(JNIEnv *env, jclass class)
+{
+	atl_test_hold_end(atl_app_current());
+}
+
 JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_holdVm(JNIEnv *env, jclass class, jint ms)
 {
 	usleep(ms * 1000);

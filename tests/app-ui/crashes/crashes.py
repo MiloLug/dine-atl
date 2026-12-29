@@ -9,14 +9,14 @@ Two kinds don't fail by themselves but hang (`hung`), until the user's Close: ha
 
 A kind's row alone is one app in its process. `beside-<kind>` has the bystander APK in the same process: only the app that
 fails ends, no thread of it stays, and the watch app answers. In `beside-back` it fails in the back, with a dialog
-open. `twenty` is all kinds in a row in one process, then a further app starts."""
+open. `twenty` is all kinds in a row in one process, each a new run of the app, then a further app starts."""
 
 import dataclasses
 import re
 from dataclasses import dataclass
 
 from scenario import (APKS, Apk, Ends, Scenario, Start, Wait, absent, activate, answer, at, check, close, close_window, dump, ends, fails, home,
-                      insert, key, logged, on, only, press, renamed, restore, source, start, tap, text, wait, window)
+                      insert, key, logged, on, only, press, restore, source, start, tap, text, wait, window)
 
 CRASH = source("crashes")
 INPUT_S, START_S = 5, 10   # the second is the VM's start too
@@ -61,7 +61,7 @@ def ends_with_window(app: int, end: Ends) -> list:
 
 
 def hung(what: str) -> str:
-    return rf"^atl: hung: dev\.dine\.crashes(\.n\d+)? {what}$"
+    return rf"^atl: hung: dev\.dine\.crashes {what}$"
 
 
 ALONE = ("headless", "ios")
@@ -237,7 +237,7 @@ def callback_beside(c: Callback) -> Scenario:
 def in_a_row() -> Scenario:
     steps = [wait("^watch ready$"), *event(1, 1), *home(1), size_after("the watch app's start")]
     for n, kind in enumerate(KINDS, 1):
-        steps += [start(renamed(CRASH, n), activity(kind.activity)), *kind.ends(n + 1), size_after(kind.name)]
+        steps += [start(CRASH, activity(kind.activity)), *kind.ends(n + 1), size_after(kind.name)]
     last = len(KINDS) + 2
     return Scenario("twenty", WATCH, targets=BOTH, forbid=(HOOK_RAN, STAYS), allow=(hung("(input|start)"),), timeout=400, steps=[
         *steps,

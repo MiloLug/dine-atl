@@ -42,6 +42,8 @@ void atl_nav_set_insets(struct atl_app *app, const struct atl_window_insets *ins
 /* Ends the app from outside, as Android's force stop: no callback of it runs. Any thread, also before
  * and during its start. With several apps in the process only: with one, the host ends the process. */
 void atl_app_close(struct atl_app *app);
+/* Whether app has ended or failed: none of its code is called any more. Any thread. */
+bool atl_app_has_ended(struct atl_app *app);
 
 /* The watch for hangs, with several apps in the process only. An app counts while it is on screen: from
  * its start and from atl_nav_front until atl_nav_home or its own move to the back. Any thread. */

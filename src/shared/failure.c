@@ -84,6 +84,12 @@ static const struct {
 		{"%s couldn't be started", "No se ha podido abrir %s"},
 		{"The app's package can't be loaded.", "No se puede cargar el paquete de la aplicación."},
 	},
+	[ATL_FAILURE_NOT_OVER] = {
+		"A11", "couldn't be started, its last run hasn't finished ending",
+		{"%s couldn't be started", "No se ha podido abrir %s"},
+		{"It was closed, but hasn't finished closing. Try again, or close Dine and open it again.",
+		 "La aplicación se cerró, pero no ha terminado de cerrarse. Inténtalo de nuevo, o cierra Dine y vuelve a abrirlo."},
+	},
 	[ATL_FAILURE_VM_STUCK] = {
 		"D01", "the whole VM is stuck",
 		{"Dine isn't responding", "Dine no responde"},

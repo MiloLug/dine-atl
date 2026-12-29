@@ -4,6 +4,8 @@
 	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
 	<application android:label="exits" android:name=".StepApplication">
 		<provider android:name=".StepProvider" android:authorities="dev.dine.exits.step"/>
+		<meta-data android:name="trace" android:value="none"/>
+		<activity android:name=".AgainActivity"/>
 		<activity android:name=".MainActivity">
 			<intent-filter>
 				<action android:name="android.intent.action.MAIN"/>

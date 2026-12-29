@@ -2,6 +2,9 @@
 package dev.dine.appcode.installer;
 
 import android.app.ActivityManager;
+import android.atl.ATLInstallerUi;
+import android.atl.ATLLoadedApp;
+import android.atl.ATLLoadedAppManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.ActivityInfo;
@@ -15,6 +18,9 @@ import android.os.Parcel;
 import dev.dine.appcode.helpers.EchoService;
 import dev.dine.appcode.helpers.TopActivity;
 import dev.dine.appcode.helpers.TwoNamesProvider;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.List;
 
 /** PackageManager's answers about an app without an icon, and its info objects in a parcel. */
@@ -64,6 +70,34 @@ public class PackageManagerTest extends android.test.InstrumentationTestCase {
 	public void testTheGlesVersion() {
 		ActivityManager activities = (ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
 		assertEquals("3.0", activities.getDeviceConfigurationInfo().getGlEsVersion());
+	}
+
+	// the end of the old app after an install finds the package's next run instead
+	public void testAnAppThatRunsFromWhatIsInstalledIsNoOldOne() throws Exception {
+		ATLLoadedApp app = ATLLoadedAppManager.peekAppFromPackageName(context.getPackageName());
+		Method endOld = ATLInstallerUi.class.getDeclaredMethod("endOld", String.class);
+		endOld.setAccessible(true);
+		endOld.invoke(null, context.getPackageName());
+		getInstrumentation().waitForIdleSync();
+		assertFalse(app.hasEnded());
+	}
+
+	// else the package's next run wouldn't close what this one had open
+	public void testARunWhoseCleanUpFailsIsStillLetGo() throws Exception {
+		ATLLoadedApp run = ATLLoadedApp.load(ATLLoadedAppManager.peekAppFromPackageName(context.getPackageName()).pkg);
+		Method letGo = ATLLoadedApp.class.getDeclaredMethod("atlLetGo");
+		letGo.setAccessible(true);
+		try {
+			letGo.invoke(run);
+			fail("cleaned up after a run that hasn't ended");
+		} catch (InvocationTargetException e) {
+			assertTrue(e.getCause() instanceof IllegalStateException);
+		}
+		Field opened = ATLLoadedApp.class.getDeclaredField("opened");
+		opened.setAccessible(true);
+		Field marked = opened.getType().getDeclaredField("let_go");
+		marked.setAccessible(true);
+		assertTrue(marked.getBoolean(opened.get(run)));
 	}
 
 	private String receiverProcess(String name) throws Exception {
@@ -137,7 +171,7 @@ public class PackageManagerTest extends android.test.InstrumentationTestCase {
 	}
 
 	public void testSeveralSignersMatchNoCertificate() throws Exception {
-		java.lang.reflect.Method has = PackageManager.class.getDeclaredMethod("hasCertificate", Signature[].class, byte[].class, int.class);
+		Method has = PackageManager.class.getDeclaredMethod("hasCertificate", Signature[].class, byte[].class, int.class);
 		has.setAccessible(true);
 		Signature one = new Signature(new byte[] {1});
 		Signature two = new Signature(new byte[] {2});

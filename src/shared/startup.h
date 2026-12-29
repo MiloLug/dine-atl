@@ -42,8 +42,9 @@ JNIEnv *atl_vm_start(const struct atl_paths *paths, char *const *extra_jvm_optio
 int atl_vm_init(JNIEnv *env, const struct atl_window_config *window);
 /* After atl_vm_init: a run by path (apks, the base first; installed unless the registry holds
  * them) or of an installed package; binds app to the package's record and makes its data and lib
- * dirs. -1 when that failed (atl_app_start_failed), also for a package that runs or ran in this VM
- * (:=multi-app::MA4=:), and when app has ended meanwhile: its start goes no further, atl_app_main_over comes next. */
+ * dirs. While the package's last run is still ending it waits (atl_app_await_over). -1 when that failed
+ * (atl_app_start_failed), also for a package that runs in this VM, and when app has ended meanwhile: its start
+ * goes no further, atl_app_main_over comes next. */
 int atl_app_prepare(JNIEnv *env, struct atl_app *app, char *const *apks, int napks, const char *package);
 /* On the thread that runs the app, which joins its thread group: main looper, then the record's
  * start (Application, content providers, Application.onCreate). NULL once app has ended: as above. */

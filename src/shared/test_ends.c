@@ -16,6 +16,7 @@
 static struct atl_app *_Atomic first;
 static struct atl_app *_Atomic was_held;
 static struct atl_app *_Atomic hangs;
+static struct atl_app *_Atomic holds_end;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t changed = PTHREAD_COND_INITIALIZER;
 static bool open;
@@ -69,5 +70,21 @@ void atl_test_clean_up(struct atl_app *app)
 {
 	if (app == hangs)
 		atl_test_block();
+}
+
+void atl_test_hold_end(struct atl_app *app)
+{
+	holds_end = app;
+}
+
+void atl_test_before_ended(struct atl_app *app)
+{
+	if (app == holds_end)
+		atl_test_block();
+}
+
+void atl_test_let_go(const char *name)
+{
+	fprintf(stderr, "atl: let go: %s\n", name);
 }
 #endif

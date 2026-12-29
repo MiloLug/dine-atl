@@ -166,7 +166,7 @@ public final class ATLPermissions {
 	}
 
 	private static PackageParser.Package packageOf(Activity activity) {
-		return ATLLoadedAppManager.getPackageFromPackageName(activity.getPackageName());
+		return activity.get_atl_loaded_app().pkg;
 	}
 
 	private static boolean isLegacy(Activity activity) {

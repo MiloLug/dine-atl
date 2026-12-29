@@ -465,7 +465,8 @@ public final class ATLInstaller {
 		return files;
 	}
 
-	/** The app a host runs: the package, or the one in the APKs, installed first when it isn't. native_app is the host's handle. */
+	/** The app a host runs: the package, or the one in the APKs, installed first when it isn't. native_app is the host's
+	 * handle; null when that has ended. */
 	public static ATLLoadedApp prepareApp(String[] apks, String packageName, long native_app) throws IOException {
 		ATLRegistry registry = ATLRegistry.get();
 		String name = packageName;
@@ -473,16 +474,32 @@ public final class ATLInstaller {
 			ATLRegistry.Row row = registry.row(name);
 			if (row == null || row.generated)
 				throw new IllegalArgumentException("the package " + name + " isn't installed");
+			if (!ATLLoadedAppManager.claim(name, native_app))
+				return null;
 		} else {
 			File[] files = files(apks);
 			ATLRegistry.Row row = registry.rowHolding(files);
-			if (row != null) {
-				name = row.name;
-			} else {
-				Result result = commit(stage(files), false, false, null);
-				if (result.status != PackageInstaller.STATUS_SUCCESS)
-					throw new IOException("can't install " + result.packageName + ": " + result.message);
-				name = result.packageName;
+			Staged staged = row == null ? stage(files) : null;
+			name = row != null ? row.name : staged.pkg.packageName;
+			boolean commits = false;
+			try {
+				if (!ATLLoadedAppManager.claim(name, native_app))
+					return null;
+				row = registry.rowHolding(files); // again: the claim may have waited
+				if (row == null && staged == null)
+					staged = stage(files);
+				String now = row != null ? row.name : staged.pkg.packageName;
+				if (!now.equals(name))
+					throw new IOException(apks[0] + " was " + name + " and is " + now + " now");
+				if (row == null) {
+					commits = true;
+					Result result = commit(staged, false, false, null);
+					if (result.status != PackageInstaller.STATUS_SUCCESS)
+						throw new IOException("can't install " + result.packageName + ": " + result.message);
+				}
+			} finally {
+				if (staged != null && !commits)
+					abandon(staged);
 			}
 		}
 		ATLLoadedApp app = ATLLoadedAppManager.prepare(name, native_app);

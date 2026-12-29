@@ -11,8 +11,7 @@ import java.util.List;
 
 /**
  * Puts the app's own classes wherever shared code takes one, then initializes every class of api-impl: in the
- * first code of the app that runs, since a class initialized before that can't meet them. The APK's first copy
- * overflows the stack in them instead, its second then uses them.
+ * first code of the app that runs, since a class initialized before that can't meet them.
  */
 public class Traps extends Application {
 	@Override
@@ -22,14 +21,9 @@ public class Traps extends Application {
 			String jar = System.getProperty("java.class.path").split(File.pathSeparator)[0];
 			List<String> names = Collections.list(new DexFile(jar).entries());
 			System.out.println("initializers: " + names.size() + " classes of " + new File(jar).getName());
-			if (base.getPackageName().endsWith(".n1"))
-				Overflows.run(names);
-			else if (base.getPackageName().endsWith(".n2"))
-				Overflows.check(names);
-			else
-				trap(names);
+			trap(names);
 			System.out.println("initializers: done");
-		} catch (ReflectiveOperationException | InterruptedException | IOException e) {
+		} catch (ReflectiveOperationException | IOException e) {
 			throw new IllegalStateException(e);
 		}
 	}

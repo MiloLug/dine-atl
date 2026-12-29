@@ -223,6 +223,14 @@ JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_hangCleanUp
 
 /*
  * Class:     android_atl_ATLTestHooks
+ * Method:    holdEnd
+ * Signature: ()V
+ */
+JNIEXPORT void JNICALL Java_android_atl_ATLTestHooks_holdEnd
+  (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLTestHooks
  * Method:    block
  * Signature: ()V
  */

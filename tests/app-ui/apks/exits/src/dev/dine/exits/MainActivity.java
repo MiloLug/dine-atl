@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
 		return new Thread(body, "ends-" + name);
 	}
 
-	private static void hook(String name, Runnable body) {
+	static void hook(String name, Runnable body) {
 		Runtime.getRuntime().addShutdownHook(thread(name, () -> {
 			log(name + " runs");
 			body.run();
@@ -43,7 +43,7 @@ public class MainActivity extends Activity {
 		}));
 	}
 
-	private void add(String label, Runnable body) {
+	void add(String label, Runnable body) {
 		if (row == null || row.getChildCount() == 3) {
 			row = new LinearLayout(this);
 			list.addView(row);
@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
 		row.addView(button, new LinearLayout.LayoutParams(150, 40));
 	}
 
-	private static void exit(int status) {
+	static void exit(int status) {
 		try {
 			System.exit(status);
 		} finally {

@@ -5,8 +5,8 @@
 #include <stdio.h>
 
 #include "src/slots/ui.h"
-#include "src/shared/app_end.h"
 #include "src/shared/gravity.h"
+#include "src/shared/nav.h"
 #include "src/shared/upcall.h"
 
 #include "../records/records.h"

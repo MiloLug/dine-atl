@@ -74,12 +74,12 @@ On ios:
 | `crashes` | an app fails, the others go on: every way to crash, C after a failure (`native-*`), the report and the crash window | `crashes`, `crashes-native`, `crashes-report` |
 | `device` | sensors, location, vibration, network | `device` |
 | `dialogs` | alerts, an app's own dialogs, pickers | `dialogs`, `controls` |
-| `exits` | an app ends by itself or is closed | `exits` |
+| `exits` | an app ends by itself or is closed, and starts again (`again-*`) | `exits` |
 | `graphics` | drawing, animation, frames | `graphics` |
 | `hangs` | an app stops answering | `hangs` |
 | `input` | taps, drags, scrolling, keys, focus | `input`, and the app touched |
 | `installer` | an app that installs others | the package suite's `driver` |
-| `isolation` | what the apps of one VM share: two apps, shared code, static initializers, the process mode | `isolation`, `isolation-lib`, `isolation-lib-user`, `isolation-initializers` |
+| `isolation` | what the apps of one VM share: two apps, shared code, static initializers, the process mode | `isolation`, `isolation-lib`, `isolation-lib-user`, `isolation-initializers`, `isolation-overflows` |
 | `keyboard` | when the keyboard opens and the room left above it | `keyboard` |
 | `media` | sound, video, recording, speech | `media` |
 | `permissions` | the review of an app that targets 22 | `permissions-legacy` |
@@ -185,8 +185,9 @@ SCENARIOS = [
 - Each `fails` step lets one failure through: its report, the one stack trace it names, up to the report, and for
   A04 one `JNI DETECTED ERROR` line. Another app's, a second one, or one that is missing fails the row. On ios each
   `ends` and `fails` covers Dine's one `atl … main returned <status>`.
-- `renamed(apk, n)` is the n-th copy of a `source()` APK under a package name of its own, for rows that start one APK
-  often in a process: a VM starts a package once (:=multi-app::MA4=:).
+- A row may start an APK again once its last run has ended or is ending; each start counts as an app of its own for `on(n, …)`. On ios only the
+  last one takes commands.
+- `update(apk, version)` is a `source()` APK built with that version code, for the Linux targets.
 - A line the cli host refused (`commands: …; not "<line>"`) or an agent error reply (`usage: …`,
   `the screen changed since the last ls`) fails the row at once.
 - A wanted line waits 30 s; a row has 60 s, then it is graded `timeout`.

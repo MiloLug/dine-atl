@@ -88,7 +88,7 @@ public final class ATLInstallSession {
 		}
 	}
 
-	/** It gets no status any more: nothing starts the app again for one (:=multi-app::MA4=:). */
+	/** It gets no status any more: nothing starts the app again for one (:=multi-app::MA7=:). */
 	private static void appEnded(ATLLoadedApp app) {
 		List<ATLInstallSession> all;
 		synchronized (sessions) {

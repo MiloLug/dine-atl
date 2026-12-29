@@ -81,12 +81,17 @@ void atl_ends_no_vm(void);
  * process the thread is stopped, so hold no lock; else this returns once the report is written, for
  * the caller to end the process. */
 void atl_app_failed(JNIEnv *env, struct atl_app *app, jthrowable exception);
-/* Whether app has ended or failed: none of its code is called any more. Any thread. */
-bool atl_app_has_ended(struct atl_app *app);
-
 /* Waits until done(app), which app->end_lock covers, for at most ms, or without a limit if ms is
  * negative; whoever makes it true broadcasts app->end_changed. False: the time was up. The time the
  * process is suspended doesn't count. */
 bool atl_app_end_wait(struct atl_app *app, bool (*done)(const struct atl_app *app), int ms);
+
+/* app's main thread begins to install and load its package, or is through with it. */
+void atl_app_set_preparing(struct atl_app *app, bool preparing);
+/* Whether nothing of last, a run that has ended, comes in the way of the package's next one. */
+bool atl_app_is_over(struct atl_app *last);
+/* On the main thread of next, a run of the same package as last, which has ended: waits until last is over.
+ * False: next has ended, from outside or since last's end takes longer than its own limits (A11). */
+bool atl_app_await_over(JNIEnv *env, struct atl_app *last, struct atl_app *next);
 
 #endif

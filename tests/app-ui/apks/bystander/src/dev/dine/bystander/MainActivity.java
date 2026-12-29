@@ -25,8 +25,9 @@ import java.util.TreeSet;
  * logs that a heap that got full has room again, "shared" asks for a key that an ending app may hold,
  * "turns" takes all turns of ATLTestHooks once they are free; "give" gives the network's back before,
  * "garbage" logs what is left of the apps that ended; "clip" keeps what it reads from the clipboard; "go"
- * lets the crashes APK's BackActivity crash, "release" lets the hangs APK's main thread go on. */
+ * lets the crashes APK's BackActivity crash, "release" lets the hangs APK's main thread go on, "hold vm" lets no collection end for a while. */
 public class MainActivity extends Activity {
+	private static final int VM_HELD_MS = 9000;
 	private int changes, events;
 	private ClipData clip; // another app's
 
@@ -98,7 +99,7 @@ public class MainActivity extends Activity {
 		Button button = new Button(this);
 		button.setText(label);
 		button.setOnClickListener(v -> action.run());
-		list.addView(button, new LinearLayout.LayoutParams(150, 40));
+		list.addView(button, new LinearLayout.LayoutParams(150, 36));
 	}
 
 	@Override
@@ -125,6 +126,10 @@ public class MainActivity extends Activity {
 		add(list, "go", () -> ATLTestHooks.shared.put("crash", "go"));
 		add(list, "release", () -> ATLTestHooks.shared.put("hang", "release"));
 		add(list, "give", ATLTestHooks::releaseNetwork);
+		add(list, "hold vm", () -> new Thread(() -> {
+			log("holds the vm");
+			ATLTestHooks.holdVm(VM_HELD_MS);
+		}).start());
 		add(list, "turns", () -> new Thread(() -> {
 			try {
 				ATLTestHooks.takeAll();

@@ -75,6 +75,13 @@ public final class ATLAccounts {
 
 	private static final HashMap<String, Declared> declared = new HashMap<>(); // guarded by itself
 
+	/** Before a run of the package: the entry may lead to what an earlier run wrote into it. */
+	static void forget(String packageName) {
+		synchronized (declared) {
+			declared.remove(packageName);
+		}
+	}
+
 	private static List<AuthenticatorDescription> declaredBy(ATLRegistry.Entry entry) {
 		synchronized (declared) {
 			Declared known = declared.get(entry.row.name);

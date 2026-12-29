@@ -7,6 +7,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#undef android_atl_ATLLoadedAppManager_CLEAN_MS
+#define android_atl_ATLLoadedAppManager_CLEAN_MS 3000L
 /*
  * Class:     android_atl_ATLLoadedAppManager
  * Method:    isOneProcess
@@ -14,6 +16,30 @@ extern "C" {
  */
 JNIEXPORT jboolean JNICALL Java_android_atl_ATLLoadedAppManager_isOneProcess
   (JNIEnv *, jclass);
+
+/*
+ * Class:     android_atl_ATLLoadedAppManager
+ * Method:    nativeHasEnded
+ * Signature: (J)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLLoadedAppManager_nativeHasEnded
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_atl_ATLLoadedAppManager
+ * Method:    nativeIsOver
+ * Signature: (J)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLLoadedAppManager_nativeIsOver
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     android_atl_ATLLoadedAppManager
+ * Method:    nativeAwaitOver
+ * Signature: (JJ)Z
+ */
+JNIEXPORT jboolean JNICALL Java_android_atl_ATLLoadedAppManager_nativeAwaitOver
+  (JNIEnv *, jclass, jlong, jlong);
 
 #ifdef __cplusplus
 }
