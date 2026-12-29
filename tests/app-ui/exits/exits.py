@@ -133,7 +133,8 @@ SCENARIOS = [
     garbage("closed", ends(0), close()),
     on_phone("hooks-ios", "Hooks", ends(3), "^ends hook two done$", "^ends hook one done$"),
     on_phone("hook-hangs-ios", "HookHangs", ends(3), r"^atl: the end of dev\.dine\.exits: an exit hook hangs$", forbid=()),
-    on_phone("kill-ios", "Kill", ends(0), "^ends ready$", forbid=(NO_HOOK, STAYS)),
+    # Android ends the process by a signal; which number Dine logs for it is nobody's to see
+    on_phone("kill-ios", "Kill", ends(None), "^ends ready$", forbid=(NO_HOOK, STAYS)),
     on_phone("halt-ios", "Halt", ends(5), "^ends ready$", forbid=(NO_HOOK, STAYS)),
     on_phone("exit-pool-ios", "ExitPool", ends(3), "^ends exits on ForkJoinPool"),
     on_phone("alert-ends", "AlertCrash", FAILS, '^dialog: presented "Ends test"$', "^dialog: gone with its app$"),

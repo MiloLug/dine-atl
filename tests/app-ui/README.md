@@ -183,7 +183,7 @@ SCENARIOS = [
 | `tree(golden, check, name)` | the same for the next dump without sending one (the first layout's under `ATL_DUMP_VIEWTREE`); lines of the classes inside it are read past |
 | `golden(file, pattern)` | each raw line's first match of `pattern`, over the lines read so far, equals `goldens/<file>`'s lines |
 | `pause(s)` | reads on for `s` seconds; ATL must not end meanwhile |
-| `ends(status)` | ATL ends by itself with this exit status, with several apps that of the first one to end with another than 0; a line of the classes after the last step fails it; only `logged`, `absent`, `check` and `golden` may follow |
+| `ends(status)` | ATL ends by itself with this exit status (None: any), with several apps that of the first one to end with another than 0; a line of the classes after the last step fails it; only `logged`, `absent`, `check` and `golden` may follow |
 | `fails(code, summary, thread, trace, status)` | `ends(status)` of an app that fails, 10 unless said, alone or in `on(n, …)`; it also reads on to the app's report, `atl: app failed: <code> <package>: <summary>` (`summary` a regex for all of it). `thread` (a regex) is the one its `FATAL EXCEPTION` names, `trace` the line above a stack trace that comes without one; neither: no trace |
 
 - A command that must do nothing is checked by the next command's lines coming first.
