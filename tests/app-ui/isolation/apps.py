@@ -108,10 +108,10 @@ SCENARIOS = [
         wait(SECOND, "nav: container shown text", "text shown"),
         *(on(2, shows(label)) for label in ("name", "fill")),
         absent("runs already"),   # the second is a new app, not the first brought back
-        on(2, activate("long alert")),
-        *(on(2, shows(label)) for label in ("Long", "Close")),
+        on(2, activate("alert")),
+        *(on(2, shows(label)) for label in ("Text's own", "Close")),
         on(2, activate("Close")),
-        wait("text long closed"),
+        wait("text alert closed"),
         on(2, minimize()),
         wait("nav: container dismissed home", "- onStop - yay!"),
         on(1, restore()),
@@ -135,7 +135,7 @@ SCENARIOS = [
         wait('text show ""'),
         # the second starts and its alert closes once, and the first ends once: the restores, the declined Yes and
         # the second's Close repeat none of them
-        once(SECOND, "text long closed", "late done"),
+        once(SECOND, "text alert closed", "late done"),
         on(2, minimize()),
         wait("nav: container dismissed home", "- onStop - yay!"),
     ]),

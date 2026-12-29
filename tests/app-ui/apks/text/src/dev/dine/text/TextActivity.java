@@ -2,6 +2,7 @@
 package dev.dine.text;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ComponentCallbacks;
 import android.content.res.Configuration;
 import android.os.Bundle;
@@ -216,6 +217,19 @@ public class TextActivity extends Activity {
 			}
 		});
 		column.addView(hide, 5);
+
+		// for `isolation:two-apps`, whose second app this is
+		Button alert = new Button(this);
+		alert.setText("alert");
+		alert.setOnClickListener(new View.OnClickListener() {
+			public void onClick(View v) {
+				new AlertDialog.Builder(TextActivity.this)
+				    .setTitle("Text's own")
+				    .setPositiveButton("Close", (dialog, which) -> Log.i(TAG, "text alert closed"))
+				    .show();
+			}
+		});
+		column.addView(alert);
 
 		column.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
 			private int ime;
