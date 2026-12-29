@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.hangs">
+	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
+	<uses-permission android:name="android.permission.RECORD_AUDIO"/>
+	<application android:label="hangs">
+		<activity android:name=".MainActivity">
+			<intent-filter>
+				<action android:name="android.intent.action.MAIN"/>
+				<category android:name="android.intent.category.LAUNCHER"/>
+			</intent-filter>
+		</activity>
+		<activity android:name=".CreateActivity"/>
+		<activity android:name=".SplashActivity"/>
+		<activity android:name=".FinishedSplashActivity"/>
+		<activity android:name=".StopActivity" android:configChanges="uiMode"/>
+		<activity android:name=".ReturnActivity"/>
+		<activity android:name=".BackActivity"/>
+		<activity android:name=".KeyActivity"/>
+		<activity android:name=".TouchActivity"/>
+		<activity android:name=".TextActivity"/>
+		<activity android:name=".ScrollActivity"/>
+		<activity android:name=".DialogActivity"/>
+		<activity android:name=".MenuActivity"/>
+		<activity android:name=".PickActivity"/>
+		<activity android:name=".PermissionActivity"/>
+	</application>
+</manifest>

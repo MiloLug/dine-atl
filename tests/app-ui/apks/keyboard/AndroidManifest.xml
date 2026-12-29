@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.keyboard">
+	<uses-sdk android:minSdkVersion="29" android:targetSdkVersion="29"/>
+	<application android:label="keyboard">
+		<activity android:name=".KeyboardDialogActivity"/>
+		<activity android:name=".PanActivity" android:windowSoftInputMode="adjustPan"/>
+		<activity android:name=".ResizeActivity" android:windowSoftInputMode="adjustResize">
+			<intent-filter>
+				<action android:name="android.intent.action.MAIN"/>
+				<category android:name="android.intent.category.LAUNCHER"/>
+			</intent-filter>
+		</activity>
+		<activity android:name=".UnspecifiedActivity"/>
+		<activity android:name=".PanScrollActivity" android:windowSoftInputMode="adjustPan"/>
+		<activity android:name=".ResizePlainActivity" android:windowSoftInputMode="adjustResize"/>
+		<activity android:name=".UnspecifiedPlainActivity"/>
+		<activity android:name=".ModesActivity"/>
+		<activity android:name=".DialogModesActivity"/>
+		<activity android:name=".PanTopActivity" android:windowSoftInputMode="adjustPan"/>
+		<activity android:name=".DialogPanActivity"/>
+		<activity android:name=".DialogResizeActivity"/>
+		<activity android:name=".DialogBottomActivity"/>
+		<activity android:name=".DialogTallActivity"/>
+		<activity android:name=".DialogOverActivity"/>
+		<activity android:name=".DialogVisibleActivity"/>
+		<activity android:name=".VisibleActivity" android:windowSoftInputMode="stateVisible"/>
+		<activity android:name=".PopupKeyboardActivity" android:windowSoftInputMode="adjustPan"/>
+	</application>
+</manifest>

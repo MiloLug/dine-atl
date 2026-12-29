@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.crashes">
+	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
+	<application android:label="crashes">
+		<activity android:name=".CreateActivity">
+			<intent-filter>
+				<action android:name="android.intent.action.MAIN"/>
+				<category android:name="android.intent.category.LAUNCHER"/>
+			</intent-filter>
+		</activity>
+		<activity android:name=".ResumeActivity"/>
+		<activity android:name=".PostActivity"/>
+		<activity android:name=".ThreadActivity"/>
+		<activity android:name=".StartActivity"/>
+		<activity android:name=".LayoutActivity"/>
+		<activity android:name=".PauseActivity"/>
+		<activity android:name=".DestroyActivity"/>
+		<activity android:name=".MeasureActivity"/>
+		<activity android:name=".DrawActivity"/>
+		<activity android:name=".HandlerActivity"/>
+		<activity android:name=".ThrowingHandlerActivity"/>
+		<activity android:name=".HookActivity"/>
+		<activity android:name=".BuiltinHookActivity"/>
+		<activity android:name=".MemoryActivity"/>
+		<activity android:name=".JniErrorActivity"/>
+		<activity android:name=".ReferencesActivity"/>
+		<activity android:name=".LibraryActivity"/>
+		<activity android:name=".OwnExitActivity"/>
+		<activity android:name=".PoolActivity"/>
+		<activity android:name=".FinalizerActivity"/>
+		<activity android:name=".HangActivity"/>
+		<activity android:name=".StartHangActivity"/>
+		<activity android:name=".BackActivity"/>
+		<activity android:name=".StopActivity"/>
+		<activity android:name=".StopMemoryActivity"/>
+		<activity android:name=".CallbacksActivity"/>
+		<activity android:name=".AttachActivity"/>
+		<activity android:name=".NoActivity"/>
+		<activity android:name=".MissingActivity"/>
+		<service android:name=".BindService"/>
+		<service android:name=".CreateService">
+			<intent-filter>
+				<action android:name="android.content.SyncAdapter"/>
+			</intent-filter>
+			<meta-data android:name="android.content.SyncAdapter" android:resource="@xml/sync"/>
+		</service>
+		<service android:name=".MissingJob" android:permission="android.permission.BIND_JOB_SERVICE"/>
+	</application>
+</manifest>

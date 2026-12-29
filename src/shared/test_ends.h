@@ -2,7 +2,7 @@
 #ifndef SHARED_TEST_ENDS_H
 #define SHARED_TEST_ENDS_H
 
-/* Points where an app's start or its end waits, for tests/app-ui/ends.py. */
+/* Points where an app's start or its end waits, for tests/app-ui/exits/exits.py. */
 
 struct atl_app;
 

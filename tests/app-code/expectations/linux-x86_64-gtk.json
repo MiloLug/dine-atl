@@ -1,7 +1,7 @@
 {
   "dev.dine.appcode.background.ContextTest#testWithNoDesktopNotificationsAreOff": {
     "expect": "fail",
-    "reason": "gtk shows notifications: settings:notifications posts them on a private bus"
+    "reason": "gtk shows notifications: background:notifications posts them on a private bus"
   },
   "dev.dine.appcode.threads.LooperTest#testIdleHandlersRunAfterThePendingLayout": {
     "expect": "flaky",

@@ -119,16 +119,16 @@ The first end counts, and later ones change nothing. With several apps in one pr
 app's threads, ends its services and lets go of its Java objects; the host hears `ending` at once and `ended` when
 that is over, also when a thread of the app is left over. What C keeps for an app has to go there too: an object of
 the app in a global reference goes in `atl_app_release`, a thread or a service in `atl_app_services_end`, and a static
-Java collection drops the app's entries in `clean_up_java`. The `ends:garbage-*` rows fail when something that
-`Holder.java` of the `ends` APK uses still holds an ended app: a new service or static gets a use there.
+Java collection drops the app's entries in `clean_up_java`. The `exits:garbage-*` rows fail when something that
+`Holder.java` of the `exits` APK uses still holds an ended app: a new service or static gets a use there.
 
 What a person does (a touch, a key, Back, an alert's button, a picker's answer) goes to the app's main thread through
 `atl_input_post` (`src/shared/watchdog.h`) instead of `loop_main_post`. With several apps in one process that is how
 an app that hangs is found: an input is answered once the function and the messages it sent have run. A main thread
 that waits for a person's answer in a system dialog says so with `atl_watch_person`. A new way for input gets a
-`way-*` row in `tests/app-ui/hang.py`.
+`way-*` row in `tests/app-ui/hangs/hangs.py`.
 
-`tests/app-ui/fail.py` makes each such call fail on the usual paths of an app. When you add C that calls
+`tests/app-ui/crashes/native.py` makes each such call fail on the usual paths of an app. When you add C that calls
 Java elsewhere, add its path there.
 
 A `Get*Chars` or `Get*ArrayElements`, a new string or array, and `jstring_to_utf8` give NULL with an exception

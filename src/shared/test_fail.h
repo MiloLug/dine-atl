@@ -2,7 +2,7 @@
 #ifndef SHARED_TEST_FAIL_H
 #define SHARED_TEST_FAIL_H
 
-/* Makes the n-th Java method or constructor call of an app's main thread fail, for tests/app-ui/fail.py.
+/* Makes the n-th Java method or constructor call of an app's main thread fail, for tests/app-ui/crashes/native.py.
  * One armed thread per process. A Looper.loop counts only with a message due, and once until the next settle ends.
  * "<n> throw": the call throws; "<n> stop": the app ends in it. n 0: prints the calls. */
 

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.controls">
+	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
+	<application android:label="controls">
+		<activity android:name=".ControlsActivity">
+			<intent-filter>
+				<action android:name="android.intent.action.MAIN"/>
+				<category android:name="android.intent.category.LAUNCHER"/>
+			</intent-filter>
+		</activity>
+		<activity android:name=".BareColorActivity" android:theme="@style/BareText"/>
+		<activity android:name=".GravityActivity"/>
+		<activity android:name=".SettingsActivity"/>
+		<activity android:name=".SliderActivity"/>
+		<activity android:name=".PickersActivity"/>
+	</application>
+</manifest>

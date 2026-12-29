@@ -1,6 +1,6 @@
-widgets draw layout lines 2
-widgets draw 1
-displaylist: dev.dine.widgets.DrawActivity$DrawView 960x540
+graphics draw layout lines 2
+graphics draw 1
+displaylist: dev.dine.graphics.DrawActivity$DrawView 960x540
 displaylist:   rect 10,10 110,60 #ffff0000 fill
 displaylist:   line 0,0 100,100 #ff0000ff stroke width 4 cap 0 join 0
 displaylist:   line 0,120 50,120 #ff0000ff stroke width 4 cap 0 join 0
@@ -72,9 +72,9 @@ displaylist: end
 displaylist: android.widget.ImageView 16x16
 displaylist:   bitmap 64x64 src 0,0 64,64 dst 0,0 64,64 #ff000000 filter 5 #ffff0000 matrix [0.25,0,0;0,0.25,0;0,0,1]
 displaylist: end
-widgets draw layout lines 2
-widgets draw 2
-displaylist: dev.dine.widgets.DrawActivity$DrawView 960x540
+graphics draw layout lines 2
+graphics draw 2
+displaylist: dev.dine.graphics.DrawActivity$DrawView 960x540
 displaylist:   rect 10,10 110,60 #ffff0000 fill
 displaylist:   line 0,0 100,100 #ff0000ff stroke width 4 cap 0 join 0
 displaylist:   line 0,120 50,120 #ff0000ff stroke width 4 cap 0 join 0
@@ -140,11 +140,11 @@ displaylist:   unclip
 displaylist:   unlayer
 displaylist:   rect 180,400 188,416 #ffff0000 fill
 displaylist: end
-widgets draw hidden
-widgets draw shown
-widgets draw layout lines 2
-widgets draw 3
-displaylist: dev.dine.widgets.DrawActivity$DrawView 960x540
+graphics draw hidden
+graphics draw shown
+graphics draw layout lines 2
+graphics draw 3
+displaylist: dev.dine.graphics.DrawActivity$DrawView 960x540
 displaylist:   rect 10,10 110,60 #ffff0000 fill
 displaylist:   line 0,0 100,100 #ff0000ff stroke width 4 cap 0 join 0
 displaylist:   line 0,120 50,120 #ff0000ff stroke width 4 cap 0 join 0
@@ -213,5 +213,5 @@ displaylist: end
 displaylist: android.view.View 60x40
 displaylist:   rect 0,0 60,40 #ff808080 fill matrix [1,0,0;0,1,10;0,0,1]
 displaylist: end
-widgets draw resized
-widgets draw done
+graphics draw resized
+graphics draw done

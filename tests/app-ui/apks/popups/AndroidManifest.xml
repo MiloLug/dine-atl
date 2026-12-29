@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.popups">
+	<uses-sdk android:minSdkVersion="29" android:targetSdkVersion="29"/>
+	<application android:label="popups">
+		<activity android:name=".OverlayActivity"/>
+		<activity android:name=".PopupActivity">
+			<intent-filter>
+				<action android:name="android.intent.action.MAIN"/>
+				<category android:name="android.intent.category.LAUNCHER"/>
+			</intent-filter>
+		</activity>
+		<activity android:name=".MenuActivity"/>
+		<activity android:name=".ToastActivity"/>
+		<activity android:name=".SelfActivity"/>
+	</application>
+</manifest>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.screen">
+	<uses-sdk android:minSdkVersion="29" android:targetSdkVersion="29"/>
+	<application android:label="screen">
+		<activity android:name=".MainActivity">
+			<intent-filter>
+				<action android:name="android.intent.action.MAIN"/>
+				<category android:name="android.intent.category.LAUNCHER"/>
+			</intent-filter>
+		</activity>
+		<activity android:name=".StateActivity"/>
+		<activity android:name=".PlaceActivity"/>
+		<activity android:name=".DrawActivity"/>
+		<activity android:name=".ConfigActivity" android:configChanges="uiMode"/>
+		<activity android:name=".PlainConfigActivity"/>
+		<activity android:name=".FullscreenActivity"/>
+		<activity android:name=".ImmersiveActivity"/>
+		<activity android:name=".InsetsLoopActivity"/>
+	</application>
+</manifest>

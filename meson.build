@@ -1125,7 +1125,7 @@ if not apple
       },
     }
 
-    # the app-ui suite's desktop for the settings:notifications row
+    # the app-ui suite's desktop for the background:notifications row
     executable('fake_notifications', 'tests/app-ui/desktop/fake_notifications.c', dependencies: gio)
   endif
 

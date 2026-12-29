@@ -6,7 +6,7 @@ checks the lines ATL prints. The engine is the superproject's `tests/harness/` (
 runs the suite, `scenario.py` holds the format); grading follows `tests/harness/README.md`
 "Baselines". The test APKs' sources are in `apks/`, the goldens in `goldens/`; `private-bus.conf` is
 the D-Bus config of rows that need a bus of their own. `desktop/fake_notifications.c`, which the gtk build
-compiles, is the notification server of `settings:notifications`: no row may post to the user's desktop.
+compiles, is the notification server of `background:notifications`: no row may post to the user's desktop.
 `desktop/launch.py` starts a row's app through a desktop entry, as a desktop does.
 
 ```sh
@@ -63,16 +63,49 @@ On ios:
   request to Dine's control that was sent and got no reply fails the row, and every thread's stack is in
   `stacks-<pid>` beside its log. An undelivered first `start` launches Dine once more, before the run stops.
 
+## Areas
+
+| Area | What it is about | Test apps |
+|---|---|---|
+| `accounts` | the clipboard, keys, wallpaper and push as an app hears them | `accounts` |
+| `activities` | start, result, Back, Home, lifecycle; an app without Java | `activities`, `nativeapp` |
+| `background` | notifications | `background` |
+| `controls` | buttons, switches, bars, settings pages | `controls` |
+| `crashes` | an app fails, the others go on: every way to crash, C after a failure (`native-*`), the report and the crash window | `crashes`, `crashes-native`, `crashes-report` |
+| `device` | sensors, location, vibration, network | `device` |
+| `dialogs` | alerts, an app's own dialogs, pickers | `dialogs`, `controls` |
+| `exits` | an app ends by itself or is closed | `exits` |
+| `graphics` | drawing, animation, frames | `graphics` |
+| `hangs` | an app stops answering | `hangs` |
+| `input` | taps, drags, scrolling, keys, focus | `input`, and the app touched |
+| `installer` | an app that installs others | the package suite's `driver` |
+| `isolation` | what the apps of one VM share: two apps, shared code, static initializers, the process mode | `isolation`, `isolation-lib`, `isolation-lib-user`, `isolation-initializers` |
+| `keyboard` | when the keyboard opens and the room left above it | `keyboard` |
+| `media` | sound, video, recording, speech | `media` |
+| `permissions` | the review of an app that targets 22 | `permissions-legacy` |
+| `popups` | popup windows, menus, drop-down lists, toasts | `popups` |
+| `screen` | window size, bars, fullscreen, dark mode | `screen` |
+| `sharing` | opening links and files, sharing, picking files | `sharing` |
+| `startup` | a start while Dine or ATL isn't ready | `broken.apk`, and the apps started |
+| `text` | text, text fields | `text` |
+| `threads` | message loops, compiled code | `threads`, `jit` |
+| `views` | how views are laid out, added and removed; a real app | `views`, `demo_app.apk` |
+
+An app in `apks/` is named after its area, or `<area>-<role>`; its package is `dev.dine.` and the name without hyphens.
+`bystander` is the app beside one that fails, hangs or ends. A file `sources` beside a manifest names more source folders,
+one per line, relative to the manifest (`helpers/src`).
+
 ## Format
 
-Each module here defines `SCENARIOS`, a list of `Scenario`s built from `scenario.py`:
+Each module `<area>/<module>.py` defines `SCENARIOS`, a list of `Scenario`s built from `scenario.py`; `shared.py` has what
+modules of several areas use:
 
 ```python
 from scenario import Scenario, Start, back, expect, minimize, restore, source
 
-NAV = source("nav")   # apks/nav, built by the runner; third_party("x.apk") for a third-party one
+APP = source("activities")   # apks/activities, built by the runner; third_party("x.apk") for a third-party one
 SCENARIOS = [
-    Scenario("main", Start(NAV, "dev/dine/nav/MainActivity"), lines=("nav: ", "host: "), steps=[
+    Scenario("main", Start(APP, "dev/dine/activities/MainActivity"), lines=("nav: ", "host: "), steps=[
         expect("nav: A onCreate", "nav: A onStart"),
         minimize(),
         expect("nav: A onPause", "nav: A onStop", "host: task back host"),
@@ -80,7 +113,7 @@ SCENARIOS = [
 ]
 ```
 
-- A row is `<module>:<scenario>` (`nav:main`), one ATL process with its own `DINE_PREFIX`.
+- A row is `<area>:<scenario>` (`activities:main`), whichever module it is in, one ATL process with its own `DINE_PREFIX`.
 - A tuple of `Start`s runs an app each in that process (headless-one and ios). `on(n, step)` sends a command, a poll or
   a dump to app n, from 1 in the order of the starts; a step without it goes to app 1. `on(n, ends(status))` is app
   n's end while the others go on. The process's options (`env`, `dpi`, `back`, `vm_args`, `wrap`) go into the
@@ -104,7 +137,7 @@ SCENARIOS = [
   header bar included), and a dump gives no points. A point fills two arguments of any verb.
   `keep(name, value)` resolves a value once into `ctx.kept`, `kept(name, dx, dy)` reads it back:
   a point taken before the screen changes.
-- `Sweep(name, start, kind, before, path, at_least)` (`fail.py`, headless-one) is one row of many processes: the first
+- `Sweep(name, start, kind, before, path, at_least)` (`crashes/native.py`, headless-one) is one row of many processes: the first
   one counts the methods and constructors C calls on the `path`, and must find `at_least` of them. Then each call fails
   in a run of its own: it throws (`throw`), or the app ends in it (`stop`). C has to go on and the app has to end in order.
   `before` are the steps up to the path; None puts the path at the app's start. A failed row names each number and
@@ -159,4 +192,4 @@ SCENARIOS = [
 - A wanted line waits 30 s; a row has 60 s, then it is graded `timeout`.
 
 Each row's log, with the sent commands as `> <command>` lines, is in
-`out/tests/app-ui/runs/<run>/<module>-<scenario>/log`.
+`out/tests/app-ui/runs/<run>/<area>-<scenario>/log`.

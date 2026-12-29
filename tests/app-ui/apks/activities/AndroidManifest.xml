@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.activities">
+	<uses-sdk android:minSdkVersion="29" android:targetSdkVersion="29"/>
+	<application android:label="activities">
+		<activity android:name=".MainActivity">
+			<intent-filter>
+				<action android:name="android.intent.action.MAIN"/>
+				<category android:name="android.intent.category.LAUNCHER"/>
+			</intent-filter>
+		</activity>
+		<activity android:name=".SecondActivity"/>
+		<activity android:name=".ResultActivity"/>
+		<activity android:name=".AnswerActivity"/>
+		<activity android:name=".LoginActivity"/>
+		<activity android:name=".FinishRootActivity"/>
+		<activity android:name=".FinishingActivity"/>
+		<activity android:name=".HandoverActivity"/>
+		<activity android:name=".EndActivity"/>
+		<activity android:name=".ChainActivity"/>
+		<activity android:name=".HopActivity"/>
+		<activity android:name=".LeavingActivity"/>
+		<activity android:name=".RouteActivity"/>
+		<activity android:name=".ReturnActivity"/>
+		<activity android:name=".GoneActivity"/>
+		<activity android:name=".BackStartActivity"/>
+		<activity android:name=".TouchStartActivity"/>
+		<activity android:name=".TouchEndActivity"/>
+		<activity android:name=".TouchTapActivity"/>
+		<activity android:name=".TouchPointersActivity"/>
+	</application>
+</manifest>
