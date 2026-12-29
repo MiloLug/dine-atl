@@ -15,6 +15,7 @@ import android.media.SoundPool;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.Message;
 import java.io.File;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 // AOSP's focus stack, one for the VM. The host's interruptions come from the test hook, as the
 // media slot's upcall: a host entry holding GAIN_TRANSIENT, or MAY_DUCK, which stands for another
@@ -125,6 +127,24 @@ public class FocusTest extends android.test.InstrumentationTestCase {
 		a.hearsNothing();
 		b.hearsNothing();
 		assertEquals(MIX, ATLTestHooks.mediaSession());
+	}
+
+	// its Handler's overrides run on no other app's thread, where they could hold that one up
+	public void testTheHandlersOverridesStayOut() throws Exception {
+		AtomicInteger sent = new AtomicInteger();
+		Handler own = new Handler(thread.getLooper()) {
+			@Override
+			public boolean sendMessageAtTime(Message message, long when) {
+				sent.incrementAndGet();
+				return super.sendMessageAtTime(message, when);
+			}
+		};
+		Listener a = new Listener(), b = new Listener();
+		audio.requestAudioFocus(new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setOnAudioFocusChangeListener(a, own).build());
+		request(AudioManager.AUDIOFOCUS_GAIN, b);
+		a.hears(AudioManager.AUDIOFOCUS_LOSS);
+		assertSame("on its looper", thread, a.on);
+		assertEquals(0, sent.get());
 	}
 
 	public void testTransientLoss() throws Exception {

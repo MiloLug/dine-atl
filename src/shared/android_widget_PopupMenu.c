@@ -70,6 +70,11 @@ void atl_menu_answer(struct atl_menu *menu, int index)
 // titles, parents and flags (1 enabled, 2 checkable, 4 checked, 8 has a submenu) per item, depth first
 JNIEXPORT jlong JNICALL Java_android_widget_PopupMenu_nativeShow(JNIEnv *env, jobject this, jlong anchor, jobjectArray titles, jintArray parents, jintArray flags)
 {
+	struct atl_app *app = atl_app_current();
+	if (!app) {
+		(*env)->ThrowNew(env, jc_class(env, JC_CLASS_IllegalStateException), "the calling thread belongs to no app");
+		return 0;
+	}
 	int n = (*env)->GetArrayLength(env, titles);
 	jint *parent = (*env)->GetIntArrayElements(env, parents, NULL);
 	if (!parent)
@@ -97,7 +102,7 @@ JNIEXPORT jlong JNICALL Java_android_widget_PopupMenu_nativeShow(JNIEnv *env, jo
 	struct atl_menu *menu = NULL;
 	if (!(*env)->ExceptionCheck(env)) {
 		menu = calloc(1, sizeof(*menu));
-		menu->app = atl_app_current();
+		menu->app = app;
 		menu->popup = _REF(this);
 		menu->next = menu->app->menus;
 		menu->app->menus = menu;

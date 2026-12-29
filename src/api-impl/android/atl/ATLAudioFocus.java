@@ -289,8 +289,9 @@ public final class ATLAudioFocus {
 			return AudioManager.AUDIOFOCUS_REQUEST_FAILED;
 
 		Handler handler = request.getOnAudioFocusChangeListenerHandler() != null ? request.getOnAudioFocusChangeListenerHandler() : fallback;
+		Handler own = handler != null ? new Handler(handler.getLooper()) : null; // the app's may have overrides
 		if (client != null)
-			client.handler = handler;
+			client.handler = own;
 		Entry top = top();
 		if (client != null && top != null && top.client == client && !taken && top.gain == gain
 		    && top.pauses_when_ducked == request.willPauseWhenDucked() && top.delay_ok == request.acceptsDelayedFocusGain())
@@ -298,7 +299,7 @@ public final class ATLAudioFocus {
 
 		if (client == null || !clients.contains(client)) {
 			client = new Client(app, request.getOnAudioFocusChangeListener());
-			client.handler = handler;
+			client.handler = own;
 			clients.add(client);
 		}
 		removeEntriesOf(client);

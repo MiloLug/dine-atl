@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 package dev.dine.framework.windows;
 
+import android.atl.ATLLoadedAppManager;
 import android.content.Intent;
 import android.graphics.drawable.ColorDrawable;
 import android.view.Menu;
@@ -75,6 +76,22 @@ public class PopupMenuTest extends android.test.InstrumentationTestCase {
 			}
 		});
 		assertEquals("dismissed;", events.toString());
+	}
+
+	public void testAThreadOfNoAppShowsNone() throws Exception {
+		if (!ATLLoadedAppManager.isOneProcess())
+			return;
+		Object[] thrown = new Object[1];
+		Thread ofNoApp = new Thread(() -> { // libcore's hidden constructor
+			try {
+				popup.show();
+			} catch (Throwable e) {
+				thrown[0] = e;
+			}
+		}, "no app", 0);
+		ofNoApp.start();
+		ofNoApp.join();
+		assertTrue(thrown[0] + "", thrown[0] instanceof IllegalStateException);
 	}
 
 	public void testPickedItemGoesToTheMenuListener() {

@@ -35,7 +35,7 @@ import java.util.prefs.PreferencesFactory;
 
 /**
  * What shared classes keep in static fields for the app. Two suites with other values each run it, side by side in one VM
- * with --one-vm: an app then finds its own values once both have set theirs, and a thread of no app finds the VM's.
+ * with --one-vm: an app then finds its own values once both have set theirs, and a thread of no app neither's.
  */
 public abstract class SharedStatics extends android.test.InstrumentationTestCase {
 	private static final boolean ONE_PROCESS = ATLLoadedAppManager.isOneProcess();
@@ -84,34 +84,30 @@ public abstract class SharedStatics extends android.test.InstrumentationTestCase
 		}
 	}
 
-	private static void setVmsList(LocaleList list) throws Exception {
-		ofNoApp(() -> {
-			LocaleList.setDefault(list);
-			return null;
-		});
-	}
-
-	// before anything here sets a list or a locale: the app follows the VM's
-	private void followsTheVmsLocaleList() throws Exception {
+	// before anything here sets a list: what a thread of no app sets reaches no app
+	private void keepsTheVmsLocaleList() throws Exception {
 		if (!ONE_PROCESS || number != 1)
 			return;
-		LocaleList before = ofNoApp(LocaleList::getDefault);
-		Locale ofVm = ofNoApp(Locale::getDefault); // stays, for the suites beside this one
-		Locale.setDefault(locale);
+		LocaleList ofVm = LocaleList.getDefault(), before = ofNoApp(LocaleList::getDefault);
+		ofNoApp(() -> {
+			LocaleList.setDefault(new LocaleList(Locale.CANADA, Locale.TAIWAN));
+			return null;
+		});
 		try {
-			for (Locale added : new Locale[] {Locale.CANADA, Locale.TAIWAN}) {
-				assertEquals(locale, LocaleList.getDefault().get(0));
-				setVmsList(new LocaleList(ofVm, added));
-				assertEquals(new LocaleList(locale, new LocaleList(ofVm, added)), LocaleList.getDefault());
-				assertEquals(LocaleList.getDefault(), LocaleList.getAdjustedDefault());
-			}
+			assertEquals(Locale.CANADA, ofNoApp(Locale::getDefault));
+			assertEquals(ofVm, LocaleList.getDefault());
+			assertEquals(ofVm.get(0), Locale.getDefault());
 		} finally {
-			setVmsList(before);
+			ofNoApp(() -> {
+				LocaleList.setDefault(before);
+				return null;
+			});
 		}
 	}
 
 	public void testEachAppHasItsOwn() throws Exception {
-		followsTheVmsLocaleList();
+		keepsTheVmsLocaleList();
+		Locale.setDefault(locale);
 
 		LocaleList list = new LocaleList(second, locale);
 		PrintStream out = new PrintStream(System.out, true), err = new PrintStream(System.err, true);

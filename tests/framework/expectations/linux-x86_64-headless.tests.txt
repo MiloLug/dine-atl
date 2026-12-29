@@ -990,6 +990,7 @@ dev.dine.framework.media.FocusTest#testRequestReadsTheInterruption
 dev.dine.framework.media.FocusTest#testRequestTakesOver
 dev.dine.framework.media.FocusTest#testRequestTakesTheEnd
 dev.dine.framework.media.FocusTest#testTakeOverPassesTheWaiting
+dev.dine.framework.media.FocusTest#testTheHandlersOverridesStayOut
 dev.dine.framework.media.FocusTest#testTransientLoss
 dev.dine.framework.media.MediaCodecTest#testADequeuedInputBufferIsCleared
 dev.dine.framework.media.MediaCodecTest#testAFlushDropsPostedCallbacks
@@ -1552,6 +1553,7 @@ dev.dine.framework.windows.DialogTest#testWindowIsCentered
 dev.dine.framework.windows.PickerDialogTest#testAcceptedDate
 dev.dine.framework.windows.PickerDialogTest#testAcceptedTime
 dev.dine.framework.windows.PickerDialogTest#testCancelSetsNothing
+dev.dine.framework.windows.PopupMenuTest#testAThreadOfNoAppShowsNone
 dev.dine.framework.windows.PopupMenuTest#testDisabledItemDoesNothing
 dev.dine.framework.windows.PopupMenuTest#testItemListenerComesFirst
 dev.dine.framework.windows.PopupMenuTest#testItemsKeepTheirState

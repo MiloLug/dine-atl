@@ -129,8 +129,13 @@ public class PopupMenu {
 			           | (item.checked ? ITEM_CHECKED : 0) | (item.subMenu != null ? ITEM_SUBMENU : 0);
 		}
 		shown = items;
-		app().open_menu = this;
-		handle = nativeShow(anchor.widget, titles, parent, flags);
+		app().open_menu = this; // before the show: its answer may come on the main thread meanwhile
+		try {
+			handle = nativeShow(anchor.widget, titles, parent, flags);
+		} finally {
+			if (handle == 0)
+				app().open_menu = null;
+		}
 	}
 
 	public void dismiss() {

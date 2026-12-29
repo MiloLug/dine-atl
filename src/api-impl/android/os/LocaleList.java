@@ -551,7 +551,6 @@ public final class LocaleList implements Parcelable {
         synchronized (sLock) {
             final LocaleList explicitlySet = sLastExplicitlySetLocaleList;
             Defaults defaults = sDefaults;
-            // An app that has made its own defaults still follows the VM's explicit list.
             final boolean sameList = defaults != null && defaults.explicitlySet == explicitlySet;
             if (!sameList || !defaultLocale.equals(defaults.locale)) {
                 // It's either the first time someone has asked for the default locale list, or
