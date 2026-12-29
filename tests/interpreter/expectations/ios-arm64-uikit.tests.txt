@@ -71,6 +71,7 @@ fail:device-ios
 failures:report
 frames:move
 frames:passes-ios
+frames:plain
 hang:click
 hang:click-report
 hang:crash

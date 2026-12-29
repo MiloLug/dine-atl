@@ -61,7 +61,7 @@ On ios:
 - A row has 120 s, a wanted line 60 s. A request that usbmux didn't deliver goes out once more, with a note in
   the row's log; undelivered twice it stops the run with nothing graded (exit 2), as a launch that fails twice does. A
   request to Dine's control that was sent and got no reply fails the row, and every thread's stack is in
-  `stacks-<pid>` beside its log. The row's first `start` relaunches Dine once in either case, before the run stops.
+  `stacks-<pid>` beside its log. An undelivered first `start` launches Dine once more, before the run stops.
 
 ## Format
 
