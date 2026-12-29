@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.appcode.device">
+	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
+	<uses-permission android:name="android.permission.VIBRATE"/>
+	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+	<uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
+	<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+	<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+	<!-- a normal permission the app declares itself -->
+	<permission android:name="dev.dine.appcode.device.NORMAL" android:protectionLevel="normal"/>
+	<uses-permission android:name="dev.dine.appcode.device.NORMAL"/>
+	<application android:label="app-code device">
+		<activity android:name=".HapticActivity"/>
+	</application>
+</manifest>

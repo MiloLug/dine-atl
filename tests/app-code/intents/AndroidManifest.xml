@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.appcode.intents">
+	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
+	<application android:label="app-code intents">
+		<activity android:name=".MockActivity">
+			<meta-data android:name="android.app.intent.filter" android:resource="@xml/intentfilter"/>
+		</activity>
+		<activity android:name=".Targets$Link">
+			<intent-filter android:priority="3">
+				<action android:name="android.intent.action.VIEW"/>
+				<category android:name="android.intent.category.DEFAULT"/>
+				<category android:name="android.intent.category.BROWSABLE"/>
+				<data android:scheme="https" android:host="dine.example" android:port="8443" android:pathPrefix="/docs"/>
+				<data android:host="*.files.dine.example" android:pathPattern="/f/.*\\.txt"/>
+			</intent-filter>
+		</activity>
+		<activity android:name=".Targets$Note">
+			<intent-filter>
+				<action android:name="android.intent.action.VIEW"/>
+				<category android:name="android.intent.category.DEFAULT"/>
+				<data android:scheme="dinenote" android:sspPrefix="note-"/>
+			</intent-filter>
+		</activity>
+		<activity android:name=".Targets$Text">
+			<intent-filter>
+				<action android:name="android.intent.action.VIEW"/>
+				<category android:name="android.intent.category.DEFAULT"/>
+				<data android:mimeType="text/plain"/>
+			</intent-filter>
+		</activity>
+		<activity android:name=".Targets$Image">
+			<intent-filter>
+				<action android:name="android.intent.action.VIEW"/>
+				<category android:name="android.intent.category.DEFAULT"/>
+				<data android:scheme="content" android:mimeType="image/*"/>
+			</intent-filter>
+		</activity>
+		<receiver android:name=".TextReceiver">
+			<intent-filter>
+				<action android:name="dev.dine.appcode.intents.TEXT"/>
+				<data android:mimeType="text/plain"/>
+			</intent-filter>
+		</receiver>
+		<provider android:name=".TypedProvider" android:authorities="dev.dine.appcode.intents.typed" android:exported="false"/>
+		<provider android:name=".CallProvider" android:authorities="dev.dine.appcode.intents.call" android:exported="false"/>
+		<!-- listed before the right one, so a requestSync that takes the first adapter fails SyncTest -->
+		<service android:name=".SyncService$Other" android:exported="true">
+			<intent-filter>
+				<action android:name="android.content.SyncAdapter"/>
+			</intent-filter>
+			<meta-data android:name="android.content.SyncAdapter" android:resource="@xml/syncadapter_other"/>
+		</service>
+		<service android:name=".SyncService" android:exported="true">
+			<intent-filter>
+				<action android:name="android.content.SyncAdapter"/>
+			</intent-filter>
+			<meta-data android:name="android.content.SyncAdapter" android:resource="@xml/syncadapter"/>
+		</service>
+	</application>
+</manifest>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.appcode.permissionslegacy">
+	<uses-sdk android:minSdkVersion="19" android:targetSdkVersion="22"/>
+	<uses-permission android:name="android.permission.ACTIVITY_RECOGNITION"/>
+	<uses-permission android:name="android.permission.RECORD_AUDIO"/>
+	<uses-permission android:name="android.permission.WRITE_SETTINGS"/>
+	<application android:label="app-code permissions legacy">
+		<activity android:name=".ReviewActivity"/>
+	</application>
+</manifest>

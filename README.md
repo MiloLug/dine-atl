@@ -55,16 +55,16 @@ From the superproject's root, after the Linux builds:
 
 ```sh
 tools/dine test native         # the build's own C tests
-tools/dine test framework      # android.* APIs, JUnit in the VM
-tools/dine test interpreter    # test APKs as scenarios
+tools/dine test app-code       # android.* APIs, JUnit in the VM
+tools/dine test app-ui         # test APKs as scenarios
 tools/dine test package        # install, query, removal
 tools/dine test apps           # real APKs up to their log markers
 tools/dine test unit           # the harness, the build scripts, rules for the C code
 ```
 
 One app of `apps`, `forecastie`, fetches a weather report, so it fails without a network. The suites run on
-the headless build; `native`, `framework`, `interpreter` and `apps` take `--gtk` for the gtk one. The suites
-`native`, `framework`, `interpreter` and `package` live here, each with a README in its folder under `tests/`.
+the headless build; `native`, `app-code`, `app-ui` and `apps` take `--gtk` for the gtk one. The suites
+`native`, `app-code`, `app-ui` and `package` live here, each with a README in its folder under `tests/`.
 [`../tests/README.md`](../tests/README.md) describes every suite, those on the phone too.
 
 ## Documentation

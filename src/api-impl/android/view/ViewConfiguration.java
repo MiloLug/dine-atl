@@ -43,7 +43,7 @@ public class ViewConfiguration {
 	private static final int HOVER_TAP_SLOP = 20;
 	private static final int ZOOM_CONTROLS_TIMEOUT = 3000;
 	private static final int EDGE_SLOP = 12;
-	// the interpreter's pan:main and the headless backend's own pans (backends/ui/headless/input.c) take 8 dp
+	// app-ui's pan:main and the headless backend's own pans (backends/ui/headless/input.c) take 8 dp
 	private static final int TOUCH_SLOP = 8;
 	private static final int HOVER_SLOP = 4;
 	private static final int MIN_SCROLLBAR_TOUCH_TARGET = 48;

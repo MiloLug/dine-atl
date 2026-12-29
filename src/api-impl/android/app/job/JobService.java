@@ -26,7 +26,7 @@ import android.os.IBinder;
 public abstract class JobService extends Service {
     public static final String PERMISSION_BIND = "android.permission.BIND_JOB_SERVICE";
 
-    /** Final in AOSP; tests/framework overrides it. */
+    /** Final in AOSP; tests/app-code overrides it. */
     @Override
     public IBinder onBind(Intent intent) {
         return null;

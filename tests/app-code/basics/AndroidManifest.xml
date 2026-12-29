@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.appcode.basics">
+	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
+	<!-- PermissionTest's granted one: a normal permission is granted when requested -->
+	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+	<application android:label="app-code basics">
+		<activity android:name=".WindowActivity">
+			<!-- ApplicationTest: the desktop entry's schemes; no intent sends this action -->
+			<intent-filter>
+				<action android:name="dev.dine.appcode.basics.SCHEMES"/>
+				<data android:scheme="dine-basics"/>
+				<data android:scheme="https"/>
+				<data android:scheme="http"/>
+				<data android:scheme="dine-basics-two"/>
+			</intent-filter>
+		</activity>
+		<activity android:name=".PermissionActivity"/>
+		<activity android:name=".BareActivity" android:theme="@android:style/Theme.Material.NoActionBar"/>
+		<activity android:name=".TopActivity"/>
+		<service android:name=".TestJobService" android:permission="android.permission.BIND_JOB_SERVICE"/>
+		<service android:name=".CreateGateJobService" android:permission="android.permission.BIND_JOB_SERVICE"/>
+		<!-- ContextTest: found by action; Cloud Messaging's action, which the host gets instead -->
+		<service android:name=".EchoService">
+			<intent-filter>
+				<action android:name="dev.dine.appcode.basics.ECHO"/>
+				<action android:name="com.google.android.c2dm.intent.REGISTER"/>
+			</intent-filter>
+		</service>
+		<provider android:name=".TwoNamesProvider" android:authorities="dev.dine.appcode.basics.one;dev.dine.appcode.basics.two"/>
+		<!-- PackageManagerTest reads their process names; nothing sends to them and they have no class -->
+		<receiver android:name=".DefaultProcess"/>
+		<receiver android:name=".PrivateProcess" android:process=":private"/>
+		<receiver android:name=".GlobalProcess" android:process="dev.dine.appcode.shared"/>
+	</application>
+</manifest>

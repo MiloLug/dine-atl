@@ -323,7 +323,7 @@ public class BitmapDrawable extends Drawable {
 		final boolean needMirroring = needMirroring();
 		if (shader == null) {
 			// At the origin under a translation: the shape the draw golden
-			// (tests/interpreter/goldens/draw.displaylist) records.
+			// (tests/app-ui/goldens/draw.displaylist) records.
 			canvas.save();
 			canvas.translate(dstRect.left, dstRect.top);
 			if (needMirroring) {

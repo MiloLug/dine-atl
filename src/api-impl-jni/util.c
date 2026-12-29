@@ -90,7 +90,7 @@ void extract_from_apk(struct atl_app *app, const char *path, const char *target)
 	if (target_string)
 		jc_AssetManager_extractFromAPK(env, apks, path_string, target_string);
 	if ((*env)->ExceptionCheck(env)) {
-		// ATL's failure, not the app's: clear_app_exception's line would fail a framework run
+		// ATL's failure, not the app's: clear_app_exception's line would fail an app-code run
 		fprintf(stderr, "error: can't extract %s from the APK:\n", path);
 		(*env)->ExceptionDescribe(env);
 		(*env)->ExceptionClear(env); // ART's ExceptionDescribe leaves it pending

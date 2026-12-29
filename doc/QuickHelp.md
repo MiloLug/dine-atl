@@ -126,9 +126,9 @@ What a person does (a touch, a key, Back, an alert's button, a picker's answer) 
 `atl_input_post` (`src/shared/watchdog.h`) instead of `loop_main_post`. With several apps in one process that is how
 an app that hangs is found: an input is answered once the function and the messages it sent have run. A main thread
 that waits for a person's answer in a system dialog says so with `atl_watch_person`. A new way for input gets a
-`way-*` row in `tests/interpreter/hang.py`.
+`way-*` row in `tests/app-ui/hang.py`.
 
-`tests/interpreter/fail.py` makes each such call fail on the usual paths of an app. When you add C that calls
+`tests/app-ui/fail.py` makes each such call fail on the usual paths of an app. When you add C that calls
 Java elsewhere, add its path there.
 
 A `Get*Chars` or `Get*ArrayElements`, a new string or array, and `jstring_to_utf8` give NULL with an exception
@@ -142,12 +142,12 @@ no C code uses and on such a result that isn't looked at.
 
 | The change | Suite | Place |
 |---|---|---|
-| what an `android.*` API returns or does | `tools/dine test framework` | `tests/framework/<suite>/`, JUnit 3 |
-| what an app shows, input, back, windows, several apps | `tools/dine test interpreter` | `tests/interpreter/`: a scenario in Python, an APK in `apks/` |
+| what an `android.*` API returns or does | `tools/dine test app-code` | `tests/app-code/<suite>/`, JUnit 3 |
+| what an app shows, input, back, windows, several apps | `tools/dine test app-ui` | `tests/app-ui/`: a scenario in Python, an APK in `apks/` |
 | C code without a VM: a loop, a backend, a service | `tools/dine test native` | `tests/<part>/<name>_test.c`, and an entry in `meson.build` |
 | install, query and removal of packages | `tools/dine test package` | `tests/package/` |
 
-The folders `framework`, `interpreter`, `native` and `package` under `tests/` have a README each. A new test
+The folders `app-code`, `app-ui`, `native` and `package` under `tests/` have a README each. A new test
 has to pass. `--update-expectations`, in a run without a filter, adds it to the suite's list, so that a later
 run without it counts as a regression: [`tests/harness/README.md`](../../tests/harness/README.md),
 "Baselines". Let a new test fail once without your change.
