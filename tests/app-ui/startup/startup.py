@@ -37,24 +37,24 @@ SCENARIOS = [
         *fills(2, ("headless-one",)), on(3, tap("net")), wait("^watch event 1 available$"), *late_ends(1, ("headless-one",)),
     ]),
     # started while the VM is made
-    Scenario("tap-early", dataclasses.replace(TEXT, env={"DINE_HOLD_VM": "3"}), targets=("ios",), steps=[
+    Scenario("tap-early", dataclasses.replace(TEXT, env={"DINE_HOLD_VM": "3"}), targets=("ios",), own_process=True, steps=[
         wait("nav: container shown text", "^text shown$"),
-        # the app's thread and UIKit's: their lines have no order between them
-        in_order("^atl vm held$", "^atl app start ", VM_READY, "^text shown$"), in_order("^atl vm held$", "nav: container shown text", VM_READY),
+        # the VM's thread, the app's and UIKit's: before the VM is ready their lines have no order between them
+        *(in_order(early, VM_READY, "^text shown$") for early in ("^atl vm held$", "^atl app start ", "nav: container shown text")),
         check(same_size), absent("nav: window size"),
         *fills(1, ("ios",)), *still_filled(1),
     ]),
-    Scenario("two-early", dataclasses.replace(LATE, env={"DINE_HOLD_VM": "8"}), targets=("ios",), steps=[
+    Scenario("two-early", dataclasses.replace(LATE, env={"DINE_HOLD_VM": "8"}), targets=("ios",), own_process=True, steps=[
         wait("nav: container shown dialogs"), minimize(), wait("nav: container dismissed home"),
         start(TEXT.apk, TEXT.activity), wait("nav: container shown text", "^text shown$"),
         in_order(r"^atl app start dialogs\.apk$", SECOND, VM_READY, "^text shown$"),
         *fills(2, ("ios",)), *home(2, ("ios",)), on(1, restore()), wait("nav: container shown dialogs", LATE_SHOWN), *late_ends(1, ("ios",)),
     ]),
-    # the user closes the app while it waits for the VM
-    Scenario("closed-early", dataclasses.replace(ENDS, env={"DINE_HOLD_VM": "3", "ATL_HOLD_START": "prepare"}), targets=("ios",),
+    # the user closes the app while it waits for the VM; the hold outlasts the 4 s that Dine's first lines take to get here
+    Scenario("closed-early", dataclasses.replace(ENDS, env={"DINE_HOLD_VM": "6", "ATL_HOLD_START": "prepare"}), targets=("ios",), own_process=True,
              forbid=("^atl: start held at prepare$",), steps=[
         wait("nav: container shown exits"), on(1, close()), wait("^nav: app ending exits$"), on(1, ends(0)), ends(0), in_order(CLOSED, VM_READY)]),
-    Scenario("closed-early-next", dataclasses.replace(ENDS, env={"DINE_HOLD_VM": "3"}), targets=("ios",), forbid=("^ends ready$",), steps=[
+    Scenario("closed-early-next", dataclasses.replace(ENDS, env={"DINE_HOLD_VM": "6"}), targets=("ios",), own_process=True, forbid=("^ends ready$",), steps=[
         wait("nav: container shown exits"), on(1, close()), wait("^nav: app ending exits$", "nav: container dismissed exit"),
         start(WATCH.apk, WATCH.activity, "watch"), wait("^watch ready$"), in_order(CLOSED, VM_READY),
         on(1, ends(0)), on(2, tap("net")), wait("^watch event 1 available$"), on(2, tap("finish")), on(2, ends(0)), ends(0)]),

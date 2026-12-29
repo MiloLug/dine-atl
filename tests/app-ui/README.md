@@ -10,12 +10,12 @@ compiles, is the notification server of `background:notifications`: no row may p
 `desktop/launch.py` starts a row's app through a desktop entry, as a desktop does.
 
 ```sh
-tools/dine test app-ui [--gtk | --one-process | --ios] [-f REGEX] [--update-expectations] [--update-goldens]
+tools/dine test app-ui [--gtk | --one-process | --ios [--fresh]] [-f REGEX] [--update-expectations] [--update-goldens]
 ```
 
 `--gtk` runs the gtk target on a hidden display. `--one-process` runs the headless-one target. `--ios` runs the ios rows in Dine on the phone: a
 dev build installed by `tools/dine ios run`, and the debug server, which the runner starts when none
-runs. `-f` filters on row names. `--update-goldens` writes each golden a scenario compares against from
+runs; `--fresh` gives each row a Dine of its own. `-f` filters on row names. `--update-goldens` writes each golden a scenario compares against from
 this run's dump; review the diff before committing it.
 
 ## Targets
@@ -25,7 +25,7 @@ this run's dump; review the diff before committing it.
 | headless | `out/linux/build/dine-atl-headless`, driven through the cli host's `-c` (`tools/py/dine/headless.py`, which `tools/dine dbg --target headless` shares) | `linux-x86_64-headless` | `back`, `minimize`, `restore`, `insets`, `size`, `night`, `tap`, `touch`, `key`, `text`, `answer`, `dump` |
 | headless-one | `out/linux/build/dine-atl-headless-one`, the same host built for several apps in one process; the same `-c`, where `@<n> <verb>` names the app | `linux-x86_64-headless-one` | as headless, `fail`, `close`, `start` |
 | gtk | `out/linux/build/dine-atl`, driven through its debug agent's socket (`src/backends/ui/gtk/agent.c`, `tools/py/dine/gtkdrive.py`), one row at a time | `linux-x86_64-gtk` | `back`, `touch`, `activate`, `insert`, `gdkkey`, `state`, `settle`, `ls`, `dump` |
-| ios | Dine's dev build on the phone, a fresh Dine per row (one VM per process): the APK starts through Dine's dev control (`apps/Dine/Sources/Dine/Dev/DevControl.swift`, `tools/py/dine/iosdrive.py`), input goes through uidrive's agent, output is the debug server's syslog capture | `ios-arm64-uikit` | `back`, `minimize`, `restore`, `close`, `wait`, `start`, `away`, `activate`, `declined`, `insert`, `tap`, `tap_window`, `drag`, `press`, `appearance`, `ls`, `dump` |
+| ios | Dine's dev build on the phone, which rows share (below): the APK starts through Dine's dev control (`apps/Dine/Sources/Dine/Dev/DevControl.swift`, `tools/py/dine/iosdrive.py`), input goes through uidrive's agent, output is the debug server's syslog capture | `ios-arm64-uikit` | `back`, `minimize`, `restore`, `close`, `wait`, `start`, `away`, `activate`, `declined`, `insert`, `tap`, `tap_window`, `drag`, `press`, `appearance`, `ls`, `dump` |
 
 A scenario lists its targets (default `headless`). One that lists `headless` runs on headless-one too, where its
 `only("headless", …)` items hold as well; `one_process=False` keeps out a row that is about the per-process mode, with
@@ -38,9 +38,17 @@ step that holds on those targets alone. On gtk, scripted dialog answers come fro
 `ATL_DIALOG_ANSWERS` in `Start`'s `env`; there are no host lines.
 
 On ios:
+- Rows whose first `Start` has the same `env` run one after another in one Dine; those of `graphics` and `media`, which
+  measure time, in another. Between two rows the control's `reset` closes every app, takes down Dine's windows and deletes
+  what the apps stored, installs excepted; its lines count for the row before. A row that needs a VM no other
+  app ran in has `own_process=True`. A new Dine follows 40 app starts, a slow or failed reset, a thread left over and a
+  dead Dine; one that died between two rows fails the one before. A row that fails in a shared Dine runs once more
+  alone: it stays failed, and its problem ends with `fails shared, passes alone` or `fails alone too`. That run's log is
+  in `runs/<run>/alone/`, and `runs/<run>/rows.tsv` has each row's status, seconds, Dine, its app starts and MiB, and why no
+  other row could use that Dine.
 - `start` and the system verbs run Dine's own paths: the atl tiles' start, the gestures' Back and
   Home, the apps list's return (`restore()` opens the list and takes its "back to app"). Dine makes its VM when it
-  opens, with a `DINE_PREFIX` that is empty at each launch; the first `Start`'s `env` goes into that launch, so a
+  opens, with a `DINE_PREFIX` that is empty at each launch; the first `Start`'s `env` goes into the launch, so a
   later one can't have any. `on(n, restore())` brings app n back through its
   tile's start, and `start(apk, activity, title)` starts the next app amid the steps.
 - What a person can't do on Dine's screen fails: Back, minimize and input for an app that isn't in front, and a

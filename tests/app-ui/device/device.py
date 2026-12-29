@@ -150,7 +150,8 @@ SCENARIOS = [
                "^device: vibrator one-shot returned$", "^device: vibrator haptic true$"),
         logged(r"^device: connectivity active \d+$", r"^device: connectivity default available \d+$",
                "^device: connectivity default blocked false$", "^device: connectivity default unregistered$"),
-        logged(f"^device: permissions result {LOCATION} denied,denied$", "^device: permissions rationale-after true$"),
+        logged("^device: permissions rationale-before false$",   # no answer of an earlier run
+               f"^device: permissions result {LOCATION} denied,denied$", "^device: permissions rationale-after true$"),
         logged(*NO_LOCATION),
         check(one_network),
         check(phone_sensors),

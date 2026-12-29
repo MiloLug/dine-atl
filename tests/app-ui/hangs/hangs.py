@@ -118,7 +118,7 @@ SCENARIOS = [
     # the VM is held for 9 s, then the app alone hangs
     *(row(name, "MainActivity", [on(2, tap(label)), wait(STUCK), wait(VM_ANSWERS), *ASKS, only("headless-one", report(
         "D01", "^dev.dine.hangs: running, on screen$", "^dev.dine.bystander: running, on screen$", "^atl-pulse$", r"^The VM answered again after \d+ s: the apps went on\.$"))],
-        STUCK, VM_ANSWERS, HUNG, end=A07, targets=targets, serial=True)
+        STUCK, VM_ANSWERS, HUNG, end=A07, targets=targets, serial=True, own_process=True)
       for name, label, targets in (("vm-collection", "hold collection", BOTH), ("vm-pause", "hold pause", ONE))),
     row("vm-while-hung", "MainActivity", [on(2, tap("hang, hold")), *ASKS, wait(STUCK), wait(VM_ANSWERS), report("D01", "^dev.dine.hangs: running, on screen, hung$")],
         HUNG, STUCK, VM_ANSWERS, end=A07, serial=True),

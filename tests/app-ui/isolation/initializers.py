@@ -95,14 +95,14 @@ SCENARIOS = [
         logged(*INITIALIZED, *(rf" in the initializer of {re.escape(name)}$" for name in EARLY)),
         absent(BROKEN),
     ]),
-    Scenario("initializers-early", START, targets=("headless-one", "ios"), steps=[
+    Scenario("initializers-early", START, targets=("headless-one", "ios"), own_process=True, steps=[
         wait(*INITIALIZED),
         only("ios", wait("nav: container dismissed exit")),
         ends(0),
         absent(" in the initializer of ", BROKEN),
         only("headless-one", check(scanned)),
     ]),
-    Scenario("initializers-deep", WATCH, targets=("headless-one", "ios"), timeout=120, steps=[
+    Scenario("initializers-deep", WATCH, targets=("headless-one", "ios"), own_process=True, timeout=120, steps=[
         wait("^watch ready$"), *home(1),
         start(*OVERFLOWS), on(2, ends(0)),
         logged(r"^initializers: \d{4} first uses at the end of a stack, \d{4,} overflows$"),

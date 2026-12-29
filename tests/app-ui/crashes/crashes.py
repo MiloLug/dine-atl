@@ -239,7 +239,7 @@ def in_a_row() -> Scenario:
     for n, kind in enumerate(KINDS, 1):
         steps += [start(CRASH, activity(kind.activity)), *kind.ends(n + 1), size_after(kind.name)]
     last = len(KINDS) + 2
-    return Scenario("twenty", WATCH, targets=BOTH, forbid=(HOOK_RAN, STAYS), allow=(hung("(input|start)"),), timeout=400, steps=[
+    return Scenario("twenty", WATCH, targets=BOTH, own_process=True, forbid=(HOOK_RAN, STAYS), allow=(hung("(input|start)"),), timeout=400, steps=[
         *steps,
         start(BROKEN, "none/None"),
         *ends_with_window(last, fails("A10", r"java\.io\.IOException: base\.apk is no valid APK \(-101\)",

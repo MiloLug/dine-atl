@@ -120,7 +120,7 @@ def again(name: str, end: Ends, command, *, alert=ONE) -> Scenario:
 
 
 LEAVES = [on(2, tap("leave traces")), wait("^ends leaves traces$")]
-STAYS = [on(2, tap("native read")), wait("^atl: blocked$"), on(2, tap("exit")), on(2, ends(3)), logged(LEFT_OVER)]
+STAYS = [on(2, tap("native read")), wait("^atl: blocked$"), on(2, tap("exit")), on(2, ends(3))]
 SLOW_END = [on(2, tap("hook four seconds")), only("headless-one", ending(2)), only("ios", wait("nav: app ending exits"))]
 
 SCENARIOS = [
@@ -151,6 +151,7 @@ SCENARIOS = [
         *last(3, 3), targets=BOTH),
     # the present limit (:=multi-app::MA4=:): what a run has open stays open while a thread of it is left over; the third run finds it closed
     row("left-over-open", *LEAVES, *STAYS, *begins(), logged(r"^ends again run 2 rows SQLiteDatabaseLockedException: .* lock taken port taken$"),
+        in_order(LEFT_OVER, "^ends again run 2 "),
         *watch_does("unblock", 3, "exits 2"), wait(LET_GO), on(3, tap("finish")), on(3, ends(0)), *begins(),
         logged("^ends again run 3 rows 2: .* lock free port free$"), *last(4, 3), targets=BOTH),
     row("refused", start(update(APK, 2), ACTIVITY), on(3, fails("A10", RUNS, trace=f"^{RUNS}$", status=1)), installed(lambda ctx: [0]),
