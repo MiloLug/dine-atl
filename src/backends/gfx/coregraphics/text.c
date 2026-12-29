@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdlib.h>
 
+#include "src/shared/text.h"
 #include "src/shared/upcall.h"
 #include "src/slots/gfx.h"
 
@@ -148,6 +149,23 @@ float gfx_text_measure(const struct gfx_paint *paint, const uint16_t *text, size
 	return width;
 }
 
+// by unit: whether a glyph is drawn for it; malloc'd. A ligature's glyph is its first unit's.
+static bool *with_glyph(CTLineRef line, size_t len)
+{
+	bool *drawn = calloc(len + 1, sizeof(*drawn));
+	CFArrayRef runs = CTLineGetGlyphRuns(line);
+	for (CFIndex r = 0; r < CFArrayGetCount(runs); r++) {
+		CTRunRef run = CFArrayGetValueAtIndex(runs, r);
+		CFIndex count = CTRunGetGlyphCount(run);
+		CFIndex *units = malloc((count + 1) * sizeof(*units));
+		CTRunGetStringIndices(run, CFRangeMake(0, count), units);
+		for (CFIndex i = 0; i < count; i++)
+			drawn[units[i]] = true;
+		free(units);
+	}
+	return drawn;
+}
+
 void gfx_text_carets(const struct gfx_paint *paint, const uint16_t *text, size_t len, float *x)
 {
 	if (no_text(paint)) {
@@ -157,11 +175,20 @@ void gfx_text_carets(const struct gfx_paint *paint, const uint16_t *text, size_t
 	}
 	CGFloat s = scale();
 	CTLineRef line = cg_text_line(paint, s, text, len);
+	CFStringRef string = CFStringCreateWithCharacters(NULL, text, len);
+	bool *drawn = with_glyph(line, len);
+	// CoreText gives a unit inside a cluster the next cluster's offset; Android the cluster's own
 	for (size_t i = 0; i < len; i++) {
-		bool in_pair = i && text[i] >= 0xDC00 && text[i] < 0xE000 && text[i - 1] >= 0xD800 && text[i - 1] < 0xDC00;
-		x[i] = in_pair ? x[i - 1] : CTLineGetOffsetForStringIndex(line, i, NULL) * s;
+		bool inside = i && ((!drawn[i] && !text_has_no_width(text[i])) || (size_t)CFStringGetRangeOfComposedCharactersAtIndex(string, i).location < i);
+		x[i] = inside ? x[i - 1] : CTLineGetOffsetForStringIndex(line, i, NULL) * s;
 	}
+	// it gives 0 for the units without a glyph at the end
+	float end = CTLineGetOffsetForStringIndex(line, len, NULL) * s;
+	for (size_t i = len; i-- > 0 && !drawn[i] && text_has_no_width(text[i]);)
+		x[i] = end;
 	x[len] = CTLineGetTypographicBounds(line, NULL, NULL, NULL) * s;
+	free(drawn);
+	CFRelease(string);
 	CFRelease(line);
 }
 

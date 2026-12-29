@@ -181,12 +181,6 @@ JNIEXPORT jfloat P(nativeMeasureText)(JNIEnv *env, jclass class, jlong paint, jc
 	return width;
 }
 
-// draws nothing, so what has its caret is the next character's width: separators, joiners, marks of direction
-static bool has_no_width(uint16_t c)
-{
-	return c == '\n' || c == '\r' || (c >= 0x200B && c <= 0x200F) || (c >= 0x2028 && c <= 0x202E) || (c >= 0x2060 && c <= 0x2069) || c == 0xFEFF;
-}
-
 /* Each cluster's width at its first unit and 0 at the others, malloc'd; NULL with an exception
  * pending. A caret is its unit's leading edge, the right one in right-to-left text; where both
  * directions meet, the carets don't tell the far edge and each cluster is measured by itself. */
@@ -203,7 +197,7 @@ static float *cluster_widths(JNIEnv *env, jlong paint, jcharArray array, jint st
 		falls = falls && x[i] <= x[i - 1];
 	}
 	jint last = count; // the last character with a width: left to right, its caret is before the end
-	while (last > 0 && has_no_width(text[last - 1]))
+	while (last > 0 && text_has_no_width(text[last - 1]))
 		last--;
 	if (rises && last > 0 && x[last - 1] >= x[count] && x[count] > 0)
 		rises = false;
@@ -214,7 +208,7 @@ static float *cluster_widths(JNIEnv *env, jlong paint, jcharArray array, jint st
 		while (next < count && x[next] == x[i]) // the units inside a cluster have its start
 			next++;
 		float width = rises || falls ? fabsf(x[next] - x[i]) : gfx_text_measure(_PTR(paint), text + i, next - i);
-		while (i + 1 < next && has_no_width(text[i]))
+		while (i + 1 < next && text_has_no_width(text[i]))
 			x[i++] = 0;
 		x[i] = width;
 		for (i++; i < next; i++)

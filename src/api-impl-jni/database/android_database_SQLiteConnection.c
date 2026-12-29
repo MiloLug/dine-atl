@@ -21,6 +21,8 @@
 
 // Registry and app databases have writers in other processes and pools, which hold them for a commit.
 #define BUSY_TIMEOUT_MS 2500
+// bytes of a value or row: SQLite's default, which Android keeps; Apple's build allows twice that
+#define MAX_LENGTH 1000000000
 
 // SQLiteDatabase.java's open flags
 #define OPEN_READONLY       0x00000001
@@ -115,6 +117,9 @@ JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativeOpen
 		sqlite3_close(db);
 		return 0;
 	}
+
+	sqlite3_limit(db, SQLITE_LIMIT_LENGTH, MAX_LENGTH);
+	sqlite3_db_config(db, SQLITE_DBCONFIG_DEFENSIVE, 0, NULL); // Apple's build has it on, Android's off
 
 	struct connection *connection = NULL;
 	const char *failure = NULL;

@@ -262,7 +262,8 @@ public class TextTest extends TestCase {
 		StaticLayout layout = limited("abcdefgh", paint, (int)Math.ceil(paint.measureText("\u2026fgh")), 1, TruncateAt.START);
 		assertEquals(0, layout.getEllipsisStart(0));
 		assertEquals(5, layout.getEllipsisCount(0));
-		assertEquals(paint.measureText("\u2026"), layout.getPrimaryHorizontal(5), 0.5f);
+		// not the ellipsis alone: a font may kern it with the letter behind it
+		assertEquals(paint.measureText("\u2026fgh") - paint.measureText("fgh"), layout.getPrimaryHorizontal(5), 0.5f);
 	}
 
 	public void testAnEllipsisOverALineFeedKeepsAParagraphSpan() {
@@ -463,15 +464,67 @@ public class TextTest extends TestCase {
 		assertEquals(4, paint.getOffsetForAdvance("abcd", 1, 4, 0, 4, false, 10000));
 	}
 
-	// "->" is one glyph in Adwaita Sans, gtk's default font: all its width is at its first letter
+	public void testAnAccentIsItsLettersCluster() {
+		Paint paint = paint(30);
+		float[] widths = widths(paint, "ae\u0301x");
+		assertEquals(paint.measureText("e\u0301"), widths[1], 1.5f);
+		assertEquals(0f, widths[2]);
+		assertEquals(paint.measureText("x"), widths[3], 1.5f);
+	}
+
+	// a character with no width is no part of the letter before it: its caret is behind that letter
+	public void testACharacterWithNoWidthHasItsOwnCaret() {
+		TextPaint paint = paint(30);
+		float a = paint.measureText("a"), ab = paint.measureText("ab");
+		for (char none : new char[] {'\u061C', '\u200B', '\u200C', '\u200E', '\u2060', '\uFEFF', '\u00AD'}) {
+			String name = Integer.toHexString(none);
+			StaticLayout middle = layout("a" + none + "b", paint, 500), end = layout("ab" + none, paint, 500);
+			assertEquals(name, a, middle.getPrimaryHorizontal(1), 1.5f);
+			assertEquals(name, a, middle.getPrimaryHorizontal(2), 1.5f);
+			assertEquals(name, a, end.getPrimaryHorizontal(1), 1.5f);
+			assertEquals(name, ab, end.getPrimaryHorizontal(2), 1.5f);
+		}
+	}
+
+	public void testACharacterWithNoWidthInRightToLeftText() {
+		TextPaint paint = paint(30);
+		float both = paint.measureText("\u05d0\u05d1"), second = paint.measureText("\u05d1");
+		float[] front = widths(paint, "\u200F\u05d0\u05d1"), end = widths(paint, "\u05d0\u05d1\u200F");
+		assertEquals(0f, front[0]);
+		assertEquals(both - second, front[1], 1.5f);
+		assertEquals(second, front[2], 1.5f);
+		assertEquals(both - second, end[0], 1.5f);
+		assertEquals(second, end[1], 1.5f);
+		assertEquals(0f, end[2], 1.5f);
+	}
+
+	/* A ligature's width is all at its first letter. Which text has one depends on the font: "->" in Adwaita Sans, gtk's
+	 * default font, lam and alef in the iPhone's Arabic one. */
 	public void testALigatureIsOneCluster() {
 		Paint paint = paint(30);
-		float[] widths = widths(paint, "a->b");
-		assertEquals(paint.measureText("->"), widths[1], 1.5f);
-		assertEquals(0f, widths[2]);
-		assertEquals(paint.measureText("b"), widths[3], 1.5f);
-		assertEquals("in the middle of it", widths[0] + widths[1] / 2, paint.getRunAdvance("a->b", 0, 4, 0, 4, false, 2), 0.01f);
-		assertEquals(widths[0] + widths[1], paint.getRunAdvance("a->b", 0, 4, 0, 4, false, 3), 0.01f);
+		int found = 0;
+		for (String text : new String[] {"a->b", "\u0628\u0644\u0627"}) {
+			boolean leftToRight = text.charAt(0) == 'a';
+			float[] widths = widths(paint, text);
+			if (widths[2] != 0)
+				continue; // another font
+			found++;
+			String ligature = text.substring(1, 3);
+			assertEquals(text, paint.measureText(text), sum(widths), 1.5f);
+			assertTrue(text, widths[1] > 0);
+			if (leftToRight)
+				assertEquals(paint.measureText(ligature), widths[1], 1.5f);
+			assertEquals("in the middle of it", widths[0] + widths[1] / 2, paint.getRunAdvance(text, 0, text.length(), 0, text.length(), !leftToRight, 2), 0.01f);
+			assertEquals(text, widths[0] + widths[1], paint.getRunAdvance(text, 0, text.length(), 0, text.length(), !leftToRight, 3), 0.01f);
+		}
+		assertTrue("no ligature is one cluster", found > 0);
+	}
+
+	private static float sum(float[] widths) {
+		float sum = 0;
+		for (float width : widths)
+			sum += width;
+		return sum;
 	}
 
 	public void testAPointedLetterIsOneCluster() {
@@ -481,5 +534,17 @@ public class TextTest extends TestCase {
 		assertEquals(0f, widths[2]);
 		assertEquals(paint.measureText("\u05d2"), widths[3], 1.5f);
 		assertEquals(widths[0] + widths[1], paint.getRunAdvance("\u05d0\u05d1\u05bc\u05d2", 0, 4, 0, 4, true, 2), 0.01f);
+	}
+
+	// where the direction turns behind a cluster of two units
+	public void testAClusterBeforeATurnIsOneCluster() {
+		Paint paint = paint(30);
+		for (String text : new String[] {"ab \u05d0\u05d1\u05bc", "\u05d0\u05d1\u05bc ab", "\u05d0 ae\u0301"}) {
+			float[] widths = widths(paint, text);
+			int mark = Math.max(text.indexOf('\u05bc'), text.indexOf('\u0301'));
+			assertEquals(text, paint.measureText(text.substring(mark - 1, mark + 1)), widths[mark - 1], 1.5f);
+			assertEquals(text, 0f, widths[mark]);
+			assertEquals(text, paint.measureText(text.substring(mark - 2, mark - 1)), widths[mark - 2], 1.5f);
+		}
 	}
 }
