@@ -4,6 +4,7 @@
 
 #include "src/slots/loop.h"
 
+#include "app_services.h"
 #include "clipboard_service.h"
 #include "system_hooks.h"
 #include "upcall.h"
@@ -11,18 +12,6 @@
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static struct atl_app **watchers; // under lock, as the rest
 static int n_watchers, cap_watchers;
-// never shrinks; a pointer here names its ended app only because no atl_app is ever freed
-static struct atl_app **ended_apps; // a watch made for one is dropped
-static int n_ended_apps;
-
-static bool ended(struct atl_app *app)
-{
-	for (int i = 0; i < n_ended_apps; i++) {
-		if (ended_apps[i] == app)
-			return true;
-	}
-	return false;
-}
 
 static void drop(struct atl_app *app)
 {
@@ -38,7 +27,7 @@ void clipboard_service_watch(struct atl_app *app, bool watch)
 {
 	pthread_mutex_lock(&lock);
 	drop(app);
-	if (watch && !ended(app)) {
+	if (watch && !atl_app_services_over(app)) {
 		if (n_watchers == cap_watchers) {
 			cap_watchers = cap_watchers ? 2 * cap_watchers : 4;
 			watchers = realloc(watchers, cap_watchers * sizeof(*watchers));
@@ -54,13 +43,6 @@ void clipboard_service_app_end(struct atl_app *app)
 {
 	pthread_mutex_lock(&lock);
 	drop(app);
-	if (!ended(app)) {
-		struct atl_app **grown = realloc(ended_apps, (n_ended_apps + 1) * sizeof(*grown));
-		if (!grown)
-			abort();
-		ended_apps = grown;
-		ended_apps[n_ended_apps++] = app;
-	}
 	pthread_mutex_unlock(&lock);
 }
 

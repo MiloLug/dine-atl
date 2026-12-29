@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "app_services.h"
 #include "device_hooks.h"
 #include "location_service.h"
 #include "upcall.h"
@@ -42,9 +43,6 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static struct location_request *requests;
 static int64_t *running; // the interval each provider runs at, -1: stopped; by index
 static int n_running;
-// never shrinks; a pointer here names its ended app only because no atl_app is ever freed
-static struct atl_app **ended_apps;
-static int n_ended_apps;
 
 struct change {
 	int index;
@@ -134,8 +132,12 @@ struct location_request *location_service_request(struct atl_app *app, uint32_t 
 	};
 	pthread_mutex_lock(&hardware_lock);
 	pthread_mutex_lock(&lock);
-	for (int i = 0; i < n_ended_apps; i++)
-		request->ended |= app && ended_apps[i] == app;
+	if (atl_app_services_over(app)) {
+		pthread_mutex_unlock(&lock);
+		pthread_mutex_unlock(&hardware_lock);
+		free(request);
+		return NULL;
+	}
 	request->next = requests;
 	requests = request;
 	struct change changes[32];
@@ -378,11 +380,6 @@ void location_service_app_end(struct atl_app *app)
 {
 	pthread_mutex_lock(&hardware_lock);
 	pthread_mutex_lock(&lock);
-	struct atl_app **grown = realloc(ended_apps, (n_ended_apps + 1) * sizeof(*grown));
-	if (!grown)
-		abort();
-	ended_apps = grown;
-	ended_apps[n_ended_apps++] = app;
 	int n_owners = 0;
 	for (struct location_request *request = requests; request; request = request->next)
 		n_owners += request->app == app;

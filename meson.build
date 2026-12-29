@@ -928,6 +928,17 @@ if not apple
       ],
       'deps': [threads],
     },
+    'system-clipboard': {
+      'test': 'tests/system/clipboard_test.c',
+      'with': ['src/shared/clipboard_service.c'],
+      'args': [no_hooks],
+      'deps': [threads],
+    },
+    'system-push': {
+      'test': 'tests/system/push_test.c',
+      'with': ['src/shared/push_service.c'],
+      'deps': [threads],
+    },
     'ui-records': {
       'test': 'tests/ui/records_test.c',
       'with': ['src/backends/ui/records/ui.c', 'src/shared/pointers.c'],

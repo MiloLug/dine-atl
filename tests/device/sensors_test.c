@@ -12,6 +12,7 @@
 #include "src/shared/sensor_service.h"
 #include "src/shared/upcall.h"
 #include "src/slots/device.h"
+#include "tests/shared/services_over.h"
 
 static int failures;
 
@@ -184,7 +185,7 @@ int main(void)
 	struct sensor_queue *q3 = sensor_service_queue_new(app_a, signal_owner, release_owner, &o3);
 	sensor_service_enable(q3, 1, 5000, false);
 	check(running[1] == 5000, "a second sensor's stream");
-	sensor_service_app_end(app_a);
+	end_app(app_a, sensor_service_app_end);
 	check(running[1] == -1 && running[0] == 200000, "the app's end stops its streams, other apps' run on");
 	check(o1.releases == 1 && o3.releases == 1 && o2.releases == 0, "the app's end releases its queues");
 	check(sensor_service_enable(q3, 1, 5000, false) == -1 && running[1] == -1, "an ended queue enables nothing");
@@ -198,8 +199,9 @@ int main(void)
 	struct owner o5 = {0};
 	struct sensor_queue *q5 = sensor_service_queue_new(app_a, signal_owner, release_owner, &o5);
 	check(sensor_service_enable(q5, 1, 5000, false) == -1 && running[1] == -1, "a queue made after its app's end enables nothing");
+	check(o5.releases == 1, "and is released at once");
 	sensor_service_queue_free(q5);
-	check(o5.releases == 1, "its free releases it");
+	check(o5.releases == 1, "its free releases nothing more");
 
 	struct owner o6 = {0}, o7 = {0};
 	struct sensor_queue *q6 = sensor_service_queue_new(app_b, signal_owner, release_owner, &o6);

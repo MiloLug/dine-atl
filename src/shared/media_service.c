@@ -9,6 +9,7 @@
 
 #include "src/slots/loop.h"
 
+#include "app_services.h"
 #include "media_hooks.h"
 #include "media_service.h"
 #include "upcall.h"
@@ -91,18 +92,6 @@ static struct media_service_voice *voices;
 static uint64_t last_token;
 static struct duck *ducks;
 static int n_ducks;
-// never shrinks; a pointer here names its ended app only because no atl_app is ever freed
-static struct atl_app **ended_apps;
-static int n_ended_apps;
-
-static bool ended(struct atl_app *app)
-{
-	for (int i = 0; i < n_ended_apps; i++) {
-		if (ended_apps[i] == app)
-			return true;
-	}
-	return false;
-}
 
 static float duck_of(struct atl_app *app)
 {
@@ -116,7 +105,7 @@ static float duck_of(struct atl_app *app)
 // under lock: in front of list, or false when its app ended
 static bool list_add(struct handle **list, struct handle *h)
 {
-	if (ended(h->app))
+	if (atl_app_services_over(h->app))
 		return false;
 	h->next = *list;
 	*list = h;
@@ -568,6 +557,10 @@ void media_service_track_release(struct media_track *track)
 void media_service_app_duck(struct atl_app *app, float factor)
 {
 	pthread_mutex_lock(&lock);
+	if (atl_app_services_over(app)) {
+		pthread_mutex_unlock(&lock);
+		return;
+	}
 	int i = 0;
 	while (i < n_ducks && ducks[i].app != app)
 		i++;
@@ -602,14 +595,6 @@ float media_service_app_duck_factor(struct atl_app *app)
 	float factor = duck_of(app);
 	pthread_mutex_unlock(&lock);
 	return factor;
-}
-
-bool media_service_app_ended(struct atl_app *app)
-{
-	pthread_mutex_lock(&lock);
-	bool gone = ended(app);
-	pthread_mutex_unlock(&lock);
-	return gone;
 }
 
 struct media_recorder *media_service_recorder_open(struct atl_app *app, int rate, int channels,
@@ -708,7 +693,7 @@ struct media_service_sound *media_service_sound_load(struct atl_app *app, const 
 	sound->app = app;
 	sound->key = key;
 	pthread_mutex_lock(&lock);
-	if (!app || ended(app)) {
+	if (!app || atl_app_services_over(app)) {
 		pthread_mutex_unlock(&lock);
 		free(sound);
 		return NULL;
@@ -921,13 +906,6 @@ static void end_handles(struct handle *taken, bool is_track)
 void media_service_app_end(struct atl_app *app)
 {
 	pthread_mutex_lock(&lock);
-	if (!ended(app)) {
-		struct atl_app **grown = realloc(ended_apps, (n_ended_apps + 1) * sizeof(*grown));
-		if (!grown)
-			abort();
-		ended_apps = grown;
-		ended_apps[n_ended_apps++] = app;
-	}
 	for (int i = 0; i < n_ducks; i++) {
 		if (ducks[i].app == app)
 			ducks[i--] = ducks[--n_ducks];

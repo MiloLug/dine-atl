@@ -11,6 +11,7 @@
 #include "src/slots/ui.h"
 
 #include "app_end.h"
+#include "app_services.h"
 #include "nav.h"
 #include "watchdog.h"
 
@@ -53,6 +54,8 @@ struct atl_app {
 	char *host_name;                       // what the host calls it, for a start that fails before label is known
 	struct atl_embedded_listener listener; // the embedded host's; set before the start
 
+	atomic_bool services_over; // atl_app_services_over
+
 	// app_end.c's
 	atomic_int outcome;  // enum atl_end_reason + 1, 0 while it runs
 	int end_status;      // of its end; once the host hears of it
@@ -78,6 +81,8 @@ struct atl_app {
 	struct unfreed *unfreed, **unfreed_tail; // what the main thread is to free
 	bool free_posted;                        // its loop has a look at it to do
 	bool free_here;                          // the main thread is over: any thread frees
+	struct free_after *free_after; // what a post of the main thread's is to free; under end_lock
+	bool free_after_over;          // no post runs any more
 	struct atl_end_part end_parts[ATL_END_PARTS];
 	bool end_began, group_stopped, end_done; // of its end on "atl-end"
 	bool wants_ender;                        // no thread could be had for its end
@@ -157,8 +162,6 @@ struct atl_app *atl_app_current(void);
 /* The process's one app, whose code any thread may run, once the host gave it to atl_app_take_attaches;
  * NULL with several apps in the process. */
 struct atl_app *atl_app_only(void);
-/* What the C services hold for app goes. app_end.c calls it, once. */
-void atl_app_services_end(struct atl_app *app);
 
 /* windows.c: an activity's windows show (from its start) or hide (from its pause), its own and
  * those it owns; windows_update after the task moved; an activity's close takes its windows. */

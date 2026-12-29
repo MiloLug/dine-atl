@@ -13,6 +13,7 @@
 
 #include "src/shared/vibrator_service.h"
 #include "src/slots/device.h"
+#include "tests/shared/services_over.h"
 
 #define D VIBRATOR_SERVICE_DEFAULT_AMPLITUDE
 
@@ -165,7 +166,8 @@ static void vibrate(struct atl_app *owner, int64_t token, struct vibration vibra
 	vibrator_service_vibrate(owner, token, &vibration);
 }
 
-static struct atl_app *app_a = (struct atl_app *)&failures, *app_b = (struct atl_app *)&n_calls;
+static struct atl_app *app_a = (struct atl_app *)&failures, *app_b = (struct atl_app *)&n_calls,
+                      *app_c = (struct atl_app *)&lock;
 
 static void timing(void)
 {
@@ -284,22 +286,33 @@ static void tokens_and_apps(void)
 {
 	vibrate(app_a, 1, one_shot((int64_t[]){900}, (int[]){D}, false));
 	vibrator_service_cancel(2);
-	vibrator_service_app_end(app_b);
+	end_app(app_b, vibrator_service_app_end);
 	calls_are(3, "off on 900 amplitude 255", "another token's cancel and another app's end leave it");
 	vibrator_service_cancel(1);
 	calls_are(4, "off on 900 amplitude 255 off", "its token's cancel stops it");
 	reset();
 
 	vibrate(app_a, 1, one_shot((int64_t[]){900}, (int[]){D}, false));
-	vibrator_service_app_end(app_a);
+	end_app(app_a, vibrator_service_app_end);
 	calls_are(4, "off on 900 amplitude 255 off", "its app's end stops it");
 	reset();
 
 	vibrate(NULL, 0, one_shot((int64_t[]){900}, (int[]){D}, false));
-	vibrator_service_app_end(app_a);
+	end_app(app_a, vibrator_service_app_end);
 	vibrator_service_cancel(1);
 	calls_are(3, "off on 900 amplitude 255", "no app's end stops the system's, nor another token's cancel");
 	vibrator_service_cancel(0);
+	reset();
+
+	// a thread of app_a that its end didn't stop yet
+	vibrate(app_a, 1, waveform((int64_t[]){0, 20, 20}, (int[]){0, 255, 0}, 3, 1));
+	vibrate(app_a, 1, one_shot((int64_t[]){900}, (int[]){D}, false));
+	vibrate(app_a, 1, effect_of(DEVICE_EFFECT_TICK, -1, DEVICE_EFFECT_STRENGTH_MEDIUM));
+	quiet(100, "an ended app vibrates no more");
+	vibrate(app_c, 3, one_shot((int64_t[]){900}, (int[]){D}, false));
+	vibrate(app_a, 1, one_shot((int64_t[]){1100}, (int[]){D}, false));
+	calls_are(3, "off on 900 amplitude 255", "and leaves the others' as they are");
+	vibrator_service_cancel(3);
 	reset();
 }
 
@@ -341,8 +354,8 @@ int main(void)
 	alarm(30);
 	timing();
 	rules();
-	tokens_and_apps();
 	prebaked();
+	tokens_and_apps(); // last: app_a and app_b end
 	printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
 	return failures ? 1 : 0;
 }

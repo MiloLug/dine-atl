@@ -160,5 +160,5 @@ static void free_dialog(void *dialog)
 JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeFree(JNIEnv *env, jclass class, jlong ptr)
 {
 	struct ui_window *dialog = _PTR(ptr);
-	atl_app_free_on_main(ui_window_app(dialog), free_dialog, dialog);
+	atl_app_free_after_posts(ui_window_app(dialog), free_dialog, dialog); // a scripted answer may be on its way
 }

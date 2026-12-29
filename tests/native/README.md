@@ -111,6 +111,10 @@ the headless build, `--gtk` on the gtk one (after `tools/dine linux build`; engi
   upcall; the item Dine wrote; a release back to the machine's clipboard, past every count before;
   the test wallpaper, allowed, keeping a copy of each PNG while the machine's rests); source
   `tests/system/hooks_test.c`.
+- `system-clipboard`: a change goes once to each app that watches, and to none that ended; source
+  `tests/system/clipboard_test.c`.
+- `system-push`: a package's messages to the app that exported it last, none after its end, and an export after the app's
+  end changing nothing; source `tests/system/push_test.c`.
 - `shell-none`: the shell slot's `none` backend, every answer and each call's line printed once,
   each pick cancelled in its call; source `tests/shell/none_test.c`.
 - `shell-hooks`: the shell slot's test hooks in front of a fake backend (scripted schemes, files and

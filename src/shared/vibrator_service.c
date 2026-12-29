@@ -9,6 +9,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "app_services.h"
 #include "device_hooks.h"
 #include "vibrator_service.h"
 
@@ -310,6 +311,7 @@ void vibrator_service_vibrate(struct atl_app *owner, int64_t token, const struct
 	         && playing.duration_ms >= 0 && playing.duration_ms > duration
 	         && vibration->amplitudes[0] == playing.amplitude;
 	keep = keep || (!repeating(duration) && playing.kind != NOTHING && repeating(playing.duration_ms));
+	keep = keep || atl_app_services_over(owner);
 	if (!keep) {
 		stop_playing();
 		start(owner, token, vibration);

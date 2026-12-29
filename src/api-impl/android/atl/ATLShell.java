@@ -308,6 +308,8 @@ public final class ATLShell {
 		File root = new File(context.getCacheDir(), "atl-shell");
 		int number;
 		synchronized (copies) {
+			if (app.hasEnded()) // a thread left over: appEnded was here, or comes after this
+				throw new IOException("the app has ended");
 			if (!copies.containsKey(app))
 				deleteTree(root); // an earlier run's
 			number = copies.merge(app, 1, Integer::sum);

@@ -49,7 +49,8 @@ public final class ATLInstallerUi {
 			this.return_result = intent.getBooleanExtra(Intent.EXTRA_RETURN_RESULT, false);
 			this.caller = caller;
 			synchronized (requests) {
-				requests.add(this);
+				if (!app.hasEnded()) // else appEnded may have been here
+					requests.add(this);
 			}
 		}
 

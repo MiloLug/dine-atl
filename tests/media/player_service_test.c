@@ -17,6 +17,7 @@
 #include "src/shared/media_player_service.h"
 #include "src/shared/media_service.h"
 #include "src/shared/upcall.h"
+#include "tests/shared/services_over.h"
 
 #define LENGTH(array) ((int)(sizeof(array) / sizeof(*(array))))
 
@@ -38,13 +39,7 @@ static void sleep_ms(int ms)
 
 static char apps[8];
 #define APP(i) ((struct atl_app *)&apps[i])
-static atomic_bool app_ended[8];
 static float ducks[8] = {1, 1, 1, 1, 1, 1, 1, 1};
-
-bool media_service_app_ended(struct atl_app *app)
-{
-	return app && app_ended[(char *)app - apps];
-}
 
 float media_service_app_duck_factor(struct atl_app *app)
 {
@@ -422,7 +417,7 @@ static void *wait_thread(void *arg)
 
 static void *end_thread(void *arg)
 {
-	media_player_service_app_end(arg);
+	end_app(arg, media_player_service_app_end);
 	return NULL;
 }
 
@@ -483,8 +478,7 @@ static void waiting_prepares(void)
 
 	player = create(1);
 	w = waiting(player);
-	app_ended[1] = true;
-	media_player_service_app_end(APP(1));
+	end_app(APP(1), media_player_service_app_end);
 	check(returns(w, MEDIA_PLAYER_FAILED) && last->closed, "and the app's end");
 	check(media_player_service_set_source(player) == MEDIA_PLAYER_OK && media_player_service_start(player) == MEDIA_PLAYER_OK
 	          && prepare_sync(player) == MEDIA_PLAYER_FAILED && prepare_async(player) == MEDIA_PLAYER_OK
@@ -504,7 +498,6 @@ static void waiting_prepares(void)
 	pthread_create(&w->thread, NULL, wait_thread, w);
 	while (!in_open)
 		sleep_ms(1);
-	app_ended[2] = true;
 	pthread_t thread;
 	pthread_create(&thread, NULL, end_thread, APP(2));
 	sleep_ms(20);

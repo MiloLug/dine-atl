@@ -13,6 +13,7 @@
 #include "src/shared/upcall.h"
 #include "src/slots/loop.h"
 #include "src/slots/shell.h"
+#include "tests/shared/services_over.h"
 
 static int failures;
 
@@ -149,21 +150,21 @@ int main(void)
 	check(picked_files_ask(d, 30, 3) && picked_files_ask(d, 31, 3), "two picks of an app that ends");
 	atl_upcall_shell_picked(30, (struct shell_picked[]){{"/picked/d.txt", 16}}, 1);
 	n_delivered = -1;
-	picked_files_app_end(d);
+	end_app(d, picked_files_app_end);
 	check(run_posted() && n_delivered == -1 && was_released(16), "an answer posted before the end: not delivered, token given back");
 	atl_upcall_shell_picked(31, (struct shell_picked[]){{"/picked/d2.txt", 17}}, 1);
 	check(!run_posted() && was_released(17), "an answer after the end: token given back");
 	check(!picked_files_ask(d, 32, 3), "an ended app asks nothing");
 
 	before = n_released;
-	picked_files_app_end(a);
+	end_app(a, picked_files_app_end);
 	check(n_released == before + 1 && was_released(1), "an ended app's grants give back their tokens, once each");
 	check(!picked_files_find(a, one, &path, &modes), "an ended app's grants are gone");
 	check(!picked_files_grant(a, "/picked/late", 1, 18) && was_released(18), "no grant to an ended app; its token given back");
 	check(picked_files_find(b, other, &path, &modes), "the other app keeps its grant");
 	free(path);
 	before = n_released;
-	picked_files_app_end(a);
+	end_app(a, picked_files_app_end);
 	check(n_released == before, "a second end gives back nothing");
 
 	printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);

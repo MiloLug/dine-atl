@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "app_services.h"
 #include "device_hooks.h"
 #include "sensor_service.h"
 #include "upcall.h"
@@ -49,9 +50,6 @@ static struct sensor_queue *queues;
 static uint64_t next_seq;
 static int *running; // the period each sensor's stream runs at, -1: stopped; by index
 static int n_running;
-// never shrinks; a pointer here names its ended app only because no atl_app is ever freed
-static struct atl_app **ended_apps; // a queue made for one later starts ended
-static int n_ended_apps;
 
 struct change {
 	int index, period_us; // -1: stop
@@ -174,11 +172,12 @@ struct sensor_queue *sensor_service_queue_new(struct atl_app *app, void (*signal
 		abort();
 	*queue = (struct sensor_queue){.app = app, .signal = signal, .release = release, .owner = owner};
 	pthread_mutex_lock(&lock);
-	for (int i = 0; i < n_ended_apps; i++)
-		queue->ended |= app && ended_apps[i] == app;
+	bool ended = queue->ended = queue->released = atl_app_services_over(app);
 	queue->next = queues;
 	queues = queue;
 	pthread_mutex_unlock(&lock);
+	if (ended)
+		release(owner);
 	return queue;
 }
 
@@ -393,11 +392,6 @@ void sensor_service_app_end(struct atl_app *app)
 {
 	pthread_mutex_lock(&hardware_lock);
 	pthread_mutex_lock(&lock);
-	struct atl_app **grown = realloc(ended_apps, (n_ended_apps + 1) * sizeof(*grown));
-	if (!grown)
-		abort();
-	ended_apps = grown;
-	ended_apps[n_ended_apps++] = app;
 	int n_queues = 0, n_entries = 0;
 	for (struct sensor_queue *queue = queues; queue; queue = queue->next) {
 		if (queue->app == app) {

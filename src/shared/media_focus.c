@@ -4,28 +4,17 @@
 
 #include "src/slots/loop.h"
 
+#include "app_services.h"
 #include "media_focus.h"
 #include "upcall.h"
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static struct atl_app **joined; // under lock, as the rest
 static int n_joined, cap_joined;
-// never shrinks; a pointer here names its ended app only because no atl_app is ever freed
-static struct atl_app **ended_apps;
-static int n_ended_apps;
 static int *events;
 static int n_events, cap_events;
 static bool interrupted;       // after every event
 static bool taken_interrupted; // after the events taken
-
-static bool ended(struct atl_app *app)
-{
-	for (int i = 0; i < n_ended_apps; i++) {
-		if (ended_apps[i] == app)
-			return true;
-	}
-	return false;
-}
 
 static void push(int event)
 {
@@ -72,7 +61,7 @@ void atl_upcall_media_interruption(bool began, bool should_resume)
 void media_focus_join(struct atl_app *app)
 {
 	pthread_mutex_lock(&lock);
-	bool known = ended(app);
+	bool known = atl_app_services_over(app);
 	for (int i = 0; i < n_joined && !known; i++)
 		known = joined[i] == app;
 	if (!known) {
@@ -107,13 +96,6 @@ void media_focus_app_end(struct atl_app *app)
 			joined[i] = joined[--n_joined];
 			break;
 		}
-	}
-	if (!ended(app)) {
-		struct atl_app **grown = realloc(ended_apps, (n_ended_apps + 1) * sizeof(*grown));
-		if (!grown)
-			abort();
-		ended_apps = grown;
-		ended_apps[n_ended_apps++] = app;
 	}
 	pthread_mutex_unlock(&lock);
 }

@@ -17,7 +17,7 @@ struct push_delivery {
 	size_t len;
 };
 
-/* app gets pkg's from now on; the first export of pkg in the process exports it in the slot. */
+/* app gets pkg's from now on, unless it ended; the first export of pkg in the process exports it in the slot. */
 void push_service_export(struct atl_app *app, const char *pkg);
 void push_service_app_end(struct atl_app *app);
 /* ATLPush's natives': on the app's main thread, for each endpoint or message of its package. */

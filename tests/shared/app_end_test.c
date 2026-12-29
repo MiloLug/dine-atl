@@ -465,8 +465,46 @@ void atl_watch_over(struct atl_app *app)
 
 static pthread_mutex_t loop_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool loop_quit, loop_drops; // of the app that the test frees nodes of; drops: takes posts and quits before it runs them
+/* A main loop as cfrunloop's and poll's: its thread takes all posts at once and runs them to the end, also after a quit,
+ * which refuses the later ones and drops those not taken. */
+#define BATCH 8
+static bool batches;
+static struct batch {
+	struct {
+		void (*fn)(void *data);
+		void *data;
+	} posts[BATCH];
+	int n;
+} waiting;
+
+static bool batch_add(void (*fn)(void *data), void *data)
+{
+	pthread_mutex_lock(&loop_lock);
+	bool taken = !loop_quit;
+	if (taken) {
+		waiting.posts[waiting.n].fn = fn;
+		waiting.posts[waiting.n++].data = data;
+	}
+	pthread_mutex_unlock(&loop_lock);
+	return taken;
+}
+
+#if ATL_ONE_PROCESS
+static void batch_run(void)
+{
+	pthread_mutex_lock(&loop_lock);
+	struct batch taken = waiting;
+	waiting.n = 0;
+	pthread_mutex_unlock(&loop_lock);
+	for (int i = 0; i < taken.n; i++)
+		taken.posts[i].fn(taken.posts[i].data);
+}
+#endif
+
 bool loop_main_post(struct loop_main *loop, void (*fn)(void *data), void *data)
 {
+	if (batches)
+		return batch_add(fn, data);
 	pthread_mutex_lock(&loop_lock);
 	bool takes = loop && !loop_quit;
 	if (takes && !loop_drops)
@@ -1348,6 +1386,73 @@ static void test_nodes(void)
 	loop_drops = loop_quit = false;
 }
 
+/* UIKit's thread frees records that a report in the main thread's batch still reads. */
+static atomic_int read_records, freed_records;
+
+static void read_record(void *record)
+{
+	read_records += *(int *)record;
+}
+static void free_record(void *record)
+{
+	free(record);
+	freed_records++;
+}
+static void wait_in_batch(void *data)
+{
+	event("in the batch");
+	pass("batch");
+}
+static int *new_record(void)
+{
+	int *record = malloc(sizeof(*record));
+	*record = 1;
+	return record;
+}
+static void main_with_batches(struct atl_app *app)
+{
+	batch_run();
+	event("batch over");
+	pass("last act");
+	atl_app_main_over(app);
+}
+
+static void test_free_after_posts(void)
+{
+	batches = true;
+	loop_quit = false;
+	struct atl_app *app = new_app("reports");
+	app->main_over = false;
+	loop_main_post(app->loop, read_record, new_record());
+	atl_app_free_after_posts(app, free_record, waiting.posts[0].data);
+	batch_run();
+	CHECK(read_records == 1 && freed_records == 1 && !app->free_after); // in the order of the posts
+
+	int *records[3] = {new_record(), new_record(), new_record()};
+	set_gate("batch");
+	loop_main_post(app->loop, wait_in_batch, NULL);
+	atl_app_free_on_main(app, free_record, new_record()); // its one look at its list comes before the reports
+	for (int i = 0; i < 3; i++)
+		loop_main_post(app->loop, read_record, records[i]);
+	struct act *main_thread = start(app, main_with_batches);
+	CHECK(within("in the batch", 2000));
+	atl_app_free_after_posts(app, free_record, records[0]); // the quit drops it
+	atl_app_end(app, ATL_END_CLOSED, 0);
+	CHECK(within("quit reports", 2000));
+	atl_app_free_after_posts(app, free_record, records[1]); // refused
+	atl_app_free_after_posts(app, free_record, records[2]);
+	CHECK(freed_records == 1);
+	set_gate("last act");
+	CHECK(within("batch over", 2000) && read_records == 4 && freed_records == 2);
+	set_gate(NULL);
+	join(main_thread);
+	CHECK(freed_records == 5 && !app->free_after);
+	atl_app_free_after_posts(app, free_record, new_record());
+	CHECK(freed_records == 6 && is_over(app));
+	waiting.n = 0;
+	batches = loop_quit = false;
+}
+
 static void test_no_vm(void)
 {
 	atl_ends_no_vm();
@@ -1386,6 +1491,7 @@ int main(void)
 	test_no_thread_for_the_rest();
 	test_sleep_while_waiting();
 	test_nodes();
+	test_free_after_posts();
 	test_late_delivery();
 	test_races();
 	test_exit();

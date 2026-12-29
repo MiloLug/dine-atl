@@ -19,6 +19,7 @@
 #include "src/shared/media_clock.h"
 #include "src/shared/media_service.h"
 #include "src/shared/upcall.h"
+#include "tests/shared/services_over.h"
 
 static int failures;
 
@@ -623,7 +624,7 @@ static void release_and_end_race_a_writer(void)
 	uint64_t frame;
 	int64_t time_ns;
 	check(media_service_track_timestamp(track, &frame, &time_ns) && frame == 0, "a track's timestamp is its stream's");
-	media_service_app_end(APP(3));
+	end_app(APP(3), media_service_app_end);
 	check(finished(&w.done, 1000) && w.result == 100, "the app's end returns a blocked writer with its count");
 	pthread_join(w.thread, NULL);
 	check(out->closes == 1, "the app's end closed its stream once");
@@ -835,7 +836,7 @@ static void recorders(void)
 	r = (struct reader){.recorder = recorder, .frames = 100};
 	pthread_create(&r.thread, NULL, read_thread, &r);
 	sleep_ms(30);
-	media_service_app_end(APP(8));
+	end_app(APP(8), media_service_app_end);
 	check(finished(&r.done, 1000), "the app's end returns a blocked read");
 	pthread_join(r.thread, NULL);
 	media_service_recorder_drop(recorder);
@@ -876,7 +877,7 @@ static void sounds(void)
 	check(n_loaded == 3, "no delivery for an unloaded sound, nor to a gone loop");
 	check(!media_service_sound_load(NULL, "now", 6), "no sound for a thread with no app");
 
-	media_service_app_end(APP(9));
+	end_app(APP(9), media_service_app_end);
 	check(last_voice->stopped && !media_service_voice_active(voice), "the app's end stops its voices");
 	media_service_voice_pause(voice);
 	media_service_voice_gain(voice, 0, 0);
@@ -887,6 +888,8 @@ static void sounds(void)
 	media_service_sound_unload(later);
 	media_service_sound_unload(lost);
 	check(!media_service_sound_load(APP(9), "now", 6), "an ended app loads no sound");
+	media_service_app_duck(APP(9), 0.2f);
+	check(media_service_app_duck_factor(APP(9)) == 1, "and keeps no duck");
 	run_posts();
 	check(n_loaded == 3, "and delivers nothing");
 	check(voice_plays == 1, "one voice played");
@@ -912,7 +915,7 @@ static void end_races_a_play(void)
 	pthread_create(&thread, NULL, play_thread, &p);
 	for (int i = 0; i < 5000 && !play_entered; i++)
 		sleep_ms(1);
-	media_service_app_end(APP(11));
+	end_app(APP(11), media_service_app_end);
 	pthread_join(thread, NULL);
 	slow_play = false;
 	check(play_entered && p.voice && last_voice->stopped,

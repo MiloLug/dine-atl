@@ -8,6 +8,7 @@
 #include <stdlib.h>
 
 #include "src/shared/alert.h"
+#include "src/shared/app_end.h"
 #include "src/shared/input.h"
 #include "src/shared/upcall.h"
 #include "src/shared/watchdog.h"
@@ -141,11 +142,6 @@ static struct atl_app *view_app(struct ui_view *view)
 	return view->window ? view->window->app : NULL;
 }
 
-static struct loop_main *view_loop(struct ui_view *view)
-{
-	struct atl_app *app = view_app(view);
-	return app ? atl_app_loop(app) : NULL;
-}
 static void edit_box_free(struct edit_report_box *box);
 
 // UIKit's hit test less its alpha rule: Android's dispatch ignores alpha
@@ -1099,7 +1095,10 @@ void records_view_freed(struct ui_view *view)
 				[freed removeFromSuperview];
 			});
 			view->native = report;
-			if (!loop_main_post(view_loop(view), free_record, view))
+			struct atl_app *app = view_app(view);
+			if (app)
+				atl_app_free_after_posts(app, free_record, view);
+			else
 				free_record(view);
 		});
 	}

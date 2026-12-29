@@ -18,6 +18,7 @@
 #include "src/slots/loop.h"
 #include "src/shared/speech_service.h"
 #include "src/shared/upcall.h"
+#include "tests/shared/services_over.h"
 
 static int failures;
 
@@ -513,7 +514,7 @@ static void ends(void)
 	speak(one, "y", SPEECH_QUEUE_FLUSH, "y");
 	speak(two, "z", SPEECH_QUEUE_ADD, "z"); // the events of these stay undelivered
 	int closed = get(&closes);
-	speech_service_app_end(app);
+	end_app(app, speech_service_app_end);
 	check(get(&closes) == closed + 1, "an app's end closes its speech before it returns");
 	check(a->freed == 1 && b->freed == 1, "every object is freed, with events on their way");
 	a->log[0] = '\0';
@@ -526,7 +527,7 @@ static void ends(void)
 	check(a->freed == 1 && b->freed == 1, "a shutdown after the end frees nothing twice");
 	speak(far, "far", SPEECH_QUEUE_ADD, "far");
 	LOG_IS(other, c, "start far\n", "another app speaks on");
-	speech_service_app_end(other);
+	end_app(other, speech_service_app_end);
 
 	struct atl_app *stuck = new_app(), *silent = new_app();
 	struct object *d;
@@ -534,7 +535,7 @@ static void ends(void)
 	struct speech_client *waiting = open_client(stuck, &d);
 	UNTIL(stuck, get_flag(&in_open), "a backend that doesn't answer");
 	int64_t before = now_ms();
-	speech_service_app_end(stuck);
+	end_app(stuck, speech_service_app_end);
 	int64_t took = now_ms() - before;
 	check(took >= SPEECH_END_MS && took < SPEECH_END_MS + 2000, "holds an end no longer than its bound");
 	check(d->freed == 1, "the object is freed even so");
@@ -543,7 +544,7 @@ static void ends(void)
 	UNTIL(stuck, get(&closes) == closed + 1, "a late open is closed");
 	check(d->init == -1, "and answers nobody");
 	speech_service_close(waiting);
-	speech_service_app_end(silent);
+	end_app(silent, speech_service_app_end);
 	check(!speech_service_open(silent, d), "an app that ended before it spoke opens none");
 }
 

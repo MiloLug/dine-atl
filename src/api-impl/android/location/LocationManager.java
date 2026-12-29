@@ -686,7 +686,7 @@ public class LocationManager {
 	private static native String nativeProvider(int index, int[] ints, boolean[] flags);
 	private static native boolean nativeEnabled();
 	private static native boolean nativeLast(int index, int[] ints, double[] doubles, float[] floats, long[] longs);
-	/* 0 for a mask bit outside the list */
+	/* 0 for a mask bit outside the list, and once the app has ended */
 	private static native long nativeRequest(ATLLoadedApp app, Record record, int mask, long interval_ms, float distance_m,
 	                                         boolean single, boolean withheld);
 	private static native void nativeWithhold(long request, boolean withheld);

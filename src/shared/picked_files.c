@@ -6,6 +6,7 @@
 
 #include "src/slots/loop.h"
 
+#include "app_services.h"
 #include "picked_files.h"
 #include "shell_hooks.h"
 #include "upcall.h"
@@ -32,18 +33,6 @@ static struct request *requests;
 static int n_requests, cap_requests;
 // from the clock at the first grant: a URI an app kept from an earlier run names no grant of this one
 static uint64_t last_id;
-// never shrinks; a pointer here names its ended app only because no atl_app is ever freed
-static struct atl_app **ended_apps;
-static int n_ended_apps;
-
-static bool ended(struct atl_app *app)
-{
-	for (int i = 0; i < n_ended_apps; i++) {
-		if (ended_apps[i] == app)
-			return true;
-	}
-	return false;
-}
 
 static void release(uint64_t token)
 {
@@ -58,7 +47,7 @@ uint64_t picked_files_grant(struct atl_app *app, const char *path, int modes, ui
 		abort();
 	pthread_mutex_lock(&lock);
 	uint64_t id = 0;
-	if (app && modes && !ended(app)) {
+	if (app && modes && !atl_app_services_over(app)) {
 		if (n_grants == cap_grants) {
 			cap_grants = cap_grants ? 2 * cap_grants : 8;
 			grants = realloc(grants, cap_grants * sizeof(*grants));
@@ -102,7 +91,7 @@ bool picked_files_find(struct atl_app *app, uint64_t id, char **path, int *modes
 bool picked_files_ask(struct atl_app *app, uint64_t request, int modes)
 {
 	pthread_mutex_lock(&lock);
-	bool asked = app && !ended(app);
+	bool asked = app && !atl_app_services_over(app);
 	if (asked) {
 		if (n_requests == cap_requests) {
 			cap_requests = cap_requests ? 2 * cap_requests : 4;
@@ -138,10 +127,7 @@ static void answer_free(struct answer *answer, bool release_tokens)
 static void deliver(void *data)
 {
 	struct answer *answer = data;
-	pthread_mutex_lock(&lock);
-	bool gone = ended(answer->app);
-	pthread_mutex_unlock(&lock);
-	if (gone) {
+	if (atl_app_services_over(answer->app)) {
 		answer_free(answer, true);
 		return;
 	}
@@ -218,13 +204,6 @@ void picked_files_app_end(struct atl_app *app)
 			requests[i] = requests[--n_requests];
 		else
 			i++;
-	}
-	if (!ended(app)) {
-		struct atl_app **grown = realloc(ended_apps, (n_ended_apps + 1) * sizeof(*grown));
-		if (!grown)
-			abort();
-		ended_apps = grown;
-		ended_apps[n_ended_apps++] = app;
 	}
 	pthread_mutex_unlock(&lock);
 	for (int i = 0; i < n_tokens; i++)

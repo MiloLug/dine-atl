@@ -19,6 +19,7 @@
 #include "src/shared/device_hooks.h"
 #include "src/shared/sensor_service.h"
 #include "src/shared/upcall.h"
+#include "tests/shared/services_over.h"
 
 static atomic_int failed;
 #define CHECK(condition) do { \
@@ -609,7 +610,7 @@ static void test_app_end(void)
 			send(LIGHT, i);
 		CHECK(ASensorEventQueue_getEvents(queue, events, read) == read);
 
-		sensor_service_app_end(app);
+		end_app(app, sensor_service_app_end);
 		CHECK(waits(queue, &looper, false) && waits(other, &other_looper, true));
 		CHECK(ASensorEventQueue_getEvents(queue, events, 8) == 0);
 		send(LIGHT, 3);
@@ -723,10 +724,10 @@ static void test_feeder_disable(void)
 static pthread_barrier_t barrier;
 static atomic_bool ended;
 
-static void *end_app(void *app)
+static void *end_on_thread(void *app)
 {
 	pthread_barrier_wait(&barrier);
-	sensor_service_app_end(app);
+	end_app(app, sensor_service_app_end);
 	ended = true;
 	return NULL;
 }
@@ -748,7 +749,7 @@ static void test_ending(void)
 		while (!ASensorEventQueue_hasEvents(queue))
 			sched_yield();
 		ended = false;
-		pthread_create(&ender, NULL, end_app, current_app);
+		pthread_create(&ender, NULL, end_on_thread, current_app);
 		pthread_barrier_wait(&barrier);
 		while (read && !ended)
 			ASensorEventQueue_getEvents(queue, &event, 1);

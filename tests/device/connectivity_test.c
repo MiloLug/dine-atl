@@ -8,6 +8,7 @@
 
 #include "src/shared/connectivity_service.h"
 #include "src/shared/upcall.h"
+#include "tests/shared/services_over.h"
 
 static int failures;
 
@@ -47,21 +48,21 @@ int main(void)
 	check(a1.signals == 2 && a2.signals == 2 && b.signals == 2, "every watch of every app hears each change");
 	check(!a1.releases && !a2.releases && !b.releases, "no release before an app's end");
 
-	connectivity_service_app_end(app_a);
+	end_app(app_a, connectivity_service_app_end);
 	check(a1.releases == 1 && a2.releases == 1, "an app's end releases each of its watches");
 	check(!b.releases, "an app's end leaves the other apps' watches");
 	atl_upcall_network_changed();
 	check(a1.signals == 2 && a2.signals == 2, "no signal after the release");
 	check(b.signals == 3, "the other app still hears changes");
 
-	connectivity_service_app_end(app_a);
+	end_app(app_a, connectivity_service_app_end);
 	check(a1.releases == 1 && a2.releases == 1, "a second end releases nothing again");
 
 	check(!connectivity_service_watch(app_a, signal_owner, release_owner, &late), "no watch after the app's end");
 	atl_upcall_network_changed();
 	check(!late.signals && !late.releases, "it stays the caller's");
 
-	connectivity_service_app_end(app_b);
+	end_app(app_b, connectivity_service_app_end);
 	check(b.releases == 1, "the last app's end releases its watch");
 	return failures ? 1 : 0;
 }

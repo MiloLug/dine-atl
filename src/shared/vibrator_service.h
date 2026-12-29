@@ -36,7 +36,7 @@ struct vibration {
 
 /* VibratorService.vibrate: plays a copy of vibration for owner (NULL: the system's) under token,
  * unless what plays keeps on: a longer one-shot of the same amplitude while a one-shot comes, or
- * a repeating one while one that doesn't repeat comes. */
+ * a repeating one while one that doesn't repeat comes. An ended owner's plays nothing. */
 void vibrator_service_vibrate(struct atl_app *owner, int64_t token, const struct vibration *vibration);
 /* VibratorService.cancelVibrate: stops what plays if it is token's. */
 void vibrator_service_cancel(int64_t token);

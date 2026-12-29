@@ -6,6 +6,7 @@
 #include "src/slots/loop.h"
 #include "src/slots/system.h"
 
+#include "app_services.h"
 #include "push_service.h"
 #include "upcall.h"
 
@@ -30,6 +31,10 @@ static struct export *find(const char *pkg)
 void push_service_export(struct atl_app *app, const char *pkg)
 {
 	pthread_mutex_lock(&lock);
+	if (atl_app_services_over(app)) {
+		pthread_mutex_unlock(&lock);
+		return;
+	}
 	struct export *export = find(pkg);
 	bool first = !export;
 	if (first) {

@@ -8,6 +8,7 @@
 
 #include "src/shared/access_service.h"
 #include "src/shared/upcall.h"
+#include "tests/shared/services_over.h"
 
 static int failures;
 
@@ -79,7 +80,7 @@ int main(void)
 	wait_for(app_a, DEVICE_ACCESS_LOCATION, &a2);
 	check(requests[DEVICE_ACCESS_LOCATION] == 2, "a wait after the answer asks the host again");
 
-	access_service_app_end(app_a);
+	end_app(app_a, access_service_app_end);
 	check(a2.released == 1 && !a2.done, "the app's end releases its wait");
 	check(!b2.released, "another app's wait stays");
 	atl_upcall_device_access_changed(DEVICE_ACCESS_LOCATION);
@@ -98,7 +99,7 @@ int main(void)
 	check(c1.done == 2 && requests[DEVICE_ACCESS_MOTION] == 3, "and the next wait asks again");
 
 	answer_at_once = false;
-	access_service_app_end(app_b);
+	end_app(app_b, access_service_app_end);
 	wait_for(app_b, DEVICE_ACCESS_LOCATION, &b3);
 	wait_for(app_c, DEVICE_ACCESS_LOCATION, &c2);
 	check(b3.released == 1 && requests[DEVICE_ACCESS_LOCATION] == 3, "an ended app's wait doesn't ask, another's does");

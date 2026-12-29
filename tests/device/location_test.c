@@ -11,6 +11,7 @@
 
 #include "src/shared/location_service.h"
 #include "src/shared/upcall.h"
+#include "tests/shared/services_over.h"
 
 static int failures;
 
@@ -241,7 +242,7 @@ static void app_end(void)
 	struct location_request *network = request(APP_A, 1u << NETWORK, 1000, 0, false, &b);
 	struct location_request *other = request(APP_B, 1u << GPS, 5000, 0, false, &c);
 	send(GPS, 1, 50000);
-	location_service_app_end(APP_A);
+	end_app(APP_A, location_service_app_end);
 	check(a.releases == 1 && b.releases == 1 && c.releases == 0, "the app's end releases its requests");
 	check(running[GPS] == 5000 && running[NETWORK] == -1, "and gives their providers back");
 	send(GPS, 2, 60000);
@@ -252,12 +253,9 @@ static void app_end(void)
 	location_service_free(gps);
 	location_service_free(network);
 	check(a.releases == 1 && b.releases == 1, "a free after the end releases nothing more");
-	struct location_request *after = request(APP_A, 1u << GPS, 10, 0, false, &late);
-	check(running[GPS] == 5000, "a request of an ended app runs nothing");
+	check(!request(APP_A, 1u << GPS, 10, 0, false, &late) && running[GPS] == 5000, "an ended app gets no request");
 	send(GPS, 3, 70000);
-	check(late.signals == 0, "and gets nothing");
-	location_service_free(after);
-	check(late.releases == 1, "its free releases it");
+	check(late.signals == 0 && late.releases == 0, "and its owner hears nothing");
 	location_service_free(other);
 	check(running[GPS] == -1, "every provider stopped");
 }

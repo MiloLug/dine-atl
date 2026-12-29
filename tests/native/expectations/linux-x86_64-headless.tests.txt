@@ -29,7 +29,9 @@ shell-fd-path
 shell-hooks
 shell-none
 shell-picked-files
+system-clipboard
 system-hooks
 system-none
+system-push
 ui-records
 watchdog

@@ -107,7 +107,7 @@ JNIEXPORT jlong JNICALL Java_android_media_MediaExtractor_native_1open(JNIEnv *e
 		abort();
 	pthread_mutex_init(&extractor->lock, NULL);
 	pthread_mutex_lock(&lock);
-	if (media_service_app_ended(extractor->app))
+	if (atl_app_services_over(extractor->app))
 		close_media(extractor);
 	extractor->next = extractors;
 	extractors = extractor;

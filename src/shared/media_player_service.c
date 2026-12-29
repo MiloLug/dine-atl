@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "app_services.h"
 #include "media_hooks.h"
 #include "media_player_service.h"
 #include "media_service.h"
@@ -223,7 +224,7 @@ struct media_service_player *media_player_service_create(struct atl_app *app, vo
 	player->left = player->right = player->speed = 1;
 	pthread_cond_init(&player->changed, NULL);
 	pthread_mutex_lock(&lock);
-	bool ended = media_service_app_ended(app);
+	bool ended = atl_app_services_over(app);
 	if (ended) {
 		drop(player);
 	} else {

@@ -190,6 +190,11 @@ struct speech_app **atl_app_speech(struct atl_app *app)
 	return &app->speech;
 }
 
+bool atl_app_services_over(struct atl_app *app)
+{
+	return app && app->services_over;
+}
+
 void atl_app_services_end(struct atl_app *app)
 {
 	static const struct {
@@ -197,6 +202,7 @@ void atl_app_services_end(struct atl_app *app)
 		void (*end)(struct atl_app *app);
 	} services[] = {
 		{"access", access_service_app_end}, // first: it lets go of threads that wait for the host's answer
+		{"media focus", media_focus_app_end}, // before what may hang: it takes the host's events off the app
 		{"picked files", picked_files_app_end},
 		{"clipboard", clipboard_service_app_end},
 		{"connectivity", connectivity_service_app_end},
@@ -210,6 +216,7 @@ void atl_app_services_end(struct atl_app *app)
 		{"media codecs", media_codecs_app_end}, // these after the sound they feed
 		{"media extractors", media_extractors_app_end},
 	};
+	app->services_over = true;
 	for (size_t i = 0; i < sizeof(services) / sizeof(*services); i++) {
 		atl_end_at(app, ATL_END_SERVICES, services[i].name);
 		services[i].end(app);

@@ -7,6 +7,7 @@
 
 #include "src/slots/loop.h"
 
+#include "app_services.h"
 #include "media_hooks.h"
 #include "speech_service.h"
 #include "upcall.h"
@@ -44,7 +45,6 @@ struct speech_app {
 	int n_voices;
 	bool stop_wanted; // the speech still says what isn't current any more
 	bool working;     // the worker runs
-	bool ended;
 };
 
 struct event {
@@ -377,7 +377,7 @@ struct speech_client *speech_service_open(struct atl_app *app, void *object)
 	struct speech_app *s = speech_app_of(app);
 	struct speech_client *client = NULL;
 	pthread_mutex_lock(&s->lock);
-	if (!s->ended) {
+	if (!atl_app_services_over(app)) {
 		if (!s->working) {
 			pthread_t thread;
 			if (pthread_create(&thread, NULL, work, s)) {
@@ -529,7 +529,6 @@ void speech_service_app_end(struct atl_app *app)
 	struct speech_app *s = speech_app_of(app);
 	int64_t until = now_ns() + SPEECH_END_MS * 1000000LL;
 	pthread_mutex_lock(&s->lock);
-	s->ended = true;
 	while (s->clients) {
 		void *object = close_client(s, s->clients);
 		pthread_mutex_unlock(&s->lock);

@@ -11,6 +11,7 @@
 #include "src/slots/loop.h"
 #include "src/shared/media_focus.h"
 #include "src/shared/upcall.h"
+#include "tests/shared/services_over.h"
 
 static int failures;
 
@@ -127,11 +128,11 @@ static void joined_apps(void)
 
 static void ended_apps(void)
 {
-	media_focus_app_end(APP(0));
+	end_app(APP(0), media_focus_app_end);
 	media_focus_join(APP(0));
 	atl_upcall_media_interruption(true, false);
 	check(n_posts == 1 && posts[0].data == APP(1), "an ended app gets no delivery and joins no more");
-	media_focus_app_end(APP(1));
+	end_app(APP(1), media_focus_app_end);
 	run_posts();
 	atl_upcall_media_interruption(false, true);
 	atl_upcall_media_interruption(true, false);

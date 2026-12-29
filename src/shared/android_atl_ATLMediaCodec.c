@@ -63,7 +63,7 @@ JNIEXPORT jlong JNICALL Java_android_atl_ATLMediaCodec_nativeOpen(JNIEnv *env, j
 	codec->media = media;
 	pthread_mutex_init(&codec->lock, NULL);
 	pthread_mutex_lock(&lock);
-	bool ended = media_service_app_ended(codec->app);
+	bool ended = atl_app_services_over(codec->app);
 	if (!ended) {
 		codec->next = codecs;
 		codecs = codec;

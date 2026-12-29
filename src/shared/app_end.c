@@ -1214,7 +1214,64 @@ void atl_app_free_on_main(struct atl_app *app, void (*free_fn)(void *data), void
 		loop_main_post(app->loop, free_posted, app); // refused: the loop has quit, atl_app_main_over follows
 }
 
+// one post each, unlike free_posted's: it has to come after the posts before it
+struct free_after {
+	struct atl_app *app;
+	void (*free_fn)(void *data);
+	void *data;
+	struct free_after *next, **link; // what points to it
+};
+
+static void free_after_posted(void *data)
+{
+	struct free_after *item = data;
+	pthread_mutex_lock(&item->app->end_lock);
+	*item->link = item->next;
+	if (item->next)
+		item->next->link = item->link;
+	pthread_mutex_unlock(&item->app->end_lock);
+	item->free_fn(item->data);
+	free(item);
+}
+
+void atl_app_free_after_posts(struct atl_app *app, void (*free_fn)(void *data), void *data)
+{
+	struct free_after *item = malloc(sizeof(*item));
+	if (!item)
+		abort();
+	pthread_mutex_lock(&app->end_lock);
+	bool over = app->free_after_over;
+	if (!over) {
+		*item = (struct free_after){app, free_fn, data, app->free_after, &app->free_after};
+		if (item->next)
+			item->next->link = &item->next;
+		app->free_after = item;
+	}
+	pthread_mutex_unlock(&app->end_lock);
+	if (over) {
+		free(item);
+		free_fn(data);
+	} else {
+		loop_main_post(app->loop, free_after_posted, item); // refused or dropped by a quit: atl_app_main_over frees it
+	}
+}
+
 #if ATL_ONE_PROCESS
+// the main thread runs no post any more
+static void free_after_rest(struct atl_app *app)
+{
+	pthread_mutex_lock(&app->end_lock);
+	app->free_after_over = true;
+	struct free_after *list = app->free_after;
+	app->free_after = NULL;
+	pthread_mutex_unlock(&app->end_lock);
+	for (struct free_after *next; list; list = next) {
+		next = list->next;
+		list->free_fn(list->data);
+		free(list);
+	}
+}
+
 static void free_here(struct atl_app *app)
 {
 	pthread_mutex_lock(&app->free_lock);
@@ -1240,6 +1297,7 @@ void atl_app_main_over(struct atl_app *app)
 		ui_window_close(app->window);
 #if ATL_ONE_PROCESS
 	free_here(app);
+	free_after_rest(app);
 #endif
 	set_flag(app, &app->main_over);
 #if !ATL_ONE_PROCESS

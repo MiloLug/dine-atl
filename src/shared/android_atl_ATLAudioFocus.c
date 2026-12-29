@@ -70,7 +70,6 @@ static void after_app(JNIEnv *env)
 
 void media_java_app_end(struct atl_app *app)
 {
-	media_focus_app_end(app);
 	if (!app->record)
 		return; // Java never saw it; a null app in ATLAudioFocus names the host
 	JNIEnv *env = get_jni_env();

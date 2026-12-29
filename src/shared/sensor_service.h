@@ -40,7 +40,7 @@ struct sensor_queue_event {
 	float values[SENSOR_SERVICE_VALUES];
 };
 
-/* A queue of app (NULL: of no app), ended from the start when the app has. signal(owner) runs,
+/* A queue of app (NULL: of no app), ended and released from the start when the app has ended. signal(owner) runs,
  * under the service's lock, when the queue gets an event or a flush and has no signal pending since
  * its last take. release(owner) runs once, at the queue's free or its app's end, whichever is
  * first, and no signal follows it. */

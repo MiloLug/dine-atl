@@ -65,6 +65,10 @@ void atl_app_main_over(struct atl_app *app);
 /* Runs free_fn(data) on the app's main thread, or, once that is over, on the thread that ends it or on this
  * one. An app whose main thread is left over keeps data (:=multi-app::MA4=:). Any attached thread. */
 void atl_app_free_on_main(struct atl_app *app, void (*free_fn)(void *data), void *data);
+/* The same behind every post that app's main loop has taken so far, for data that one of those may still read: when
+ * the loop refuses it, it waits for the main thread's end. It makes no JNI call and waits for no thread of app; free_fn
+ * may run on this thread. */
+void atl_app_free_after_posts(struct atl_app *app, void (*free_fn)(void *data), void *data);
 #if ATL_ONE_PROCESS
 /* A failure known where ART's locks may be held: this only records it, copied. failure's app, package
  * and version are ignored: the report takes app's. False: app had ended already. */
