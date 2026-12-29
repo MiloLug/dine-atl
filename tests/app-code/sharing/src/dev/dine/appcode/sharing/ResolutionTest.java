@@ -13,10 +13,14 @@ import android.net.Uri;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 // The host's activities (ATLShell) on the test shell: the app's own activities first, then the
 // host's; what neither takes throws with AOSP's checkStartActivityResult messages.
@@ -313,5 +317,20 @@ public class ResolutionTest extends android.test.InstrumentationTestCase {
 		assertNotNull(thrown[0]);
 		Thread.sleep(SETTLE_MS);
 		assertEquals(1, caller.results.size());
+	}
+
+	// the viewer needs a path
+	public void testAPipedFileIsCopiedForTheViewer() throws Exception {
+		opens(true);
+		start(view(Notes.uri(Notes.PIPE).toString()));
+		StringBuilder calls = new StringBuilder();
+		for (int waited = 0; calls.length() == 0 && waited < 5000; waited += 10) {
+			Thread.sleep(10);
+			calls.append(ATLTestHooks.shellLog());
+		}
+		Matcher open = Pattern.compile("files open (" + Pattern.quote(context.getCacheDir().getCanonicalPath()) + "/atl-shell/\\d+/pipe\\.txt) text/plain\n")
+		                   .matcher(calls);
+		assertTrue(calls.toString(), open.matches());
+		assertEquals(Notes.PIPED, new String(Files.readAllBytes(Paths.get(open.group(1)))));
 	}
 }

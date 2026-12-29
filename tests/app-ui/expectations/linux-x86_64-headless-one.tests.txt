@@ -224,7 +224,6 @@ exits:status-other-order
 exits:turns
 graphics:draw
 graphics:frames
-graphics:frames-plain
 hangs:back-hung
 hangs:click
 hangs:click-released
@@ -258,7 +257,6 @@ input:lists
 input:main
 input:offscreen
 input:pan
-input:scroller
 installer:forged-alias
 installer:forged-charset
 installer:forged-providers
@@ -269,7 +267,6 @@ isolation:code-user-ends
 isolation:first-ends
 isolation:initializers-deep
 isolation:initializers-early
-isolation:one-process
 isolation:second-ends
 keyboard:dialogbottom
 keyboard:dialogmodes
@@ -290,13 +287,9 @@ keyboard:resizeplain
 keyboard:unspecified
 keyboard:unspecifiedplain
 keyboard:visible
-media:codec
 media:focus
 media:focus-beside
 media:main
-media:player
-media:speech
-media:speech-none
 permissions:end-while-waiting
 permissions:legacy-host-again
 permissions:legacy-location
@@ -309,7 +302,6 @@ popups:popup
 popups:toast
 screen:draw
 screen:immersive
-screen:insets-loop
 screen:main
 screen:night
 screen:night-480
@@ -317,12 +309,12 @@ screen:night-plain
 screen:place
 screen:state
 screen:state-480
+sharing:files-end
 sharing:main
 sharing:service
 startup:start-two
 startup:unreadable
 text:main
-threads:looper
 views:main
 views:real-app
 views:real-app-480

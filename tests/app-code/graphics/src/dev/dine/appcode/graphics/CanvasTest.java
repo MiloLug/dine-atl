@@ -650,4 +650,12 @@ public class CanvasTest extends android.test.InstrumentationTestCase {
 			assertEquals(0xff0000ff, bitmap.getPixel(0, 1));
 		}
 	}
+
+	// SkRRect shrinks a corner's two radii alike: a radius past half the height gives round ends
+	public void testARadiusPastHalfTheHeightGivesRoundEnds() {
+		Bitmap pill = Bitmap.createBitmap(200, 40, Bitmap.Config.ARGB_8888);
+		new Canvas(pill).drawRoundRect(0, 0, 200, 40, 40, 40, color(0xffff0000));
+		assertEquals(0xffff0000, pill.getPixel(12, 4));
+		assertEquals(0, pill.getPixel(2, 2));
+	}
 }

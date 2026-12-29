@@ -4,18 +4,12 @@ package dev.dine.graphics;
 import android.app.Activity;
 import android.graphics.Canvas;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.util.Log;
-import android.view.Choreographer;
 import android.view.View;
 import android.view.ViewTreeObserver;
 
-/* The frames of AOSP's ViewRootImpl, one stage after another on a drawing view. 1: an
- * OnPreDrawListener cancels the first three frames: it draws with the fourth. 2: an invalidate with
- * nothing else asked cancels one frame the same way. 3: a layout asked for from a global layout
- * call is done in the same pass, ahead of the next frame's callbacks. 4: an OnGlobalLayoutListener
- * asks for another layout in each of its calls for 500 ms: the passes come at the frame rate, and the
- * message posted for the end of that time still runs. Then it finishes. */
+/* The canceled frames of AOSP's ViewRootImpl, as the draws' display lists show them: an OnPreDrawListener cancels the first three
+ * frames, then one of an invalidate alone. */
 public class PassesActivity extends Activity {
 	private static final String TAG = "graphics";
 
@@ -40,12 +34,7 @@ public class PassesActivity extends Activity {
 				});
 			} else if (stage == 2) {
 				Log.i(TAG, "passes invalidate drawn after " + invalidatePreDraws + " calls");
-				stage = 3;
-				post(new Runnable() {
-					public void run() {
-						secondRound(Drawing.this);
-					}
-				});
+				finish();
 			}
 		}
 	}
@@ -78,52 +67,5 @@ public class PassesActivity extends Activity {
 			}
 		});
 		view.invalidate();
-	}
-
-	// the first global layout call asks for a layout and for a frame callback: the layout comes first
-	private void secondRound(final View view) {
-		final int[] calls = new int[1];
-		view.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
-			public void onGlobalLayout() {
-				if (++calls[0] == 1) {
-					Log.i(TAG, "passes round 1");
-					Choreographer.getInstance().postFrameCallback(new Choreographer.FrameCallback() {
-						public void doFrame(long frameTimeNanos) {
-							Log.i(TAG, "passes frame");
-						}
-					});
-					view.requestLayout();
-				} else {
-					Log.i(TAG, "passes round 2");
-					view.getViewTreeObserver().removeOnGlobalLayoutListener(this);
-					view.post(new Runnable() {
-						public void run() {
-							layoutLoop(view);
-						}
-					});
-				}
-			}
-		});
-		view.requestLayout();
-	}
-
-	private void layoutLoop(final View view) {
-		final long start = SystemClock.uptimeMillis();
-		final int[] passes = new int[1];
-		final ViewTreeObserver.OnGlobalLayoutListener again = new ViewTreeObserver.OnGlobalLayoutListener() {
-			public void onGlobalLayout() {
-				passes[0]++;
-				view.requestLayout();
-			}
-		};
-		view.getViewTreeObserver().addOnGlobalLayoutListener(again);
-		view.requestLayout();
-		view.postDelayed(new Runnable() {
-			public void run() {
-				view.getViewTreeObserver().removeOnGlobalLayoutListener(again);
-				Log.i(TAG, "passes layouts " + passes[0] + " in " + (SystemClock.uptimeMillis() - start) + " ms");
-				finish();
-			}
-		}, 500);
 	}
 }

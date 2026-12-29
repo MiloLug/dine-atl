@@ -2,6 +2,7 @@
 package dev.dine.appcode.text;
 
 import android.content.Context;
+import android.content.Intent;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -159,5 +160,25 @@ public class EditTextTest extends android.test.InstrumentationTestCase {
 		});
 		assertEquals(1, selection[0]);
 		assertEquals(1, selection[1]);
+	}
+
+	// a toolkit's range is ordered: its report of one is no change of the app's
+	public void testASelectionThatEndsBeforeItStartsStays() throws Exception {
+		WindowActivity activity = (WindowActivity)getInstrumentation().startActivitySync(
+		    new Intent(getInstrumentation().getTargetContext(), WindowActivity.class));
+		EditText[] edit = new EditText[1];
+		getInstrumentation().runOnMainSync(() -> {
+			edit[0] = new EditText(activity);
+			activity.root.addView(edit[0]);
+			edit[0].setText("filled!");
+			edit[0].requestFocus();
+		});
+		getInstrumentation().waitForIdleSync();
+		getInstrumentation().runOnMainSync(() -> edit[0].setSelection(5, 2));
+		Thread.sleep(300);
+		getInstrumentation().runOnMainSync(() -> {
+			assertEquals("5,2", edit[0].getSelectionStart() + "," + edit[0].getSelectionEnd());
+			activity.finish();
+		});
 	}
 }

@@ -51,42 +51,6 @@
     "expect": "fail",
     "reason": "CoreGraphics draws text in the paint's color, not its shader's (ATL-25)"
   },
-  "dev.dine.appcode.graphics.BlendModeViewTest#testComposeShaderModes": {
-    "expect": "fail",
-    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
-  },
-  "dev.dine.appcode.graphics.BlendModeViewTest#testLayerModes": {
-    "expect": "fail",
-    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
-  },
-  "dev.dine.appcode.graphics.BlendModeViewTest#testModulateOfAShadersGlyphs": {
-    "expect": "fail",
-    "reason": "CoreGraphics draws text in the paint's color (ATL-25), and MODULATE in a view as multiply (ATL-52)"
-  },
-  "dev.dine.appcode.graphics.BlendModeViewTest#testModulateOfManyColors": {
-    "expect": "fail",
-    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
-  },
-  "dev.dine.appcode.graphics.BlendModeViewTest#testPaintModesOverOpaque": {
-    "expect": "fail",
-    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
-  },
-  "dev.dine.appcode.graphics.BlendModeViewTest#testPaintModesOverTranslucent": {
-    "expect": "fail",
-    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
-  },
-  "dev.dine.appcode.graphics.BlendModeViewTest#testPaintModesOverTransparent": {
-    "expect": "fail",
-    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
-  },
-  "dev.dine.appcode.graphics.BlendModeViewTest#testPlusAndModulateOfTwoSources": {
-    "expect": "fail",
-    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
-  },
-  "dev.dine.appcode.graphics.BlendModeViewTest#testShadedTextIsFiltered": {
-    "expect": "fail",
-    "reason": "CoreGraphics draws text in the paint's color, not its shader's (ATL-25)"
-  },
   "dev.dine.appcode.graphics.CanvasTest#testDrawBitmapBetweenPixels": {
     "expect": "fail",
     "reason": "CoreGraphics thins the edge of a bitmap between pixels twice (ATL-461)"
@@ -191,6 +155,46 @@
     "expect": "fail",
     "reason": "SurfaceView's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
   },
+  "dev.dine.appcode.graphics.passes.FramePassesTest#testALayoutAskedForInALayoutIsDoneInThePass": {
+    "expect": "fail",
+    "reason": "a layout a child asks for during its parent's layout waits for a later pass (ATL-511)"
+  },
+  "dev.dine.appcode.graphics.view.BlendModeViewTest#testComposeShaderModes": {
+    "expect": "fail",
+    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
+  },
+  "dev.dine.appcode.graphics.view.BlendModeViewTest#testLayerModes": {
+    "expect": "fail",
+    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
+  },
+  "dev.dine.appcode.graphics.view.BlendModeViewTest#testModulateOfAShadersGlyphs": {
+    "expect": "fail",
+    "reason": "CoreGraphics draws text in the paint's color (ATL-25), and MODULATE in a view as multiply (ATL-52)"
+  },
+  "dev.dine.appcode.graphics.view.BlendModeViewTest#testModulateOfManyColors": {
+    "expect": "fail",
+    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
+  },
+  "dev.dine.appcode.graphics.view.BlendModeViewTest#testPaintModesOverOpaque": {
+    "expect": "fail",
+    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
+  },
+  "dev.dine.appcode.graphics.view.BlendModeViewTest#testPaintModesOverTranslucent": {
+    "expect": "fail",
+    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
+  },
+  "dev.dine.appcode.graphics.view.BlendModeViewTest#testPaintModesOverTransparent": {
+    "expect": "fail",
+    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
+  },
+  "dev.dine.appcode.graphics.view.BlendModeViewTest#testPlusAndModulateOfTwoSources": {
+    "expect": "fail",
+    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
+  },
+  "dev.dine.appcode.graphics.view.BlendModeViewTest#testShadedTextIsFiltered": {
+    "expect": "fail",
+    "reason": "CoreGraphics draws text in the paint's color, not its shader's (ATL-25)"
+  },
   "dev.dine.appcode.keyboard.InputMethodServiceTest#testLife": {
     "expect": "fail",
     "reason": "InputMethodService's natives are built only with ui=gtk (ATL-7)"
@@ -227,9 +231,69 @@
     "expect": "fail",
     "reason": "iOS gives a length for a FLAC file that doesn't tell one (ATL-402)"
   },
-  "dev.dine.appcode.media.TextToSpeechTest#testAHostWithoutSpeechAnswersError": {
+  "dev.dine.appcode.media.TextToSpeechTest#testProgressComesOffTheMainThread": {
     "expect": "fail",
-    "reason": "iOS has a speech service: the test is for a host without one (TOOL-59)"
+    "reason": "progress comes on the main thread, not off it as AOSP's binder thread (ATL-512)"
+  },
+  "dev.dine.appcode.media.host.CodecTest#testABrokenAacPacketIsSilence": {
+    "expect": "fail",
+    "reason": "a broken packet is dropped, and the decoder goes on (ATL-514)"
+  },
+  "dev.dine.appcode.media.host.CodecTest#testABrokenFlacPacketStops": {
+    "expect": "fail",
+    "reason": "a broken packet is dropped, and the decoder goes on (ATL-514)"
+  },
+  "dev.dine.appcode.media.host.CodecTest#testABrokenHeAacPacketIsSilence": {
+    "expect": "fail",
+    "reason": "a broken packet is dropped, and the decoder goes on (ATL-514)"
+  },
+  "dev.dine.appcode.media.host.CodecTest#testABrokenMp3PacketStops": {
+    "expect": "fail",
+    "reason": "a broken packet is dropped, and the decoder goes on (ATL-514)"
+  },
+  "dev.dine.appcode.media.host.CodecTest#testABrokenOpusPacketStops": {
+    "expect": "fail",
+    "reason": "a broken packet is dropped, and the decoder goes on (ATL-514)"
+  },
+  "dev.dine.appcode.media.host.CodecTest#testAnAdtsHeaderOfFewerBytesThanItsOwnStops": {
+    "expect": "fail",
+    "reason": "a broken packet is dropped, and the decoder goes on (ATL-514)"
+  },
+  "dev.dine.appcode.media.host.CodecTest#testAnAdtsHeaderOfMoreBytesThanThereAreStops": {
+    "expect": "fail",
+    "reason": "a broken packet is dropped, and the decoder goes on (ATL-514)"
+  },
+  "dev.dine.appcode.media.host.MetadataTest#testATaggedMp3": {
+    "expect": "fail",
+    "reason": "the bit rate is the file's size over its length, not the MP3 header's (ATL-515)"
+  },
+  "dev.dine.appcode.media.host.MetadataTest#testAVorbisDateIsNoYear": {
+    "expect": "fail",
+    "reason": "a DATE comment is given as the year, and there is no date (ATL-515)"
+  },
+  "dev.dine.appcode.media.host.OddFilesTest#testAFlacFilesTrackIsPcm": {
+    "expect": "fail",
+    "reason": "a FLAC file's track is audio/flac, not decoded (ATL-513)"
+  },
+  "dev.dine.appcode.media.host.OddFilesTest#testAVideoWithoutSound": {
+    "expect": "fail",
+    "reason": "MediaExtractor on iOS lists no video track (ATL-385)"
+  },
+  "dev.dine.appcode.media.host.OddFilesTest#testAVideosTracks": {
+    "expect": "fail",
+    "reason": "MediaExtractor on iOS lists no video track (ATL-385)"
+  },
+  "dev.dine.appcode.media.host.OddFilesTest#testAnOggFilesTrack": {
+    "expect": "fail",
+    "reason": "AVFoundation opens no Ogg (ATL-385)"
+  },
+  "dev.dine.appcode.media.host.OddFilesTest#testQuickTimeWithoutAnFtypAtomIsRefused": {
+    "expect": "fail",
+    "reason": "QuickTime files without an ftyp atom open (ATL-513)"
+  },
+  "dev.dine.appcode.media.phone.SourcesTest#testALiveStreamsSpeed": {
+    "expect": "fail",
+    "reason": "MediaPlayer refuses a live stream's speed other than 1 (ATL-392)"
   },
   "dev.dine.appcode.resources.AssetManagerTest#testAManagerGivenToNativeCodeStays": {
     "expect": "fail",
@@ -250,6 +314,10 @@
   "dev.dine.appcode.resources.NdkConfigurationTest#testLocale": {
     "expect": "fail",
     "reason": "libandroid is built only with ui=gtk (ATL-175)"
+  },
+  "dev.dine.appcode.sharing.PickTest#testAFolderPickWaitsForThePerson": {
+    "expect": "fail",
+    "reason": "ACTION_OPEN_DOCUMENT_TREE is answered as canceled: no folder access yet (ATL-103)"
   },
   "dev.dine.appcode.storage.MemoryFileTest#testAClosedFileThrows": {
     "expect": "fail",

@@ -16,6 +16,5 @@
 		<activity android:name=".PlainConfigActivity"/>
 		<activity android:name=".FullscreenActivity"/>
 		<activity android:name=".ImmersiveActivity"/>
-		<activity android:name=".InsetsLoopActivity"/>
 	</application>
 </manifest>

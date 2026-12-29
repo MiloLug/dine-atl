@@ -96,7 +96,7 @@ On ios:
 | `sharing` | opening links and files, sharing, picking files | `sharing` |
 | `startup` | a start while Dine or ATL isn't ready | `broken.apk`, and the apps started |
 | `text` | text, text fields | `text` |
-| `threads` | message loops, compiled code | `threads`, `jit` |
+| `threads` | compiled code | `jit` |
 | `views` | how views are laid out, added and removed; a real app | `views`, `demo_app.apk` |
 
 An app in `apks/` is named after its area, or `<area>-<role>`; its package is `dev.dine.` and the name without hyphens.

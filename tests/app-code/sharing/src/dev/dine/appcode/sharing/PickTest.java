@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: MIT
 package dev.dine.appcode.sharing;
 
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import android.atl.ATLTestHooks;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.database.Cursor;
+import android.net.Uri;
 import android.provider.MediaStore;
 import java.util.ArrayList;
 import java.util.List;
@@ -132,4 +139,112 @@ public class PickTest extends android.test.InstrumentationTestCase {
 		});
 		assertEquals("pick open text/plain null one\npick open image/png null one\n", ATLTestHooks.shellLog());
 	}
+
+	private static final int OPENED = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+	                                  | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION;
+
+	private String file(String name) throws Exception {
+		Path path = context.getFilesDir().toPath().resolve(name);
+		Files.write(path, name.getBytes());
+		return path.toString();
+	}
+
+	private String read(Uri uri) throws Exception {
+		assertEquals("atl.picked", uri.getAuthority());
+		try (InputStream in = context.getContentResolver().openInputStream(uri)) {
+			byte[] bytes = new byte[64];
+			int n = in.read(bytes);
+			return uri.getLastPathSegment() + " " + new String(bytes, 0, Math.max(n, 0));
+		}
+	}
+
+	// what the host is asked, and the result of its answer with these paths; null data comes back as null
+	private Intent picked(Intent intent, String asked, String... paths) throws Exception {
+		caller = (Caller)getInstrumentation().startActivitySync(new Intent(context, Caller.class));
+		getInstrumentation().runOnMainSync(() -> caller.startActivityForResult(intent, 6));
+		assertEquals("pick " + asked + "\n", ATLTestHooks.shellLog());
+		assertTrue(ATLTestHooks.shellAnswerPick(paths));
+		waitFor("result", () -> caller.results.size() == 1);
+		assertTrue(caller.results.get(0), caller.results.get(0).startsWith("6 -1 "));
+		return caller.data.get(0);
+	}
+
+	public void testOneFile() throws Exception {
+		Intent data = picked(openable(Intent.ACTION_OPEN_DOCUMENT, "text/plain"), "open text/plain null one", file("a.txt"));
+		assertEquals("a.txt a.txt", read(data.getData()));
+		assertEquals(OPENED, data.getFlags());
+		assertNull(data.getClipData());
+	}
+
+	public void testSeveralFiles() throws Exception {
+		Intent data = picked(openable(Intent.ACTION_OPEN_DOCUMENT, "*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"text/plain", "image/png"})
+		                         .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true),
+		                     "open text/plain,image/png null multiple", file("a.txt"), file("b.txt"));
+		assertNull(data.getData());
+		assertEquals(OPENED, data.getFlags());
+		ClipData clip = data.getClipData();
+		assertEquals(2, clip.getDescription().getMimeTypeCount());
+		assertEquals("text/plain", clip.getDescription().getMimeType(0));
+		assertEquals("image/png", clip.getDescription().getMimeType(1));
+		assertEquals(2, clip.getItemCount());
+		assertEquals("a.txt a.txt", read(clip.getItemAt(0).getUri()));
+		assertEquals("b.txt b.txt", read(clip.getItemAt(1).getUri()));
+	}
+
+	public void testGetContentGivesReadOnly() throws Exception {
+		Intent data = picked(openable(Intent.ACTION_GET_CONTENT, "*/*"), "open */* null one", file("a.txt"));
+		assertEquals("a.txt a.txt", read(data.getData()));
+		assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, data.getFlags());
+		try {
+			context.getContentResolver().openOutputStream(data.getData()).close();
+			fail("wrote to a read-only pick");
+		} catch (SecurityException expected) {
+		}
+	}
+
+	public void testACreatedDocumentIsWritten() throws Exception {
+		Path made = context.getFilesDir().toPath().resolve("made.txt");
+		Files.deleteIfExists(made);
+		Intent data = picked(openable(Intent.ACTION_CREATE_DOCUMENT, "text/plain").putExtra(Intent.EXTRA_TITLE, "made.txt"),
+		                     "create text/plain made.txt one", made.toString());
+		assertEquals(OPENED, data.getFlags());
+		try (OutputStream out = context.getContentResolver().openOutputStream(data.getData())) {
+			out.write("dine".getBytes());
+		}
+		assertEquals("made.txt dine", read(data.getData()));
+		assertEquals("dine", new String(Files.readAllBytes(made)));
+	}
+
+	// until ATL-103
+	public void testAFolderPickWaitsForThePerson() throws Exception {
+		caller = (Caller)getInstrumentation().startActivitySync(new Intent(context, Caller.class));
+		getInstrumentation().runOnMainSync(() -> caller.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 7));
+		Thread.sleep(500);
+		assertEquals("an answer nobody gave", "[]", caller.results.toString());
+	}
+
+	public void testAPickNobodyAskedForIsReleased() throws Exception {
+		context.startActivity(openable(Intent.ACTION_OPEN_DOCUMENT, "*/*").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+		StringBuilder log = new StringBuilder();
+		waitFor("pick", () -> log.append(ATLTestHooks.shellLog()).toString().equals("pick open */* null one\n"));
+		assertTrue(ATLTestHooks.shellAnswerPick(new String[] {file("a.txt")}));
+		log.setLength(0);
+		waitFor("release", () -> log.append(ATLTestHooks.shellLog()).toString().startsWith("release "));
+	}
+
+	public void testARecreatedActivityGetsTheResult() throws Exception {
+		Caller first = (Caller)getInstrumentation().startActivitySync(new Intent(context, Caller.class));
+		caller = first;
+		getInstrumentation().runOnMainSync(() -> {
+			first.startActivityForResult(openable(Intent.ACTION_OPEN_DOCUMENT, "*/*"), 5);
+			first.recreate();
+		});
+		waitFor("new instance", () -> Caller.latest != first);
+		caller = Caller.latest;
+		assertTrue(ATLTestHooks.shellAnswerPick(new String[] {file("b.txt")}));
+		waitFor("result", () -> caller.results.size() == 1);
+		assertEquals("b.txt b.txt", read(caller.data.get(0).getData()));
+		assertTrue("the old instance", first.results.isEmpty());
+	}
+
 }

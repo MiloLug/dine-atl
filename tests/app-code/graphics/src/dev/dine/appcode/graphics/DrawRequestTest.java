@@ -2,15 +2,20 @@
 package dev.dine.appcode.graphics;
 
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.os.Handler;
+import android.view.Choreographer;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import dev.dine.appcode.helpers.WindowActivity;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 // what onDraw asks of a view in a group that draws later: the group stays in the frame
 @SuppressWarnings("deprecation")
@@ -57,6 +62,13 @@ public class DrawRequestTest extends android.test.InstrumentationTestCase {
 		super.setUp();
 		Intent intent = new Intent(getInstrumentation().getTargetContext(), WindowActivity.class);
 		activity = (WindowActivity)getInstrumentation().startActivitySync(intent);
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		activity.finish();
+		getInstrumentation().waitForIdleSync();
+		super.tearDown();
 	}
 
 	private Probe add(ViewGroup parent, String name, int visibility) {
@@ -156,5 +168,68 @@ public class DrawRequestTest extends android.test.InstrumentationTestCase {
 		assertInTheFrame("third drawn");
 		waitFor("second drawn", waitFor("second measured", 0));
 		assertEquals(40, second.getWidth());
+	}
+
+	// each pass swaps the bitmap's pixels while the toolkit may still draw the last frame
+	public void testABitmapRedrawnWhileItShows() throws Exception {
+		Bitmap bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888);
+		CountDownLatch done = new CountDownLatch(1);
+		int[] draws = {0};
+		getInstrumentation().runOnMainSync(() -> {
+			ImageView view = new ImageView(activity) {
+				@Override
+				protected void onDraw(Canvas canvas) {
+					super.onDraw(canvas);
+					draws[0]++;
+				}
+			};
+			view.setImageBitmap(bitmap);
+			activity.root.addView(view, new FrameLayout.LayoutParams(64, 64));
+			redraw(view, bitmap, 0, done);
+		});
+		assertTrue(done.await(10, TimeUnit.SECONDS));
+		assertEquals(0xff0080ff, bitmap.getPixel(16, 16));
+		assertTrue(draws[0] + " draws", draws[0] >= 25);
+	}
+
+	private static void redraw(ImageView view, Bitmap bitmap, int pass, CountDownLatch done) {
+		if (pass == 50) {
+			done.countDown();
+			return;
+		}
+		new Canvas(bitmap).drawColor(pass % 2 == 0 ? 0xffff8000 : 0xff0080ff);
+		view.invalidate();
+		Choreographer.getInstance().postFrameCallback(time -> redraw(view, bitmap, pass + 1, done));
+	}
+
+	/* A window in which nothing draws: an invalidate brings one pass, that of a hidden view none, and a new layout one,
+	 * not two. */
+	public void testAWindowThatDrawsNothing() throws Exception {
+		FrameLayout[] views = new FrameLayout[2];
+		int[] passes = {0};
+		getInstrumentation().runOnMainSync(() -> {
+			for (int i = 0; i < 2; i++) {
+				views[i] = new FrameLayout(activity);
+				activity.root.addView(views[i], new FrameLayout.LayoutParams(100, 100));
+			}
+			views[1].setVisibility(View.GONE);
+		});
+		Thread.sleep(300);
+		getInstrumentation().runOnMainSync(() -> {
+			activity.root.getViewTreeObserver().addOnPreDrawListener(() -> {
+				passes[0]++;
+				views[1].invalidate();
+				return true;
+			});
+			activity.root.invalidate();
+		});
+		Thread.sleep(300);
+		getInstrumentation().runOnMainSync(() -> {
+			assertEquals("passes of an invalidate", 1, passes[0]);
+			passes[0] = 0;
+			views[0].setLayoutParams(new FrameLayout.LayoutParams(200, 200));
+		});
+		Thread.sleep(300);
+		getInstrumentation().runOnMainSync(() -> assertEquals("passes of a new layout", 1, passes[0]));
 	}
 }

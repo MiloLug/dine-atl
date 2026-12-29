@@ -62,7 +62,6 @@ dialogs:pickers
 dialogs:progress
 dialogs:view
 graphics:draw
-graphics:frames-plain
 input:controls-touch
 input:hidden-activity
 input:key-codes
@@ -70,16 +69,10 @@ input:keys
 input:outlives-activity
 input:outside-touch
 input:popup-outside
-isolation:per-process
 keyboard:ime-dialog
-media:codec-gtk
 media:focus-gtk
-media:main-gtk
-media:player-gtk
-media:speech-gtk
-media:speech-none
+media:main
 popups:self
-sharing:main
 sharing:service-gtk
 text:input-state
 text:inserting

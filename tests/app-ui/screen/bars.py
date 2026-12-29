@@ -1,19 +1,11 @@
 # SPDX-License-Identifier: MIT
 """The status bar and the bars' insets, in the screen APK (apks/screen/): FLAG_FULLSCREEN on the
-phone (Dine's frame lines), the window of ImmersiveActivity under the status bar with the navigation
-bar hidden, and InsetsLoopActivity, which ends by itself."""
+phone (Dine's frame lines), and the window of ImmersiveActivity under the status bar with the navigation
+bar hidden."""
 
 from scenario import (Scenario, Start, activate, check, ends, expect, insets, minimize, restore, shows, size, source,
                       wait)
 from shared import A_FRAME, INSETS, NONE
-
-
-def insets_settle(ctx) -> str | None:
-    """No dispatch in the last 500 ms: equal insets end androidx's re-requests."""
-    if not (m := ctx.matches(r"nav: insets loop (\d+) then (\d+)")):
-        return 'no "nav: insets loop" line'
-    n1, n2 = int(m[-1][1]), int(m[-1][2])
-    return None if n1 >= 1 and n2 == n1 else f"{n1} insets dispatches at 1000 ms, {n2} at 1500 ms"
 
 
 def surface_fits(ctx) -> str | None:
@@ -63,14 +55,5 @@ SCENARIOS = [
         minimize(),
         wait("nav: I onStop"),
         check(surface_fits),
-    ]),
-    Scenario("insets-loop", Start(source("screen"), "dev/dine/screen/InsetsLoopActivity"), steps=[
-        ends(0),
-        check(insets_settle),
-    ]),
-    Scenario("insets-loop-ios", Start(source("screen"), "dev/dine/screen/InsetsLoopActivity"), targets=("ios",), steps=[
-        wait(r"nav: insets loop \d+ then \d+", "nav: container dismissed exit"),
-        ends(0),
-        check(insets_settle),
     ]),
 ]

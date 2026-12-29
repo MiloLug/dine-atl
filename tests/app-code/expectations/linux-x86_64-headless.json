@@ -163,9 +163,17 @@
     "expect": "fail",
     "reason": "headless measures each unit by itself"
   },
+  "dev.dine.appcode.graphics.passes.FramePassesTest#testALayoutAskedForInALayoutIsDoneInThePass": {
+    "expect": "fail",
+    "reason": "a layout a child asks for during its parent's layout waits for a later pass (ATL-511)"
+  },
   "dev.dine.appcode.keyboard.InputMethodServiceTest#testLife": {
     "expect": "fail",
     "reason": "InputMethodService's natives are built only with ui=gtk"
+  },
+  "dev.dine.appcode.media.TextToSpeechTest#testProgressComesOffTheMainThread": {
+    "expect": "fail",
+    "reason": "progress comes on the main thread, not off it as AOSP's binder thread (ATL-512)"
   },
   "dev.dine.appcode.resources.AssetManagerTest#testAManagerGivenToNativeCodeStays": {
     "expect": "fail",
@@ -186,6 +194,10 @@
   "dev.dine.appcode.resources.NdkConfigurationTest#testLocale": {
     "expect": "fail",
     "reason": "libandroid is built only with ui=gtk"
+  },
+  "dev.dine.appcode.sharing.PickTest#testAFolderPickWaitsForThePerson": {
+    "expect": "fail",
+    "reason": "ACTION_OPEN_DOCUMENT_TREE is answered as canceled: no folder access yet (ATL-103)"
   },
   "dev.dine.appcode.storage.MemoryFileTest#testAClosedFileThrows": {
     "expect": "fail",

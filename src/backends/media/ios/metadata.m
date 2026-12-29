@@ -258,7 +258,7 @@ static void read_tracks(struct media_metadata *found, AVURLAsset *asset)
 			found->duration_us = MAX(found->duration_us, duration.value);
 	}
 	if (found->audio && !found->video && tracks.count == 1)
-		found->bit_rate = lrintf(tracks.firstObject.estimatedDataRate);
+		found->bit_rate = (int64_t)tracks.firstObject.estimatedDataRate;
 }
 
 static const char *mime_of(uint32_t type, bool video)

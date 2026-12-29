@@ -518,4 +518,11 @@ public class BitmapTest extends android.test.InstrumentationTestCase {
 		assertEquals(8 * 8 * 4, in.getAllocationByteCount());
 		assertSame(in, decode(png(8, 8, 0xffff0000), 1, Bitmap.Config.ARGB_8888, in));
 	}
+
+	public void testAPngOfFourColors() {
+		Bitmap photo = BitmapFactory.decodeResource(getInstrumentation().getTargetContext().getResources(), R.drawable.photo);
+		int[] want = {0xffff0000, 0xff00a000, 0xff0000ff, 0xffffc800};
+		for (int i = 0; i < 4; i++)
+			assertEquals("quarter " + i, Integer.toHexString(want[i]), Integer.toHexString(photo.getPixel(16 + i % 2 * 32, 16 + i / 2 * 32)));
+	}
 }

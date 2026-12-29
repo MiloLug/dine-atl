@@ -77,7 +77,7 @@ public class ByHandActivity extends Activity {
 
 	private void paste() {
 		ClipData clip = manager.getPrimaryClip();
-		log("paste " + MainActivity.describe(clip));
+		log("paste " + describe(clip));
 		StringBuilder text = new StringBuilder();
 		if (clip != null) {
 			ClipDescription description = clip.getDescription();
@@ -142,4 +142,16 @@ public class ByHandActivity extends Activity {
 		manager.removePrimaryClipChangedListener(listener);
 		super.onDestroy();
 	}
-}
+
+	/* label|text|html|uri|intent of the first item|mime types, "null" for each absent part */
+	private static String describe(ClipData clip) {
+		if (clip == null)
+			return "null";
+		ClipDescription description = clip.getDescription();
+		ClipData.Item item = clip.getItemAt(0);
+		StringBuilder types = new StringBuilder();
+		for (int i = 0; i < description.getMimeTypeCount(); i++)
+			types.append(i > 0 ? "," : "").append(description.getMimeType(i));
+		return description.getLabel() + "|" + item.getText() + "|" + item.getHtmlText() + "|" + item.getUri() + "|"
+		    + (item.getIntent() != null ? item.getIntent().toUri(0) : null) + "|" + types + " items " + clip.getItemCount();
+	}}

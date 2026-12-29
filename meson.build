@@ -1002,7 +1002,7 @@ if not apple
         'test': 'tests/media/desktop_codec_test.c',
         'with': ['src/backends/media/desktop-linux/codec.c'],
         'args': [
-          '-DRAW="' + meson.current_source_dir() / 'tests/app-ui/apks/media/res/raw' + '"',
+          '-DRAW="' + meson.current_source_dir() / 'tests/app-code/media/raw' + '"',
           '-fsanitize=address',
         ],
         'link_args': ['-fsanitize=address'],
@@ -1012,7 +1012,7 @@ if not apple
         'test': 'tests/media/desktop_extractor_test.c',
         'with': ['src/backends/media/desktop-linux/extractor.c'],
         'args': [
-          '-DRAW="' + meson.current_source_dir() / 'tests/app-ui/apks/media/res/raw' + '"',
+          '-DRAW="' + meson.current_source_dir() / 'tests/app-code/media/raw' + '"',
           '-fsanitize=address',
         ],
         'link_args': ['-fsanitize=address'],
@@ -1024,7 +1024,7 @@ if not apple
         'args': [
           '-DREMOTE_STALL_MS=8000',
           '-DSTALL_MS=3500',
-          '-DRAW="' + meson.current_source_dir() / 'tests/app-ui/apks/media/res/raw' + '"',
+          '-DRAW="' + meson.current_source_dir() / 'tests/app-code/media/raw' + '"',
         ],
         'deps': [gst_app, libm, soup, threads],
         'timeout': 120,
@@ -1035,7 +1035,7 @@ if not apple
         'args': [
           '-DDECODE_STALL_MS=500',
           '-DSOUND_IDLE_MS=300',
-          '-DBLIP_OGG="' + meson.current_source_dir() / 'tests/app-ui/apks/media/res/raw/blip_ogg.ogg' + '"',
+          '-DBLIP_OGG="' + meson.current_source_dir() / 'tests/app-code/media/raw/blip_ogg.ogg' + '"',
         ],
         'deps': [gst_app, libm, threads],
       },

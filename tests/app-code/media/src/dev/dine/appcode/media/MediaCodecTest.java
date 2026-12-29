@@ -26,7 +26,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
-// On the packets of a 1 s, 440 Hz tone (app-ui/apks/media/make_packets.py). A build without
+// On the packets of a 1 s, 440 Hz tone (raw/make_packets.py). A build without
 // decoders (headless) lists none and makes none: there each decoding test checks that and ends.
 public class MediaCodecTest extends android.test.InstrumentationTestCase {
 	private static final String AAC = MediaFormat.MIMETYPE_AUDIO_AAC, MP3 = MediaFormat.MIMETYPE_AUDIO_MPEG;

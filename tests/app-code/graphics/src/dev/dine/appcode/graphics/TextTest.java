@@ -547,4 +547,20 @@ public class TextTest extends TestCase {
 			assertEquals(text, paint.measureText(text.substring(mark - 2, mark - 1)), widths[mark - 2], 1.5f);
 		}
 	}
+
+	// Roboto's digits share one width; so do the sans font's that stands in for it
+	public void testDigitsShareOneWidth() {
+		Paint paint = paint(40);
+		assertEquals(paint.measureText("0000"), paint.measureText("1111"));
+	}
+
+	// the other sizes outnumber coregraphics/text.c's fonts[64]
+	public void testAFontTheCacheDroppedMeasuresTheSame() {
+		String text = "The quick brown fox";
+		Paint again = paint(33);
+		float first = again.measureText(text);
+		for (int size = 51; size <= 250; size++)
+			paint(size).measureText(text);
+		assertEquals(first, again.measureText(text));
+	}
 }

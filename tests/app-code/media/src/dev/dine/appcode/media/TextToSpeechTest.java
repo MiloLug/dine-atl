@@ -15,8 +15,7 @@ import java.util.Locale;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
-// The host's own speech never answers here: headless has none, and the harness points gtk's libspeechd
-// at a dead address. The rest runs on the stepped test sink's, with the voices en-US, en-GB and de-DE.
+// The speech of the stepped test sink, with the voices en-US, en-GB and de-DE.
 public class TextToSpeechTest extends android.test.InstrumentationTestCase {
 	private final List<TextToSpeech> opened = new ArrayList<>();
 	private final LinkedBlockingQueue<Integer> inits = new LinkedBlockingQueue<>();
@@ -42,33 +41,29 @@ public class TextToSpeechTest extends android.test.InstrumentationTestCase {
 		super.tearDown();
 	}
 
-	private static String where() {
-		return Looper.myLooper() == Looper.getMainLooper() ? "" : " off main";
-	}
-
 	private TextToSpeech open() throws Exception {
 		TextToSpeech speech = new TextToSpeech(context, inits::add);
 		opened.add(speech);
 		speech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
 			@Override
 			public void onStart(String id) {
-				events.add("start " + id + where());
+				events.add("start " + id);
 			}
 			@Override
 			public void onDone(String id) {
-				events.add("done " + id + where());
+				events.add("done " + id);
 			}
 			@Override
 			public void onError(String id) {
-				events.add("error " + id + where());
+				events.add("error " + id);
 			}
 			@Override
 			public void onError(String id, int code) {
-				events.add("error " + id + " " + code + where());
+				events.add("error " + id + " " + code);
 			}
 			@Override
 			public void onStop(String id, boolean interrupted) {
-				events.add("stop " + id + " " + interrupted + where());
+				events.add("stop " + id + " " + interrupted);
 			}
 		});
 		return speech;
@@ -87,26 +82,6 @@ public class TextToSpeechTest extends android.test.InstrumentationTestCase {
 	private void heard(String... wanted) throws Exception {
 		for (String event : wanted)
 			assertEquals(event, events.poll(10, TimeUnit.SECONDS));
-	}
-
-	public void testAHostWithoutSpeechAnswersError() throws Exception {
-		TextToSpeech speech = open();
-		assertEquals(Integer.valueOf(TextToSpeech.ERROR), inits.poll(5, TimeUnit.SECONDS));
-		assertEquals(TextToSpeech.ERROR, speech.speak("text", TextToSpeech.QUEUE_ADD, null, "1"));
-		assertEquals(TextToSpeech.ERROR, speech.speak("text", TextToSpeech.QUEUE_FLUSH, null));
-		assertEquals(TextToSpeech.ERROR, speech.playSilentUtterance(1, TextToSpeech.QUEUE_ADD, "2"));
-		assertEquals(TextToSpeech.ERROR, speech.stop());
-		assertFalse(speech.isSpeaking());
-		assertEquals(TextToSpeech.LANG_NOT_SUPPORTED, speech.setLanguage(Locale.US));
-		assertNull(speech.getVoices());
-		assertNull(speech.getVoice());
-		assertNull(speech.getDefaultVoice());
-		assertNull(speech.getDefaultEngine());
-		assertTrue(speech.getEngines().isEmpty());
-		speech.shutdown();
-		speech.shutdown();
-		assertEquals(TextToSpeech.ERROR, speech.stop());
-		assertTrue(events.isEmpty());
 	}
 
 	public void testUtterancesInOrder() throws Exception {
@@ -216,9 +191,27 @@ public class TextToSpeechTest extends android.test.InstrumentationTestCase {
 		assertTrue(inits.isEmpty());
 	}
 
+	// as AOSP's, called on the engine's binder thread: an app's main thread may wait for them
+	public void testProgressComesOffTheMainThread() throws Exception {
+		TextToSpeech speech = ready();
+		LinkedBlockingQueue<Boolean> onMain = new LinkedBlockingQueue<>();
+		speech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+			@Override
+			public void onStart(String id) {
+				onMain.add(Looper.myLooper() == Looper.getMainLooper());
+			}
+			@Override
+			public void onDone(String id) {}
+			@Override
+			public void onError(String id) {}
+		});
+		speech.speak("a", TextToSpeech.QUEUE_ADD, null, "a");
+		assertEquals(Boolean.FALSE, onMain.poll(10, TimeUnit.SECONDS));
+	}
+
 	public void testAListenerOfTheOldKind() throws Exception {
 		TextToSpeech speech = ready();
-		speech.setOnUtteranceCompletedListener(id -> events.add("completed " + id + where()));
+		speech.setOnUtteranceCompletedListener(id -> events.add("completed " + id));
 		speech.speak("a", TextToSpeech.QUEUE_ADD, null, "a");
 		speech.playSilentUtterance(0, TextToSpeech.QUEUE_ADD, "b");
 		long until = System.nanoTime() + 10_000_000_000L;

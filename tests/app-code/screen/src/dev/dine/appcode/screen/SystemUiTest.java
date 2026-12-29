@@ -356,4 +356,27 @@ public class SystemUiTest extends android.test.InstrumentationTestCase {
 		setVisibility(parent, View.VISIBLE);
 		assertExcluded("shown", shown);
 	}
+
+	// androidx's ViewCompat listener below API 30: insets that differ from the last ones ask for another dispatch
+	public void testInsetsThatStayTheSameEndTheRequests() throws Exception {
+		int[] dispatches = {0};
+		getInstrumentation().runOnMainSync(() -> {
+			FrameLayout content = new FrameLayout(activity);
+			WindowInsets[] last = new WindowInsets[1];
+			content.setOnApplyWindowInsetsListener((view, insets) -> {
+				dispatches[0]++;
+				if (!insets.equals(last[0])) {
+					last[0] = insets;
+					view.requestApplyInsets();
+				}
+				return insets;
+			});
+			activity.setContentView(content);
+		});
+		Thread.sleep(1000);
+		int first = dispatches[0];
+		Thread.sleep(500);
+		assertTrue(first + " dispatches", first >= 2);
+		assertEquals("the dispatches go on", first, dispatches[0]);
+	}
 }

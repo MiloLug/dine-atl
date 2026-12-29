@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: MIT
 package dev.dine.appcode.input;
 
+import dev.dine.appcode.helpers.InputActivity;
 import android.content.Context;
+import android.content.Intent;
+import android.graphics.Canvas;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ScrollView;
+import android.widget.Scroller;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -96,5 +100,71 @@ public class ScrollTest extends android.test.InstrumentationTestCase {
 			}
 		});
 		assertEquals(Arrays.asList("0,400 from 0,0", "0,0 from 0,400"), heard);
+	}
+
+	private static class Stepped extends FrameLayout {
+		private final Scroller scroller;
+		private final boolean draws;
+		private int steps;
+
+		Stepped(Context context, boolean draws) {
+			super(context);
+			this.draws = draws;
+			setWillNotDraw(!draws);
+			scroller = new Scroller(context);
+			addView(new View(context), new FrameLayout.LayoutParams(2000, FrameLayout.LayoutParams.MATCH_PARENT));
+		}
+
+		void start() {
+			scroller.startScroll(0, 0, 600, 0, 400);
+			next();
+		}
+
+		private void next() {
+			if (draws)
+				invalidate();
+			else
+				postInvalidateOnAnimation();
+		}
+
+		@Override
+		public void onDraw(Canvas canvas) {
+			canvas.drawColor(0xff00ff00);
+		}
+
+		@Override
+		public void computeScroll() {
+			if (scroller.computeScrollOffset()) {
+				steps++;
+				scrollTo(scroller.getCurrX(), scroller.getCurrY());
+				next();
+			}
+		}
+	}
+
+	// one that draws and asks with invalidate(), one that draws nothing and asks with postInvalidateOnAnimation()
+	public void testAScrollerRunsFromComputeScroll() throws Exception {
+		InputActivity activity = (InputActivity)getInstrumentation().startActivitySync(
+		    new Intent(getInstrumentation().getTargetContext(), InputActivity.class));
+		Stepped[] views = new Stepped[2];
+		onMain(() -> {
+			for (int i = 0; i < 2; i++) {
+				views[i] = new Stepped(activity, i == 0);
+				activity.root.addView(views[i], new FrameLayout.LayoutParams(100, 100));
+			}
+		});
+		getInstrumentation().waitForIdleSync();
+		onMain(() -> {
+			for (Stepped view : views)
+				view.start();
+		});
+		Thread.sleep(1500);
+		onMain(() -> {
+			for (Stepped view : views) {
+				String what = (view.draws ? "drawing" : "drawing nothing") + " at " + view.getScrollX() + " after " + view.steps + " steps";
+				assertTrue(what, view.getScrollX() == 600 && view.steps >= 2);
+			}
+			activity.finish();
+		});
 	}
 }

@@ -163,7 +163,9 @@ public class PickedFilesTest extends android.test.InstrumentationTestCase {
 	public void testTheTypesOfTheFiles() throws Exception {
 		assertEquals("image/png", resolver.getType(grant("a.png", PNG, READ)));
 		assertEquals("text/plain", resolver.getType(grant("b.txt", "dine text\n".getBytes(), READ)));
-		assertNull(resolver.getType(grant("c.zzz", BINARY, READ)));
+		assertEquals("application/vnd.cinderella", resolver.getType(grant("d.cdy", BINARY, READ))); // only MimeTypeMap knows it
+		assertEquals("application/octet-stream", resolver.getType(grant("c.zzz", BINARY, READ)));
+		assertEquals("application/octet-stream", resolver.getType(grant("noname", BINARY, READ)));
 	}
 
 	public void testAFileUriQueriesNull() throws Exception {

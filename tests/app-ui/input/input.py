@@ -7,8 +7,7 @@ Enter clicks nothing and Enter clicks "one"; Enter's character is \n and DEL's n
 "one" scrolls (headless stands in for the toolkit's pan: the row's touch is canceled) and the "x"
 row's gesture exclusion follows the scroll and then the translation T gives it; a drag far past the
 end stops at Java's end, padding included; ESC is Back on the task root. The cli host's exact
-values: headless only. The `scroller` rows run ScrollerActivity's two Scroller animations from
-computeScroll, one of a view that draws nothing."""
+values: headless only."""
 
 import re
 
@@ -58,16 +57,6 @@ def scrolled(by):
         node = ctx.tree.find(cls=SCROLL)
         return None if node.scroll == (0, want) and not node.states else f"the toolkit's scroll isn't 0,{want}"
     return check
-
-
-def scrolled_to_end(ctx) -> str | None:
-    """Both Scroller animations ran from computeScroll to their 600 px, in steps."""
-    for name in ("stepping", "quiet"):
-        if not (m := ctx.matches(rf"scroller {name} at (-?\d+) after (\d+) steps")):
-            return f'no "scroller {name}" line'
-        if int(m[-1][1]) != 600 or int(m[-1][2]) < 2:
-            return m[-1][0]
-    return None
 
 
 def press(code: int) -> list:
@@ -135,14 +124,5 @@ SCENARIOS = [
         expect("tap: off screen tap"),
         tap("x"),
         expect("tap: x 480,195"),
-    ]),
-    Scenario("scroller", Start(source("input"), "dev/dine/input/ScrollerActivity"), serial=True, steps=[
-        ends(0),
-        check(scrolled_to_end),
-    ]),
-    Scenario("scroller-ios", Start(source("input"), "dev/dine/input/ScrollerActivity"), targets=("ios",), steps=[
-        wait(r"scroller stepping at -?\d+", r"scroller quiet at -?\d+", "nav: container dismissed exit"),
-        ends(0),
-        check(scrolled_to_end),
     ]),
 ]

@@ -213,4 +213,36 @@ public class ShareTest extends android.test.InstrumentationTestCase {
 		assertEquals("8 0 null", caller.results.get(0));
 		assertCalls("share subject null\nshare text result\n");
 	}
+
+	private String sharedFiles() throws Exception {
+		waitFor("share", () -> calls.append(ATLTestHooks.shellLog()).toString().contains("share text "));
+		String copies = context.getCacheDir().getCanonicalPath() + "/atl-shell/";
+		String shared = calls.toString().replaceAll(java.util.regex.Pattern.quote(copies) + "\\d+/", "<copies>/")
+		                    .replace(context.getFilesDir().getCanonicalPath(), "<files>");
+		calls.setLength(0);
+		return shared;
+	}
+
+	// two of one name get two; a missing one is left out
+	public void testPipedFilesAreCopiedUnderTheirNames() throws Exception {
+		ATLTestHooks.shellShares(true);
+		file("raw");
+		ArrayList<Uri> streams = new ArrayList<>(Arrays.asList(Notes.uri(Notes.PIPE), Notes.uri("raw"), Notes.uri("missing.txt"),
+		                                                       Notes.uri("two/" + Notes.PIPE)));
+		start(new Intent(Intent.ACTION_SEND_MULTIPLE).setType("text/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, streams));
+		assertEquals("share subject null\nshare file <copies>/pipe.txt text/plain pipe.txt\nshare file <files>/raw null raw\n"
+		             + "share file <copies>/pipe (1).txt text/plain pipe (1).txt\nshare text null\n", sharedFiles());
+	}
+
+	public void testASendsTypeIsForFilesWithoutOne() throws Exception {
+		ATLTestHooks.shellShares(true);
+		file("raw");
+		for (String name : new String[] {"raw", Notes.PIPE})
+			start(new Intent(Intent.ACTION_SEND).setType("application/octet-stream").putExtra(Intent.EXTRA_STREAM, Notes.uri(name)));
+		StringBuilder shared = new StringBuilder(sharedFiles());
+		if (!shared.toString().contains(Notes.PIPE))
+			shared.append(sharedFiles());
+		assertEquals("share subject null\nshare file <files>/raw application/octet-stream raw\nshare text null\n"
+		             + "share subject null\nshare file <copies>/pipe.txt text/plain pipe.txt\nshare text null\n", shared.toString());
+	}
 }

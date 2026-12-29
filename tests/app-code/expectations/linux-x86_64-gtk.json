@@ -3,6 +3,58 @@
     "expect": "fail",
     "reason": "gtk shows notifications: background:notifications posts them on a private bus"
   },
+  "dev.dine.appcode.media.TextToSpeechTest#testProgressComesOffTheMainThread": {
+    "expect": "fail",
+    "reason": "progress comes on the main thread, not off it as AOSP's binder thread (ATL-512)"
+  },
+  "dev.dine.appcode.media.host.CodecTest#testABrokenAacPacketIsSilence": {
+    "expect": "fail",
+    "reason": "a broken packet is dropped, and the decoder goes on (ATL-514)"
+  },
+  "dev.dine.appcode.media.host.CodecTest#testABrokenFlacPacketStops": {
+    "expect": "fail",
+    "reason": "a broken packet is dropped, and the decoder goes on (ATL-514)"
+  },
+  "dev.dine.appcode.media.host.CodecTest#testABrokenHeAacPacketIsSilence": {
+    "expect": "fail",
+    "reason": "a broken packet is dropped, and the decoder goes on (ATL-514)"
+  },
+  "dev.dine.appcode.media.host.CodecTest#testABrokenMp3PacketStops": {
+    "expect": "fail",
+    "reason": "a broken packet is dropped, and the decoder goes on (ATL-514)"
+  },
+  "dev.dine.appcode.media.host.CodecTest#testABrokenOpusPacketStops": {
+    "expect": "fail",
+    "reason": "a broken packet is dropped, and the decoder goes on (ATL-514)"
+  },
+  "dev.dine.appcode.media.host.CodecTest#testAnAdtsHeaderOfFewerBytesThanItsOwnStops": {
+    "expect": "fail",
+    "reason": "a broken packet is dropped, and the decoder goes on (ATL-514)"
+  },
+  "dev.dine.appcode.media.host.CodecTest#testAnAdtsHeaderOfMoreBytesThanThereAreStops": {
+    "expect": "fail",
+    "reason": "a broken packet is dropped, and the decoder goes on (ATL-514)"
+  },
+  "dev.dine.appcode.media.host.MetadataTest#testATaggedMp3": {
+    "expect": "fail",
+    "reason": "the length leaves out the padding (ATL-515)"
+  },
+  "dev.dine.appcode.media.host.MetadataTest#testAVorbisDateIsNoYear": {
+    "expect": "fail",
+    "reason": "a DATE comment is given as the year, and there is no date (ATL-515)"
+  },
+  "dev.dine.appcode.media.host.OddFilesTest#testAFlacFilesTrackIsPcm": {
+    "expect": "fail",
+    "reason": "a FLAC file's track is audio/flac, not decoded (ATL-513)"
+  },
+  "dev.dine.appcode.media.host.OddFilesTest#testQuickTimeWithoutAnFtypAtomIsRefused": {
+    "expect": "fail",
+    "reason": "QuickTime files without an ftyp atom open (ATL-513)"
+  },
+  "dev.dine.appcode.sharing.PickTest#testAFolderPickWaitsForThePerson": {
+    "expect": "fail",
+    "reason": "ACTION_OPEN_DOCUMENT_TREE is answered as canceled: no folder access yet (ATL-103)"
+  },
   "dev.dine.appcode.threads.LooperTest#testIdleHandlersRunAfterThePendingLayout": {
     "expect": "flaky",
     "reason": "ATL-128: GTK lays out from its frame clock, which the loop can't see as waiting work; passes now and then"

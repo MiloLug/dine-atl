@@ -127,6 +127,13 @@ public class ClipboardManagerTest extends android.test.InstrumentationTestCase {
 		read.addItem(new ClipData.Item("into the copy"));
 		assertEquals("each read is a copy", 2, manager.getPrimaryClip().getItemCount());
 		assertEquals("whole", manager.getPrimaryClipDescription().getLabel());
+
+		// the host gets nothing of it
+		manager.setPrimaryClip(ClipData.newRawUri("content", Uri.parse("content://dev.dine.appcode.sharing.none/1")));
+		assertHostItem(null, null, null);
+		read = manager.getPrimaryClip();
+		assertEquals("content", read.getDescription().getLabel());
+		assertEquals("content://dev.dine.appcode.sharing.none/1", read.getItemAt(0).getUri().toString());
 	}
 
 	public void testTheHostGetsTheFirstItemsTextHtmlAndLink() throws Exception {

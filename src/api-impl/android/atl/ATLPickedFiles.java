@@ -107,14 +107,16 @@ public final class ATLPickedFiles extends ContentProvider {
 		return app.pkg.applicationInfo.uid;
 	}
 
-	/** What the host says of the file's type, else its extension; null for none. */
+	/* Copyright (C) 2017 The Android Open Source Project: the end of FileSystemProvider.getDocumentType */
+	/** What the host says of the file's type, else its extension. */
 	static String mimeOf(String path) {
 		String[] mime = new String[1];
-		if (nativeMimeOf(path, mime))
+		if (nativeMimeOf(path, mime) && mime[0] != null)
 			return mime[0];
 		String name = new File(path).getName();
 		int dot = name.lastIndexOf('.');
-		return dot >= 0 ? MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(dot + 1).toLowerCase(Locale.ROOT)) : null;
+		String type = dot >= 0 ? MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(dot + 1).toLowerCase(Locale.ROOT)) : null;
+		return type != null ? type : "application/octet-stream";
 	}
 
 	@Override

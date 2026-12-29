@@ -487,10 +487,6 @@ SCENARIOS = [
         wait("modal done", EXITED),
         ends(0),
     ]),
-    phone("progress-ios", "ProgressActivity", [
-        wait("progress spinner shown true", "progress bar shown", "progress 5/10", "progress done", EXITED),
-        ends(0),
-    ]),
     # a non-touch-modal dialog: an activity started over it hides it, Back brings both back
     phone("stack-ios", "StackActivity", [
         wait("stack resumed"),

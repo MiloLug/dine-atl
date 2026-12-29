@@ -16,7 +16,9 @@ dev build bundles the APKs, after `tools/dine ios run`).
 - A class that needs another manifest (permissions, target SDK) gets a suite of its own inside its area.
 - `helpers/src` has the activities, services and providers that several suites use. A file `sources`
   beside a manifest names such folders, one per line, relative to the manifest; the suite declares the
-  components it uses. `isolation/shared/src` has the tests that both isolation apps run, each under a
+  components it uses. A file `targets` beside it names the targets the suite runs on (`headless`, `gtk`, `ios`), one per line;
+  without it the suite runs on all. It is for what only some builds have: `device/real` needs the phone's own services,
+  `device/none` a build without any. `isolation/shared/src` has the tests that both isolation apps run, each under a
   class of its own name.
 - The host runs it with `--instrument android.test.InstrumentationTestRunner`, which finds the
   APK's `TestCase`s in its dex. Tests that need a window start an activity of their own APK with
@@ -52,7 +54,7 @@ dev build bundles the APKs, after `tools/dine ios run`).
 | `intents` | which component an intent or a provider call reaches |
 | `isolation` | what each app of one VM keeps to itself; the two apps run side by side in `--one-vm` and on the phone |
 | `keyboard` | soft input modes, the input method, the keyboard's configuration |
-| `media` | sound, video, recording, speech |
+| `media` | sound, video, recording, speech; `raw` has the files and packets the suites link to |
 | `parcels` | Parcel, Binder and what travels in them |
 | `permissions` | asking and the answers; `legacy` targets 22, `normal` asks only for normal ones |
 | `popups` | popup windows, menus, toasts |

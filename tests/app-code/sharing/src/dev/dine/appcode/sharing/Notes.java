@@ -10,11 +10,14 @@ import android.os.ParcelFileDescriptor;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 
-// content://dev.dine.appcode.sharing.notes/<name>: <name> in the files dir, typed text/plain; the
-// stream of UNREADABLE throws when it's made
+/* content://dev.dine.appcode.sharing.notes/<name>: <name> in the files dir, typed text/plain, one without an extension not
+ * at all. The stream of UNREADABLE throws when it's made; PIPE, in any folder, is a pipe with PIPED and no file behind it. */
 public class Notes extends ContentProvider {
-	static final String UNREADABLE = "unreadable.txt";
+	static final String UNREADABLE = "unreadable.txt", PIPE = "pipe.txt", PIPED = "piped text";
 
 	static Uri uri(String name) {
 		return Uri.parse("content://dev.dine.appcode.sharing.notes/" + name);
@@ -27,11 +30,19 @@ public class Notes extends ContentProvider {
 
 	@Override
 	public String getType(Uri uri) {
-		return "text/plain";
+		return uri.getLastPathSegment().contains(".") ? "text/plain" : null;
 	}
 
 	@Override
 	public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+		if (uri.getLastPathSegment().equals(PIPE))
+			return openPipeHelper(uri, "text/plain", null, PIPED, (output, of, type, opts, piped) -> {
+				try (OutputStream out = new FileOutputStream(output.getFileDescriptor())) {
+					out.write(piped.getBytes());
+				} catch (IOException e) {
+					throw new RuntimeException(e);
+				}
+			});
 		return ParcelFileDescriptor.open(new File(getContext().getFilesDir(), uri.getLastPathSegment()), ParcelFileDescriptor.MODE_READ_ONLY);
 	}
 

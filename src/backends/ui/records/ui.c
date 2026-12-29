@@ -176,17 +176,19 @@ static void next_frame(struct ui_window *window)
 }
 
 /* AOSP's performTraversals: the layout that is requested, and once more at once when something
- * asked for another while it ran (what is still requested then waits for the next frame), the
- * pre-draw observers, the draw. A frame an observer cancelled draws nothing and comes again at the
- * next frame; so does a layout requested after the layout, from the draw or an observer. */
+ * asked for another while it ran, the layout observers, the pre-draw observers, the draw. A frame an
+ * observer cancelled draws nothing and comes again at the next frame; so does a layout requested
+ * from the second round on: from an observer or the draw. */
 static void traverse(struct ui_window *window)
 {
 	window->in_pass = window->will_draw = true;
+	bool laid_out = window->layout_pending;
 	for (int round = 0; round < 2 && window->layout_pending; round++) {
 		window->layout_pending = false;
 		lay_out(window);
-		notify_observers(window, UI_OBSERVE_LAYOUT);
 	}
+	if (laid_out)
+		notify_observers(window, UI_OBSERVE_LAYOUT);
 	window->will_draw = false;
 	bool cancelled = notify_observers(window, UI_OBSERVE_DRAW);
 	if (!cancelled)

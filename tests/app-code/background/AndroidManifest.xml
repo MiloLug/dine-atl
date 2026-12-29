@@ -12,5 +12,11 @@
 				<action android:name="com.google.android.c2dm.intent.REGISTER"/>
 			</intent-filter>
 		</service>
+		<receiver android:name="dev.dine.appcode.helpers.PushReceiver" android:exported="true">
+			<intent-filter>
+				<action android:name="org.unifiedpush.android.connector.MESSAGE"/>
+				<action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT"/>
+			</intent-filter>
+		</receiver>
 	</application>
 </manifest>

@@ -154,8 +154,6 @@ public class ATLMediaContentProvider extends ContentProvider {
 	}
 
 	private static int mediaType(String mime) {
-		if (mime == null)
-			return MediaStore.Files.FileColumns.MEDIA_TYPE_NONE;
 		return mime.startsWith("image/") ? MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
 		    : mime.startsWith("audio/")  ? MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO
 		    : mime.startsWith("video/")  ? MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO

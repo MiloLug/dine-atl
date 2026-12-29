@@ -261,6 +261,7 @@ public class KeyStoreTest extends android.test.InstrumentationTestCase {
 		assertTrue(store.containsAlias(AES));
 		assertTrue(store.isKeyEntry(AES));
 		assertFalse(store.isCertificateEntry(AES));
+		assertFalse(store.containsAlias("dine-none"));
 		assertTrue(Collections.list(store.aliases()).containsAll(Arrays.asList(AES, HMAC)));
 		assertEquals(Collections.list(store.aliases()).size(), store.size());
 		assertEquals(key, store.getKey(AES, null));
@@ -272,7 +273,9 @@ public class KeyStoreTest extends android.test.InstrumentationTestCase {
 		assertTrue(String.valueOf(created), created != null && Math.abs(created.getTime() - System.currentTimeMillis()) < 60_000);
 		assertNull(store.getCertificate(AES));
 
+		int size = store.size();
 		store.deleteEntry(AES);
+		assertEquals(size - 1, store.size());
 		assertFalse(store.containsAlias(AES));
 		assertNull(store.getKey(AES, null));
 		assertNull(store.getCreationDate(AES));

@@ -146,11 +146,11 @@ public final class ATLTestHooks {
 	/* Makes n global references that nothing deletes. */
 	public static native void leakGlobals(int n);
 
-	/* What the VM has once and a test sets: one app at a time has it. */
+	/* What the VM has once and a test sets: one app at a time has it, until it released each take of its. */
 	private static final class Turn {
 		private static final java.util.List<Turn> all = new java.util.concurrent.CopyOnWriteArrayList<>();
 		private final Runnable restore;
-		private boolean taken;
+		private int takes;
 		private ATLLoadedApp by;
 
 		Turn(Runnable restore) {
@@ -159,10 +159,11 @@ public final class ATLTestHooks {
 		}
 
 		synchronized void take() throws InterruptedException {
-			while (taken)
+			ATLLoadedApp app = ATLLoadedApp.ofCurrentThread();
+			while (takes > 0 && by != app)
 				wait();
-			by = ATLLoadedApp.ofCurrentThread();
-			taken = true;
+			by = app;
+			takes++;
 		}
 
 		void release() {
@@ -174,18 +175,19 @@ public final class ATLTestHooks {
 		}
 
 		private synchronized void free() {
-			taken = false;
+			if (takes == 0 || --takes > 0)
+				return;
 			by = null;
 			notifyAll();
 		}
 
 		private synchronized boolean isOf(ATLLoadedApp app) {
-			return taken && by == app;
+			return takes > 0 && by == app;
 		}
 
 		static void giveBack(ATLLoadedApp app) {
 			for (Turn turn : all) {
-				if (turn.isOf(app))
+				while (turn.isOf(app))
 					turn.release();
 			}
 		}
@@ -248,6 +250,20 @@ public final class ATLTestHooks {
 	/* From C, at the end of app. */
 	private static void appEnded(ATLLoadedApp app) {
 		Turn.giveBack(app);
+	}
+
+	/* The machine's own network, vibrator, clipboard, shell, access and output, until releaseMachine: no other app of the
+	 * run puts a test one in their place meanwhile. */
+	public static void takeMachine() throws InterruptedException {
+		for (Turn turn : machine())
+			turn.take();
+	}
+	public static void releaseMachine() {
+		for (Turn turn : machine())
+			turn.free();
+	}
+	private static Turn[] machine() {
+		return new Turn[] {network_turn, vibrator_turn, clipboard_turn, shell_turn, access_turn, media_sink_turn};
 	}
 
 	private static final Turn network_turn = new Turn(ATLTestHooks::restoreNetwork);
