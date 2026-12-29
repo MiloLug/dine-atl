@@ -48,10 +48,15 @@ SCENARIOS = [
     # never the user's, where no app answers
     Scenario("service", SERVICE, targets=("headless",), steps=[
         ends(0),
-        logged("^shell: service start null$", "^shell: service bind false connected false$"),
+        logged("^shell: service start null$", "^shell: service bind false$"),
     ]),
     Scenario("service-gtk", SERVICE_GTK, targets=("gtk",), steps=[
         ends(0),
-        logged("^shell: service start null$", "^shell: service bind true connected true$", "^shell: service reply 7 42 token$"),
+        logged("^shell: service start null$", "^shell: service bind true$", "^shell: service reply 7 42 token$"),
+    ]),
+    # LoadedApk's ServiceDispatcher posts the connection; an expected failure (:=bug-tracker::ATL-518=:)
+    Scenario("service-connects-later-gtk", SERVICE_GTK, targets=("gtk",), steps=[
+        ends(0),
+        logged("^shell: service bind true$", "^shell: service connected on return false$"),
     ]),
 ]

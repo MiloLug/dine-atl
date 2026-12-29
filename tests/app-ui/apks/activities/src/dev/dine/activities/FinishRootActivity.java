@@ -7,9 +7,9 @@ import android.view.View;
 import android.widget.TextView;
 import dev.dine.helpers.LoggingActivity;
 
-// F: each tap on "next" starts an X that finishes at the next of AT, then a Y in each of its orders
+// F: each tap on "next" starts an X that finishes at the next of AT, or for null a Y, first in one of its orders, then in the other
 public class FinishRootActivity extends LoggingActivity {
-	private static final String[] AT = {"create", "start", "resume", "recreate", "attach", "destroy"};
+	private static final String[] AT = {"create", "start", "resume", "recreate", null, null, "attach", "destroy"};
 	private int next;
 
 	public FinishRootActivity() {
@@ -22,10 +22,11 @@ public class FinishRootActivity extends LoggingActivity {
 		((TextView)content).setText("next");
 		content.setOnClickListener(new View.OnClickListener() {
 			public void onClick(View v) {
-				if (next < AT.length)
-					startActivity(new Intent(FinishRootActivity.this, FinishingActivity.class).putExtra("at", AT[next++]));
+				String at = AT[next++];
+				if (at != null)
+					startActivity(new Intent(FinishRootActivity.this, FinishingActivity.class).putExtra("at", at));
 				else
-					startActivity(new Intent(FinishRootActivity.this, HopActivity.class).putExtra("finish_first", next++ > AT.length));
+					startActivity(new Intent(FinishRootActivity.this, HopActivity.class).putExtra("finish_first", AT[next] != null));
 			}
 		});
 	}

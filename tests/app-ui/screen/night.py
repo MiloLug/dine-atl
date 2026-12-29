@@ -4,18 +4,16 @@ screen APK (apks/screen/):
 - ConfigActivity covers uiMode in its manifest: the Application, the activity and its view hear each
   change, then the views of its two dialogs, one hidden; its tint resolves to the values-night color
   and back, and the drawables it holds load again in the new color;
-- PlainConfigActivity doesn't: only the Application hears it, and ATL logs that the activity keeps its
-  configuration.
+- PlainConfigActivity doesn't: the Application hears it, and the activity starts again.
 The screen's size in dp is the window's at each density."""
 
 import re
 
-from scenario import Scenario, Start, appearance, expect, minimize, night, source, wait
+from scenario import Scenario, Start, absent, appearance, expect, minimize, night, source, wait
 
 SCREEN = source("screen")
-LINES = (re.compile(r"config: "), re.compile(r"keeps its configuration$"), "screen: ")
+LINES = (re.compile(r"config: "), "screen: ")
 NIGHT, DAY = 32, 16   # Configuration.UI_MODE_NIGHT_YES, _NO
-KEEPS = "dev.dine.screen.PlainConfigActivity doesn't handle uiMode; keeps its configuration"
 
 
 def start(activity: str, **kw) -> Start:
@@ -42,9 +40,18 @@ SCENARIOS = [
     Scenario("night-plain", start("PlainConfigActivity"), lines=LINES, forbid=("Exception",), steps=[
         expect("config: plain created"),
         night(True),
-        expect(f"config: application night {NIGHT}", KEEPS),
-        night(False),   # the activity's own "config: plain night" for the first change would come before these
-        expect(f"config: application night {DAY}", KEEPS),
+        wait(f"^config: application night {NIGHT}$"),
+        night(False),
+        wait(f"^config: application night {DAY}$"),
+        absent("^config: plain night"),
+    ]),
+    # ActivityRecord.shouldRelaunchLocked; an expected failure (:=bug-tracker::ATL-523=:)
+    Scenario("night-relaunch", start("PlainConfigActivity"), lines=LINES, steps=[
+        expect("config: plain created"),
+        night(True),
+        expect(f"config: application night {NIGHT}", "config: plain created"),
+        night(False),
+        expect(f"config: application night {DAY}", "config: plain created"),
     ]),
     # from light, whatever the phone's own: a dark switch is then a change
     Scenario("appearance", start("ConfigActivity"), targets=("ios",), steps=[

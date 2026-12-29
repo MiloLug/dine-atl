@@ -83,7 +83,9 @@ public class CodecTest extends android.test.InstrumentationTestCase {
 		MediaCodec codec = Decoding.decoder(AAC, stream);
 		try {
 			Heard heard = Decoding.play(codec, stream, packetFrames, false);
-			assertEquals(stream.packets.size() * packetFrames, heard.frames());
+			int packets = stream.packets.size();
+			// with the broken packet's own frames or without: which one AOSP gives isn't known
+			assertTrue(heard.frames() + " frames", heard.frames() == packets * packetFrames || heard.frames() == (packets - 1) * packetFrames);
 			// the decoder may be late by less than a packet
 			int quiet = heard.longestQuiet(stream.packets.size() / 2 * packetFrames, 2 * packetFrames);
 			assertTrue(quiet + " quiet frames", quiet >= packetFrames / 2);

@@ -12,8 +12,7 @@ import android.hardware.SensorManager;
 import java.util.ArrayList;
 import java.util.List;
 
-// targetSdk 22 with ACTIVITY_RECOGNITION: ATL asks a legacy app after its onCreate, so a step sensor
-// registered before the answer is withheld (no stream, no events) until a grant, as AOSP's app op
+// targetSdk 22 with ACTIVITY_RECOGNITION: a denial withholds a step sensor's stream and events, a grant brings them back
 public class StepSensorsTest extends android.test.InstrumentationTestCase {
 	private static final long WAIT_MS = 5000;
 	private static final String PKG = "dev.dine.appcode.permissions.legacy";
@@ -82,7 +81,8 @@ public class StepSensorsTest extends android.test.InstrumentationTestCase {
 		}
 	}
 
-	public void testWithheldUntilTheGrant() throws Exception {
+	public void testAGrantAfterADenialBringsTheEvents() throws Exception {
+		ATLTestHooks.setPermissionFlags(PKG, MOTION, PackageManager.FLAG_PERMISSION_USER_SET);
 		assertTrue(manager.registerListener(listener, counter, SensorManager.SENSOR_DELAY_NORMAL));
 		assertEquals(0, ATLTestHooks.sensorQueues(counter.getHandle()));
 		ATLTestHooks.sensorEvent(counter.getHandle(), 51, SensorManager.SENSOR_STATUS_ACCURACY_HIGH, new float[] {1});

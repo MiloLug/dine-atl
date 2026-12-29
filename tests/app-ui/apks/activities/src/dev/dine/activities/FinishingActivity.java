@@ -42,7 +42,7 @@ public class FinishingActivity extends LoggingActivity {
 					return;
 				}
 				new AlertDialog.Builder(FinishingActivity.this).setTitle("X's").show();
-				startActivity(new Intent(FinishingActivity.this, FinishingActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
+				startActivity(new Intent(FinishingActivity.this, FinishingActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
 			}
 		});
 	}

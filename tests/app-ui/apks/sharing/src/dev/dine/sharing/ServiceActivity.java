@@ -26,24 +26,25 @@ public class ServiceActivity extends Activity {
 		super.onCreate(savedInstanceState);
 		log("start " + startService(new Intent("dev.dine.sharing.NOTHING").setPackage("dev.dine.absent")));
 		boolean[] connected = {false};
-		IBinder[] gms = {null};
 		ServiceConnection connection = new ServiceConnection() {
 			@Override
 			public void onServiceConnected(ComponentName name, IBinder service) {
 				connected[0] = true;
-				gms[0] = service;
+				ask(service);
 			}
 
 			@Override
 			public void onServiceDisconnected(ComponentName name) {}
 		};
 		Intent gcm = new Intent("com.google.android.c2dm.intent.REGISTER").setPackage("com.google.android.gms");
-		log("bind " + bindService(gcm, connection, 0) + " connected " + connected[0]);
-		if (gms[0] == null) {
+		boolean bound = bindService(gcm, connection, 0);
+		log("bind " + bound);
+		log("connected on return " + connected[0]);
+		if (!bound)
 			finish();
-			return;
-		}
-		Handler main = new Handler(Looper.getMainLooper());
+	}
+
+	private void ask(IBinder gms) {
 		Message request = Message.obtain(null, 7, 42, 0);
 		request.replyTo = new Messenger(new Handler(Looper.getMainLooper()) {
 			@Override
@@ -53,11 +54,11 @@ public class ServiceActivity extends Activity {
 			}
 		});
 		try {
-			new Messenger(gms[0]).send(request);
+			new Messenger(gms).send(request);
 		} catch (RemoteException e) {
 			throw new RuntimeException(e);
 		}
 		// after the request, which the bridge takes on this looper
-		main.post(() -> sendBroadcast(new Intent("com.google.android.c2dm.intent.REGISTRATION").setPackage(getPackageName()).putExtra("registration_id", "token")));
+		new Handler(Looper.getMainLooper()).post(() -> sendBroadcast(new Intent("com.google.android.c2dm.intent.REGISTRATION").setPackage(getPackageName()).putExtra("registration_id", "token")));
 	}
 }

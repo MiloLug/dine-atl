@@ -8,8 +8,7 @@ import android.os.Looper;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/* An app ends with its last activity, except under an instrumentation, which ends it when it
- * finishes. This suite's tests leave no activity behind, so the stack is empty in between. */
+/* This suite's tests leave no activity behind, so the stack is empty in between. */
 public class TaskEndTest extends android.test.InstrumentationTestCase {
 	private Activity start() {
 		Intent intent = new Intent(getInstrumentation().getTargetContext(), PlainActivity.class);

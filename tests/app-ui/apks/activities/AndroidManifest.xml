@@ -23,6 +23,7 @@
 		<activity android:name=".RouteActivity"/>
 		<activity android:name=".ReturnActivity"/>
 		<activity android:name=".GoneActivity"/>
+		<activity android:name=".GoesOnActivity"/>
 		<activity android:name=".BackStartActivity"/>
 		<activity android:name=".TouchStartActivity"/>
 		<activity android:name=".TouchEndActivity"/>

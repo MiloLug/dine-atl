@@ -6397,6 +6397,10 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
 	@Deprecated
 	public static final int STATUS_BAR_VISIBLE = SYSTEM_UI_FLAG_VISIBLE;
 
+	public static final int SYSTEM_UI_CLEARABLE_FLAGS =
+			SYSTEM_UI_FLAG_LOW_PROFILE | SYSTEM_UI_FLAG_HIDE_NAVIGATION
+			| SYSTEM_UI_FLAG_FULLSCREEN;
+
 	public static final int SYSTEM_UI_LAYOUT_FLAGS =
 			SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
 			| SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;

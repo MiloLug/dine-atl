@@ -138,7 +138,7 @@ final class Holder {
 		text.setSpan(new Link(activity), 0, 4, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
 		text.setSpan(new StyleSpan(Typeface.BOLD), 0, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
 		text.setSpan(new Wrapper(), 2, 4, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-		Intent intent = new Intent("dev.dine.exits.HELD").putExtra("mark", new Mark());
+		Intent intent = new Intent("dev.dine.exits.HELD").putExtra("mark", new Mark()).putExtra("beside", "next to it");
 		ClipData clip = new ClipData("held", new String[0], new ClipData.Item(text, null, intent, null));
 		((ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(clip);
 	}

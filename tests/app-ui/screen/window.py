@@ -50,10 +50,8 @@ SCENARIOS = [
         *want("host: exclusion left 100-200 right -"),
         state_insets("20 0 0 0"),
         minimize(),
-        *want("host: keep screen on 0",
-              "host: brightness 0.60",   # for a moment: the activity's own, before the task's end resets it (:=bug-tracker::ATL-158=:)
-              "window: frame #ff1a1b20", "host: exclusion left - right -", "host: brightness -1.00",
-              "host: task back host"),
+        wait("^host: keep screen on 0$", "^window: frame #ff1a1b20$", "^host: exclusion left - right -$", "^host: brightness -1.00$",
+             "^host: task back host$"),
         restore(),
         *want("host: brightness 0.60",   # the activity first, then its dialog
               "host: keep screen on 1", "host: brightness 0.30", "window: frame #ff1a1b20 fullscreen",
@@ -61,6 +59,12 @@ SCENARIOS = [
         back(),   # the dialog takes it: the task stays in front
         *want("host: keep screen on 0", "host: brightness 0.60", "window: frame #ff1a1b20",
               "host: exclusion left - right -"),
+    ]),
+    # both windows go in one pass; an expected failure (:=bug-tracker::ATL-158=:)
+    row("state-home", start("StateActivity"), [
+        *want("host: brightness 0.60", "host: keep screen on 1", "host: brightness 0.30", "state dialog laid out"),
+        minimize(),
+        *want("host: keep screen on 0", "host: brightness -1.00", "host: task back host"),
     ]),
     # 480 dpi: the strips are 3 px a dp, the dialog's rect, px 100-200, comes back as dp
     row("state-480", start("StateActivity", dpi=480), [

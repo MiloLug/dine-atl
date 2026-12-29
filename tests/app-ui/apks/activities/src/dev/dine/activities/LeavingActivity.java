@@ -35,6 +35,8 @@ public class LeavingActivity extends LoggingActivity {
 			finish();
 			startActivity(new Intent(this, FinishingActivity.class).putExtra("at", "recreate"));
 		});
+		for (String at : new String[] {"attach", "destroy"})
+			button((at.equals("attach") ? "to an " : "to a ") + at, () -> startActivity(new Intent(this, FinishingActivity.class).putExtra("at", at)));
 		button("keep on", () -> {
 			getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 			finish();

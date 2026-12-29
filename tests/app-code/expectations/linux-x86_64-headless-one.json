@@ -1,0 +1,278 @@
+{
+  "dev.dine.appcode.activities.ContextTest#testClearTopAloneStartsAnew": {
+    "expect": "fail",
+    "reason": "a new instance takes the old one's place (ATL-130)"
+  },
+  "dev.dine.appcode.activities.StartSyncTest#testAnActivityTheManifestLacksThrows": {
+    "expect": "fail",
+    "reason": "Unable to resolve activity for:  (ATL-181)"
+  },
+  "dev.dine.appcode.background.ContextTest#testAnIntentWithoutAPackageStartsNoService": {
+    "expect": "fail",
+    "reason": "Service Intent must be explicit (ATL-210)"
+  },
+  "dev.dine.appcode.background.ContextTest#testAnUnbindEndsTheServiceAndLetsTheConnectionGo": {
+    "expect": "fail",
+    "reason": "unbindService ends a service that is only bound (ATL-281)"
+  },
+  "dev.dine.appcode.background.ContextTest#testTheAppsOwnGcmServiceStarts": {
+    "expect": "fail",
+    "reason": "the app's own service starts (ATL-519)"
+  },
+  "dev.dine.appcode.device.NdkSensorTest#testABurst": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk (ATL-175)"
+  },
+  "dev.dine.appcode.device.NdkSensorTest#testAStepSensorIsNotListed": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk (ATL-175)"
+  },
+  "dev.dine.appcode.device.NdkSensorTest#testEvents": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk (ATL-175)"
+  },
+  "dev.dine.appcode.dialogs.PickerDialogTest#testAcceptedDate": {
+    "expect": "fail",
+    "reason": "the pickers' natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.dialogs.PickerDialogTest#testAcceptedTime": {
+    "expect": "fail",
+    "reason": "the pickers' natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.dialogs.PickerDialogTest#testCancelSetsNothing": {
+    "expect": "fail",
+    "reason": "the pickers' natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.graphics.AnimationTest#testNothingRunsWithoutAView": {
+    "expect": "fail",
+    "reason": "a view's draw drives an animation (ATL-292)"
+  },
+  "dev.dine.appcode.graphics.BitmapTest#testInSampleSizeOfAJpeg": {
+    "expect": "fail",
+    "reason": "headless decodes no JPEG (ATL-90)"
+  },
+  "dev.dine.appcode.graphics.BlendModeTest#testStrokedText": {
+    "expect": "fail",
+    "reason": "headless draws no text into a Canvas(Bitmap) (ATL-46)"
+  },
+  "dev.dine.appcode.graphics.CanvasTest#testTextOnAPathFollowsIt": {
+    "expect": "fail",
+    "reason": "headless draws no text into a Canvas(Bitmap) (ATL-46)"
+  },
+  "dev.dine.appcode.graphics.GLES20BufferTest#testDirectBytes": {
+    "expect": "fail",
+    "reason": "GL natives are built only with ui=gtk (ATL-525)"
+  },
+  "dev.dine.appcode.graphics.GLES20BufferTest#testDirectViews": {
+    "expect": "fail",
+    "reason": "GL natives are built only with ui=gtk (ATL-525)"
+  },
+  "dev.dine.appcode.graphics.GLES20BufferTest#testIntArrays": {
+    "expect": "fail",
+    "reason": "GL natives are built only with ui=gtk (ATL-525)"
+  },
+  "dev.dine.appcode.graphics.GLES20BufferTest#testSlices": {
+    "expect": "fail",
+    "reason": "GL natives are built only with ui=gtk (ATL-525)"
+  },
+  "dev.dine.appcode.graphics.GLTest#testEgl10AndEgl14ShareWhatIsCurrent": {
+    "expect": "fail",
+    "reason": "GL natives are built only with ui=gtk (ATL-525)"
+  },
+  "dev.dine.appcode.graphics.GLTest#testFailedCreationGivesNoContext": {
+    "expect": "fail",
+    "reason": "GL natives are built only with ui=gtk (ATL-525)"
+  },
+  "dev.dine.appcode.graphics.GLTest#testGL10Draws": {
+    "expect": "fail",
+    "reason": "GL natives are built only with ui=gtk (ATL-525)"
+  },
+  "dev.dine.appcode.graphics.GLTest#testGLES10Draws": {
+    "expect": "fail",
+    "reason": "GL natives are built only with ui=gtk (ATL-525)"
+  },
+  "dev.dine.appcode.graphics.GLTest#testGLES20Draws": {
+    "expect": "fail",
+    "reason": "GL natives are built only with ui=gtk (ATL-525)"
+  },
+  "dev.dine.appcode.graphics.GLTest#testShortArraysAreRefused": {
+    "expect": "fail",
+    "reason": "GL natives are built only with ui=gtk (ATL-525)"
+  },
+  "dev.dine.appcode.graphics.InkBoundsTest#testBoundsAreInk": {
+    "expect": "fail",
+    "reason": "headless measures unit by unit (ATL-528)"
+  },
+  "dev.dine.appcode.graphics.RenderNodeTest#testAScaledLayerInABitmapCanvas": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk (ATL-526)"
+  },
+  "dev.dine.appcode.graphics.RenderNodeTest#testAnEdgeBetweenPixelsIsCoveredOnce": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk (ATL-526)"
+  },
+  "dev.dine.appcode.graphics.RenderNodeTest#testChildChangesShowInItsParents": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk (ATL-526)"
+  },
+  "dev.dine.appcode.graphics.RenderNodeTest#testClipToOutline": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk (ATL-526)"
+  },
+  "dev.dine.appcode.graphics.RenderNodeTest#testContentIsClippedToTheBounds": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk (ATL-526)"
+  },
+  "dev.dine.appcode.graphics.RenderNodeTest#testEndTakesOnlyItsOwnCanvas": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk (ATL-526)"
+  },
+  "dev.dine.appcode.graphics.RenderNodeTest#testPositionIsOutsideTheTransform": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk (ATL-526)"
+  },
+  "dev.dine.appcode.graphics.RenderNodeTest#testValidUntilDiscarded": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk (ATL-526)"
+  },
+  "dev.dine.appcode.graphics.SurfaceViewTest#testCanvas": {
+    "expect": "fail",
+    "reason": "SurfaceView's natives are built only with ui=gtk (ATL-527)"
+  },
+  "dev.dine.appcode.graphics.SurfaceViewTest#testCanvasLoopEndsWithTheSurface": {
+    "expect": "fail",
+    "reason": "SurfaceView's natives are built only with ui=gtk (ATL-527)"
+  },
+  "dev.dine.appcode.graphics.SurfaceViewTest#testCanvasPacesALoop": {
+    "expect": "fail",
+    "reason": "SurfaceView's natives are built only with ui=gtk (ATL-527)"
+  },
+  "dev.dine.appcode.graphics.SurfaceViewTest#testFormatBeforeTheWindow": {
+    "expect": "fail",
+    "reason": "SurfaceView's natives are built only with ui=gtk (ATL-527)"
+  },
+  "dev.dine.appcode.graphics.SurfaceViewTest#testFormats": {
+    "expect": "fail",
+    "reason": "SurfaceView's natives are built only with ui=gtk (ATL-527)"
+  },
+  "dev.dine.appcode.graphics.SurfaceViewTest#testGLSurfaceViewFollowsItsSize": {
+    "expect": "fail",
+    "reason": "SurfaceView's natives are built only with ui=gtk (ATL-527)"
+  },
+  "dev.dine.appcode.graphics.SurfaceViewTest#testVisibilityAndSize": {
+    "expect": "fail",
+    "reason": "SurfaceView's natives are built only with ui=gtk (ATL-527)"
+  },
+  "dev.dine.appcode.graphics.TextTest#testACharacterWithNoWidthHasItsOwnCaret": {
+    "expect": "fail",
+    "reason": "headless measures unit by unit (ATL-528)"
+  },
+  "dev.dine.appcode.graphics.TextTest#testACharacterWithNoWidthInRightToLeftText": {
+    "expect": "fail",
+    "reason": "headless measures unit by unit (ATL-528)"
+  },
+  "dev.dine.appcode.graphics.TextTest#testAClusterBeforeATurnIsOneCluster": {
+    "expect": "fail",
+    "reason": "headless measures unit by unit (ATL-528)"
+  },
+  "dev.dine.appcode.graphics.TextTest#testALigatureIsOneCluster": {
+    "expect": "fail",
+    "reason": "headless measures unit by unit (ATL-528)"
+  },
+  "dev.dine.appcode.graphics.TextTest#testAPointedLetterIsOneCluster": {
+    "expect": "fail",
+    "reason": "headless measures unit by unit (ATL-528)"
+  },
+  "dev.dine.appcode.graphics.TextTest#testAnAccentIsItsLettersCluster": {
+    "expect": "fail",
+    "reason": "headless measures unit by unit (ATL-528)"
+  },
+  "dev.dine.appcode.graphics.passes.FramePassesTest#testALayoutAskedForInALayoutIsDoneInThePass": {
+    "expect": "fail",
+    "reason": "a layout a child asks for during its parent's layout waits for a later pass (ATL-511)"
+  },
+  "dev.dine.appcode.intents.ProviderCallTest#testAnotherAppsProviderIsNotReachable": {
+    "expect": "fail",
+    "reason": "SecurityException for a provider that isn't exported (ATL-521)"
+  },
+  "dev.dine.appcode.intents.ResolutionTest#testABroadcastWithoutAPackageReachesNoManifestReceiver": {
+    "expect": "fail",
+    "reason": "no implicit broadcast from target 26 on (ATL-522)"
+  },
+  "dev.dine.appcode.isolation.target25.StaticsTest#testAPreferencesFactoryOfTheAppComesTooLate": {
+    "expect": "fail",
+    "reason": "the class is initialized before the app starts (ART-100)"
+  },
+  "dev.dine.appcode.isolation.target29.StaticsTest#testAPreferencesFactoryOfTheAppComesTooLate": {
+    "expect": "fail",
+    "reason": "the class is initialized before the app starts (ART-100)"
+  },
+  "dev.dine.appcode.keyboard.InputMethodServiceTest#testLife": {
+    "expect": "fail",
+    "reason": "gtk only (ATL-7)"
+  },
+  "dev.dine.appcode.media.TextToSpeechTest#testProgressComesOffTheMainThread": {
+    "expect": "fail",
+    "reason": "progress comes on the main thread, not off it as AOSP's binder thread (ATL-512)"
+  },
+  "dev.dine.appcode.permissions.legacy.ReviewTest#testADeniedPermissionReadsGranted": {
+    "expect": "fail",
+    "reason": "a legacy app's permissions read granted (ATL-520)"
+  },
+  "dev.dine.appcode.resources.AssetManagerTest#testAManagerGivenToNativeCodeStays": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk (ATL-175)"
+  },
+  "dev.dine.appcode.resources.NdkConfigurationTest#testAfterANightChange": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk (ATL-175)"
+  },
+  "dev.dine.appcode.resources.NdkConfigurationTest#testAfterARotation": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk (ATL-175)"
+  },
+  "dev.dine.appcode.resources.NdkConfigurationTest#testAsStarted": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk (ATL-175)"
+  },
+  "dev.dine.appcode.resources.NdkConfigurationTest#testLocale": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk (ATL-175)"
+  },
+  "dev.dine.appcode.sharing.PickTest#testAFolderPickWaitsForThePerson": {
+    "expect": "fail",
+    "reason": "ACTION_OPEN_DOCUMENT_TREE is answered as canceled: no folder access yet (ATL-103)"
+  },
+  "dev.dine.appcode.storage.MemoryFileTest#testAClosedFileThrows": {
+    "expect": "fail",
+    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.storage.MemoryFileTest#testRangesOutsideAreRefused": {
+    "expect": "fail",
+    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.storage.MemoryFileTest#testReadsWhatWasWritten": {
+    "expect": "fail",
+    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.storage.MemoryFileTest#testSizeOfItsDescriptor": {
+    "expect": "fail",
+    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.storage.MemoryFileTest#testStreams": {
+    "expect": "fail",
+    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.storage.ProviderContractsTest#testThumbnailIsUpright": {
+    "expect": "fail",
+    "reason": "headless decodes no JPEG (ATL-90)"
+  },
+  "dev.dine.appcode.text.TextViewTest#testAnUnsetGravityIsTopStart": {
+    "expect": "fail",
+    "reason": "TOP | START (ATL-79)"
+  },
+  "dev.dine.appcode.text.TextViewTest#testSpanTakesPx": {
+    "expect": "fail",
+    "reason": "headless measures a TextView without its spans' sizes (ATL-114)"
+  }
+}

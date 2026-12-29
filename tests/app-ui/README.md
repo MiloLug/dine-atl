@@ -169,6 +169,7 @@ SCENARIOS = [
 | `replied(**fields)` | the reply to the last command has these fields |
 | `poll(cmd, ok, timeout, what)`, `shows(label)`, `field(hint, text)` | sends the query until `ok(reply)`, at most `timeout` s; `shows` and `field` poll `ls` for a label or a field's "hint: text" |
 | `expect(*lines)` | the next lines of the classes are exactly these, in this order; an item may be a compiled regex |
+| `apart(key, *lines)` | the next lines of the classes are these; those in which the regex `key` finds the same text keep their order, the order between two such groups isn't checked |
 | `wait(*patterns)` | reads on, past lines of any kind, until each regex matched a line, in any order |
 | `seek(pattern)` | reads on to a line that matches; a line of the classes that doesn't fails |
 | `logged(*patterns)` | each regex matches a line read so far; `{build}` stands for the build dir |

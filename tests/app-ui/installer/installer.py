@@ -17,11 +17,12 @@ SCENARIOS = [
         ends(0),
     ]),
     # The app in one process with others changes its providers or brings a charset, and has the installer check such an APK.
-    *(Scenario(f"forged-{trick}", Start(package_fixture("driver"), "dev/dine/pkg/driver/Main", env={
+    *(Scenario(name, Start(package_fixture("driver"), "dev/dine/pkg/driver/Main", env={
                    "DINE_TEST_SCENARIO": f"session-forged:{trick},ext", "ATL_DIALOG_ANSWERS": "Install"}),
                targets=("headless-one",), beside=(package_fixture("ext"),),
-               forbid=("scenario: failed", r"scenario: status [1-9]", r"scenario: signers [1-9]"), steps=[
-        wait("scenario: status -1 dev.dine.pkg.ext", "scenario: status 0 dev.dine.pkg.ext", "scenario: signers 0"),
-        ends(0),
-    ]) for trick in ("alias", "verification", "providers", "charset")),
+               forbid=("scenario: failed", r"scenario: signers [1-9]"), steps=steps)
+      for trick in ("alias", "verification", "providers", "charset")
+      for name, steps in ((f"forged-{trick}", [wait(r"scenario: (?:signers 0|status 4 )"), ends(0)]),   # whatever comes of it, no signer is named
+                          # STATUS_FAILURE_INVALID; an expected failure (:=bug-tracker::ATL-495=:)
+                          (f"forged-{trick}-refused", [wait("scenario: status 4 "), ends(0)]))),
 ]

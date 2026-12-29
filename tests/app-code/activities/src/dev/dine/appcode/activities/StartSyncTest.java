@@ -20,12 +20,11 @@ public class StartSyncTest extends android.test.InstrumentationTestCase {
 		return null;
 	}
 
-	// AOSP throws "Unable to resolve activity for: " here, as no manifest activity matches (:=bug-tracker::ATL-181=:)
-	public void testAClassThatIsMissingThrowsWithItsCause() {
+	// an expected failure (:=bug-tracker::ATL-181=:)
+	public void testAnActivityTheManifestLacksThrows() {
 		Intent intent = new Intent().setClassName(getInstrumentation().getTargetContext(), "dev.dine.appcode.activities.MissingActivity");
 		RuntimeException failure = startFailure(intent);
-		assertTrue(failure.getMessage(), failure.getMessage().startsWith("Unable to instantiate activity ComponentInfo{"));
-		assertTrue("cause: " + failure.getCause(), failure.getCause() instanceof ClassNotFoundException);
+		assertTrue(failure.getMessage(), failure.getMessage().startsWith("Unable to resolve activity for: "));
 	}
 
 	public void testAnIntentNothingResolvesThrows() {

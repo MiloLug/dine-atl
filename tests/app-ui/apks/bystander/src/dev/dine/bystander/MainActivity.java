@@ -83,7 +83,14 @@ public class MainActivity extends Activity {
 		Spanned text = (Spanned)item.getText();
 		log("clip " + text + " styles " + text.getSpans(0, text.length(), StyleSpan.class).length + " underlines " +
 		    text.getSpans(0, text.length(), UnderlineSpan.class).length + " of " +
-		    text.getSpans(0, text.length(), Object.class).length + " extras " + item.getIntent().getExtras());
+		    text.getSpans(0, text.length(), Object.class).length);
+		String beside;
+		try {
+			beside = item.getIntent().getStringExtra("beside");
+		} catch (RuntimeException e) {
+			beside = e.getClass().getSimpleName();
+		}
+		log("clip beside " + beside);
 	}
 
 	private static void askShared() {

@@ -4,8 +4,7 @@
 Headless, under -c: WindowManager windows in the registry's order (a panel above its dialog, a toast
 above every dialog, an overlay above the toast); a PopupWindow, an AutoCompleteTextView's drop-down,
 a PopupMenu answered from ATL_DIALOG_ANSWERS or closed by Back; text and setView toasts for their
-durations, one hidden by minimize, one made in the back that never shows. Each row's host lines come
-in the order wanted.
+durations. Each row's host lines come in the order wanted.
 
 gtk: SelfActivity drives itself through a popup below its anchor, a menu answered from
 ATL_DIALOG_ANSWERS and a toast, in that order."""
@@ -121,10 +120,15 @@ SCENARIOS = [
         up("^toast custom attached$", 3000, 4500),   # LENGTH_LONG, 3.5 s
         *want("host: keep screen on 0", 'toast: show "last" gravity=0x51 x=0 y=48'),
         minimize(),   # within its 3.5 s
-        *want("toast: hide", "host: task back host", "toast background done"),
+        wait("^toast: hide$", "^host: task back host$", "toast background done$"),
         restore(),
         *want("host: task front host"),
-        absent('^toast: show "background"'),
+    ]),
+    # a toast's window is the system's: it shows over Home. An expected failure (:=bug-tracker::ATL-93=:)
+    row("toast-at-home", start("ToastActivity"), serial=True, steps=[
+        wait('^toast: show "last"'),
+        minimize(),
+        wait('^toast: show "background"'),
     ]),
     Scenario("self", start("SelfActivity", "Copy"), targets=("gtk",),
              lines=tuple(re.compile(re.escape(line)) for line in SELF), steps=[

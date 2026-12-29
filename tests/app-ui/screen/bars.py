@@ -3,9 +3,11 @@
 phone (Dine's frame lines), and the window of ImmersiveActivity under the status bar with the navigation
 bar hidden."""
 
+import re
+
 from scenario import (Scenario, Start, activate, check, ends, expect, insets, minimize, restore, shows, size, source,
                       wait)
-from shared import A_FRAME, INSETS, NONE
+from shared import A_FRAME, INSETS
 
 
 def surface_fits(ctx) -> str | None:
@@ -30,15 +32,13 @@ SCENARIOS = [
     ]),
     # the frame line has its flags and its views hear them; while the navigation bar hides, its inset
     # is 0; the status bar's reaches it, and the host's size lays it out again
-    Scenario("immersive", Start(source("screen"), "dev/dine/screen/ImmersiveActivity"), lines=("nav: ", "host: ", "dialog: ", "window: "), steps=[
+    Scenario("immersive", Start(source("screen"), "dev/dine/screen/ImmersiveActivity"), lines=(re.compile(r"^nav: (?!I (?:insets|edges|size) )"), "host: ", "dialog: ", "window: "), steps=[
         expect("nav: I onCreate", "nav: I onStart", f"{A_FRAME} cover-top hide-navigation immersive",
-               f"nav: I insets {NONE}", "nav: I onResume",
-               "nav: I ui 5122"),   # LAYOUT_FULLSCREEN | HIDE_NAVIGATION | IMMERSIVE_STICKY
+               "nav: I onResume", "nav: I ui 2"),   # HIDE_NAVIGATION, of what it asks: ViewRootImpl masks with SYSTEM_UI_CLEARABLE_FLAGS
         insets(*INSETS, 0, 24, 0, 0, 0, 0, 0, 0),
-        expect("nav: I insets 20 10 20 10 0 10 0 10 0 0 0 0", "nav: I edges status 0 24 0 0 ime 0 0 0 0 hidden"),
+        wait("^nav: I insets 20 10 20 10 0 10 0 10 0 0 0 0$", "^nav: I edges status 0 24 0 0 ime 0 0 0 0 hidden$"),
         size(960, 600),
-        expect("nav: I insets 20 10 20 10 0 10 0 10 0 0 0 0", "nav: I edges status 0 24 0 0 ime 0 0 0 0 hidden",
-               "nav: I size 960x600"),
+        wait("^nav: I size 960x600$"),
     ]),
     # ImmersiveActivity: the window grows under the status bar, the home indicator hides
     Scenario("immersive-ios", Start(source("screen"), "dev/dine/screen/ImmersiveActivity"), targets=("ios",), steps=[

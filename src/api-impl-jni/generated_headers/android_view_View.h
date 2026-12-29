@@ -463,6 +463,8 @@ extern "C" {
 #define android_view_View_STATUS_BAR_HIDDEN 1L
 #undef android_view_View_STATUS_BAR_VISIBLE
 #define android_view_View_STATUS_BAR_VISIBLE 0L
+#undef android_view_View_SYSTEM_UI_CLEARABLE_FLAGS
+#define android_view_View_SYSTEM_UI_CLEARABLE_FLAGS 7L
 #undef android_view_View_SYSTEM_UI_LAYOUT_FLAGS
 #define android_view_View_SYSTEM_UI_LAYOUT_FLAGS 1536L
 #undef android_view_View_SCREEN_STATE_OFF

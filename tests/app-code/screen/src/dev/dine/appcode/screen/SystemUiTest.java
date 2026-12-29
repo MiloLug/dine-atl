@@ -76,7 +76,7 @@ public class SystemUiTest extends android.test.InstrumentationTestCase {
 		getInstrumentation().runOnMainSync(new Runnable() { // after the posted dispatch
 			public void run() {}
 		});
-		assertEquals(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE, heard);
+		assertEquals(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION, heard); // of SYSTEM_UI_CLEARABLE_FLAGS only
 		assertEquals(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE, activity.findViewById(android.R.id.content).getWindowSystemUiVisibility());
 	}
 

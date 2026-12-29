@@ -119,9 +119,11 @@ public class ResolutionTest extends AndroidTestCase {
 		TextReceiver.received.clear();
 		getContext().registerReceiver(receiver, filter);
 		try {
-			getContext().sendBroadcast(new Intent(TEXT, TypedProvider.PHOTO));
-			getContext().sendBroadcast(new Intent(TEXT, TypedProvider.NOTE));
+			getContext().sendBroadcast(new Intent(TEXT, TypedProvider.PHOTO).setPackage(PKG));
+			getContext().sendBroadcast(new Intent(TEXT, TypedProvider.NOTE).setPackage(PKG));
 			assertTrue("the registered receiver heard no note", note.await(5, TimeUnit.SECONDS));
+			for (long end = System.currentTimeMillis() + 5000; TextReceiver.received.isEmpty() && System.currentTimeMillis() < end;)
+				Thread.sleep(10);
 		} finally {
 			getContext().unregisterReceiver(receiver);
 		}
@@ -130,5 +132,13 @@ public class ResolutionTest extends AndroidTestCase {
 		List<ResolveInfo> receivers = getContext().getPackageManager().queryBroadcastReceivers(new Intent(TEXT, TypedProvider.NOTE), 0);
 		assertEquals(1, receivers.size());
 		assertEquals(PKG + ".TextReceiver", receivers.get(0).activityInfo.name);
+	}
+
+	// BroadcastQueue skips it for an app that targets 26 or later; an expected failure (:=bug-tracker::ATL-522=:)
+	public void testABroadcastWithoutAPackageReachesNoManifestReceiver() throws Exception {
+		TextReceiver.received.clear();
+		getContext().sendBroadcast(new Intent(TEXT, TypedProvider.NOTE));
+		Thread.sleep(500);
+		assertEquals(Arrays.asList(), TextReceiver.received);
 	}
 }

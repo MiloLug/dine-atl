@@ -6,19 +6,13 @@ import android.atl.ATLTestHooks;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
 
-// targetSdk 22: the resume's review asks each declared group, in the manifest's order, and the
-// answers stand as a legacy app's grants
+// targetSdk 22: the review of an app built before runtime permissions
 public class ReviewTest extends android.test.InstrumentationTestCase {
 	private static final long WAIT_MS = 5000;
 	private static final String PKG = "dev.dine.appcode.permissions.legacy";
 	private static final String MOTION = "android.permission.ACTIVITY_RECOGNITION";
 	private static final String MICROPHONE = "android.permission.RECORD_AUDIO";
-	private static final String MOTION_QUESTION = "Allow app-code permissions legacy to access your physical activity? | Allow | Deny | -";
-	private static final String MICROPHONE_QUESTION = "Allow app-code permissions legacy to record audio? | Allow | Deny | -";
 
 	private Context context;
 	private ReviewActivity activity;
@@ -51,15 +45,26 @@ public class ReviewTest extends android.test.InstrumentationTestCase {
 		super.tearDown();
 	}
 
-	public void testTheReviewAsksTheMicrophone() throws Exception {
+	private void review() throws Exception {
 		ATLTestHooks.answerPermissions(PKG, "Deny", "Allow");
 		activity = (ReviewActivity)getInstrumentation().startActivitySync(new Intent(context, ReviewActivity.class));
-		List<String> dialogs = new ArrayList<>();
-		for (long end = System.currentTimeMillis() + WAIT_MS; System.currentTimeMillis() < end && dialogs.size() < 2; Thread.sleep(10))
-			dialogs.addAll(ATLTestHooks.permissionDialogs(PKG));
-		assertEquals(Arrays.asList(MOTION_QUESTION, MICROPHONE_QUESTION), dialogs);
+		for (long end = System.currentTimeMillis() + WAIT_MS; System.currentTimeMillis() < end && !reads(MICROPHONE); Thread.sleep(10)) {
+		}
+		assertTrue("microphone", reads(MICROPHONE));
 		getInstrumentation().waitForIdleSync();
-		assertEquals(PackageManager.PERMISSION_GRANTED, context.checkSelfPermission(MICROPHONE));
-		assertEquals(PackageManager.PERMISSION_DENIED, context.checkSelfPermission(MOTION));
+	}
+
+	private boolean reads(String permission) {
+		return context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+	}
+
+	public void testAnAllowedPermissionReadsGranted() throws Exception {
+		review();
+	}
+
+	// a denial only sets the app op (AppPermissionGroup.revokeRuntimePermissions); an expected failure (:=bug-tracker::ATL-520=:)
+	public void testADeniedPermissionReadsGranted() throws Exception {
+		review();
+		assertTrue(reads(MOTION));
 	}
 }

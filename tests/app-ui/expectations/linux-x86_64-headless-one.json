@@ -1,1 +1,106 @@
-{}
+{
+  "activities:clear-top-anew": {
+    "expect": "fail",
+    "reason": "a new instance takes the old one's place (ATL-130)"
+  },
+  "activities:clear-top-below": {
+    "expect": "fail",
+    "reason": "an activity below restarts before a new intent (ATL-130)"
+  },
+  "activities:finish-at-attach": {
+    "expect": "fail",
+    "reason": "views attach after onResume (ATL-529)"
+  },
+  "activities:finish-at-destroy": {
+    "expect": "fail",
+    "reason": "a relaunch goes on past a finish (ATL-524)"
+  },
+  "activities:goes-on": {
+    "expect": "fail",
+    "reason": "the process goes on after its last activity (ATL-487)"
+  },
+  "activities:order": {
+    "expect": "fail",
+    "reason": "the lower activity stops after the upper one's resume (ATL-83)"
+  },
+  "activities:recreate-in-create": {
+    "expect": "fail",
+    "reason": "recreate() is posted (ATL-524)"
+  },
+  "crashes:draw-argument": {
+    "expect": "fail",
+    "reason": "an IllegalArgumentException from onDraw ends the app on Android (ATL-516)"
+  },
+  "crashes:words-create": {
+    "expect": "fail",
+    "reason": "Android's words around a callback's exception (ATL-496)"
+  },
+  "crashes:words-destroy": {
+    "expect": "fail",
+    "reason": "Android's words around a callback's exception (ATL-496)"
+  },
+  "crashes:words-pause": {
+    "expect": "fail",
+    "reason": "Android's words around a callback's exception (ATL-496)"
+  },
+  "crashes:words-resume": {
+    "expect": "fail",
+    "reason": "Android's words around a callback's exception (ATL-496)"
+  },
+  "exits:again-left-over-open": {
+    "expect": "fail",
+    "reason": "what a left over run had open is free for the next (ART-98)"
+  },
+  "exits:clip-extras": {
+    "expect": "fail",
+    "reason": "an extra beside one that can't be read (ATL-491)"
+  },
+  "exits:crash-provider": {
+    "expect": "fail",
+    "reason": "a provider that fails ends the app on Android (ATL-498)"
+  },
+  "exits:crash-words-application": {
+    "expect": "fail",
+    "reason": "Android's words around a callback's exception (ATL-496)"
+  },
+  "installer:forged-alias-refused": {
+    "expect": "fail",
+    "reason": "the install is refused (ATL-495)"
+  },
+  "installer:forged-charset-refused": {
+    "expect": "fail",
+    "reason": "the install is refused (ATL-495)"
+  },
+  "installer:forged-providers-refused": {
+    "expect": "fail",
+    "reason": "the install is refused (ATL-495)"
+  },
+  "installer:forged-verification-refused": {
+    "expect": "fail",
+    "reason": "the install is refused (ATL-495)"
+  },
+  "keyboard:dialogpan-at-once": {
+    "expect": "fail",
+    "reason": "insets and frame come as a pair (ATL-165)"
+  },
+  "permissions:legacy-review-first": {
+    "expect": "fail",
+    "reason": "the review comes before the app's code (ATL-520)"
+  },
+  "popups:toast-at-home": {
+    "expect": "fail",
+    "reason": "a toast shows over Home (ATL-93)"
+  },
+  "screen:night-relaunch": {
+    "expect": "fail",
+    "reason": "the activity starts again with the new configuration (ATL-523)"
+  },
+  "screen:state-home": {
+    "expect": "fail",
+    "reason": "the activity's brightness doesn't show on the way Home (ATL-158)"
+  },
+  "text:compose": {
+    "expect": "fail",
+    "reason": "watchers hear a composition (ATL-517)"
+  }
+}

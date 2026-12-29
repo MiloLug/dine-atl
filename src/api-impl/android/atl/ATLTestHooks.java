@@ -252,7 +252,7 @@ public final class ATLTestHooks {
 		Turn.giveBack(app);
 	}
 
-	/* The machine's own network, vibrator, clipboard, shell, access and output, until releaseMachine: no other app of the
+	/* The machine's own network, vibrator, clipboard, wallpaper, shell, access and output, until releaseMachine: no other app of the
 	 * run puts a test one in their place meanwhile. */
 	public static void takeMachine() throws InterruptedException {
 		for (Turn turn : machine())
@@ -263,7 +263,7 @@ public final class ATLTestHooks {
 			turn.free();
 	}
 	private static Turn[] machine() {
-		return new Turn[] {network_turn, vibrator_turn, clipboard_turn, shell_turn, access_turn, media_sink_turn};
+		return new Turn[] {network_turn, vibrator_turn, clipboard_turn, wallpaper_turn, shell_turn, access_turn, media_sink_turn};
 	}
 
 	private static final Turn network_turn = new Turn(ATLTestHooks::restoreNetwork);

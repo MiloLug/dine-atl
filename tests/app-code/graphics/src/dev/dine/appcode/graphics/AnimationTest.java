@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-// No view draws an animation frame by frame: each runs to its end once started (general-todo ATL-292)
+// An animation runs in its view's draw passes (AOSP: Animation.getTransformation calls the listener)
 public class AnimationTest extends android.test.InstrumentationTestCase {
 	private static final long WAIT_S = 5;
 
@@ -98,80 +98,78 @@ public class AnimationTest extends android.test.InstrumentationTestCase {
 		activity.finish();
 	}
 
-	public void testAListenerSetAfterStartHearsIt() throws Exception {
-		onMain(new Runnable() {
-			public void run() {
-				Animation animation = new AlphaAnimation(0f, 1f);
-				animation.setDuration(100);
-				animation.start();
-				animation.setAnimationListener(listener);
-			}
+	private WindowActivity startOnAView(Animation animation) {
+		Intent intent = new Intent(getInstrumentation().getTargetContext(), WindowActivity.class);
+		WindowActivity activity = (WindowActivity)getInstrumentation().startActivitySync(intent);
+		getInstrumentation().waitForIdleSync();
+		onMain(() -> {
+			View view = new View(activity);
+			activity.root.addView(view, new FrameLayout.LayoutParams(40, 30));
+			view.startAnimation(animation);
+			animation.setAnimationListener(listener); // after the start, before the first draw
 		});
-		assertTrue(log(), ended.await(WAIT_S, TimeUnit.SECONDS));
-		assertEquals("[start, end]", log());
+		return activity;
 	}
 
-	public void testASetStartedWithoutAViewEnds() throws Exception {
-		onMain(new Runnable() {
-			public void run() {
-				AnimationSet set = new AnimationSet(true);
-				set.addAnimation(new AlphaAnimation(0f, 1f));
-				set.setDuration(100);
-				set.setAnimationListener(listener);
-				set.start();
-			}
-		});
+	public void testAListenerSetAfterStartHearsIt() throws Exception {
+		Animation animation = new AlphaAnimation(0f, 1f);
+		animation.setDuration(100);
+		WindowActivity activity = startOnAView(animation);
 		assertTrue(log(), ended.await(WAIT_S, TimeUnit.SECONDS));
 		assertEquals("[start, end]", log());
+		activity.finish();
+	}
+
+	// an expected failure (:=general-todo::ATL-292=:)
+	public void testNothingRunsWithoutAView() throws Exception {
+		onMain(() -> {
+			Animation alone = new AlphaAnimation(0f, 1f);
+			alone.setDuration(100);
+			alone.setAnimationListener(listener);
+			alone.start();
+			AnimationSet set = new AnimationSet(true);
+			set.addAnimation(new AlphaAnimation(0f, 1f));
+			set.setDuration(100);
+			set.setAnimationListener(listener);
+			set.start();
+		});
+		Thread.sleep(500);
+		assertEquals("[]", log());
 	}
 
 	public void testEachRepeatIsHeard() throws Exception {
-		onMain(new Runnable() {
-			public void run() {
-				Animation animation = new AlphaAnimation(0f, 1f);
-				animation.setDuration(100);
-				animation.setRepeatCount(2);
-				animation.setAnimationListener(listener);
-				animation.start();
-			}
-		});
+		Animation animation = new AlphaAnimation(0f, 1f);
+		animation.setDuration(100);
+		animation.setRepeatCount(2);
+		WindowActivity activity = startOnAView(animation);
 		assertTrue(log(), ended.await(WAIT_S, TimeUnit.SECONDS));
 		assertEquals("[start, repeat, repeat, end]", log());
+		activity.finish();
 	}
 
 	public void testAnEndlessAnimationEndsOnCancel() throws Exception {
-		final Animation animation = new AlphaAnimation(0f, 1f);
-		onMain(new Runnable() {
-			public void run() {
-				animation.setDuration(100);
-				animation.setRepeatCount(Animation.INFINITE);
-				animation.setAnimationListener(listener);
-				animation.start();
-			}
-		});
+		Animation animation = new AlphaAnimation(0f, 1f);
+		animation.setDuration(60_000);
+		animation.setRepeatCount(Animation.INFINITE);
+		WindowActivity activity = startOnAView(animation);
 		assertTrue(log(), started.await(WAIT_S, TimeUnit.SECONDS));
 		getInstrumentation().waitForIdleSync();
 		assertEquals("[start]", log());
-		onMain(new Runnable() {
-			public void run() {
-				animation.cancel();
-			}
-		});
+		onMain(animation::cancel);
 		assertEquals("[start, end]", log());
+		activity.finish();
 	}
 
-	public void testAnEndlessAnimationOfNoDurationOnlyStarts() throws Exception {
-		onMain(new Runnable() {
-			public void run() {
-				Animation animation = new AlphaAnimation(0f, 1f);
-				animation.setRepeatCount(Animation.INFINITE);
-				animation.setAnimationListener(listener);
-				animation.start();
-			}
-		});
+	// each draw is a repeat
+	public void testAnEndlessAnimationOfNoDurationRepeats() throws Exception {
+		Animation animation = new AlphaAnimation(0f, 1f);
+		animation.setRepeatCount(Animation.INFINITE);
+		WindowActivity activity = startOnAView(animation);
 		assertTrue(log(), started.await(WAIT_S, TimeUnit.SECONDS));
-		getInstrumentation().waitForIdleSync();
-		assertEquals("[start]", log());
+		for (long end = System.currentTimeMillis() + 5000; !log().startsWith("[start, repeat, repeat") && System.currentTimeMillis() < end;)
+			Thread.sleep(10);
+		assertTrue(log(), log().startsWith("[start, repeat, repeat"));
+		activity.finish();
 	}
 
 	public void testARotationTurnsByItsAngle() {

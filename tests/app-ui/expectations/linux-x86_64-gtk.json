@@ -1,1 +1,18 @@
-{}
+{
+  "activities:goes-on": {
+    "expect": "fail",
+    "reason": "the process goes on after its last activity (ATL-487)"
+  },
+  "activities:order": {
+    "expect": "fail",
+    "reason": "the lower activity stops after the upper one's resume (ATL-83)"
+  },
+  "crashes:draw-argument": {
+    "expect": "fail",
+    "reason": "an IllegalArgumentException from onDraw ends the app on Android (ATL-516)"
+  },
+  "sharing:service-connects-later-gtk": {
+    "expect": "fail",
+    "reason": "onServiceConnected is posted (ATL-518)"
+  }
+}

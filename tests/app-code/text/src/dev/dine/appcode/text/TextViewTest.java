@@ -679,26 +679,30 @@ public class TextViewTest extends android.test.InstrumentationTestCase {
 		assertEquals("x", String.valueOf(got[0]));
 	}
 
-	public void testGravityDefaultAttributeAndSetter() {
-		final int[] got = new int[4];
+	public void testGravityAttributeAndSetter() {
+		final int[] got = new int[3];
 		getInstrumentation().runOnMainSync(new Runnable() {
 			public void run() {
 				TextView view = new TextView(context());
-				// until something sets one it answers CENTER, where the toolkit puts a label's text
-				got[0] = view.getGravity();
 				view.setGravity(android.view.Gravity.CENTER);
-				got[1] = view.getGravity();
+				got[0] = view.getGravity();
 				view.setGravity(android.view.Gravity.BOTTOM);
-				got[2] = view.getGravity();
+				got[1] = view.getGravity();
 				// android:gravity from a passed default style
-				got[3] = new TextView(context(), null, android.R.attr.editTextStyle).getGravity();
+				got[2] = new TextView(context(), null, android.R.attr.editTextStyle).getGravity();
 			}
 		});
-		int start = android.view.Gravity.START, top = android.view.Gravity.TOP;
+		int start = android.view.Gravity.START;
 		assertEquals(android.view.Gravity.CENTER, got[0]);
-		assertEquals(android.view.Gravity.CENTER, got[1]);
-		assertEquals(android.view.Gravity.BOTTOM | start, got[2]);
-		assertEquals(android.view.Gravity.CENTER_VERTICAL | start, got[3]);
+		assertEquals(android.view.Gravity.BOTTOM | start, got[1]);
+		assertEquals(android.view.Gravity.CENTER_VERTICAL | start, got[2]);
+	}
+
+	// an expected failure (:=bug-tracker::ATL-79=:)
+	public void testAnUnsetGravityIsTopStart() {
+		final int[] got = new int[1];
+		getInstrumentation().runOnMainSync(() -> got[0] = new TextView(context()).getGravity());
+		assertEquals(android.view.Gravity.TOP | android.view.Gravity.START, got[0]);
 	}
 
 	public void testCompoundDrawablesAndTheirPaddingCountInThePadding() {

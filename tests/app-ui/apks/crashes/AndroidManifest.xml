@@ -18,6 +18,7 @@
 		<activity android:name=".DestroyActivity"/>
 		<activity android:name=".MeasureActivity"/>
 		<activity android:name=".DrawActivity"/>
+		<activity android:name=".DrawArgumentActivity"/>
 		<activity android:name=".HandlerActivity"/>
 		<activity android:name=".ThrowingHandlerActivity"/>
 		<activity android:name=".HookActivity"/>

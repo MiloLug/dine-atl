@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 package dev.dine.appcode.background;
 
-import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.ComponentName;
 import android.content.Context;
@@ -82,15 +81,28 @@ public class ContextTest extends android.test.InstrumentationTestCase {
 		assertNull(context.getSystemService("dine.no_such_service"));
 	}
 
-	// an intent that reaches the app over D-Bus carries no package
-	public void testAnUnpackagedStartFindsTheServiceByAction() throws Exception {
-		assertEquals(new ComponentName(PKG, EchoService.class.getName()), context.startService(new Intent(ECHO)));
+	public void testStartsAndAStop() throws Exception {
+		Intent echo = new Intent(ECHO).setPackage(PKG);
+		assertEquals(new ComponentName(PKG, EchoService.class.getName()), context.startService(echo));
 		assertEquals("create", EchoService.next());
 		assertEquals("start 1", EchoService.next());
-		context.startService(new Intent(ECHO));
+		context.startService(echo);
 		assertEquals("start 2", EchoService.next());
 		assertTrue(context.stopService(new Intent(context, EchoService.class)));
 		assertEquals("destroy", EchoService.next());
+	}
+
+	// ContextImpl.validateServiceIntent, from target 21 on; an expected failure (:=bug-tracker::ATL-210=:)
+	public void testAnIntentWithoutAPackageStartsNoService() {
+		for (Runnable call : new Runnable[] {() -> context.startService(new Intent(ECHO)), () -> context.bindService(new Intent(ECHO), new Connection(), Context.BIND_AUTO_CREATE)}) {
+			try {
+				call.run();
+			} catch (IllegalArgumentException e) {
+				assertEquals("Service Intent must be explicit: Intent { act=" + ECHO + " }", e.getMessage());
+				continue;
+			}
+			fail("no IllegalArgumentException");
+		}
 	}
 
 	private static final class Connection implements ServiceConnection {
@@ -114,31 +126,44 @@ public class ContextTest extends android.test.InstrumentationTestCase {
 		assertNotNull(binder);
 		assertSame(binder, second.binders.poll(5, TimeUnit.SECONDS));
 		assertEquals(Arrays.asList("create", "bind"), new ArrayList<>(EchoService.calls));
+		context.unbindService(first);
+		context.unbindService(second);
 	}
 
-	// unbindService releases nothing (:=general-todo::ATL-281=:), so holding the connection would leak it
-	public void testABoundServiceDoesNotKeepItsConnection() throws Exception {
-		WeakReference<Connection> connection = bindAndForget();
+	// an expected failure (:=general-todo::ATL-281=:)
+	public void testAnUnbindEndsTheServiceAndLetsTheConnectionGo() throws Exception {
+		WeakReference<Connection> connection = bindAndUnbind();
+		for (String call = EchoService.next(); !"bind".equals(call); call = EchoService.next())
+			assertEquals("create", call); // none for one that runs still
+		assertEquals("unbind", EchoService.next());
+		assertEquals("destroy", EchoService.next());
 		for (long end = System.currentTimeMillis() + 10_000; connection.get() != null && System.currentTimeMillis() < end;) {
 			Runtime.getRuntime().gc();
 			Thread.sleep(50);
 		}
-		assertNull("the bound service keeps its connection", connection.get());
+		assertNull("something keeps the connection", connection.get());
 	}
 
-	private WeakReference<Connection> bindAndForget() throws Exception {
+	private WeakReference<Connection> bindAndUnbind() throws Exception {
 		Connection connection = new Connection();
 		assertTrue(context.bindService(new Intent(ECHO).setPackage(PKG), connection, Context.BIND_AUTO_CREATE));
 		assertNotNull(connection.binders.poll(5, TimeUnit.SECONDS));
+		context.unbindService(connection);
 		return new WeakReference<>(connection);
 	}
 
-	// the GCM bridge: Cloud Messaging intents go to the host even when the app has the service
-	public void testGcmStartsGoToTheHost() throws Exception {
-		assertNull(context.startService(new Intent(GCM_REGISTER).setPackage(PKG)));
+	// Google's package isn't there; the host gets the intent
+	public void testGcmStartsAnswerNull() throws Exception {
 		assertNull(context.startService(new Intent(GCM_REGISTER).setPackage("com.google.android.gms")));
 		Thread.sleep(SETTLE_MS);
 		assertTrue("the app's own service ran: " + EchoService.calls, EchoService.calls.isEmpty());
+	}
+
+	// an expected failure (:=bug-tracker::ATL-519=:)
+	public void testTheAppsOwnGcmServiceStarts() throws Exception {
+		assertEquals(new ComponentName(PKG, EchoService.class.getName()), context.startService(new Intent(GCM_REGISTER).setPackage(PKG)));
+		assertEquals("create", EchoService.next());
+		assertEquals("start 1", EchoService.next());
 	}
 
 	public void testTheGcmReplyHearsTheRegistration() throws Exception {
@@ -169,14 +194,5 @@ public class ContextTest extends android.test.InstrumentationTestCase {
 
 	public void testNotificationManagerByClass() throws Exception {
 		assertTrue(context.getSystemService(NotificationManager.class) instanceof NotificationManager);
-	}
-
-	// an expected failure on gtk, which has notifications: the first assertion keeps the rest off the real desktop
-	public void testWithNoDesktopNotificationsAreOff() throws Exception {
-		NotificationManager manager = (NotificationManager)context.getSystemService(NotificationManager.class);
-		assertFalse(manager.areNotificationsEnabled());
-		manager.notify("tag", 1, new Notification());
-		manager.cancel("tag", 1);
-		manager.cancelAll();
 	}
 }

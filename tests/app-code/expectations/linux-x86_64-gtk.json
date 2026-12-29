@@ -1,11 +1,63 @@
 {
-  "dev.dine.appcode.background.ContextTest#testWithNoDesktopNotificationsAreOff": {
+  "dev.dine.appcode.activities.ContextTest#testClearTopAloneStartsAnew": {
     "expect": "fail",
-    "reason": "gtk shows notifications: background:notifications posts them on a private bus"
+    "reason": "a new instance takes the old one's place (ATL-130)"
+  },
+  "dev.dine.appcode.activities.StartSyncTest#testAnActivityTheManifestLacksThrows": {
+    "expect": "fail",
+    "reason": "Unable to resolve activity for:  (ATL-181)"
+  },
+  "dev.dine.appcode.background.ContextTest#testAnIntentWithoutAPackageStartsNoService": {
+    "expect": "fail",
+    "reason": "Service Intent must be explicit (ATL-210)"
+  },
+  "dev.dine.appcode.background.ContextTest#testAnUnbindEndsTheServiceAndLetsTheConnectionGo": {
+    "expect": "fail",
+    "reason": "unbindService ends a service that is only bound (ATL-281)"
+  },
+  "dev.dine.appcode.background.ContextTest#testTheAppsOwnGcmServiceStarts": {
+    "expect": "fail",
+    "reason": "the app's own service starts (ATL-519)"
+  },
+  "dev.dine.appcode.graphics.AnimationTest#testNothingRunsWithoutAView": {
+    "expect": "fail",
+    "reason": "a view's draw drives an animation (ATL-292)"
+  },
+  "dev.dine.appcode.intents.ResolutionTest#testABroadcastWithoutAPackageReachesNoManifestReceiver": {
+    "expect": "fail",
+    "reason": "no implicit broadcast from target 26 on (ATL-522)"
+  },
+  "dev.dine.appcode.isolation.target25.StaticsTest#testAPreferencesFactoryOfTheAppComesTooLate": {
+    "expect": "fail",
+    "reason": "the class is initialized before the app starts (ART-100)"
+  },
+  "dev.dine.appcode.isolation.target25.StaticsTest#testTargetSdk": {
+    "expect": "fail",
+    "reason": "the app's own value (ART-72)"
+  },
+  "dev.dine.appcode.isolation.target25.StaticsTest#testTemporaryFiles": {
+    "expect": "fail",
+    "reason": "the app's own value (ART-72)"
+  },
+  "dev.dine.appcode.isolation.target29.StaticsTest#testAPreferencesFactoryOfTheAppComesTooLate": {
+    "expect": "fail",
+    "reason": "the class is initialized before the app starts (ART-100)"
+  },
+  "dev.dine.appcode.isolation.target29.StaticsTest#testTargetSdk": {
+    "expect": "fail",
+    "reason": "the app's own value (ART-72)"
+  },
+  "dev.dine.appcode.isolation.target29.StaticsTest#testTemporaryFiles": {
+    "expect": "fail",
+    "reason": "the app's own value (ART-72)"
   },
   "dev.dine.appcode.media.TextToSpeechTest#testProgressComesOffTheMainThread": {
     "expect": "fail",
     "reason": "progress comes on the main thread, not off it as AOSP's binder thread (ATL-512)"
+  },
+  "dev.dine.appcode.media.codecs.MediaCodecTest#testABrokenPacketReachesTheCallback": {
+    "expect": "fail",
+    "reason": "a broken packet stops the codec (ATL-514)"
   },
   "dev.dine.appcode.media.host.CodecTest#testABrokenAacPacketIsSilence": {
     "expect": "fail",
@@ -51,9 +103,17 @@
     "expect": "fail",
     "reason": "QuickTime files without an ftyp atom open (ATL-513)"
   },
+  "dev.dine.appcode.permissions.legacy.ReviewTest#testADeniedPermissionReadsGranted": {
+    "expect": "fail",
+    "reason": "a legacy app's permissions read granted (ATL-520)"
+  },
   "dev.dine.appcode.sharing.PickTest#testAFolderPickWaitsForThePerson": {
     "expect": "fail",
     "reason": "ACTION_OPEN_DOCUMENT_TREE is answered as canceled: no folder access yet (ATL-103)"
+  },
+  "dev.dine.appcode.text.TextViewTest#testAnUnsetGravityIsTopStart": {
+    "expect": "fail",
+    "reason": "TOP | START (ATL-79)"
   },
   "dev.dine.appcode.threads.LooperTest#testIdleHandlersRunAfterThePendingLayout": {
     "expect": "flaky",

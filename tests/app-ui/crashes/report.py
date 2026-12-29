@@ -87,7 +87,7 @@ SCENARIOS = [
     *(Scenario(f"window-{by}{where}", Start(source("crashes"), f"dev/dine/crashes/{activity}", wrap=wrap,
                                            env={"ATL_CRASH_WINDOW": "1", "LC_ALL": "en_US.UTF-8", "LANGUAGE": ""}),
                targets=("gtk",), steps=[
-        fails("A01", rf"java\.lang\.IllegalStateException: crash in {what}", thread),
+        fails("A01", rf"(?:java\.lang\.RuntimeException: Unable to .*: )?java\.lang\.IllegalStateException: crash in {what}", thread),
         crash_window("crashes has stopped", "The app closed because of an error.", "A01", "Details", "Copy", "Close"),
     ]) for by, wrap in (("", ()), ("desktop-", DESKTOP))
        for where, activity, what, thread in (("main", "CreateActivity", "onCreate", "main"),

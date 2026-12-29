@@ -9,8 +9,7 @@ import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/* Two text toasts, then a setView one, then a long one, in turn; Home hides the one up, and a toast
- * made while the task is in the back never shows. */
+// Two text toasts, then a setView one, then a long one, in turn; one more is made in the back
 public class ToastActivity extends Activity {
 	private static final String TAG = "popups";
 

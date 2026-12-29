@@ -4,7 +4,9 @@ activities:back-dialog
 activities:back-drop-down
 activities:back-menu
 activities:back-modal-dialog
+activities:goes-on
 activities:native-life
+activities:order
 background:notifications
 controls:gravity
 controls:settings
@@ -18,6 +20,7 @@ crashes:dismiss-both
 crashes:dismiss-dialog
 crashes:dismiss-menu
 crashes:draw
+crashes:draw-argument
 crashes:global-layout
 crashes:key
 crashes:measure
@@ -73,6 +76,7 @@ keyboard:ime-dialog
 media:focus-gtk
 media:main
 popups:self
+sharing:service-connects-later-gtk
 sharing:service-gtk
 text:input-state
 text:inserting

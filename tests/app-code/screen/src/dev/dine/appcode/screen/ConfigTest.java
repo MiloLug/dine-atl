@@ -161,7 +161,7 @@ public class ConfigTest extends android.test.InstrumentationTestCase {
 		assertEquals("a hidden dialog is added still", 1, hidden.calls);
 	}
 
-	// its activity's own rule: one that doesn't handle uiMode keeps its configuration, and its dialog does
+	// Android starts such an activity again and its dialog goes: the old views hear nothing
 	public void testDialogOfAnActivityThatDoesNotHandleUiMode() {
 		Intent intent = new Intent(getInstrumentation().getTargetContext(), PlainActivity.class);
 		PlainActivity plain = (PlainActivity)getInstrumentation().startActivitySync(intent);

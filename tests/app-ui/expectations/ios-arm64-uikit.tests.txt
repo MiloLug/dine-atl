@@ -1,4 +1,6 @@
+activities:goes-on
 activities:main-ios
+activities:order
 controls:main-ios
 controls:settings-ios
 crashes:beside-back
@@ -32,6 +34,7 @@ crashes:beside-throwing-handler
 crashes:beside-touch
 crashes:create
 crashes:destroy
+crashes:draw-argument
 crashes:handler
 crashes:layout
 crashes:native-device-ios
@@ -57,6 +60,7 @@ exits:again-exited
 exits:again-finished
 exits:again-killed
 exits:again-left-over
+exits:again-left-over-let-go
 exits:again-left-over-open
 exits:again-own-handler
 exits:again-while-ending

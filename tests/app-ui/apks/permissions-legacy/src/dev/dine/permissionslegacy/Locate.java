@@ -13,8 +13,7 @@ import android.os.SystemClock;
 import android.widget.Button;
 import android.widget.LinearLayout;
 
-/* Asks for gps fixes before its review's answer: the request is withheld, so it throws nothing, runs
- * no provider and gets no fix, until the grant; Fix then sends one 2 s after the withheld one. */
+/* Asks for gps fixes in its onCreate; Fix sends one 2 s after the first. */
 public class Locate extends Activity implements LocationListener {
 	private static final int MIN_TIME_MS = 1000;
 	private static final int HAS_ACCURACY = 8;

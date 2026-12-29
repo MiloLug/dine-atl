@@ -35,6 +35,12 @@ public class EchoService extends Service {
 	}
 
 	@Override
+	public boolean onUnbind(Intent intent) {
+		calls.add("unbind");
+		return super.onUnbind(intent);
+	}
+
+	@Override
 	public void onDestroy() {
 		calls.add("destroy");
 	}

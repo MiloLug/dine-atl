@@ -5,7 +5,7 @@
 	<application android:label="app-code background">
 		<service android:name=".TestJobService" android:permission="android.permission.BIND_JOB_SERVICE"/>
 		<service android:name=".CreateGateJobService" android:permission="android.permission.BIND_JOB_SERVICE"/>
-		<!-- found by action; Cloud Messaging's action, which the host gets instead -->
+		<!-- found by action; and by Cloud Messaging's -->
 		<service android:name="dev.dine.appcode.helpers.EchoService">
 			<intent-filter>
 				<action android:name="dev.dine.appcode.background.ECHO"/>

@@ -35,17 +35,23 @@ def held(step: str, before: tuple) -> Scenario:
 INSTANTIATE = r"java\.lang\.RuntimeException: Unable to instantiate activity ComponentInfo\{dev\.dine\.exits/dev\.dine\.exits\.MainActivity\}: "
 
 
+# an expected failure (:=bug-tracker::ATL-498=:)
+PROVIDER = r"java\.lang\.RuntimeException: Unable to get provider dev\.dine\.exits\.StepProvider: "
+# with or without Android's words before the app's exception (:=bug-tracker::ATL-496=:), which crash-words-application has
+UNCHECKED = r"(?:java\.lang\.RuntimeException: Unable to .*: )?"
+
+
 def ends_at(how: str, step: str, before: tuple) -> Scenario:
     """The app crashes or exits at step of its start; what comes after that step doesn't run."""
-    around = {"attach": ATTACH, "constructor": INSTANTIATE}.get(step, "")
+    around = {"attach": ATTACH, "constructor": INSTANTIATE, "provider": PROVIDER}.get(step, UNCHECKED)
     end = fails("A01", f"{around}{ISE}in {step}", "main") if how == "crash" else ends(3)
     return Scenario(f"{how}-{step}", (Start(source("exits"), "dev/dine/exits/MainActivity", env={"ENDS_AT": f"{how} {step}"}), WATCH),
                     targets=("headless-one",), forbid=("^ends ready$",), steps=[
         wait("^watch ready$"), on(1, end), on(2, tap("finish")), on(2, ends(0)), ends(end.status), steps_were((*before, step))])
 
 
-# the text with its bold and its underlined part, without the link of the app's class; the intent without what only that app can read
-CLIP = r"^watch clip held styles 1 underlines 1 of 2 extras Bundle\[\{\}\]$"
+# the text with its bold and its underlined part, without the link of the app's class
+CLIP = r"^watch clip held styles 1 underlines 1 of 2$"
 
 
 def garbage(how: str, end: Ends, command) -> Scenario:
@@ -53,6 +59,15 @@ def garbage(how: str, end: Ends, command) -> Scenario:
     return Scenario(f"garbage-{how}", (ENDS, WATCH), targets=("headless-one",), forbid=(WENT_ON,), steps=[
         wait("^ends ready$", "^watch ready$"), on(1, tap("hold")), wait("^ends holds much$"), on(2, tap("clip")), wait(CLIP), on(1, command), on(1, end),
         on(2, tap("clip")), wait(CLIP), on(2, tap("garbage")), wait("^watch garbage: "), logged("^watch garbage: all of it$"), on(2, tap("finish")), on(2, ends(0)), ends(end.status)])
+
+
+def reads_beside() -> Scenario:
+    """An Intent's extra beside one whose class the reader lacks: Android 10 throws for the whole Bundle (BaseBundle.initializeFromParcelLocked),
+    13 and newer give it. An expected failure (:=bug-tracker::ATL-491=:)."""
+    return Scenario("clip-extras", (ENDS, WATCH), targets=("headless-one",), steps=[
+        wait("^ends ready$", "^watch ready$"), on(1, tap("hold")), wait("^ends holds much$"), on(2, tap("clip")),
+        wait("^watch clip beside (?:BadParcelableException|next to it)$"),
+        on(1, tap("finish")), on(1, ends(0)), on(2, tap("finish")), on(2, ends(0)), ends(0)])
 
 
 def on_phone(name: str, end: Ends, commands: list, *gone: str, forbid: tuple[str, ...] = ()) -> Scenario:
@@ -108,8 +123,9 @@ SCENARIOS = [
     *(held(step, ()) for step in ("prepare", "bound", "join", "looper")),
     held("application", STEPS[:3]),
     held("activity", STEPS[:4]),
-    *(ends_at(how, step, STEPS[:i]) for how in ("crash", "exit") for i, step in enumerate(STEPS)
-      if (how, step) != ("crash", "provider")),   # ATL prints that one and goes on (:=bug-tracker::ATL-498=:)
+    *(ends_at(how, step, STEPS[:i]) for how in ("crash", "exit") for i, step in enumerate(STEPS)),
+    Scenario("crash-words-application", Start(source("exits"), "dev/dine/exits/MainActivity", env={"ENDS_AT": "crash application"}), steps=[
+        fails("A01", rf"java\.lang\.RuntimeException: Unable to create application dev\.dine\.exits\.StepApplication: {ISE}in application", "main")]),
     ends_beside("closed", None, 0),
     # its shutdown hooks don't run
     ends_beside("closed-stuck", "main stuck", 0, r'^atl: the thread "main" of dev\.dine\.exits is left over$',
@@ -117,6 +133,7 @@ SCENARIOS = [
     ends_beside("native-read", "native read", 3, r'^atl: the thread "ends-native" of dev\.dine\.exits is left over$',
                 steps=[wait("^atl: blocked$"), on(1, tap("exit"))], then=UNBLOCK),
     ends_beside("clean-up-hangs", "clean-up hangs", 3, r"^atl: the end of dev\.dine\.exits: atl-cleanup hangs$", then=[on(2, tap("unblock"))]),
+    reads_beside(),
     garbage("finished", ends(0), tap("finish")),
     garbage("exited", ends(3), tap("exit")),
     garbage("failed", fails("A01", f"{ISE}with much held", "main"), tap("crash")),

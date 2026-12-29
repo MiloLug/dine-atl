@@ -37,6 +37,11 @@ def a01(message: str, thread: str | None = "main", trace: str | None = None) -> 
     return fails("A01", rf"java\.lang\.IllegalStateException: {re.escape(message)}", thread, trace)
 
 
+def from_callback(what: str) -> Ends:
+    """The app's exception from an activity's callback, with or without the words that Android puts before it: WORDS' rows have those."""
+    return fails("A01", rf"(?:java\.lang\.RuntimeException: Unable to .*: )?java\.lang\.IllegalStateException: crash in {what}", "main")
+
+
 @dataclass(frozen=True)
 class Kind:
     name: str
@@ -67,15 +72,15 @@ def hung(what: str) -> str:
 ALONE = ("headless", "ios")
 LINUX = ("headless", "gtk")
 KINDS = [
-    Kind("create", "Create", a01("crash in onCreate"), alone=ALONE),
-    Kind("resume", "Resume", a01("crash in onResume"), alone=ALONE),
+    Kind("create", "Create", from_callback("onCreate"), alone=ALONE),
+    Kind("resume", "Resume", from_callback("onResume"), alone=ALONE),
     Kind("post", "Post", a01("crash in a posted Runnable"), alone=ALONE),
-    Kind("start", "Start", a01("crash in onCreate"), alone=ALONE),
+    Kind("start", "Start", from_callback("onCreate"), alone=ALONE),
     Kind("measure", "Measure", a01("crash in onMeasure"), alone=LINUX),
     Kind("draw", "Draw", a01("crash in onDraw"), alone=LINUX),
     Kind("layout", "Layout", a01("crash in onLayout"), alone=ALONE),
-    Kind("pause", "Pause", a01("crash in onPause"), alone=ALONE),
-    Kind("destroy", "Destroy", a01("crash in onDestroy"), alone=ALONE),
+    Kind("pause", "Pause", from_callback("onPause"), alone=ALONE),
+    Kind("destroy", "Destroy", from_callback("onDestroy"), alone=ALONE),
     Kind("thread", "Thread", a01("crash in a thread", r"Thread-\d+"), alone=ALONE),
     Kind("handler", "Handler", a01("crash under a handler", None), ("^crash handled crash under a handler$",), alone=ALONE),
     Kind("throwing-handler", "ThrowingHandler",
@@ -100,6 +105,10 @@ KINDS = [
 ]
 
 
+# ActivityThread's words around what a callback throws: performLaunchActivity, performResumeActivity,
+# performPauseActivityIfNeeded, performDestroyActivity
+WORDS = (("Create", r"start activity ComponentInfo\{", "onCreate"), ("Resume", r"resume activity \{", "onResume"),
+         ("Pause", r"pause activity \{", "onPause"), ("Destroy", r"destroy activity \{", "onDestroy"))
 ISE = r"java\.lang\.IllegalStateException: "
 INTENT = r"Intent \{ .* \}"
 NO_CLASS = r"java\.lang\.ClassNotFoundException: .*"
@@ -259,6 +268,13 @@ SCENARIOS = [
         READY, only("headless", tap(label)), only("gtk", activate(label)), *waits, only("headless", check(alerts_closed)),
         # it goes on: another callback ends it
         only("headless", tap("click")), only("gtk", activate("click")), a01("crash in a click")]) for name, label, waits in CAUGHT),
+    # expected failures (:=bug-tracker::ATL-496=:)
+    *(Scenario(f"words-{name.lower()}", Start(CRASH, activity(name)), steps=[
+        fails("A01", rf"java\.lang\.RuntimeException: Unable to {words}dev\.dine\.crashes/dev\.dine\.crashes\.{name}Activity\}}: {ISE}crash in {where}", "main")])
+      for name, words, where in WORDS),
+    # no exception of a view's onDraw is caught on its way out of the main loop; an expected failure (:=bug-tracker::ATL-516=:)
+    Scenario("draw-argument", Start(CRASH, activity("DrawArgument")), targets=("headless", "gtk", "ios"), lines=("crash draws on",), steps=[
+        fails("A01", r"java\.lang\.IllegalArgumentException: crash in onDraw", "main"), only("ios", logged("^window: open A01 "))]),
     *map(beside, KINDS),
     *map(callback_beside, CALLBACKS),
     # its dialog is open, and the watch app is in front

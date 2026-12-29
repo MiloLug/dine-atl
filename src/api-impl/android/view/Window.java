@@ -619,10 +619,11 @@ public class Window {
 			@Override
 			public void run() {
 				system_ui_posted = false;
-				if (system_ui == dispatched_system_ui)
+				int visibility = system_ui & View.SYSTEM_UI_CLEARABLE_FLAGS;
+				if (visibility == dispatched_system_ui)
 					return;
-				dispatched_system_ui = system_ui;
-				root.dispatchSystemUiVisibilityChanged(system_ui);
+				dispatched_system_ui = visibility;
+				root.dispatchSystemUiVisibilityChanged(visibility);
 			}
 		});
 	}

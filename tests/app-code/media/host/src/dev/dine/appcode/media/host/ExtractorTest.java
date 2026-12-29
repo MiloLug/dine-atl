@@ -33,8 +33,8 @@ public class ExtractorTest extends android.test.InstrumentationTestCase {
 		return extractor;
 	}
 
-	/* csd: csd-0 and csd-1 in hex. whole, half: the frames from the start and from 0.5 s on. seeks: where the modes
-	 * (previous, next, closest) land for 0.5 s. */
+	/* csd: csd-0 and csd-1 in hex. whole, half: the frames from the start and from 0.5 s on; half 0: about half of them. seeks: where the modes
+	 * (previous, next, closest) land for 0.5 s; none: a file without a table of its packets, whose seeks land near. */
 	private void check(String file, String mime, int rate, String csd, long shortest, long longest, int whole, int half, Long... seeks) throws IOException {
 		MediaExtractor extractor = open(file);
 		int sound = 0;
@@ -59,14 +59,21 @@ public class ExtractorTest extends android.test.InstrumentationTestCase {
 				extractor.seekTo(500000, mode);
 				times[mode] = extractor.getSampleTime();
 			}
-			assertEquals(Arrays.asList(seeks), Arrays.asList(times));
+			if (seeks.length > 0)
+				assertEquals(Arrays.asList(seeks), Arrays.asList(times));
+			else
+				assertTrue(Arrays.toString(times), times[0] <= 500000 && times[1] >= 500000 && Math.abs(times[2] - 500000) <= 1152 * 1000000L / rate);
 			extractor.seekTo(5000000, MediaExtractor.SEEK_TO_NEXT_SYNC);
 			assertEquals("past the end", -1, extractor.getSampleTime());
-			assertEquals("seeks that land elsewhere", 0, seeksOff(extractor));
+			if (seeks.length > 0)
+				assertEquals("seeks that land elsewhere", 0, seeksOff(extractor));
 			codec.flush();
 			extractor.seekTo(500000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
 			// MP3's first frames need data of the packets before
-			Decoding.play(codec, extractor, opus).checkFrom(4 * 1152, "half", half, rate, 440, 440);
+			Heard rest = Decoding.play(codec, extractor, opus);
+			if (half == 0)
+				assertTrue(rest.frames() + " of " + whole + " frames", rest.frames() > whole / 3 && rest.frames() < whole * 2 / 3);
+			rest.checkFrom(4 * 1152, "half", half != 0 ? half : rest.frames(), rate, 440, 440);
 		} finally {
 			codec.release();
 			extractor.release();
@@ -116,7 +123,7 @@ public class ExtractorTest extends android.test.InstrumentationTestCase {
 
 	public void testMp3() throws Exception {
 		// the hosts guess its length each in its own way
-		check("tone_mp3", "audio/mpeg", 44100, "- -", 1000000, 1999999, 40 * 1152, 21 * 1152, 496326L, 522448L, 496326L);
+		check("tone_mp3", "audio/mpeg", 44100, "- -", 1000000, 1999999, 40 * 1152, 0);
 	}
 
 	public void testTheSoundOfAVideo() throws Exception {

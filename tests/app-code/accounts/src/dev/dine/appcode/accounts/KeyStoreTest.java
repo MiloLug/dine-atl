@@ -214,7 +214,7 @@ public class KeyStoreTest extends android.test.InstrumentationTestCase {
 		assertFails(AEADBadTagException.class, null, () -> open.doFinal(sealed));
 	}
 
-	// AOSP's table: the keystore offers PKCS7Padding only; BC's PKCS5Padding takes the key and finds no bytes
+	// AOSP: the keystore offers PKCS7Padding only, Conscrypt declines a key without a format, BC takes any SecretKey and its bytes are null
 	public void testPkcs5PaddingTakesNoKeystoreKey() throws Exception {
 		SecretKey key = aes(128);
 		assertFails(NullPointerException.class, null,

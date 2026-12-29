@@ -116,7 +116,7 @@ public class PickTest extends android.test.InstrumentationTestCase {
 		return query;
 	}
 
-	// an app's queries for one screen follow each other: the person says no once
+	// on Android a query answers from the media library and asks nobody: goes with :=general-todo::ATL-103=:
 	public void testACancelAnswersTheMediaQueriesAroundIt() throws Exception {
 		Future<Boolean> first = queriesNothing(context);
 		StringBuilder log = new StringBuilder();

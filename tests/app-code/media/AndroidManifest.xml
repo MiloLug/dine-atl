@@ -4,6 +4,6 @@
 	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
 	<uses-permission android:name="android.permission.RECORD_AUDIO"/>
 	<application android:label="app-code media">
-		<provider android:name=".SoundProvider" android:authorities="dev.dine.appcode.media.sounds" android:exported="false"/>
+		<provider android:name="dev.dine.appcode.helpers.SoundProvider" android:authorities="dev.dine.appcode.media.sounds" android:exported="false"/>
 	</application>
 </manifest>

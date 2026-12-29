@@ -10,7 +10,7 @@ agent."""
 import re
 
 import scenario
-from scenario import (Scenario, Start, absent, activate, at, back, check, declined, expect, field, insert, minimize,
+from scenario import (Scenario, Start, absent, activate, at, back, check, declined, expect, field, insert, logged, minimize,
                       on, poll, replied, restore, settle, shows, source, state, text, touch, tree, wait)
 
 RETURN = (0xFF0D, 36)   # GDK keyval and hardware keycode
@@ -103,6 +103,16 @@ def hid_once(ctx) -> str | None:
 
 
 SCENARIOS = [
+    # BaseInputConnection.replaceText edits the text itself; an expected failure (:=bug-tracker::ATL-517=:)
+    Scenario("compose", Start(source("text"), "dev/dine/text/TextActivity", env={"ATL_DUMP_VIEWTREE": "1"}), lines=LINES, steps=[
+        tree(name="first"),
+        *tap("name"),
+        expect("text focus name true", keyboard("on", "name")),
+        text("compose", "ni"),
+        wait('^edit: "ni" 2,2$', '^text before 0 0 2 ""$', '^text on 0 0 2 "ni"$', '^text after "ni"$'),
+        text("compose", "nic"),
+        wait('^text before 0 2 3 "ni"$', '^text on 0 2 3 "nic"$', '^text after "nic"$'),
+    ]),
     Scenario("main", Start(source("text"), "dev/dine/text/TextActivity", env={"ATL_DUMP_VIEWTREE": "1"}),
              lines=LINES, steps=[
         tree(name="first", check=controls),
@@ -125,13 +135,12 @@ SCENARIOS = [
         expect('edit: "Yo" 2,2', 'text before 0 1 2 "h"', 'text on 0 1 2 "Yo"', 'text after "Yo"'),
         # Java's setText during a composition: the field keeps its marked text, the commit lands at
         # Java's cursor
-        text("compose", "ni"),
-        expect('edit: "Yoni" 4,4'),
+        text("compose", "ni"),   # what the watchers hear of it: `compose`
+        wait('^edit: "Yoni" 4,4$'),
         *tap("fill"),
-        expect("text fill", 'text before 0 2 6 "Yo"', 'text on 0 2 6 "filled"', 'text after "filled"', "edit: drop 6"),
+        wait('^text after "filled"$', "^edit: drop 6$"),
         text("commit", "你"),
-        expect('edit: "Yo你" 3,3', 'text before 6 0 1 "filled"', r'text on 6 0 1 "filled\u4f60"',
-               r'text after "filled\u4f60"', 'edit: "filled你" 7,7'),
+        wait(r'^text after "filled\\u4f60"$', '^edit: "filled你" 7,7$'),
         # a report still on its way: Java's snapshot is dropped, the report lands at Java's cursor
         text("hold"),
         text("commit", "1x"),

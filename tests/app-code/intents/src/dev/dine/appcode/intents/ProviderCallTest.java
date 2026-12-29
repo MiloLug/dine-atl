@@ -134,7 +134,7 @@ public class ProviderCallTest extends AndroidTestCase {
 		assertNull(resolver().acquireContentProviderClient(NOWHERE));
 	}
 
-	// another app's provider is not reachable here: lookups go to the calling app's own providers
+	// one that isn't exported; beside its app an expected failure (:=bug-tracker::ATL-521=:)
 	public void testAnotherAppsProviderIsNotReachable() throws Exception {
 		Uri other = Uri.parse("content://dev.dine.appcode.installer.one/x");
 		ATLLoadedApp installer = ATLLoadedAppManager.peekAppFromPackageName("dev.dine.appcode.installer");
@@ -151,8 +151,23 @@ public class ProviderCallTest extends AndroidTestCase {
 				Thread.sleep(50);
 			}
 		}
-		assertNull(resolver().query(other, null, null, null, null));
-		assertIllegalArgument("call", () -> resolver().call(other, "m", null, null));
+		if (installer == null) { // not installed
+			assertNull(resolver().query(other, null, null, null, null));
+			assertIllegalArgument("call", () -> resolver().call(other, "m", null, null));
+			return;
+		}
+		assertDenied("query", () -> resolver().query(other, null, null, null, null));
+		assertDenied("call", () -> resolver().call(other, "m", null, null));
+	}
+
+	private static void assertDenied(String what, Runnable call) {
+		try {
+			call.run();
+		} catch (SecurityException e) {
+			assertTrue(e.getMessage(), e.getMessage().startsWith("Permission Denial: opening provider "));
+			return;
+		}
+		fail(what + ": no SecurityException");
 	}
 
 	public void testTypesComeFromTheProvider() {

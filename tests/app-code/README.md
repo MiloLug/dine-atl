@@ -5,7 +5,7 @@
 `tools/dine test app-code` (after `tools/dine linux build`; engine `tests/harness/appcode.py`).
 `--gtk` runs them on the gtk build instead, one suite at a time; it needs a display, and
 `tools/dine test app-code --gtk` gives it a hidden one. `--one-vm` runs the suites as apps side
-by side in one VM of the one-process headless build (headless-one), graded against the headless expectations plus a `suite:one-vm` row
+by side in one VM of the one-process headless build (headless-one), with expectations of its own and a `suite:one-vm` row
 for the shared run. `--ios` runs them as apps of one Dine on the phone (engine `tests/harness/instrument.py`; Dine's
 dev build bundles the APKs, after `tools/dine ios run`).
 
@@ -26,7 +26,7 @@ dev build bundles the APKs, after `tools/dine ios run`).
 - The harness grades the `INSTRUMENTATION_*` output, each line prefixed with the app's package
   (`[<package>] `), and a run that aborts, finds no tests or leaves a test unfinished fails
   `suite:<name>`. A finished run ends its app; the VM exits 0 after the last app.
-- `expectations/linux-x86_64-headless.json` and `linux-x86_64-gtk.json` list each build's tests
+- `expectations/<build>.json`, one for each of headless, headless-one (`--one-vm`), gtk and the phone, lists the tests
   expected to fail, and the `.tests.txt` beside each the tests a whole run executes. The rules,
   and what `--update-expectations` records, are in the superproject's `tests/harness/README.md`
   "Baselines".
@@ -54,7 +54,7 @@ dev build bundles the APKs, after `tools/dine ios run`).
 | `intents` | which component an intent or a provider call reaches |
 | `isolation` | what each app of one VM keeps to itself; the two apps run side by side in `--one-vm` and on the phone |
 | `keyboard` | soft input modes, the input method, the keyboard's configuration |
-| `media` | sound, video, recording, speech; `raw` has the files and packets the suites link to |
+| `media` | sound, video, recording, speech; `codecs` needs a build with decoders; `raw` has the files and packets the suites link to |
 | `parcels` | Parcel, Binder and what travels in them |
 | `permissions` | asking and the answers; `legacy` targets 22, `normal` asks only for normal ones |
 | `popups` | popup windows, menus, toasts |

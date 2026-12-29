@@ -211,12 +211,10 @@ public abstract class SharedStatics extends android.test.InstrumentationTestCase
 		return values;
 	}
 
-	/** Per process ART and libcore have none (:=bug-tracker::ART-72=:). */
+	/** Per process an expected failure (:=bug-tracker::ART-72=:). */
 	public void testTargetSdk() throws Exception {
-		if (!ONE_PROCESS)
-			return;
 		assertEquals(target, VMRuntime.getRuntime().getTargetSdkVersion());
-		assertTrue((int)ofNoApp(() -> VMRuntime.getRuntime().getTargetSdkVersion()) != target);
+		assertTrue(!ONE_PROCESS || (int)ofNoApp(() -> VMRuntime.getRuntime().getTargetSdkVersion()) != target);
 	}
 
 	public static class Factory implements PreferencesFactory {
@@ -232,21 +230,18 @@ public abstract class SharedStatics extends android.test.InstrumentationTestCase
 		}
 	}
 
-	/** The main thread's context class loader is the system's (:=bug-tracker::ATL-485=:): shared code gets the app's from its run. */
-	public void testAClassNamedByAProperty() throws Exception {
-		if (!ONE_PROCESS)
-			return;
+	/** Android has made its factory before any app starts (ZygoteInit preloads the class); an expected failure (:=bug-tracker::ART-100=:). */
+	public void testAPreferencesFactoryOfTheAppComesTooLate() throws Exception {
 		System.setProperty("java.util.prefs.PreferencesFactory", Factory.class.getName());
 		Preferences.userRoot();
-		assertEquals(1, Factory.asked);
+		assertEquals(0, Factory.asked);
 	}
 
+	/** Per process an expected failure (:=bug-tracker::ART-72=:). */
 	public void testTemporaryFiles() throws Exception {
 		File made = File.createTempFile("statics", null), byPath = Files.createTempFile("statics", null).toFile();
 		assertTrue(made.delete());
 		assertTrue(byPath.delete());
-		if (!ONE_PROCESS)
-			return; // :=bug-tracker::ART-72=:
 		File cache = getInstrumentation().getTargetContext().getCacheDir();
 		assertEquals(cache, made.getParentFile());
 		assertEquals(cache, byPath.getParentFile());

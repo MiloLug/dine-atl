@@ -38,6 +38,11 @@ def want(*lines: str):
     return expect(*(f"keyboard: {line}" for line in lines))
 
 
+def placed(line: str):
+    """The window in its new place, past the line with the insets of its old one (`dialogpan-at-once`)."""
+    return wait(f"^keyboard: {re.escape(line)}$")
+
+
 def on(hint: str):
     """The next keyboard line is the cli host's "on" for the field with that hint."""
     return expect(re.compile(rf'keyboard: on android\.widget\.EditText "{re.escape(hint)}" .*'))
@@ -114,14 +119,11 @@ SCENARIOS = [
         want("dialogmodes ime 0 size 400x400 top 70 field 383 above true"),
         on("dialogmodes field"),
         insets(*KEYBOARD),
-        want("dialogmodes ime 130 size 400x400 top -130 field 253 above true",
-             "dialogmodes ime 60 size 400x400 top -60 field 323 above true"),
-        tap("resize"),   # the insets follow the new place, as above
-        want("dialogmodes ime 60 size 400x340 top 0 field 323 above true",
-             "dialogmodes ime 0 size 400x340 top 0 field 323 above true"),
+        placed("dialogmodes ime 60 size 400x400 top -60 field 323 above true"),
+        tap("resize"),
+        placed("dialogmodes ime 0 size 400x340 top 0 field 323 above true"),
         tap("nothing"),
-        want("dialogmodes ime 0 size 400x400 top 0 field 383 above false",
-             "dialogmodes ime 60 size 400x400 top 0 field 383 above false"),
+        placed("dialogmodes ime 60 size 400x400 top 0 field 383 above false"),
         tap("pan"),
         want("dialogmodes ime 60 size 400x400 top -60 field 323 above true"),
         tap("state"),
@@ -137,19 +139,24 @@ SCENARIOS = [
     ]),
     # a floating dialog (400x300, field at the bottom) is placed in the content frame, inside the
     # navigation bar (510 px high: 105 down, not 120) and above the keyboard (340 to 540: 20 down),
-    # adjustPan or not; the keyboard covers none of it, so it pans nowhere. :=bug-tracker::ATL-165=:: the first line
-    # after the keyboard's insets is in its new place, with the pan and insets of the old frame
+    # adjustPan or not; the keyboard covers none of it, so it pans nowhere
     row("dialogpan", "DialogPanActivity", [
         want("dialogpan ime 0 size 400x300 top 120 field 283 above true"),
         on("dialogpan field"),
         insets(*BAR),
         want("dialogpan ime 0 size 400x300 top 105 field 283 above true"),
         insets(*KEYBOARD),
-        want("dialogpan ime 65 size 400x300 top -45 field 218 above true",
-             "dialogpan ime 0 size 400x300 top 20 field 283 above true"),
+        placed("dialogpan ime 0 size 400x300 top 20 field 283 above true"),
         dump(golden="keyboard-dialog-pan.viewtree"),
         insets(*BAR),
         want("dialogpan ime 0 size 400x300 top 105 field 283 above true"),
+    ]),
+    # insets and frame come as a pair (WindowManagerService.relayoutWindow); an expected failure (:=bug-tracker::ATL-165=:)
+    row("dialogpan-at-once", "DialogPanActivity", [
+        want("dialogpan ime 0 size 400x300 top 120 field 283 above true"),
+        on("dialogpan field"),
+        insets(*KEYBOARD),
+        want("dialogpan ime 0 size 400x300 top 20 field 283 above true"),
     ]),
     # at the bottom of the content frame (210 to 510): the room above the keyboard ends at 340
     row("dialogbottom", "DialogBottomActivity", [
@@ -158,8 +165,7 @@ SCENARIOS = [
         insets(*BAR),
         want("dialogbottom ime 0 size 400x300 top 210 field 283 above true"),
         insets(*KEYBOARD),
-        want("dialogbottom ime 170 size 400x300 top -130 field 113 above true",
-             "dialogbottom ime 0 size 400x300 top 40 field 283 above true"),
+        placed("dialogbottom ime 0 size 400x300 top 40 field 283 above true"),
         dump(golden="keyboard-dialog-bottom.viewtree"),
         insets(*BAR),
         want("dialogbottom ime 0 size 400x300 top 210 field 283 above true"),
@@ -171,8 +177,7 @@ SCENARIOS = [
         insets(*BAR),
         want("dialogtall ime 0 size 400x510 top 0 field 493 above true"),
         insets(*KEYBOARD),
-        want("dialogtall ime 170 size 400x340 top -170 field 153 above true",
-             "dialogtall ime 0 size 400x340 top 0 field 323 above true"),
+        placed("dialogtall ime 0 size 400x340 top 0 field 323 above true"),
         dump(golden="keyboard-dialog-tall.viewtree"),
         insets(*BAR),
         want("dialogtall ime 0 size 400x510 top 0 field 493 above true"),
@@ -187,8 +192,7 @@ SCENARIOS = [
         insets(*BAR),
         want("dialogover ime 0 size 400x400 top 55 field 383 above true"),
         insets(*KEYBOARD),
-        want("dialogover ime 115 size 400x400 top -115 field 268 above true",
-             "dialogover ime 60 size 400x400 top -60 field 323 above true"),
+        placed("dialogover ime 60 size 400x400 top -60 field 323 above true"),
         dump(golden="keyboard-dialog-over.viewtree"),
         insets(*BAR),
         want("dialogover ime 0 size 400x400 top 55 field 383 above true"),
@@ -200,8 +204,7 @@ SCENARIOS = [
         insets(*BAR),
         want("dialogresize ime 0 size 400x300 top 105 field 283 above true"),
         insets(*KEYBOARD),
-        want("dialogresize ime 65 size 400x300 top 20 field 283 above true",
-             "dialogresize ime 0 size 400x300 top 20 field 283 above true"),
+        placed("dialogresize ime 0 size 400x300 top 20 field 283 above true"),
         dump(golden="keyboard-dialog-resize.viewtree"),
         insets(*BAR),
         want("dialogresize ime 0 size 400x300 top 105 field 283 above true"),

@@ -260,7 +260,7 @@ public class FragmentTest extends android.test.InstrumentationTestCase {
 		main(() -> activity.startActivity(new Intent(activity, AnswerActivity.class)));
 		await("stop", () -> activity.log.contains("stop"));
 		activity.onIntent = () -> activity.getFragmentManager().beginTransaction().add(R.id.container, PageFragment.of("new"), "page").commit();
-		main(() -> AnswerActivity.latest.startActivity(new Intent(activity, HostActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)));
+		main(() -> AnswerActivity.latest.startActivity(new Intent(activity, HostActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)));
 		await("second resume", () -> activity.log.lastIndexOf("resume") > 4);
 		main(() -> {});
 		assertEquals("new;", shown(activity));

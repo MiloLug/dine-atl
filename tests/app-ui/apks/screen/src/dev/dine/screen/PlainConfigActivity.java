@@ -8,7 +8,7 @@ import android.os.Bundle;
 import android.util.Log;
 import android.widget.TextView;
 
-// no uiMode in its manifest: a night change leaves it and its dialog as they are, only the Application hears it
+// no uiMode in its manifest
 public class PlainConfigActivity extends Activity {
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
