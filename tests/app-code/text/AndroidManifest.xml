@@ -3,6 +3,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.appcode.text">
 	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
 	<application android:label="app-code text">
-		<activity android:name=".TextActivity"/>
+		<activity android:name="dev.dine.appcode.helpers.WindowActivity"/>
 	</application>
 </manifest>

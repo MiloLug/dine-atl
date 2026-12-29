@@ -4,6 +4,7 @@ package dev.dine.appcode.input;
 import android.content.Intent;
 import android.view.View;
 import android.view.ViewTreeObserver;
+import dev.dine.appcode.helpers.InputActivity;
 
 @SuppressWarnings("deprecation")
 public class ObserverTest extends android.test.InstrumentationTestCase {

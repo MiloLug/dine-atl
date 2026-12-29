@@ -1,24 +1,4 @@
 {
-  "dev.dine.appcode.basics.MemoryFileTest#testAClosedFileThrows": {
-    "expect": "fail",
-    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
-  },
-  "dev.dine.appcode.basics.MemoryFileTest#testRangesOutsideAreRefused": {
-    "expect": "fail",
-    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
-  },
-  "dev.dine.appcode.basics.MemoryFileTest#testReadsWhatWasWritten": {
-    "expect": "fail",
-    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
-  },
-  "dev.dine.appcode.basics.MemoryFileTest#testSizeOfItsDescriptor": {
-    "expect": "fail",
-    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
-  },
-  "dev.dine.appcode.basics.MemoryFileTest#testStreams": {
-    "expect": "fail",
-    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
-  },
   "dev.dine.appcode.device.NdkSensorTest#testABurst": {
     "expect": "fail",
     "reason": "libandroid is built only with ui=gtk"
@@ -30,6 +10,18 @@
   "dev.dine.appcode.device.NdkSensorTest#testEvents": {
     "expect": "fail",
     "reason": "libandroid is built only with ui=gtk"
+  },
+  "dev.dine.appcode.dialogs.PickerDialogTest#testAcceptedDate": {
+    "expect": "fail",
+    "reason": "the pickers' natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.dialogs.PickerDialogTest#testAcceptedTime": {
+    "expect": "fail",
+    "reason": "the pickers' natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.dialogs.PickerDialogTest#testCancelSetsNothing": {
+    "expect": "fail",
+    "reason": "the pickers' natives are built only with ui=gtk (ATL-105)"
   },
   "dev.dine.appcode.graphics.BitmapTest#testInSampleSizeOfAJpeg": {
     "expect": "fail",
@@ -155,48 +147,56 @@
     "expect": "fail",
     "reason": "headless measures each unit by itself"
   },
-  "dev.dine.appcode.input.InputMethodServiceTest#testLife": {
+  "dev.dine.appcode.keyboard.InputMethodServiceTest#testLife": {
     "expect": "fail",
     "reason": "InputMethodService's natives are built only with ui=gtk"
   },
-  "dev.dine.appcode.platform.AssetManagerTest#testAManagerGivenToNativeCodeStays": {
+  "dev.dine.appcode.resources.AssetManagerTest#testAManagerGivenToNativeCodeStays": {
     "expect": "fail",
     "reason": "libandroid is built only with ui=gtk"
   },
-  "dev.dine.appcode.platform.NdkConfigurationTest#testAfterANightChange": {
+  "dev.dine.appcode.resources.NdkConfigurationTest#testAfterANightChange": {
     "expect": "fail",
     "reason": "libandroid is built only with ui=gtk"
   },
-  "dev.dine.appcode.platform.NdkConfigurationTest#testAfterARotation": {
+  "dev.dine.appcode.resources.NdkConfigurationTest#testAfterARotation": {
     "expect": "fail",
     "reason": "libandroid is built only with ui=gtk"
   },
-  "dev.dine.appcode.platform.NdkConfigurationTest#testAsStarted": {
+  "dev.dine.appcode.resources.NdkConfigurationTest#testAsStarted": {
     "expect": "fail",
     "reason": "libandroid is built only with ui=gtk"
   },
-  "dev.dine.appcode.platform.NdkConfigurationTest#testLocale": {
+  "dev.dine.appcode.resources.NdkConfigurationTest#testLocale": {
     "expect": "fail",
     "reason": "libandroid is built only with ui=gtk"
   },
-  "dev.dine.appcode.platform.ProviderContractsTest#testThumbnailIsUpright": {
+  "dev.dine.appcode.storage.MemoryFileTest#testAClosedFileThrows": {
+    "expect": "fail",
+    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.storage.MemoryFileTest#testRangesOutsideAreRefused": {
+    "expect": "fail",
+    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.storage.MemoryFileTest#testReadsWhatWasWritten": {
+    "expect": "fail",
+    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.storage.MemoryFileTest#testSizeOfItsDescriptor": {
+    "expect": "fail",
+    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.storage.MemoryFileTest#testStreams": {
+    "expect": "fail",
+    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.storage.ProviderContractsTest#testThumbnailIsUpright": {
     "expect": "fail",
     "reason": "headless has no JPEG decoder"
   },
   "dev.dine.appcode.text.TextViewTest#testSpanTakesPx": {
     "expect": "fail",
     "reason": "headless measures a TextView without its spans' sizes (ATL-114)"
-  },
-  "dev.dine.appcode.windows.PickerDialogTest#testAcceptedDate": {
-    "expect": "fail",
-    "reason": "the pickers' natives are built only with ui=gtk (ATL-105)"
-  },
-  "dev.dine.appcode.windows.PickerDialogTest#testAcceptedTime": {
-    "expect": "fail",
-    "reason": "the pickers' natives are built only with ui=gtk (ATL-105)"
-  },
-  "dev.dine.appcode.windows.PickerDialogTest#testCancelSetsNothing": {
-    "expect": "fail",
-    "reason": "the pickers' natives are built only with ui=gtk (ATL-105)"
   }
 }

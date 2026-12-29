@@ -142,7 +142,7 @@ no C code uses and on such a result that isn't looked at.
 
 | The change | Suite | Place |
 |---|---|---|
-| what an `android.*` API returns or does | `tools/dine test app-code` | `tests/app-code/<suite>/`, JUnit 3 |
+| what an `android.*` API returns or does | `tools/dine test app-code` | `tests/app-code/<area>/`, JUnit 3: its README lists the areas |
 | what an app shows, input, back, windows, several apps | `tools/dine test app-ui` | `tests/app-ui/`: a scenario in Python, an APK in `apks/` |
 | C code without a VM: a loop, a backend, a service | `tools/dine test native` | `tests/<part>/<name>_test.c`, and an entry in `meson.build` |
 | install, query and removal of packages | `tools/dine test package` | `tests/package/` |

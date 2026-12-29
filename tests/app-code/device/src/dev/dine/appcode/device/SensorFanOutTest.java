@@ -7,14 +7,15 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import dev.dine.appcode.helpers.OneVm;
 import java.util.HashSet;
 import java.util.Set;
 
 // One sensor's events reach every app that registered for it: in a VM of several apps (test
-// app-code --one-vm; device and device-noperm carry this class) each app registers, waits for the
+// app-code --one-vm; device and device/no-permission carry this class) each app registers, waits for the
 // others, sends one event and waits for every app's.
 public class SensorFanOutTest extends android.test.InstrumentationTestCase {
-	private static final String[] CARRIERS = {"dev.dine.appcode.device", "dev.dine.appcode.devicenoperm"};
+	private static final String[] CARRIERS = {"dev.dine.appcode.device", "dev.dine.appcode.device.nopermission"};
 	private static final long WAIT_MS = 300000; // the other app may still run its earlier tests
 
 	// the carriers this VM runs: each app's thread group is a child of the root group, named by its package
@@ -54,6 +55,8 @@ public class SensorFanOutTest extends android.test.InstrumentationTestCase {
 		String me = getInstrumentation().getTargetContext().getPackageName();
 		Set<String> apps = carriersHere();
 		assertTrue("this app's thread group " + me + " in " + apps, apps.contains(me));
+		for (String carrier : CARRIERS)
+			assertTrue(carrier + " has ended", apps.contains(carrier) || !OneVm.started(carrier));
 		final Set<Long> heard = new HashSet<>();
 		SensorEventListener listener = new SensorEventListener() {
 			@Override

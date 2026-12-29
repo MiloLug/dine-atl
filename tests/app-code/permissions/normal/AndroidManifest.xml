@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.appcode.permissions.normal">
+	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
+	<!-- the granted one: a normal permission is granted when requested -->
+	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+	<application android:label="app-code permissions normal">
+		<activity android:name=".PermissionActivity"/>
+	</application>
+</manifest>

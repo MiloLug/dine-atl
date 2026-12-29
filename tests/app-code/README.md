@@ -9,8 +9,15 @@ by side in one VM of the one-process headless build (headless-one), graded again
 for the shared run. `--ios` runs them as apps of one Dine on the phone (engine `tests/harness/instrument.py`; Dine's
 dev build bundles the APKs, after `tools/dine ios run`).
 
-- Each `<suite>/` is a test APK (`AndroidManifest.xml`, `src/**/*.java`) built by
-  `tests/harness/apk.py` against `test_runner.jar` and ART's JUnit 3 jars.
+- The first folder is the area. A folder with an `AndroidManifest.xml` is a suite, one test APK, built by
+  `tests/harness/apk.py` against `test_runner.jar` and ART's JUnit 3 jars. Its path is its id
+  (`isolation/target-25`): the name in `suite:<id>`, in the run directory and for `-f`. Its Java package
+  is `dev.dine.appcode.` and the id with dots, without hyphens.
+- A class that needs another manifest (permissions, target SDK) gets a suite of its own inside its area.
+- `helpers/src` has the activities, services and providers that several suites use. A file `sources`
+  beside a manifest names such folders, one per line, relative to the manifest; the suite declares the
+  components it uses. `isolation/shared/src` has the tests that both isolation apps run, each under a
+  class of its own name.
 - The host runs it with `--instrument android.test.InstrumentationTestRunner`, which finds the
   APK's `TestCase`s in its dex. Tests that need a window start an activity of their own APK with
   `startActivitySync` and touch views in `runOnMainSync`.
@@ -23,5 +30,36 @@ dev build bundles the APKs, after `tools/dine ios run`).
   "Baselines".
 - Runs set `DINE_TEST_PROCESS_MODE` to the build's process mode, which `ProcessModeTest` compares with
   what Java and C have.
+- `--one-vm` sets `DINE_TEST_APPS` to the packages it starts. A test that needs another app
+  (`helpers/OneVm`) then fails when that one is gone, instead of passing without it.
 - Runs set `MALLOC_PERTURB_`: freed memory is filled, which makes a use-after-free more likely to
   fail a test.
+
+## Areas
+
+| Area | What it is about |
+|---|---|
+| `accounts` | accounts, keys, certificates |
+| `activities` | start, result, Back, lifecycle, receivers, fragments |
+| `background` | services, jobs, alarms, notifications, push |
+| `controls` | buttons, switches, bars, lists of rows, settings pages |
+| `crashes` | what a failure's report says of an exception |
+| `device` | sensors, location, vibration, network, power; `no-permission` declares none |
+| `dialogs` | alerts, an app's own dialogs, date and time pickers |
+| `graphics` | drawing, images, animation; `legacy` targets 22 |
+| `input` | touch dispatch, gestures, scrolling, keys, focus |
+| `installer` | install sessions, what an app learns about packages, the desktop entry's queries |
+| `intents` | which component an intent or a provider call reaches |
+| `isolation` | what each app of one VM keeps to itself; the two apps run side by side in `--one-vm` and on the phone |
+| `keyboard` | soft input modes, the input method, the keyboard's configuration |
+| `media` | sound, video, recording, speech |
+| `parcels` | Parcel, Binder and what travels in them |
+| `permissions` | asking and the answers; `legacy` targets 22, `normal` asks only for normal ones |
+| `popups` | popup windows, menus, toasts |
+| `resources` | resources, assets, languages, a context's library directories |
+| `screen` | windows, bars, insets, configuration changes, wallpaper |
+| `sharing` | opening links, sharing, picking files, clipboard |
+| `storage` | SQLite, cursors, preferences, providers, files, settings values |
+| `text` | text views and fields, spans, formats |
+| `threads` | loops, messages, clocks, processes, log, native reads |
+| `views` | layout, attaching, inflating |

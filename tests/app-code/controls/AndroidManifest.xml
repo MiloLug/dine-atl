@@ -3,7 +3,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.appcode.controls">
 	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
 	<application android:label="app-code controls">
-		<activity android:name=".ControlsActivity"/>
+		<activity android:name="dev.dine.appcode.helpers.WindowActivity"/>
+		<activity android:name=".BareActivity" android:theme="@android:style/Theme.Material.NoActionBar"/>
 		<activity android:name=".RowsActivity"/>
 		<activity android:name=".SettingsActivity" android:theme="@style/Marked"/>
 		<activity android:name=".SettingsFragmentActivity"/>

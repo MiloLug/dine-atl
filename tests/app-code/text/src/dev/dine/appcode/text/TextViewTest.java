@@ -3,24 +3,25 @@ package dev.dine.appcode.text;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.os.SystemClock;
 import android.text.Editable;
 import android.text.Layout;
-import android.text.TextWatcher;
 import android.text.Spannable;
 import android.text.SpannableString;
-import android.text.Spanned;
 import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.text.style.ClickableSpan;
 import android.text.style.StyleSpan;
 import android.text.style.UnderlineSpan;
-import android.os.SystemClock;
 import android.util.TypedValue;
-import android.text.TextUtils;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import dev.dine.appcode.helpers.WindowActivity;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -143,8 +144,8 @@ public class TextViewTest extends android.test.InstrumentationTestCase {
 
 	// a wrap_content view grows with its appended text
 	public void testAppendResizes() {
-		android.content.Intent intent = new android.content.Intent(context(), TextActivity.class);
-		final TextActivity activity = (TextActivity)getInstrumentation().startActivitySync(intent);
+		android.content.Intent intent = new android.content.Intent(context(), WindowActivity.class);
+		final WindowActivity activity = (WindowActivity)getInstrumentation().startActivitySync(intent);
 		final TextView[] view = new TextView[1];
 		getInstrumentation().runOnMainSync(new Runnable() {
 			public void run() {
@@ -447,11 +448,11 @@ public class TextViewTest extends android.test.InstrumentationTestCase {
 		assertEquals("[sel 1 1]", got[2]);
 	}
 
-	private TextActivity activity() {
-		return (TextActivity)getInstrumentation().startActivitySync(new android.content.Intent(context(), TextActivity.class));
+	private WindowActivity activity() {
+		return (WindowActivity)getInstrumentation().startActivitySync(new android.content.Intent(context(), WindowActivity.class));
 	}
 
-	private TextView attached(final TextActivity activity, final String text, final CharSequence hint) {
+	private TextView attached(final WindowActivity activity, final String text, final CharSequence hint) {
 		final TextView[] view = new TextView[1];
 		getInstrumentation().runOnMainSync(new Runnable() {
 			public void run() {
@@ -478,7 +479,7 @@ public class TextViewTest extends android.test.InstrumentationTestCase {
 	}
 
 	public void testTextSizeRequestsALayoutAndGrows() {
-		final TextActivity activity = activity();
+		final WindowActivity activity = activity();
 		final TextView view = attached(activity, "abc", null);
 		final int height = view.getHeight();
 		final boolean[] asked = new boolean[1];
@@ -494,7 +495,7 @@ public class TextViewTest extends android.test.InstrumentationTestCase {
 	}
 
 	public void testTypefaceRequestsALayout() {
-		final TextActivity activity = activity();
+		final WindowActivity activity = activity();
 		final TextView view = attached(activity, "abc", null);
 		final boolean[] asked = new boolean[1];
 		getInstrumentation().runOnMainSync(new Runnable() {
@@ -507,7 +508,7 @@ public class TextViewTest extends android.test.InstrumentationTestCase {
 	}
 
 	public void testAllCapsRequestsALayoutAndIsAllCaps() {
-		final TextActivity activity = activity();
+		final WindowActivity activity = activity();
 		final TextView view = attached(activity, "abc", null);
 		final boolean[] got = new boolean[2];
 		getInstrumentation().runOnMainSync(new Runnable() {
@@ -575,7 +576,7 @@ public class TextViewTest extends android.test.InstrumentationTestCase {
 
 	// a TextView with no text shows its hint (an EditText's field takes it as its placeholder)
 	public void testHintShowsWhileTheTextIsEmpty() {
-		final TextActivity activity = activity();
+		final WindowActivity activity = activity();
 		TextView hinted = attached(activity, "", "Pick a date");
 		TextView bare = attached(activity, "", null);
 		assertTrue("hinted width " + hinted.getWidth(), hinted.getWidth() > 0);
@@ -585,7 +586,7 @@ public class TextViewTest extends android.test.InstrumentationTestCase {
 
 	// a hint set after the first layout changes what the view measures
 	public void testHintRequestsALayoutAndTakesItsSize() {
-		final TextActivity activity = activity();
+		final WindowActivity activity = activity();
 		final TextView view = attached(activity, "", null);
 		assertEquals(0, view.getWidth());
 		final boolean[] asked = new boolean[1];

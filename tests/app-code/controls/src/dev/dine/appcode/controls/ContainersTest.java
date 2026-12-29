@@ -8,10 +8,10 @@ import android.graphics.drawable.ColorDrawable;
 import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
-import android.view.View;
 import android.view.View.MeasureSpec;
-import android.view.ViewGroup;
+import android.view.View;
 import android.view.ViewGroup.LayoutParams;
+import android.view.ViewGroup;
 import android.widget.BaseExpandableListAdapter;
 import android.widget.ExpandableListView;
 import android.widget.FrameLayout;
@@ -29,6 +29,7 @@ import android.widget.TableLayout;
 import android.widget.TableRow;
 import android.widget.TextView;
 import android.widget.Toolbar;
+import dev.dine.appcode.helpers.WindowActivity;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -225,7 +226,7 @@ public class ContainersTest extends android.test.InstrumentationTestCase {
 
 	public void testAFlingInAWindowReachesTheEnd() throws InterruptedException {
 		for (boolean vertical : new boolean[] {true, false}) {
-			Activity activity = getInstrumentation().startActivitySync(new Intent(context(), ControlsActivity.class));
+			Activity activity = getInstrumentation().startActivitySync(new Intent(context(), WindowActivity.class));
 			FrameLayout scroll = onMain(() -> {
 				FrameLayout view = scroller(activity, vertical);
 				activity.setContentView(view, new LayoutParams(200, 200));
@@ -317,7 +318,7 @@ public class ContainersTest extends android.test.InstrumentationTestCase {
 
 	// an activity can't run inside a tab: the tab is there, with nothing in it
 	public void testAnIntentTabIsEmpty() {
-		Activity activity = getInstrumentation().startActivitySync(new Intent(context(), ControlsActivity.class));
+		Activity activity = getInstrumentation().startActivitySync(new Intent(context(), WindowActivity.class));
 		assertEquals(Arrays.asList("one 0", "changed two", "8 0", "changed one", "same true 0 8", "2 views"), onMain(() -> {
 			List<String> log = new ArrayList<>();
 			TabHost host = tabHost(activity);
@@ -338,7 +339,7 @@ public class ContainersTest extends android.test.InstrumentationTestCase {
 	}
 
 	public void testTabHostSwitchesContent() {
-		Activity activity = getInstrumentation().startActivitySync(new Intent(context(), ControlsActivity.class));
+		Activity activity = getInstrumentation().startActivitySync(new Intent(context(), WindowActivity.class));
 		assertEquals(Arrays.asList("made one", "one 0", "made two", "changed two", "two 1", "one 8 two 0"), onMain(() -> {
 			List<String> log = new ArrayList<>();
 			TabHost host = tabHost(activity);

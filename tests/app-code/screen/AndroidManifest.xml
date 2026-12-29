@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.appcode.screen">
+	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
+	<application android:label="app-code screen">
+		<activity android:name="dev.dine.appcode.helpers.PlainActivity"/>
+		<activity android:name="dev.dine.appcode.helpers.WindowActivity"/>
+		<activity android:name=".ResumeHookActivity"/>
+		<activity android:name=".FirstLayoutActivity"/>
+		<activity android:name=".ConfigModeActivity" android:configChanges="uiMode"/>
+		<activity android:name=".ThemeTextTest$DarkActivity" android:theme="@android:style/Theme.Black"/>
+		<activity android:name=".ThemeTextTest$LightActivity" android:theme="@android:style/Theme.Light"/>
+		<activity android:name=".ThemeTextTest$DayNightActivity" android:theme="@style/DayNight"/>
+		<activity android:name=".ThemeTextTest$RepaintedActivity" android:theme="@style/Repainted"/>
+		<activity android:name=".ThemeTextTest$UnsetColorsActivity" android:theme="@style/UnsetColors"/>
+		<activity android:name=".ThemeTextTest$NotColorsActivity" android:theme="@style/NotColors"/>
+	</application>
+</manifest>

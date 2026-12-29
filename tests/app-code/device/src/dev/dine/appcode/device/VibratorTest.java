@@ -11,6 +11,8 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
+import dev.dine.appcode.helpers.HapticActivity;
+import dev.dine.appcode.helpers.TestVibrator;
 import java.util.Arrays;
 
 // The app's Vibrator, its permission, and View's haptic feedback as AOSP's PhoneWindowManager

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.appcode.installer">
+	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
+	<application android:label="app-code installer">
+		<activity android:name="dev.dine.appcode.helpers.WindowActivity">
+			<!-- ApplicationTest: the desktop entry's schemes; no intent sends this action -->
+			<intent-filter>
+				<action android:name="dev.dine.appcode.installer.SCHEMES"/>
+				<data android:scheme="dine-installer"/>
+				<data android:scheme="https"/>
+				<data android:scheme="http"/>
+				<data android:scheme="dine-installer-two"/>
+			</intent-filter>
+		</activity>
+		<activity android:name="dev.dine.appcode.helpers.TopActivity"/>
+		<service android:name="dev.dine.appcode.helpers.EchoService"/>
+		<provider android:name="dev.dine.appcode.helpers.TwoNamesProvider" android:authorities="dev.dine.appcode.installer.one;dev.dine.appcode.installer.two"/>
+		<!-- PackageManagerTest reads their process names; nothing sends to them and they have no class -->
+		<receiver android:name=".DefaultProcess"/>
+		<receiver android:name=".PrivateProcess" android:process=":private"/>
+		<receiver android:name=".GlobalProcess" android:process="dev.dine.appcode.shared"/>
+	</application>
+</manifest>

@@ -7,6 +7,7 @@ import android.text.InputFilter;
 import android.text.InputType;
 import android.text.SpannedString;
 import android.widget.EditText;
+import dev.dine.appcode.helpers.WindowActivity;
 import java.util.Arrays;
 
 // EditText's Editable: one object between setTexts, AOSP's watcher ranges, filters and selection
@@ -129,7 +130,7 @@ public class EditTextTest extends android.test.InstrumentationTestCase {
 
 	// a focus move leaves the selection where it was (gtk's grab selects the field's contents)
 	public void testRequestFocusKeepsTheSelection() {
-		final TextActivity activity = (TextActivity)getInstrumentation().startActivitySync(new android.content.Intent(context(), TextActivity.class));
+		final WindowActivity activity = (WindowActivity)getInstrumentation().startActivitySync(new android.content.Intent(context(), WindowActivity.class));
 		final EditText[] edit = new EditText[1];
 		onMain(new Runnable() {
 			public void run() {

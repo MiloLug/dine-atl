@@ -4,5 +4,6 @@
 	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
 	<application android:label="app-code graphics">
 		<activity android:name=".SurfaceActivity"/>
+		<activity android:name="dev.dine.appcode.helpers.WindowActivity"/>
 	</application>
 </manifest>

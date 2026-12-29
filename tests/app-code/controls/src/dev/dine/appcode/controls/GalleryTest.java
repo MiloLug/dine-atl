@@ -11,6 +11,7 @@ import android.widget.ArrayAdapter;
 import android.widget.FrameLayout;
 import android.widget.Gallery;
 import android.widget.TextView;
+import dev.dine.appcode.helpers.WindowActivity;
 
 // a Gallery shows its selection, moves it, and recycles to one child per position
 @SuppressWarnings("deprecation")
@@ -47,8 +48,8 @@ public class GalleryTest extends android.test.InstrumentationTestCase {
 
 	public void testShowsAndMovesTheSelection() {
 		final Context context = getInstrumentation().getTargetContext();
-		final ControlsActivity activity = (ControlsActivity)getInstrumentation().startActivitySync(
-				new Intent(context, ControlsActivity.class));
+		final WindowActivity activity = (WindowActivity)getInstrumentation().startActivitySync(
+				new Intent(context, WindowActivity.class));
 		final Gallery[] gallery = new Gallery[1];
 		onMain(new Runnable() {
 			public void run() {

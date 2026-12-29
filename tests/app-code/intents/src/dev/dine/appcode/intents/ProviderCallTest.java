@@ -14,6 +14,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.test.AndroidTestCase;
+import dev.dine.appcode.helpers.OneVm;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -135,17 +136,18 @@ public class ProviderCallTest extends AndroidTestCase {
 
 	// another app's provider is not reachable here: lookups go to the calling app's own providers
 	public void testAnotherAppsProviderIsNotReachable() throws Exception {
-		Uri other = Uri.parse("content://dev.dine.appcode.basics.one/x");
-		ATLLoadedApp basics = ATLLoadedAppManager.peekAppFromPackageName("dev.dine.appcode.basics");
-		if (basics != null) {
-			// --one-vm: wait until basics has published its providers, so the lookup below could find them
+		Uri other = Uri.parse("content://dev.dine.appcode.installer.one/x");
+		ATLLoadedApp installer = ATLLoadedAppManager.peekAppFromPackageName("dev.dine.appcode.installer");
+		assertTrue("installer has ended", installer != null || !OneVm.started("dev.dine.appcode.installer"));
+		if (installer != null) {
+			// --one-vm: wait until installer has published its providers, so the lookup below could find them
 			long end = System.currentTimeMillis() + 60_000;
 			while (true) {
-				synchronized (basics.providers) {
-					if (basics.providers.containsKey(other.getAuthority()))
+				synchronized (installer.providers) {
+					if (installer.providers.containsKey(other.getAuthority()))
 						break;
 				}
-				assertTrue("basics never published " + other.getAuthority(), System.currentTimeMillis() < end);
+				assertTrue("installer never published " + other.getAuthority(), System.currentTimeMillis() < end);
 				Thread.sleep(50);
 			}
 		}

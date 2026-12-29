@@ -1,1 +1,0 @@
-../../../../../../statics/src/dev/dine/appcode/statics/SharedStatics.java

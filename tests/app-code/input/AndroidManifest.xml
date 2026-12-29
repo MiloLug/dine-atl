@@ -3,6 +3,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.appcode.input">
 	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
 	<application android:label="app-code input">
-		<activity android:name=".InputActivity"/>
+		<activity android:name="dev.dine.appcode.helpers.InputActivity"/>
 	</application>
 </manifest>

@@ -11,6 +11,6 @@
 	<permission android:name="dev.dine.appcode.device.NORMAL" android:protectionLevel="normal"/>
 	<uses-permission android:name="dev.dine.appcode.device.NORMAL"/>
 	<application android:label="app-code device">
-		<activity android:name=".HapticActivity"/>
+		<activity android:name="dev.dine.appcode.helpers.HapticActivity"/>
 	</application>
 </manifest>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.dine.appcode.activities">
+	<uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
+	<application android:label="app-code activities">
+		<activity android:name=".StartSyncTest$HandlerActivity"/>
+		<activity android:name=".PlainActivity">
+			<intent-filter>
+				<action android:name="dev.dine.appcode.activities.PLAIN"/>
+				<category android:name="android.intent.category.DEFAULT"/>
+			</intent-filter>
+		</activity>
+		<activity android:name=".ShadowingActivity"/>
+		<activity android:name=".HostActivity"/>
+		<activity android:name=".AnswerActivity"/>
+		<activity android:name=".NoSuperActivity"/>
+		<activity android:name="dev.dine.appcode.helpers.TopActivity"/>
+		<activity android:name="dev.dine.appcode.helpers.WindowActivity"/>
+	</application>
+</manifest>
