@@ -26,23 +26,83 @@
 }
 @end
 
+/* The bars stay as the app has them: UIKit asks the topmost window that is shown, and shows the status bar for one without a controller. */
+@interface ATLToastController : UIViewController
+@property(nonatomic, weak) UIWindow *under;
+@end
+
+@implementation ATLToastController
+- (UIViewController *)shown
+{
+	UIViewController *top = _under.rootViewController;
+	for (UIViewController *next = top.presentedViewController; next && !next.isBeingDismissed && next.modalPresentationStyle == UIModalPresentationFullScreen;
+	     next = next.presentedViewController)
+		top = next;
+	return top;
+}
+
+- (UIStatusBarStyle)preferredStatusBarStyle
+{
+	return self.shown.preferredStatusBarStyle;
+}
+
+- (BOOL)prefersStatusBarHidden
+{
+	return self.shown.prefersStatusBarHidden;
+}
+
+- (BOOL)prefersHomeIndicatorAutoHidden
+{
+	return self.shown.prefersHomeIndicatorAutoHidden;
+}
+
+- (UIRectEdge)preferredScreenEdgesDeferringSystemGestures
+{
+	return self.shown.preferredScreenEdgesDeferringSystemGestures;
+}
+@end
+
 static const void *capsule_key = &capsule_key;
 
-static ATLToastWindow *toast_window(UIWindowScene *scene)
+static NSMapTable<UIWindowScene *, ATLToastWindow *> *toast_windows(void)
 {
 	static NSMapTable<UIWindowScene *, ATLToastWindow *> *windows;
 	if (!windows)
 		windows = [NSMapTable weakToStrongObjectsMapTable];
-	ATLToastWindow *window = [windows objectForKey:scene];
+	return windows;
+}
+
+static void bars_changed(UIWindow *toasts)
+{
+	UIViewController *controller = toasts.rootViewController;
+	[controller setNeedsStatusBarAppearanceUpdate];
+	[controller setNeedsUpdateOfHomeIndicatorAutoHidden];
+	[controller setNeedsUpdateOfScreenEdgesDeferringSystemGestures];
+}
+
+static ATLToastWindow *toast_window(UIWindowScene *scene)
+{
+	ATLToastWindow *window = [toast_windows() objectForKey:scene];
 	if (!window) {
 		window = [[ATLToastWindow alloc] initWithWindowScene:scene];
 		window.windowLevel = UIWindowLevelAlert + 1;
 		window.userInteractionEnabled = NO;
 		window.backgroundColor = UIColor.clearColor;
-		window.hidden = NO;
-		[windows setObject:window forKey:scene];
+		window.rootViewController = [ATLToastController new];
+		[toast_windows() setObject:window forKey:scene];
 	}
 	return window;
+}
+
+static void capsule_remove(UIVisualEffectView *capsule)
+{
+	UIWindow *toasts = capsule.window;
+	[capsule removeFromSuperview];
+	for (UIView *view in toasts.subviews) {
+		if ([view isKindOfClass:[UIVisualEffectView class]])
+			return;
+	}
+	toasts.hidden = YES;
 }
 
 static UIVisualEffectView *capsule_new(void)
@@ -102,6 +162,9 @@ void ui_toast_show(struct ui_window *window, const char *text, int gravity, int 
 				capsule.alpha = 0;
 				[toasts addSubview:capsule];
 			}
+			((ATLToastController *)toasts.rootViewController).under = surface.window;
+			toasts.hidden = NO;
+			bars_changed(toasts);
 			[UIView animateWithDuration:0.2 animations:^{
 				capsule.alpha = 1;
 			} completion:^(BOOL finished) {
@@ -117,6 +180,13 @@ void ui_toast_show(struct ui_window *window, const char *text, int gravity, int 
 	}
 }
 
+void uikit_toast_frame_changed(UIView *surface)
+{
+	UIWindowScene *scene = surface.window.windowScene;
+	if (scene)
+		bars_changed([toast_windows() objectForKey:scene]);
+}
+
 void uikit_toast_surface_closed(UIView *surface)
 {
 	UIVisualEffectView *capsule = objc_getAssociatedObject(surface, capsule_key);
@@ -126,7 +196,7 @@ void uikit_toast_surface_closed(UIView *surface)
 		fflush(stdout);
 	}
 #endif
-	[capsule removeFromSuperview];
+	capsule_remove(capsule);
 	objc_setAssociatedObject(surface, capsule_key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
@@ -143,7 +213,7 @@ void ui_toast_hide(struct ui_window *window)
 			} completion:^(BOOL finished) {
 				if (capsule.alpha != 0)
 					return;
-				[capsule removeFromSuperview];
+				capsule_remove(capsule);
 #ifdef ATL_TEST_HOOKS
 				printf("toast: hidden\n");
 				fflush(stdout);

@@ -1311,13 +1311,15 @@ void records_frame_changed(struct ui_window *window)
 			return;
 		uikit_enqueue(window->app, ^{
 			surface.backgroundColor = frame.background ? color(frame.background) : nil;
-			if ([surface conformsToProtocol:@protocol(ATLSurface)])
+			if ([surface conformsToProtocol:@protocol(ATLSurface)]) {
 				[(id<ATLSurface>)surface atlFrameChanged:frame.has_color ? color(frame.color) : nil
 				                                         light:frame.light
 				                                    fullscreen:frame.fullscreen
 				                                      coverTop:frame.cover_top
 				                                hideNavigation:frame.hide_navigation
 				                                     immersive:frame.immersive];
+				uikit_toast_frame_changed(surface);
+			}
 		});
 	}
 }
