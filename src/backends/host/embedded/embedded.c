@@ -32,6 +32,7 @@ JavaVMOption *atl_embedded_vm_options(const struct atl_embedded_config *config, 
 	paths = (struct atl_paths){
 		.runtime_jar = (char *)config->api_impl_jar,
 		.framework_apk = (char *)config->framework_res_apk,
+		.instrumentation_jar = (char *)config->instrumentation_jar,
 	};
 	return atl_vm_options(&paths, count);
 }
@@ -170,11 +171,18 @@ static bool start(JNIEnv *env, struct atl_app *app, const struct atl_embedded_co
 	if (atl_app_prepare(env, app, (char *const[]){(char *)config->apk}, 1, NULL) < 0 ||
 	    !atl_app_create(env, app, ui_window_new(app, config->surface)))
 		return false;
-	jobject activity = atl_activity_create_main(env, app, config->activity, NULL);
-	if (!activity)
-		return false;
-	activity_start(env, app, activity);
-	(*env)->DeleteLocalRef(env, activity); // this frame lasts the app's lifetime
+	if (config->instrumentation) {
+		bool created = atl_instrumentation_create(env, app, config->instrumentation);
+		atl_watch_started(app);
+		if (!created)
+			return false;
+	} else {
+		jobject activity = atl_activity_create_main(env, app, config->activity, NULL);
+		if (!activity)
+			return false;
+		activity_start(env, app, activity);
+		(*env)->DeleteLocalRef(env, activity); // this frame lasts the app's lifetime
+	}
 	if (app->listener.started && !atl_app_has_ended(app))
 		app->listener.started(app->listener.context, app);
 	return true;

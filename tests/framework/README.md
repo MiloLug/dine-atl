@@ -6,7 +6,8 @@
 `--gtk` runs them on the gtk build instead, one suite at a time; it needs a display, and
 `tools/dine test framework --gtk` gives it a hidden one. `--one-vm` runs the suites as apps side
 by side in one VM of the one-process headless build (headless-one), graded against the headless expectations plus a `suite:one-vm` row
-for the shared run.
+for the shared run. `--ios` runs them as apps of one Dine on the phone (engine `tests/harness/instrument.py`; Dine's
+dev build bundles the APKs, after `tools/dine ios run`).
 
 - Each `<suite>/` is a test APK (`AndroidManifest.xml`, `src/**/*.java`) built by
   `tests/harness/apk.py` against `test_runner.jar` and ART's JUnit 3 jars.
