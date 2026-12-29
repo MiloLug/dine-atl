@@ -50,6 +50,7 @@ public class GalleryTest extends android.test.InstrumentationTestCase {
 		final Context context = getInstrumentation().getTargetContext();
 		final WindowActivity activity = (WindowActivity)getInstrumentation().startActivitySync(
 				new Intent(context, WindowActivity.class));
+		final float dp = context.getResources().getDisplayMetrics().density; // the theme's spacing is -20dip
 		final Gallery[] gallery = new Gallery[1];
 		onMain(new Runnable() {
 			public void run() {
@@ -61,11 +62,11 @@ public class GalleryTest extends android.test.InstrumentationTestCase {
 					@Override
 					public View getView(int position, View convertView, ViewGroup parent) {
 						TextView view = (TextView)super.getView(position, convertView, parent);
-						view.setLayoutParams(new Gallery.LayoutParams(60, Gallery.LayoutParams.WRAP_CONTENT));
+						view.setLayoutParams(new Gallery.LayoutParams((int)(60 * dp), Gallery.LayoutParams.WRAP_CONTENT));
 						return view;
 					}
 				});
-				activity.root.addView(gallery[0], new FrameLayout.LayoutParams(200, 60));
+				activity.root.addView(gallery[0], new FrameLayout.LayoutParams((int)(200 * dp), (int)(60 * dp)));
 			}
 		});
 		settle();

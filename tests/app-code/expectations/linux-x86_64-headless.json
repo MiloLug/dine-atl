@@ -139,11 +139,27 @@
     "expect": "fail",
     "reason": "SurfaceView's natives are built only with ui=gtk"
   },
+  "dev.dine.appcode.graphics.TextTest#testACharacterWithNoWidthHasItsOwnCaret": {
+    "expect": "fail",
+    "reason": "headless measures each unit by itself"
+  },
+  "dev.dine.appcode.graphics.TextTest#testACharacterWithNoWidthInRightToLeftText": {
+    "expect": "fail",
+    "reason": "headless measures each unit by itself"
+  },
+  "dev.dine.appcode.graphics.TextTest#testAClusterBeforeATurnIsOneCluster": {
+    "expect": "fail",
+    "reason": "headless measures each unit by itself"
+  },
   "dev.dine.appcode.graphics.TextTest#testALigatureIsOneCluster": {
     "expect": "fail",
     "reason": "headless measures each unit by itself"
   },
   "dev.dine.appcode.graphics.TextTest#testAPointedLetterIsOneCluster": {
+    "expect": "fail",
+    "reason": "headless measures each unit by itself"
+  },
+  "dev.dine.appcode.graphics.TextTest#testAnAccentIsItsLettersCluster": {
     "expect": "fail",
     "reason": "headless measures each unit by itself"
   },

@@ -28,7 +28,7 @@ public class ProcessModeTest extends TestCase {
 	}
 
 	public void testTheOneProcessModeHasNoJit() throws Exception {
-		if (!oneProcess())
+		if (!oneProcess() || !new File("/proc").exists()) // iOS has none
 			return;
 		int read = 0;
 		for (File task : new File("/proc/self/task").listFiles()) {

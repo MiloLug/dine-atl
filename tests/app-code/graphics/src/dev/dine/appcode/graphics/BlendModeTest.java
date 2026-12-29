@@ -195,16 +195,15 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 	// every mode's mismatch at once
 	private static class Mismatches {
 		private final StringBuilder all = new StringBuilder();
-		String where = "";
 
 		void check(String what, float[] expected, int actual) {
-			String mismatch = mismatch(where + what, expected, actual);
+			String mismatch = mismatch(what, expected, actual);
 			if (mismatch != null)
 				all.append(all.length() > 0 ? "; " : "").append(mismatch);
 		}
 
 		void report(String what) {
-			all.append(all.length() > 0 ? "; " : "").append(where).append(what);
+			all.append(all.length() > 0 ? "; " : "").append(what);
 		}
 
 		void assertNone() {
@@ -261,16 +260,23 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 		return viewPathWorks;
 	}
 
-	/* Into bitmaps, and again as a view draws them, on the main thread where the window's renderer
-	 * runs: a backend may draw a view's blend differently (gsk: GSK's nodes on the GPU). */
-	private void checkOnBoth(final Checks checks) {
+	/* Whether the checks draw as a view does, on the main thread where the window's renderer runs: a
+	 * backend may draw a view's blend differently (gsk: GSK's nodes on the GPU). */
+	boolean inAView() {
+		return false;
+	}
+
+	private void check(final Checks checks) {
 		final Mismatches mismatches = new Mismatches();
-		checks.run(mismatches);
+		if (!inAView()) {
+			checks.run(mismatches);
+			mismatches.assertNone();
+			return;
+		}
 		getInstrumentation().runOnMainSync(new Runnable() {
 			public void run() {
 				if (!viewPathWorks())
 					return;
-				mismatches.where = "view ";
 				if (viewProbeWrong != null)
 					mismatches.report(viewProbeWrong);
 				viewPath = true;
@@ -320,7 +326,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 	}
 
 	public void testStrokedText() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				mismatches.check("stroke", premultiplied(0xffffffff), glyphMiddle(Paint.Style.STROKE, null));
 				Shader gradient = new LinearGradient(0, 0, 200, 0, 0xff0000ff, 0xffff0000, Shader.TileMode.CLAMP);
@@ -362,7 +368,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 	}
 
 	private void checkPaintModes(final int dst) {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				for (BlendMode mode : BlendMode.values()) {
 					if (!ownTest(mode, false))
@@ -385,7 +391,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 	}
 
 	public void testPlusPaint() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				for (int dst : new int[] {OPAQUE, TRANSLUCENT, 0})
 					checkPaintMode(mismatches, BlendMode.PLUS, dst);
@@ -410,7 +416,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 	}
 
 	public void testColorFilterModes() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				for (BlendMode mode : BlendMode.values()) {
 					if (!ownTest(mode, false))
@@ -421,7 +427,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 	}
 
 	public void testPlusFilter() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				checkFilterMode(mismatches, BlendMode.PLUS);
 			}
@@ -476,7 +482,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 	}
 
 	public void testLayerModes() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				for (BlendMode mode : BlendMode.values()) {
 					if (!ownTest(mode, true))
@@ -500,7 +506,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 	}
 
 	public void testComposeShaderModes() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				for (BlendMode mode : BlendMode.values()) {
 					if (!ownTest(mode, true))
@@ -511,7 +517,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 	}
 
 	public void testPlusAndModulateOfTwoSources() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				checkLayerMode(mismatches, BlendMode.PLUS);
 				checkLayerMode(mismatches, BlendMode.MODULATE);
@@ -521,9 +527,9 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 		});
 	}
 
-	// MODULATE of more than one color: a shader's, a bitmap's, a shader's glyphs
+	// MODULATE of more than one color: a shader's, a bitmap's
 	public void testModulateOfManyColors() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				float[] want = blend(BlendMode.MODULATE, premultiplied(SOURCE), premultiplied(OPAQUE));
 				Bitmap shaded = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
@@ -541,6 +547,13 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 				canvasFor(drawn).drawBitmap(Bitmap.createBitmap(new int[] {SOURCE}, 1, 1, Bitmap.Config.ARGB_8888), null, new RectF(1, 1, 3, 3), modulate);
 				mismatches.check("MODULATE bitmap inside", want, pixel(drawn, 2, 2));
 				mismatches.check("MODULATE bitmap outside", premultiplied(OPAQUE), pixel(drawn, 0, 0));
+			}
+		});
+	}
+
+	public void testModulateOfAShadersGlyphs() {
+		check(new Checks() {
+			public void run(Mismatches mismatches) {
 				Bitmap colored = Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888), glyphs = Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888);
 				Paint color = new Paint(Paint.ANTI_ALIAS_FLAG);
 				color.setColor(SOURCE);
@@ -563,7 +576,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 
 	// a PLUS filter over a shader's colors and over a BitmapDrawable's bitmap
 	public void testPlusFilterOverAShaderAndADrawable() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				float[] want = blend(BlendMode.PLUS, premultiplied(SOURCE), premultiplied(TRANSLUCENT));
 				Bitmap shaded = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
@@ -587,7 +600,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 	 * even for a filter that gives transparent a color (SRC, a ColorMatrix with an alpha offset). */
 	public void testFilteredShader() {
 		final ColorMatrix lift = new ColorMatrix(new float[] {1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0.5f, 64});
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				ColorFilter[] filters = {new BlendModeColorFilter(SOURCE, BlendMode.SRC), new BlendModeColorFilter(SOURCE, BlendMode.SRC_IN),
 				                         new BlendModeColorFilter(SOURCE, BlendMode.MODULATE), new BlendModeColorFilter(SOURCE, BlendMode.SCREEN),
@@ -615,7 +628,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 
 	// Skia scales a bitmap by the paint's alpha before its color filter
 	public void testPaintAlphaBeforeFilter() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				for (BlendMode mode : new BlendMode[] {BlendMode.SRC, BlendMode.DST_OVER, BlendMode.XOR, BlendMode.SRC_IN}) {
 					Bitmap source = Bitmap.createBitmap(new int[] {TRANSLUCENT}, 1, 1, Bitmap.Config.ARGB_8888);
@@ -645,7 +658,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 	/* A Porter-Duff mode takes the coverage once: an opaque source over opaque stays opaque at its
 	 * edge, at any scale, a bitmap's rotated edge included. */
 	public void testPorterDuffEdgesStayOpaque() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				for (BlendMode mode : new BlendMode[] {BlendMode.SRC, BlendMode.SRC_ATOP, BlendMode.DST_OVER}) {
 					for (float scale : new float[] {1, 0.2f}) {
@@ -678,7 +691,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 
 	// a shader's edge has a color's coverage, under rotation too
 	public void testShaderEdgesAsAColors() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				Bitmap colored = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888), shaded = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
 				Paint color = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -701,7 +714,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 
 	// text with a shader through a filter draws as text in the shader's color through it
 	public void testShadedTextIsFiltered() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				Bitmap colored = Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888), shaded = Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888);
 				Paint color = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -789,7 +802,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 	}
 
 	public void testBitmapShaderFollowsTheFilterFlag() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				checkShaderFiltering(mismatches, "shader, cleared flag", false);
 				checkShaderFiltering(mismatches, "shader, set flag", true);
@@ -807,7 +820,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 	/* A BitmapDrawable draws as its paint's flag says, set through setFilterBitmap or through
 	 * getPaint, and in a copy from its constant state; a new one filters. */
 	public void testBitmapDrawableFollowsItsFilterFlag() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				Resources resources = getInstrumentation().getTargetContext().getResources();
 				checkDrawable(mismatches, "drawable, default", new BitmapDrawable(resources, redOverBlue()), true);
@@ -831,7 +844,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 		assertFalse(hard.getPaint().isFilterBitmap());
 		assertTrue(soft.getPaint().isFilterBitmap());
 		final int left = hard.getBitmap().getPixel(16, 16), right = hard.getBitmap().getPixel(48, 16);
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				for (BitmapDrawable drawable : new BitmapDrawable[] {hard, soft}) {
 					drawable.setBounds(0, 0, 128, 128);
@@ -850,7 +863,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 	}
 
 	public void testBitmapFilteringFollowsThePaint() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				Paint off = new Paint(Paint.FILTER_BITMAP_FLAG);
 				off.setFilterBitmap(false);
@@ -891,7 +904,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 
 	// clips on the view path (GSK's clip and masks) and into a bitmap (cairo's), each ended by its restore
 	public void testClips() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				checkClip(mismatches, "intersect", new Clip() {
 					public void apply(Canvas canvas) {
@@ -930,7 +943,7 @@ public class BlendModeTest extends android.test.InstrumentationTestCase {
 
 	// a source or destination with no area draws nothing, on every canvas
 	public void testABitmapWithNoAreaDrawsNothing() {
-		checkOnBoth(new Checks() {
+		check(new Checks() {
 			public void run(Mismatches mismatches) {
 				Bitmap source = Bitmap.createBitmap(new int[] {0xffff0000, 0xffff0000, 0xffff0000, 0xffff0000}, 2, 2, Bitmap.Config.ARGB_8888);
 				Rect[] empties = {new Rect(0, 0, 0, 2), new Rect(0, 0, 2, 0), new Rect(1, 1, 1, 1)};

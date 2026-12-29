@@ -32,7 +32,7 @@ public class ContextTest extends android.test.InstrumentationTestCase {
 
 	// ATL's natives first: an app's library of the same name doesn't replace ATL's
 	public void testAtlsLibrariesComeFirst() {
-		String atl = new File(System.getProperty("java.library.path").split(":")[0]).getPath();
+		String path = System.getProperty("java.library.path");
 		String app = context.getApplicationInfo().nativeLibraryDir;
 		assertNotNull(app);
 		// ART's DexPathList prints the directories findLibrary searches, in order
@@ -41,7 +41,11 @@ public class ContextTest extends android.test.InstrumentationTestCase {
 		int at = loader.indexOf(key);
 		assertTrue(loader, at >= 0);
 		List<String> dirs = Arrays.asList(loader.substring(at + key.length(), loader.indexOf(']', at)).split(", "));
-		assertEquals(loader, atl, dirs.get(0));
+		if (path.isEmpty()) { // on iOS ATL's natives are in Dine's binary
+			assertEquals(loader, 0, dirs.indexOf(app));
+			return;
+		}
+		assertEquals(loader, new File(path.split(":")[0]).getPath(), dirs.get(0));
 		assertTrue(loader, dirs.indexOf(app) > 0);
 	}
 

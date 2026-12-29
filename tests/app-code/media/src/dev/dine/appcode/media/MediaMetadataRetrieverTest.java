@@ -116,13 +116,18 @@ public class MediaMetadataRetrieverTest extends android.test.InstrumentationTest
 		assertEquals("0", retriever.extractMetadata(METADATA_KEY_DURATION));
 	}
 
+	public void testAnOnlySoundTracksBitRate() throws Exception {
+		if (!reads())
+			return;
+		open(R.raw.tags_mp3);
+		assertEquals("64000", retriever.extractMetadata(METADATA_KEY_BITRATE));
+	}
 
 	public void testTags() throws Exception {
 		if (!reads())
 			return;
 		open(R.raw.tags_mp3);
 		assertTags("audio/mpeg", "2019", "3/12");
-		assertEquals("an only sound track's", "64000", retriever.extractMetadata(METADATA_KEY_BITRATE));
 		open(R.raw.tags_m4a);
 		assertTags("audio/mp4", "2019-05-01", "3/0");
 		open(R.raw.tags_ogg);

@@ -28,6 +28,10 @@ public class AgainActivity extends MainActivity {
 			log("leaves traces");
 		}));
 		add("leave alert", () -> new AlertDialog.Builder(this).setTitle("Left open").show());
+		add("end under a new alert", () -> getWindow().getDecorView().postDelayed(() -> { // time for the next request
+			new AlertDialog.Builder(this).setTitle("Left open").show();
+			getWindow().getDecorView().postDelayed(() -> exit(0), 50); // while the alert comes in
+		}, 3000));
 		add("hook four seconds", () -> {
 			hook("hook", () -> SystemClock.sleep(4000));
 			exit(3);

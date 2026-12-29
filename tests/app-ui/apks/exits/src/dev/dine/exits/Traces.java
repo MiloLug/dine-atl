@@ -36,8 +36,6 @@ class Traces {
 		int run = preferences.getInt("run", 0) + 1;
 		preferences.edit().putInt("run", run).commit();
 		Thread.UncaughtExceptionHandler handler = Thread.getDefaultUncaughtExceptionHandler();
-		if (run == 1)
-			choosePort(preferences);
 		String files = " slow " + (slow(activity).exists() ? "there" : "gone") + " lock " + lock(activity) + " port " + port(activity); // before the database, which waits 2.5 s for its lock
 		return "run " + run + " rows " + write(activity) + ": static " + own + " locale " + Locale.getDefault() + " zone " +
 		    TimeZone.getDefault().getID() + " property " + System.getProperty("exits.trace") + " handler " +
@@ -79,16 +77,7 @@ class Traces {
 		}
 	}
 
-	/* One for all runs of the package: rows run beside each other. */
-	private static void choosePort(SharedPreferences preferences) throws IOException {
-		try (ServerSocketChannel server = ServerSocketChannel.open()) {
-			server.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
-			preferences.edit().putInt("port", server.socket().getLocalPort()).commit();
-		}
-	}
-
-	private static ServerSocketChannel bind(Activity activity) throws IOException {
-		int port = activity.getSharedPreferences("runs", 0).getInt("port", 0);
+	private static ServerSocketChannel bind(int port) throws IOException {
 		ServerSocketChannel server = ServerSocketChannel.open();
 		try {
 			return server.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), port));
@@ -98,8 +87,16 @@ class Traces {
 		}
 	}
 
+	// a free port, kept from here on: rows run beside each other
+	private static ServerSocketChannel take(Activity activity) throws IOException {
+		ServerSocketChannel server = bind(0);
+		activity.getSharedPreferences("runs", 0).edit().putInt("port", server.socket().getLocalPort()).commit();
+		return server;
+	}
+
+	/* Whether the port that a run before this one took is free again; 0, any port, before the first. */
 	private static String port(Activity activity) throws IOException {
-		try (ServerSocketChannel server = bind(activity)) {
+		try (ServerSocketChannel server = bind(activity.getSharedPreferences("runs", 0).getInt("port", 0))) {
 			return "free";
 		} catch (BindException e) {
 			return "taken";
@@ -117,6 +114,6 @@ class Traces {
 		database.beginTransaction();
 		database.execSQL("INSERT INTO runs VALUES (2)");
 		FileChannel file = file(activity);
-		open = new Object[] {database, file, file.lock(), bind(activity), ATLTestHooks.slowlyFinalized(slow(activity))};
+		open = new Object[] {database, file, file.lock(), take(activity), ATLTestHooks.slowlyFinalized(slow(activity))};
 	}
 }

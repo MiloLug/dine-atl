@@ -2,6 +2,7 @@
 package dev.dine.appcode.threads;
 
 import android.atl.ATLTestHooks;
+import java.io.File;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -160,7 +161,8 @@ public class NativeGetsTest extends android.test.AndroidTestCase {
 		gets(5, "atl.ATLShell", "nativeShare", 3, one, 4, one, 5, one);
 		gets(2, "atl.ATLShell", "nativePick", 3, one);
 		gets(2, "os.SystemVibrator", "nativeVibrate", 2, new int[1]);
-		gets(2, "os.Process", "readProcLines", 0, "/proc/self/status", 1, one);
+		if (new File("/proc").exists()) // iOS has none
+			gets(2, "os.Process", "readProcLines", 0, "/proc/self/status", 1, one);
 		gets(1, "util.Log", "isLoggable");
 		gets(2, "util.Log", "println_native");
 	}

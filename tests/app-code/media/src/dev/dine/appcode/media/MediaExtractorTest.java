@@ -176,7 +176,7 @@ public class MediaExtractorTest extends android.test.InstrumentationTestCase {
 			return;
 		MediaExtractor extractor = open(R.raw.clip_mp4);
 		assertEquals(2, extractor.getTrackCount());
-		MediaFormat video = extractor.getTrackFormat(VIDEO), audio = extractor.getTrackFormat(AUDIO);
+		MediaFormat video = extractor.getTrackFormat(VIDEO);
 		assertEquals(MediaFormat.MIMETYPE_VIDEO_AVC, video.getString(MediaFormat.KEY_MIME));
 		assertEquals(160, video.getInteger(MediaFormat.KEY_WIDTH));
 		assertEquals(120, video.getInteger(MediaFormat.KEY_HEIGHT));
@@ -186,6 +186,32 @@ public class MediaExtractorTest extends android.test.InstrumentationTestCase {
 		assertFalse(video.containsKey(MediaFormat.KEY_SAMPLE_RATE));
 		assertEquals("SPS", 7, unit(csd(video, 0)));
 		assertEquals("PPS", 8, unit(csd(video, 1)));
+		assertLargest(R.raw.clip_mp4, VIDEO);
+		assertThrows(IllegalArgumentException.class, () -> extractor.getTrackFormat(2));
+		assertThrows(IllegalArgumentException.class, () -> extractor.getTrackFormat(-1));
+	}
+
+	private void assertLargest(int res, int track) throws Exception {
+		int largest = 0;
+		for (Sample sample : samples(open(res, track)))
+			largest = Math.max(largest, sample.data.length);
+		assertTrue("a buffer of max-input-size holds each sample", open(res).getTrackFormat(track).getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) >= largest);
+	}
+
+	// iOS lists no video track
+	private static int soundTrack(MediaExtractor extractor) {
+		int track = 0;
+		while (!extractor.getTrackFormat(track).getString(MediaFormat.KEY_MIME).startsWith("audio/"))
+			track++;
+		return track;
+	}
+
+	public void testSoundFormats() throws Exception {
+		if (!extracts())
+			return;
+		MediaExtractor extractor = open(R.raw.clip_mp4);
+		int track = soundTrack(extractor);
+		MediaFormat audio = extractor.getTrackFormat(track);
 		assertEquals(MediaFormat.MIMETYPE_AUDIO_AAC, audio.getString(MediaFormat.KEY_MIME));
 		assertEquals(44100, audio.getInteger(MediaFormat.KEY_SAMPLE_RATE));
 		assertEquals(2, audio.getInteger(MediaFormat.KEY_CHANNEL_COUNT));
@@ -194,14 +220,7 @@ public class MediaExtractorTest extends android.test.InstrumentationTestCase {
 		assertFalse(audio.containsKey("csd-1"));
 		byte[] config = csd(audio, 0);
 		assertTrue("AAC-LC, 44100 Hz, stereo", config[0] == 0x12 && config[1] == 0x10);
-		for (int track = VIDEO; track <= AUDIO; track++) {
-			int largest = 0;
-			for (Sample sample : samples(open(R.raw.clip_mp4, track)))
-				largest = Math.max(largest, sample.data.length);
-			assertTrue("a buffer of max-input-size holds each sample", extractor.getTrackFormat(track).getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) >= largest);
-		}
-		assertThrows(IllegalArgumentException.class, () -> extractor.getTrackFormat(2));
-		assertThrows(IllegalArgumentException.class, () -> extractor.getTrackFormat(-1));
+		assertLargest(R.raw.clip_mp4, track);
 
 		MediaFormat raw = open(R.raw.blip_wav).getTrackFormat(0);
 		assertEquals(MediaFormat.MIMETYPE_AUDIO_RAW, raw.getString(MediaFormat.KEY_MIME));
@@ -428,13 +447,13 @@ public class MediaExtractorTest extends android.test.InstrumentationTestCase {
 		assertAtItsEnd(extractor);
 		if (!extracts())
 			return;
-		byte[] clip = bytes(R.raw.clip_mp4);
-		extractor.setDataSource(file(clip).getPath());
-		assertEquals("another source after it", 2, extractor.getTrackCount());
-		Data second = new Data(clip);
+		byte[] tone = bytes(R.raw.tone_m4a);
+		extractor.setDataSource(file(tone).getPath());
+		assertEquals("another source after it", 1, extractor.getTrackCount());
+		Data second = new Data(tone);
 		assertThrows(IOException.class, () -> extractor.setDataSource(second));
 		assertEquals(0, second.closed.getCount());
-		assertEquals("the first one stays", 2, extractor.getTrackCount());
+		assertEquals("the first one stays", 1, extractor.getTrackCount());
 	}
 
 	// a tag of an Ogg file, which holds any bytes
@@ -521,22 +540,22 @@ public class MediaExtractorTest extends android.test.InstrumentationTestCase {
 			return;
 		int before = ATLTestHooks.openMediaExtractors();
 		ATLLoadedApp other = ATLTestHooks.newApp(ATLLoadedApp.ofCurrentThread().pkg);
-		String path = file(bytes(R.raw.clip_mp4)).getPath();
+		String path = file(bytes(R.raw.tone_m4a)).getPath();
 		FutureTask<MediaExtractor> made = new FutureTask<>(() -> {
 			MediaExtractor extractor = extractor();
 			extractor.setDataSource(path);
-			extractor.selectTrack(VIDEO);
+			extractor.selectTrack(0);
 			return extractor;
 		});
 		new Thread(other.group, made).start();
-		MediaExtractor theirs = made.get(5, TimeUnit.SECONDS), ours = open(R.raw.clip_mp4, VIDEO);
+		MediaExtractor theirs = made.get(5, TimeUnit.SECONDS), ours = open(R.raw.tone_m4a, 0);
 		assertEquals(before + 2, ATLTestHooks.openMediaExtractors());
 		ATLTestHooks.endApp(other);
 		assertEquals("theirs is closed", before + 1, ATLTestHooks.openMediaExtractors());
 		assertEquals(0, theirs.getTrackCount());
 		assertAtItsEnd(theirs);
 		theirs.release();
-		assertEquals(10, samples(ours).size());
+		assertEquals(45, samples(ours).size());
 		ours.release();
 		assertEquals(before, ATLTestHooks.openMediaExtractors());
 	}
@@ -575,7 +594,7 @@ public class MediaExtractorTest extends android.test.InstrumentationTestCase {
 		if (!extracts())
 			return;
 		heard(R.raw.tone_m4a, 0, 45 * 1024);
-		heard(R.raw.clip_mp4, AUDIO, 45 * 1024);
+		heard(R.raw.clip_mp4, soundTrack(open(R.raw.clip_mp4)), 45 * 1024);
 		int packets = samples(open(R.raw.tone_mp3, 0)).size();
 		heard(R.raw.tone_mp3, 0, packets * 1152);
 	}

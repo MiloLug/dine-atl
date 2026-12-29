@@ -1,0 +1,278 @@
+{
+  "dev.dine.appcode.device.NdkSensorTest#testABurst": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk (ATL-175)"
+  },
+  "dev.dine.appcode.device.NdkSensorTest#testAStepSensorIsNotListed": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk (ATL-175)"
+  },
+  "dev.dine.appcode.device.NdkSensorTest#testEvents": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk (ATL-175)"
+  },
+  "dev.dine.appcode.dialogs.PickerDialogTest#testAcceptedDate": {
+    "expect": "fail",
+    "reason": "the pickers' natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.dialogs.PickerDialogTest#testAcceptedTime": {
+    "expect": "fail",
+    "reason": "the pickers' natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.dialogs.PickerDialogTest#testCancelSetsNothing": {
+    "expect": "fail",
+    "reason": "the pickers' natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.graphics.BitmapShaderTest#testAChangedBitmapShowsInItsShader": {
+    "expect": "fail",
+    "reason": "CoreGraphics draws a bitmap shader without CLAMP's edges and MIRROR (ATL-48)"
+  },
+  "dev.dine.appcode.graphics.BitmapShaderTest#testClampExtendsTheEdgesBothWays": {
+    "expect": "fail",
+    "reason": "CoreGraphics draws a bitmap shader without CLAMP's edges and MIRROR (ATL-48)"
+  },
+  "dev.dine.appcode.graphics.BitmapShaderTest#testClampKeepsALargeBitmapsTexels": {
+    "expect": "fail",
+    "reason": "CoreGraphics draws a bitmap shader without CLAMP's edges and MIRROR (ATL-48)"
+  },
+  "dev.dine.appcode.graphics.BitmapShaderTest#testClampKeepsTheTexelsOnAWideTarget": {
+    "expect": "fail",
+    "reason": "CoreGraphics draws a bitmap shader without CLAMP's edges and MIRROR (ATL-48)"
+  },
+  "dev.dine.appcode.graphics.BitmapShaderTest#testEachAxisTilesByItsOwnMode": {
+    "expect": "fail",
+    "reason": "CoreGraphics draws a bitmap shader without CLAMP's edges and MIRROR (ATL-48)"
+  },
+  "dev.dine.appcode.graphics.BlendModeTest#testModulateOfAShadersGlyphs": {
+    "expect": "fail",
+    "reason": "CoreGraphics draws text in the paint's color, not its shader's (ATL-25)"
+  },
+  "dev.dine.appcode.graphics.BlendModeTest#testShadedTextIsFiltered": {
+    "expect": "fail",
+    "reason": "CoreGraphics draws text in the paint's color, not its shader's (ATL-25)"
+  },
+  "dev.dine.appcode.graphics.BlendModeViewTest#testComposeShaderModes": {
+    "expect": "fail",
+    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
+  },
+  "dev.dine.appcode.graphics.BlendModeViewTest#testLayerModes": {
+    "expect": "fail",
+    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
+  },
+  "dev.dine.appcode.graphics.BlendModeViewTest#testModulateOfAShadersGlyphs": {
+    "expect": "fail",
+    "reason": "CoreGraphics draws text in the paint's color (ATL-25), and MODULATE in a view as multiply (ATL-52)"
+  },
+  "dev.dine.appcode.graphics.BlendModeViewTest#testModulateOfManyColors": {
+    "expect": "fail",
+    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
+  },
+  "dev.dine.appcode.graphics.BlendModeViewTest#testPaintModesOverOpaque": {
+    "expect": "fail",
+    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
+  },
+  "dev.dine.appcode.graphics.BlendModeViewTest#testPaintModesOverTranslucent": {
+    "expect": "fail",
+    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
+  },
+  "dev.dine.appcode.graphics.BlendModeViewTest#testPaintModesOverTransparent": {
+    "expect": "fail",
+    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
+  },
+  "dev.dine.appcode.graphics.BlendModeViewTest#testPlusAndModulateOfTwoSources": {
+    "expect": "fail",
+    "reason": "CoreGraphics has no exact MODULATE, COLOR_DODGE, COLOR_BURN and SOFT_LIGHT for a view (ATL-52)"
+  },
+  "dev.dine.appcode.graphics.BlendModeViewTest#testShadedTextIsFiltered": {
+    "expect": "fail",
+    "reason": "CoreGraphics draws text in the paint's color, not its shader's (ATL-25)"
+  },
+  "dev.dine.appcode.graphics.CanvasTest#testDrawBitmapBetweenPixels": {
+    "expect": "fail",
+    "reason": "CoreGraphics thins the edge of a bitmap between pixels twice (ATL-461)"
+  },
+  "dev.dine.appcode.graphics.GLES20BufferTest#testDirectBytes": {
+    "expect": "fail",
+    "reason": "EGL's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.GLES20BufferTest#testDirectViews": {
+    "expect": "fail",
+    "reason": "EGL's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.GLES20BufferTest#testIntArrays": {
+    "expect": "fail",
+    "reason": "EGL's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.GLES20BufferTest#testSlices": {
+    "expect": "fail",
+    "reason": "EGL's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.GLTest#testEgl10AndEgl14ShareWhatIsCurrent": {
+    "expect": "fail",
+    "reason": "EGL's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.GLTest#testFailedCreationGivesNoContext": {
+    "expect": "fail",
+    "reason": "EGL's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.GLTest#testGL10Draws": {
+    "expect": "fail",
+    "reason": "EGL's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.GLTest#testGLES10Draws": {
+    "expect": "fail",
+    "reason": "EGL's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.GLTest#testGLES20Draws": {
+    "expect": "fail",
+    "reason": "EGL's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.GLTest#testShortArraysAreRefused": {
+    "expect": "fail",
+    "reason": "EGL's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.RenderNodeTest#testAScaledLayerInABitmapCanvas": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.RenderNodeTest#testAnEdgeBetweenPixelsIsCoveredOnce": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.RenderNodeTest#testChildChangesShowInItsParents": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.RenderNodeTest#testClipToOutline": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.RenderNodeTest#testContentIsClippedToTheBounds": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.RenderNodeTest#testEndTakesOnlyItsOwnCanvas": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.RenderNodeTest#testPositionIsOutsideTheTransform": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.RenderNodeTest#testValidUntilDiscarded": {
+    "expect": "fail",
+    "reason": "RenderNode's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.SurfaceViewTest#testCanvas": {
+    "expect": "fail",
+    "reason": "SurfaceView's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.SurfaceViewTest#testCanvasLoopEndsWithTheSurface": {
+    "expect": "fail",
+    "reason": "SurfaceView's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.SurfaceViewTest#testCanvasPacesALoop": {
+    "expect": "fail",
+    "reason": "SurfaceView's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.SurfaceViewTest#testFormatBeforeTheWindow": {
+    "expect": "fail",
+    "reason": "SurfaceView's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.SurfaceViewTest#testFormats": {
+    "expect": "fail",
+    "reason": "SurfaceView's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.SurfaceViewTest#testGLSurfaceViewFollowsItsSize": {
+    "expect": "fail",
+    "reason": "SurfaceView's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.graphics.SurfaceViewTest#testVisibilityAndSize": {
+    "expect": "fail",
+    "reason": "SurfaceView's natives are built only with ui=gtk (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.keyboard.InputMethodServiceTest#testLife": {
+    "expect": "fail",
+    "reason": "InputMethodService's natives are built only with ui=gtk (ATL-7)"
+  },
+  "dev.dine.appcode.media.MediaExtractorTest#testALanguageThatIsNotUtf8": {
+    "expect": "fail",
+    "reason": "iOS's MediaExtractor opens no Ogg file (ATL-385)"
+  },
+  "dev.dine.appcode.media.MediaExtractorTest#testFormats": {
+    "expect": "fail",
+    "reason": "iOS lists no video track (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.media.MediaExtractorTest#testSeeks": {
+    "expect": "fail",
+    "reason": "iOS lists no video track (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.media.MediaExtractorTest#testSelecting": {
+    "expect": "fail",
+    "reason": "iOS lists no video track (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.media.MediaExtractorTest#testTwoTracksInOrder": {
+    "expect": "fail",
+    "reason": "iOS lists no video track (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.media.MediaExtractorTest#testVideoSamples": {
+    "expect": "fail",
+    "reason": "iOS lists no video track (stage M9 of notes/atl-port.md)"
+  },
+  "dev.dine.appcode.media.MediaMetadataRetrieverTest#testAnOnlySoundTracksBitRate": {
+    "expect": "fail",
+    "reason": "iOS estimates an mp3's bit rate (ATL-402)"
+  },
+  "dev.dine.appcode.media.MediaMetadataRetrieverTest#testAnUnknownLength": {
+    "expect": "fail",
+    "reason": "iOS gives a length for a FLAC file that doesn't tell one (ATL-402)"
+  },
+  "dev.dine.appcode.media.TextToSpeechTest#testAHostWithoutSpeechAnswersError": {
+    "expect": "fail",
+    "reason": "iOS has a speech service: the test is for a host without one (TOOL-59)"
+  },
+  "dev.dine.appcode.resources.AssetManagerTest#testAManagerGivenToNativeCodeStays": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk (ATL-175)"
+  },
+  "dev.dine.appcode.resources.NdkConfigurationTest#testAfterANightChange": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk (ATL-175)"
+  },
+  "dev.dine.appcode.resources.NdkConfigurationTest#testAfterARotation": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk (ATL-175)"
+  },
+  "dev.dine.appcode.resources.NdkConfigurationTest#testAsStarted": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk (ATL-175)"
+  },
+  "dev.dine.appcode.resources.NdkConfigurationTest#testLocale": {
+    "expect": "fail",
+    "reason": "libandroid is built only with ui=gtk (ATL-175)"
+  },
+  "dev.dine.appcode.storage.MemoryFileTest#testAClosedFileThrows": {
+    "expect": "fail",
+    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.storage.MemoryFileTest#testRangesOutsideAreRefused": {
+    "expect": "fail",
+    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.storage.MemoryFileTest#testReadsWhatWasWritten": {
+    "expect": "fail",
+    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.storage.MemoryFileTest#testSizeOfItsDescriptor": {
+    "expect": "fail",
+    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.storage.MemoryFileTest#testStreams": {
+    "expect": "fail",
+    "reason": "MemoryFile's natives are built only with ui=gtk (ATL-105)"
+  },
+  "dev.dine.appcode.threads.ProcessTest#testAnUnknownThreadsPriority": {
+    "expect": "fail",
+    "reason": "iOS has no priority by thread id: every thread reads 0 (ATL-272)"
+  }
+}

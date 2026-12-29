@@ -6,6 +6,7 @@ import android.app.Dialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -14,6 +15,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.TextView;
 import dev.dine.appcode.helpers.CallbackWrapper;
@@ -107,16 +109,24 @@ public class DialogTest extends android.test.InstrumentationTestCase {
 			Thread.sleep(20);
 	}
 
+	// where a dialog's gravity places it: the activity's window without the system bars
+	private Rect contentFrame() {
+		View window = activity.getWindow().getDecorView();
+		WindowInsets insets = window.getRootWindowInsets();
+		return new Rect(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+		                window.getWidth() - insets.getSystemWindowInsetRight(), window.getHeight() - insets.getSystemWindowInsetBottom());
+	}
+
 	public void testWindowIsCentered() throws InterruptedException {
 		Dialog dialog = shown();
 		View decor = dialog.getWindow().getDecorView();
 		waitForLayout(decor);
-		View screen = activity.getWindow().getDecorView();
+		Rect content = contentFrame();
 		int[] location = new int[2];
 		decor.getLocationOnScreen(location);
 		assertTrue("laid out " + decor.getWidth() + "x" + decor.getHeight(), decor.getWidth() > 0 && decor.getHeight() > 0);
-		assertEquals((screen.getWidth() - decor.getWidth()) / 2, location[0]);
-		assertEquals((screen.getHeight() - decor.getHeight()) / 2, location[1]);
+		assertEquals(content.left + (content.width() - decor.getWidth()) / 2, location[0]);
+		assertEquals(content.top + (content.height() - decor.getHeight()) / 2, location[1]);
 		dismiss(dialog);
 	}
 
@@ -165,11 +175,11 @@ public class DialogTest extends android.test.InstrumentationTestCase {
 		Dialog dialog = shownWith(text("bottom"), Gravity.BOTTOM | Gravity.LEFT, 10, 20, WindowManager.LayoutParams.WRAP_CONTENT);
 		View decor = dialog.getWindow().getDecorView();
 		waitForLayout(decor);
-		View screen = activity.getWindow().getDecorView();
+		Rect content = contentFrame();
 		int[] location = new int[2];
 		decor.getLocationOnScreen(location);
-		assertEquals(10, location[0]);
-		assertEquals(screen.getHeight() - decor.getHeight() - 20, location[1]);
+		assertEquals(content.left + 10, location[0]);
+		assertEquals(content.bottom - decor.getHeight() - 20, location[1]);
 		dismiss(dialog);
 	}
 

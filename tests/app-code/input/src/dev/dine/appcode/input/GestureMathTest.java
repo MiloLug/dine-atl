@@ -54,10 +54,11 @@ public class GestureMathTest extends android.test.InstrumentationTestCase {
 					}
 				});
 				int[] two = {0, 1};
-				detector.onTouchEvent(event(MotionEvent.ACTION_DOWN, 1000, new int[] {0}, 300, 300));
-				detector.onTouchEvent(event(MotionEvent.ACTION_POINTER_DOWN | SECOND, 1010, two, 300, 300, 500, 300));
+				float dp = getInstrumentation().getTargetContext().getResources().getDisplayMetrics().density; // the smallest span is a length
+				detector.onTouchEvent(event(MotionEvent.ACTION_DOWN, 1000, new int[] {0}, 300 * dp, 300 * dp));
+				detector.onTouchEvent(event(MotionEvent.ACTION_POINTER_DOWN | SECOND, 1010, two, 300 * dp, 300 * dp, 500 * dp, 300 * dp));
 				for (int i = 1; i <= 20; i++)
-					detector.onTouchEvent(event(MotionEvent.ACTION_MOVE, 1010 + i * 10, two, 300 - i * 5, 300, 500 + i * 5, 300));
+					detector.onTouchEvent(event(MotionEvent.ACTION_MOVE, 1010 + i * 10, two, (300 - i * 5) * dp, 300 * dp, (500 + i * 5) * dp, 300 * dp));
 			}
 		});
 		// the detector starts once the fingers moved the slop, so somewhat under 2

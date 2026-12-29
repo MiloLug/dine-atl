@@ -148,10 +148,10 @@ public class SensorDispatchTest extends android.test.InstrumentationTestCase {
 	}
 
 	public void testAnAddedSensorJoinsItsTypesList() {
-		List<Sensor> before = manager.getSensorList(Sensor.TYPE_MAGNETIC_FIELD);
-		Sensor added = TestSensors.find(manager, "device magnetic field", Sensor.TYPE_MAGNETIC_FIELD, 10000);
-		assertTrue("listed before " + before, manager.getSensorList(Sensor.TYPE_MAGNETIC_FIELD).contains(added));
-		assertSame(added, manager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD));
+		List<Sensor> before = manager.getSensorList(Sensor.TYPE_AMBIENT_TEMPERATURE); // a type no host has
+		Sensor added = TestSensors.find(manager, "device temperature", Sensor.TYPE_AMBIENT_TEMPERATURE, 10000);
+		assertTrue("listed before " + before, manager.getSensorList(Sensor.TYPE_AMBIENT_TEMPERATURE).contains(added));
+		assertSame(added, manager.getDefaultSensor(Sensor.TYPE_AMBIENT_TEMPERATURE));
 	}
 
 	public void testTheManagerIsTheApps() throws Exception {

@@ -90,10 +90,11 @@ public class ShaderTest extends TestCase {
 
 	// REPEAT starts the ramp again every period
 	public void testLinearGradientRepeats() {
-		Bitmap bitmap = filled(new LinearGradient(0, 0, 4, 0, COLORS, null, Shader.TileMode.REPEAT), 16, 1);
-		assertTrue(Color.red(bitmap.getPixel(0, 0)) > Color.red(bitmap.getPixel(3, 0)) + 100);
-		assertSameColor("second period's start", bitmap.getPixel(0, 0), bitmap.getPixel(4, 0));
-		assertSameColor("third period's end", bitmap.getPixel(3, 0), bitmap.getPixel(11, 0));
+		// 64 pixels: CoreGraphics' ramp has few steps where a period is short
+		Bitmap bitmap = filled(new LinearGradient(0, 0, 64, 0, COLORS, null, Shader.TileMode.REPEAT), 256, 1);
+		assertTrue(Color.red(bitmap.getPixel(0, 0)) > Color.red(bitmap.getPixel(63, 0)) + 100);
+		assertSameColor("second period's start", bitmap.getPixel(0, 0), bitmap.getPixel(64, 0));
+		assertSameColor("third period's end", bitmap.getPixel(63, 0), bitmap.getPixel(191, 0));
 	}
 
 	// MIRROR runs every second period backwards
