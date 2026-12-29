@@ -13,21 +13,21 @@ ime nav size field"):
 - stateVisible opens the keyboard with an activity or a dialog; without a state, going into a field
   opens it when the window resizes for it or the screen is large (960x540 dp here, not at 480 dpi);
 - Pan and Resize again at 480 dpi, where a dp is 3 px.
-Host lines are the cli host's exact values: headless only; the `-ios` rows take the phone's keyboard
-(uidrive's insert) and its sizes as patterns. `ime-dialog` (gtk): KeyboardDialogActivity gives the on-screen
+Host lines are the cli host's exact values: headless only; the `-ios` rows open the phone's
+keyboard with a finger and look where the field ends up. `ime-dialog` (gtk): KeyboardDialogActivity gives the on-screen
 keyboard's dialog a title and cancel-on-touch-outside, on a private D-Bus."""
 
 import re
 
-from scenario import (PRIVATE_BUS, Scenario, Start, absent, dump, ends, expect, insert, insets, logged, minimize,
-                      restore, shows, source, tap, wait)
+from scenario import (Command, PRIVATE_BUS, Scenario, Start, absent, check, dump, ends, expect, field, insets, logged,
+                      minimize, poll, press, restore, shows, source, tap, wait)
 
 LINES = ("keyboard: ",)
+SCREEN_H, PX = 844, 3   # the phone's, in points and px a point
 # dp = px at the default density; the window is 960x540
 BAR = (0,) * 11 + (30,)
 KEYBOARD = BAR + (0,) * 7 + (200,)
 KEYBOARD_480 = (0,) * 11 + (10,) + (0,) * 7 + (60,)   # 480 dpi: 60 dp over a 10 dp bar
-DIALOG_UNDER_KEYBOARD = r"keyboard: dialogbottom ime [1-9]\d* .* above false"   # :=bug-tracker::ATL-160=:
 
 
 def start(activity: str, **kw) -> Start:
@@ -52,6 +52,33 @@ def row(name: str, activity: str, steps: list, **kw) -> Scenario:
     return Scenario(name, start(activity, **kw), lines=LINES, steps=steps)
 
 
+def opened_once(ctx) -> str | None:
+    got = [m[1] for m in ctx.matches(r"focus ime (\d+)")]
+    return None if len(got) >= 2 and got[-1] == "0" and "0" not in got[:-1] else f"the keyboard's heights: {got}, want it up once, then gone"
+
+
+def lower(ctx) -> str | None:
+    """The window lost the keyboard's height and no width."""
+    sizes = [tuple(map(int, m.groups())) for m in ctx.matches(r"keyboard: resize ime \d+ nav \d+ size (\d+)x(\d+)")]
+    (w, h), (w2, h2) = sizes[0], sizes[-1]
+    return None if w2 == w and h2 < h - 300 else f"the window went from {w}x{h} to {w2}x{h2}"
+
+
+def ends_at(reply: dict, label: str) -> float:
+    return next((y + h for (_, l), (_, y, _, h) in zip(reply["labels"], reply["frames"]) if l == label), SCREEN_H)
+
+
+def over_keyboard(label: str, name: str):
+    """The window has its size still, and the field ends above the keyboard on the screen."""
+    def look(ctx) -> str | None:
+        lines = [tuple(map(int, m.groups())) for m in ctx.matches(rf"keyboard: {name} ime (\d+) nav \d+ size (\d+)x(\d+)")]
+        if lines[0][1:] != lines[-1][1:]:
+            return f"the window's size changed: {lines}"
+        ends, top = ends_at(ctx.reply, label), SCREEN_H - lines[-1][0] / PX
+        return None if ends <= top + 1 else f"the field ends at {ends}, the keyboard begins at {top}"
+    return look
+
+
 SCENARIOS = [
     row("pan", "PanActivity", [
         want("pan ime 0 nav 0 size 960x540 field 523"),
@@ -70,6 +97,14 @@ SCENARIOS = [
         dump(golden="keyboard-resize.viewtree"),
         insets(*BAR),
         want("resize ime 0 nav 30 size 960x540 field 400"),
+    ]),
+    # the root insets have the keyboard, whatever the layout makes of it (ViewRootImpl.getWindowInsets); an expected failure
+    # (:=bug-tracker::ATL-532=:)
+    row("resize-insets", "ResizeActivity", [
+        want("resize ime 0 nav 0 size 960x540 field 400"),
+        on("resize field"),
+        insets(*KEYBOARD),
+        want("resize ime 200 nav 30 size 960x340 field 323"),
     ]),
     row("unspecified", "UnspecifiedActivity", [
         want("unspecified ime 0 nav 0 size 960x540 field 400"),
@@ -241,34 +276,6 @@ SCENARIOS = [
         insets(*KEYBOARD_480),
         want("resize ime 0 nav 0 size 960x360 field 309"),
     ]),
-    # adjustResize: with the keyboard up the window lays out above it, so its bottom insets go; a window below the
-    # status bar keeps the size Dine started it with: no resize on the show
-    Scenario("resize-ios", start("ResizeActivity"), targets=("ios",), steps=[
-        wait(r"keyboard: resize ime 0 nav [1-9]\d* size"),
-        shows("resize field"),
-        absent("nav: window size"),   # the start doesn't resize the window
-        insert("resize field", "a"),
-        wait(r"keyboard: resize ime 0 nav 0 size"),
-        # the keyboard's inset stays behind with the front: back in front, the bottom inset is the bar's again
-        minimize(),
-        wait("nav: container dismissed home", "- onStop - yay!"),
-        restore(),
-        wait("nav: apps list shown", "nav: container shown keyboard"),   # past the minimize's lines
-        wait(r"keyboard: resize ime 0 nav [1-9]\d* size"),
-        minimize(),
-        wait("nav: container dismissed home", "- onStop - yay!"),
-    ]),
-    # stateVisible: the keyboard comes with the dialog, which is placed above it. The first wanted line matches the
-    # first layout's too; the placed window's carry ime 0 (:=bug-tracker::ATL-165=:), and a field left under the keyboard is forbidden
-    Scenario("dialogbottom-ios", start("DialogBottomActivity"), targets=("ios",),
-             forbid=(DIALOG_UNDER_KEYBOARD,), steps=[
-        wait(r"keyboard: dialogbottom ime [1-9]\d* ", r"keyboard: dialogbottom ime 0 .* above true"),
-        shows("dialogbottom field"),
-        absent("nav: window size"),   # the start doesn't resize the window
-        insert("dialogbottom field", "a"),
-        minimize(),
-        wait("nav: container dismissed home", "- onStop - yay!"),
-    ]),
     # the keyboard's natives own the D-Bus name sm.puri.OSK0: a private bus keeps it off the user's
     # session bus, and one without activation (a default config's starts services that take over its
     # sockets in XDG_RUNTIME_DIR)
@@ -276,5 +283,57 @@ SCENARIOS = [
         "dbus-run-session", f"--config-file={PRIVATE_BUS}", "--")), targets=("gtk",), steps=[
         ends(0),
         logged("keyboard dialog configured"),
+    ]),
+    Scenario("open-close-ios", start("FocusActivity"), targets=("ios",), steps=[
+        shows("notes"),
+        tap("name"),
+        wait("focus name true", r"focus ime [1-9]\d*"),
+        tap("notes"),
+        wait("focus notes true"),
+        tap("swap"),
+        wait("focus name true"),
+        absent("focus ime 0"),   # it stayed all the time
+        tap("hide"),
+        wait("focus hide true", "focus ime 0"),
+        tap("calc"),
+        wait("focus calc true"),
+        press("7"),
+        field("calc", "7"),
+        tap("hide"),
+        wait("focus hide false"),   # TextView.onTouchEvent opens none for setShowSoftInputOnFocus(false)
+        check(opened_once),
+    ]),
+    Scenario("room-ios", start("ResizeActivity"), targets=("ios",), steps=[
+        wait(r"keyboard: resize ime 0 nav [1-9]\d* size"),
+        shows("resize field"),
+        absent("nav: window size"),   # the start doesn't resize the window
+        # InputMethodManagerService opens the keyboard by itself for a focused field in a window that can resize
+        wait(r"keyboard: resize ime \d+ nav \d+ size"),
+        poll(Command("ls"), lambda reply: ends_at(reply, "resize field") < SCREEN_H * 0.62, 10, "the field isn't above the keyboard"),
+        check(lower),
+        minimize(),
+        wait("nav: container dismissed home", "- onStop - yay!"),
+        restore(),
+        wait("nav: apps list shown", "nav: container shown keyboard"),
+        wait(r"keyboard: resize ime 0 nav [1-9]\d* size"),
+        # in front again it opens again: a task that comes to the front navigates forward (DisplayContent)
+        poll(Command("ls"), lambda reply: ends_at(reply, "resize field") < SCREEN_H * 0.62, 10, "the keyboard didn't come back"),
+    ]),
+    Scenario("pan-ios", start("PanActivity"), targets=("ios",), steps=[
+        shows("pan field"),
+        tap("pan field"),
+        wait(r"keyboard: pan ime [1-9]\d* "),
+        shows("pan field"),
+        check(over_keyboard("pan field", "pan")),
+    ]),
+    # stateVisible: the keyboard comes with the dialog. Its first lines may have the old frame with the new inset
+    # (:=bug-tracker::ATL-165=:); where the field stands in the end counts
+    Scenario("dialog-ios", start("DialogBottomActivity"), targets=("ios",), steps=[
+        shows("dialogbottom field"),
+        poll(Command("ls"), lambda reply: ends_at(reply, "dialogbottom field") < SCREEN_H * 0.62, 10, "the field isn't above the keyboard"),
+        absent("nav: window size"),
+        tap("dialogbottom field"),
+        press("1"),
+        field("dialogbottom field", "1"),
     ]),
 ]

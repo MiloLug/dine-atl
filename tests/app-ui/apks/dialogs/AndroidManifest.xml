@@ -24,5 +24,8 @@
 		<activity android:name=".ReplacedActivity"/>
 		<activity android:name=".OutsideActivity"/>
 		<activity android:name=".WatchActivity"/>
+		<activity android:name=".LongActivity"/>
+		<activity android:name=".InBackActivity"/>
+		<activity android:name=".OverActivity"/>
 	</application>
 </manifest>

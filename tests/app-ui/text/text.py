@@ -5,13 +5,13 @@ applies a text line at once ("edit:" lines) and reports it; Java's filters and w
 state that differs comes back as a snapshot the field takes unless it holds a newer report or marked
 text ("edit: drop"). Points come from the first layout, as the field that grows below would move
 later ones. The cli host's exact values make `main` headless-only; the gtk rows go through the gtk
-agent."""
+agent, the `-ios` ones through the phone's keys and a finger."""
 
 import re
 
 import scenario
-from scenario import (Scenario, Start, absent, activate, at, back, check, declined, expect, field, insert, logged, minimize,
-                      on, poll, replied, restore, settle, shows, source, state, text, touch, tree, wait)
+from scenario import (Scenario, Start, activate, at, back, check, expect, field, finger, insert, on, pause, poll, press,
+                      replied, restore, settle, shows, source, state, text, touch, tree, wait)
 
 RETURN = (0xFF0D, 36)   # GDK keyval and hardware keycode
 EDIT = "android.widget.EditText"
@@ -86,20 +86,27 @@ def capped_grew(ctx) -> str | None:
     return None if one < two == three else f"capped heights {one}, {two}, {three}: want growth to two lines, then the same"
 
 
-LONG = "A line of a long message that wraps. " * 120   # the long alert's message, over 4 KB
+def one_letter(ctx) -> str | None:
+    """The typed letter is all the field has: the digit before it never got there."""
+    got = [m[1] for m in ctx.matches('text after "([^"]*)"')]
+    return None if len(got) == 1 and re.fullmatch(r"\\u[0-9a-f]{4}|[a-z]", got[0], re.I) else f"the field had {got}, want one letter"
 
 
-def long_layout(ctx) -> str | None:
-    """The long alert's view gets the height it asks for beside the message."""
-    heights = [(int(m[1]), int(m[2])) for m in ctx.matches(r"text long content (\d+) of (\d+)")]
-    return None if any(got == asks for got, asks in heights) else \
-        f"the long alert's view got heights (of what it asks) {heights}"
+def goes_on(reply: dict) -> bool:
+    return any(label == "name" and re.fullmatch("filled.", value or "") for (_, label), value in zip(reply["labels"], reply["values"]))
 
 
-def hid_once(ctx) -> str | None:
-    """calc's hide answers false: the keyboard Java hid before is the only one."""
-    got = [m.string for m in ctx.matches("text hide true")]
-    return None if len(got) == 1 else f"hide answered true {len(got)} times, want once"
+def cursors_only(ctx) -> str | None:
+    got = [m[1] for m in ctx.matches(r'text show "filled" (\d+,\d+)')]
+    return next((f"a tap selected {range_}" for range_ in got if len({*range_.split(",")}) == 2), None)
+
+
+def edge_of(hint: str):
+    """Just inside the field's left edge."""
+    def point(ctx) -> tuple[float, float]:
+        x, y, _, h = next(f for (_, label), f in zip(ctx.reply["labels"], ctx.reply["frames"]) if label == hint)
+        return x + 3, y + h / 2
+    return point
 
 
 SCENARIOS = [
@@ -291,65 +298,63 @@ SCENARIOS = [
         poll(state("blocked"), lambda r: not r["focused"], 3, "GTK's focus didn't leave the field under blocksDescendants"),
         poll(state("scrolled"), lambda r: r["focused"], 3, "GTK's focus didn't go back to the field Java holds focused"),
     ]),
-    # forbid: UIKit's ordered range after reverse, a dialog chrome that differs from its measure
-    Scenario("main-ios", Start(source("text"), "dev/dine/text/TextActivity"), targets=("ios",),
-             forbid=('text show "filled!" 2,5', r"dialog: chrome measured .* differs"), steps=[
-        wait("text shown"),
-        *map(shows, ("name", "fill")),
-        # the field's filter drops the digit: Java's watcher sees the filtered text, and the field shows it
-        insert("name", "hi1"),
-        wait('text after "hi"'),
-        field("name", "hi"),
-        activate("show"),
-        wait('text show "hi" 2,2'),
-        activate("fill"),
+    # an app hears what a keyboard types after its filter; the field shows what the app made of it. An app-code test holds the
+    # watcher's own calls
+    Scenario("type-ios", Start(source("text"), "dev/dine/text/TextActivity"), targets=("ios",), steps=[
+        shows("name"),
+        scenario.tap("name"),
+        wait("text focus name true"),
+        press("1"),   # the filter drops digits
+        press("a"),   # a letter of the phone's keyboard layout
+        wait('text after "[^"]+"'),
+        check(one_letter),
+        activate("fill"),   # the keyboard covers it
         wait('text after "filled"'),
         field("name", "filled"),
-        insert("name", "!"),
-        wait('text after "filled!"'),
-        field("name", "filled!"),
-        # a selection that ends before it starts stays Java's: UIKit's ordered range is no change
+        press("a"),
+        wait('text after "filled[^"]+"'),
+        poll(scenario.Command("ls"), goes_on, 5, "the field doesn't show the letter behind the app's text"),
+        # a selection that ends before it starts stays the app's: UIKit's range is ordered, and showing it is no change
         activate("reverse"),
         wait("text reversed 5,2"),
+        activate("name"),   # an accessibility click moves no cursor
         activate("show"),
-        wait('text show "filled!" 5,2'),
-        # an activation of the field, its text and range unchanged: the range stays Java's
-        activate("name"),
-        activate("show"),
-        wait(r'text show "filled!" \d+,\d+'),
-        # Java moves the focus to notes and back to name at once, the keyboard stays on name: hide answers Java's
-        # request, and the inset the keyboard left goes with it
-        activate("swap"),
-        activate("hide"),
-        wait("text hide true", "text ime 0"),
-        # a field Android's tap rule gives no keyboard takes the focus and no keyboard: nothing to hide. Only its
-        # delegate refuses edits, which the agent's insertText: bypasses: no insert into a field with no input type
-        insert("calc", "7"),
-        wait("text focus calc true", 'text calc "7"'),
-        absent("text hide false"),   # calc's focus asks no hide: a refused one would come before calc's lines
-        field("calc", "7"),
-        activate("hide"),
-        wait("text hide false"),
-        # the native view of a text with a colored first word is swapped for a selectable one
-        activate("select"),
-        wait("text selectable"),
-        check(hid_once),
-        shows("Error: disk full"),
-        # a message taller than the screen scrolls in the alert's panel, and the header's cap binds: the records'
-        # chrome must match the panel's laid-out header
-        activate("long alert"),
-        wait(r"dialog: chrome measured .* ok"),
-        *map(shows, ("Long", "Close")),
-        declined(LONG),   # a text declines it; the agent takes a request of any length
-        activate("Close"),
-        wait("text long closed"),
-        check(long_layout),
-        # no keyboard is up here, so the finger lands on the field and not on a key
+        wait('text show "filled[^"]+" 5,2'),
+        # Return where the app asked for no action is an Enter key: IME_NULL
         scenario.tap("enter"),
         wait("text focus enter true"),
-        scenario.press("return"),
-        wait(r"text action enter \d+"),
-        minimize(),
-        wait("nav: container dismissed home", "- onStop - yay!"),
+        press("return"),
+        wait("text action enter 0 key 0"),
+    ]),
+    # a tap selects no word; an expected failure (:=bug-tracker::ATL-530=:), which some of the taps don't show
+    Scenario("cursor-word-ios", Start(source("text"), "dev/dine/text/TextActivity"), targets=("ios",), steps=[
+        shows("name"),
+        activate("fill"),
+        field("name", "filled"),
+        *(step for i in range(4) for step in (
+            finger(at("name", dx=100) if i % 2 else edge_of("name")), activate("show"), wait('text show "filled" '), field("name", "filled"), pause(0.4))),
+        check(cursors_only),
+    ]),
+    # Editor.onTouchUpEvent: a tap puts the cursor under the finger; keys then type there
+    Scenario("cursor-ios", Start(source("text"), "dev/dine/text/TextActivity"), targets=("ios",), steps=[
+        shows("enter"),
+        scenario.tap("enter"),
+        wait("text focus enter true"),
+        press("1"),
+        press("2"),   # digits: a letter follows the keyboard's layout
+        field("enter", "12"),
+        finger(edge_of("enter")),
+        activate("show"),
+        wait("text enter at 0,0"),
+        press("3"),
+        field("enter", "312"),
+        finger(at("enter", dx=100)),   # past the text's end
+        activate("show"),
+        wait("text enter at 3,3"),
+        press("4"),
+        field("enter", "3124"),
+        activate("select"),
+        wait("text selectable"),
+        shows("Error: disk full"),
     ]),
 ]

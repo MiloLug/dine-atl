@@ -2,9 +2,7 @@
 package dev.dine.text;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ComponentCallbacks;
-import android.content.DialogInterface;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.text.Editable;
@@ -22,7 +20,6 @@ import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -106,7 +103,7 @@ public class TextActivity extends Activity {
 		pin.setFilters(new InputFilter[] {new InputFilter.LengthFilter(4)});
 
 		// return is an Enter key: the listener gets IME_NULL
-		EditText enter = field(column, "enter");
+		final EditText enter = field(column, "enter");
 		enter.setInputType(InputType.TYPE_CLASS_TEXT);
 		enter.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_ENTER_ACTION);
 		enter.setOnEditorActionListener(new TextView.OnEditorActionListener() {
@@ -141,6 +138,8 @@ public class TextActivity extends Activity {
 		show.setOnClickListener(new View.OnClickListener() {
 			public void onClick(View v) {
 				Log.i(TAG, "text show \"" + escaped(name.getText()) + "\" " + name.getSelectionStart() + "," + name.getSelectionEnd());
+				if (enter.hasFocus())
+					Log.i(TAG, "text enter at " + enter.getSelectionStart() + "," + enter.getSelectionEnd());
 			}
 		});
 		column.addView(show);
@@ -217,42 +216,6 @@ public class TextActivity extends Activity {
 			}
 		});
 		column.addView(hide, 5);
-
-		// a message too long for the screen with a view under it: the message scrolls, the view keeps room
-		Button longAlert = new Button(this);
-		longAlert.setText("long alert");
-		longAlert.setOnClickListener(new View.OnClickListener() {
-			public void onClick(View v) {
-				StringBuilder message = new StringBuilder();
-				for (int i = 0; i < 120; i++) // over 4 KB: `activate` sends the whole label
-					message.append("A line of a long message that wraps. ");
-				final CheckBox box = new CheckBox(TextActivity.this);
-				box.setText("keep");
-				box.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
-					private int logged = -1;
-
-					public void onGlobalLayout() {
-						if (box.getHeight() != logged) {
-							logged = box.getHeight();
-							// what the box asks for at its width, against what the panel gave it
-							box.measure(View.MeasureSpec.makeMeasureSpec(box.getWidth(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-							Log.i(TAG, "text long content " + logged + " of " + box.getMeasuredHeight());
-						}
-					}
-				});
-				new AlertDialog.Builder(TextActivity.this)
-				    .setTitle("Long")
-				    .setMessage(message)
-				    .setView(box)
-				    .setPositiveButton("Close", new DialogInterface.OnClickListener() {
-					    public void onClick(DialogInterface d, int which) {
-						    Log.i(TAG, "text long closed");
-					    }
-				    })
-				    .show();
-			}
-		});
-		column.addView(longAlert, 6);
 
 		column.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
 			private int ime;

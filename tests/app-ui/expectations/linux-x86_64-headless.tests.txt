@@ -123,6 +123,7 @@ keyboard:pantop
 keyboard:popupkeyboard
 keyboard:resize
 keyboard:resize-480
+keyboard:resize-insets
 keyboard:resizeplain
 keyboard:unspecified
 keyboard:unspecifiedplain

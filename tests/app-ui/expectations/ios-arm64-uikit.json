@@ -11,8 +11,20 @@
     "expect": "fail",
     "reason": "an IllegalArgumentException from onDraw ends the app on Android (ATL-516)"
   },
+  "dialogs:cover-ios": {
+    "expect": "fail",
+    "reason": "an alert goes while a dialog with a view covers it (ATL-531)"
+  },
   "exits:again-left-over-open": {
     "expect": "fail",
     "reason": "what a left over run had open is free for the next (ART-98)"
+  },
+  "input:keep-drag-ios": {
+    "expect": "fail",
+    "reason": "a page takes a drag that its child asked to keep (ATL-142)"
+  },
+  "text:cursor-word-ios": {
+    "expect": "fail",
+    "reason": "a tap can select the word under it (ATL-530)"
   }
 }

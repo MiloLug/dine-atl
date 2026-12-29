@@ -55,6 +55,7 @@
 {
 	if ([UIButton instancesRespondToSelector:_cmd])
 		[super contextMenuInteraction:interaction willEndForConfiguration:configuration animator:animator];
+	self.userInteractionEnabled = NO; // while the menu fades, a tap is the anchor's below: this button would open it again
 	void (^ended)(void) = ^{
 #ifdef ATL_TEST_HOOKS
 		printf("menu: ended\n");

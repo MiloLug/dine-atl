@@ -55,6 +55,10 @@
     "expect": "fail",
     "reason": "insets and frame come as a pair (ATL-165)"
   },
+  "keyboard:resize-insets": {
+    "expect": "fail",
+    "reason": "adjustResize takes the keyboard out of the root insets (ATL-532)"
+  },
   "permissions:legacy-review-first": {
     "expect": "fail",
     "reason": "the review comes before the app's code (ATL-520)"

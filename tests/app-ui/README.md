@@ -25,7 +25,7 @@ this run's dump; review the diff before committing it.
 | headless | `out/linux/build/dine-atl-headless`, driven through the cli host's `-c` (`tools/py/dine/headless.py`, which `tools/dine dbg --target headless` shares) | `linux-x86_64-headless` | `back`, `minimize`, `restore`, `insets`, `size`, `night`, `tap`, `touch`, `key`, `text`, `answer`, `dump` |
 | headless-one | `out/linux/build/dine-atl-headless-one`, the same host built for several apps in one process; the same `-c`, where `@<n> <verb>` names the app | `linux-x86_64-headless-one` | as headless, `fail`, `close`, `start` |
 | gtk | `out/linux/build/dine-atl`, driven through its debug agent's socket (`src/backends/ui/gtk/agent.c`, `tools/py/dine/gtkdrive.py`), one row at a time | `linux-x86_64-gtk` | `back`, `touch`, `activate`, `insert`, `gdkkey`, `state`, `settle`, `ls`, `dump` |
-| ios | Dine's dev build on the phone, which rows share (below): the APK starts through Dine's dev control (`apps/Dine/Sources/Dine/Dev/DevControl.swift`, `tools/py/dine/iosdrive.py`), input goes through uidrive's agent, output is the debug server's syslog capture | `ios-arm64-uikit` | `back`, `minimize`, `restore`, `close`, `wait`, `start`, `away`, `activate`, `declined`, `insert`, `tap`, `tap_window`, `drag`, `press`, `appearance`, `ls`, `dump` |
+| ios | Dine's dev build on the phone, which rows share (below): the APK starts through Dine's dev control (`apps/Dine/Sources/Dine/Dev/DevControl.swift`, `tools/py/dine/iosdrive.py`), input goes through uidrive's agent, output is the debug server's syslog capture | `ios-arm64-uikit` | `back`, `minimize`, `restore`, `close`, `wait`, `start`, `away`, `activate`, `declined`, `insert`, `tap`, `tap_window`, `dine_window`, `drag`, `pinch`, `press`, `appearance`, `ls`, `dump` |
 
 A scenario lists its targets (default `headless`). One that lists `headless` runs on headless-one too, where its
 `only("headless", …)` items hold as well; `one_process=False` keeps out a row that is about the per-process mode, with
@@ -161,7 +161,10 @@ SCENARIOS = [
 | `activate(label)`, `insert(hint, text, key)`, `gdkkey(action, keyval, keycode, state)`, `state(label)`, `settle(ms)` | gtk: the agent's verbs (a view's tap, an EditText's focus or a dialog button's activation; text into the field with that hint, `key` pressed after it; a GDK key event; the element's `sensitive` and `focused`; the wait for the last action) |
 | `fail(n, kind)`, `fail("settle")`, `fail("end")` | headless-one: the n-th call from here on fails; waits until the app's main thread is quiet; that, and then the window closes |
 | `close()`, `go_on_waiting()` | headless-one, ios: the user's Close, or the Wait of an app that hangs; on ios they press the button of its open question |
-| `window(code)`, `close_window()` | ios, nothing elsewhere: Dine's window of that code opens, and its Close. While one is open, taps and `shows` see only the window |
+| `window(code)`, `close_window()`, `tap_window(button)` | ios, nothing elsewhere: Dine's window of that code opens, its Close, and any button of it (0 is Close). While one is open, taps and `shows` see only the window |
+| `dine_window(event, **values)` | ios: an event of Dine's windows, as the control's `window` takes it, from an app that isn't there; its buttons only log |
+| `finger(x, y, ms)` | ios: a finger on a screen point that long: a tap, or a hold |
+| `pinch(x, y, start, end, ms)` | ios: two fingers left and right of a screen point, `start` points apart, then `end` |
 | `freeze(seconds)` | headless-one: the whole process stands still for that long, by a signal |
 | `on(n, step)` | headless-one, ios: the command, poll, dump or `ends` for app n |
 | `start(apk, activity, title)` | headless-one (which needs the activity), ios (while no other app is in front): the next app |

@@ -27,6 +27,10 @@
     "expect": "fail",
     "reason": "no implicit broadcast from target 26 on (ATL-522)"
   },
+  "dev.dine.appcode.isolation.target25.StaticsTest#testALogConfigurationClassOfTheApp": {
+    "expect": "fail",
+    "reason": "the main thread's context class loader is the system's (ATL-485)"
+  },
   "dev.dine.appcode.isolation.target25.StaticsTest#testAPreferencesFactoryOfTheAppComesTooLate": {
     "expect": "fail",
     "reason": "the class is initialized before the app starts (ART-100)"
@@ -38,6 +42,10 @@
   "dev.dine.appcode.isolation.target25.StaticsTest#testTemporaryFiles": {
     "expect": "fail",
     "reason": "the app's own value (ART-72)"
+  },
+  "dev.dine.appcode.isolation.target29.StaticsTest#testALogConfigurationClassOfTheApp": {
+    "expect": "fail",
+    "reason": "the main thread's context class loader is the system's (ATL-485)"
   },
   "dev.dine.appcode.isolation.target29.StaticsTest#testAPreferencesFactoryOfTheAppComesTooLate": {
     "expect": "fail",

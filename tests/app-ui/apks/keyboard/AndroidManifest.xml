@@ -24,6 +24,7 @@
 		<activity android:name=".DialogTallActivity"/>
 		<activity android:name=".DialogOverActivity"/>
 		<activity android:name=".DialogVisibleActivity"/>
+		<activity android:name=".FocusActivity"/>
 		<activity android:name=".VisibleActivity" android:windowSoftInputMode="stateVisible"/>
 		<activity android:name=".PopupKeyboardActivity" android:windowSoftInputMode="adjustPan"/>
 	</application>

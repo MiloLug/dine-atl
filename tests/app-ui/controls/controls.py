@@ -9,12 +9,12 @@ ToggleButton shows its on text, the ImageButton clicks, Tab then Enter clicks th
 button, ESC is Back on the task root. The toggled text and the states reach the toolkit too: a dump
 shows them (checked, pressed, disabled). BareColorActivity: a theme with no text color leaves the
 toolkit its own until a textColor sets one; a hint shows in the theme's hint color. `gravity` (gtk)
-checks where GravityActivity's XML `layout_gravity` puts each child."""
+checks where GravityActivity's XML `layout_gravity` puts each child. `tap-ios`: a finger on each kind of control."""
 
 import re
 
-from scenario import (Scenario, Start, activate, at, check, declined, dump, expect, key, minimize, shows, source, text,
-                      touch, tree, wait)
+from scenario import Scenario, Start, at, check, dump, expect, key, shows, source, text, touch, tree, wait
+import scenario as ctl
 from shared import want
 
 LINES = (re.compile(r"^controls (click|checked|radio) "), "host: task ")
@@ -112,6 +112,18 @@ def placed(ctx) -> str | None:
     return None if got == want else f"layout_gravity placed {got}"
 
 
+def switched_on(reply: dict) -> bool:
+    return any(label == "switch" and value == "1" for (_, label), value in zip(reply["labels"], reply["values"]))
+
+
+def above(name: str, by: float):
+    """A point `by` points above the named view's top, near its left edge: a view with no text."""
+    def point(ctx) -> tuple[float, float]:
+        x, y, _, _ = next(f for (_, label), f in zip(ctx.reply["labels"], ctx.reply["frames"]) if label == name)
+        return x + 24, y - by
+    return point
+
+
 SCENARIOS = [
     Scenario("main", start("ControlsActivity"), lines=LINES, steps=[
         tree(name="first", check=first),
@@ -150,26 +162,28 @@ SCENARIOS = [
         expect("host: task back app"),
     ]),
     Scenario("bare-color", start("BareColorActivity"), steps=[tree(name="first", check=bare)]),
-    Scenario("main-ios", Start(source("controls"), "dev/dine/controls/ControlsActivity"), targets=("ios",), steps=[
-        wait("controls shown"),
-        *map(shows, ("PUSH", "lamp off", "BOLD & CAPS")),
-        activate("PUSH"),
-        wait("controls click push"),
-        declined("locked"),
-        activate("check"),
-        wait("controls checked check true"),
-        activate("red"),
-        wait("controls checked red true", "controls radio red"),
-        activate("green"),
-        wait("controls checked green true", "controls checked red false", "controls radio green"),
-        activate("switch"),
-        wait("controls checked switch true"),
-        activate("lamp off"),
-        wait("controls click toggle lamp on"),
-        shows("lamp on"),
-        minimize(),
-        wait("nav: container dismissed home", "- onStop - yay!"),
-    ]),
     Scenario("gravity", start("GravityActivity"),
              targets=("gtk",), steps=[tree(name="first", check=placed)]),
+    # each control reports once, and shows its new state; what a control tells its app is app-code's `controls`
+    Scenario("tap-ios", Start(source("controls"), "dev/dine/controls/ControlsActivity"), targets=("ios",), lines=LINES, steps=[
+        wait("viewtree: end"),
+        shows("PUSH"),
+        ctl.tap("PUSH"),
+        expect("controls click push"),
+        ctl.tap("locked"),   # disabled
+        ctl.tap("check"),
+        expect("controls checked check true"),
+        ctl.tap("red"),
+        expect("controls checked red true", "controls radio red"),
+        ctl.tap("green"),
+        expect("controls checked green true", "controls checked red false", "controls radio green"),
+        ctl.tap("switch"),
+        expect("controls checked switch true"),
+        ctl.poll(ctl.Command("ls"), switched_on, 5, "the switch doesn't show that it is on"),
+        ctl.tap("lamp off"),
+        expect("controls click toggle lamp on"),
+        shows("lamp on"),
+        ctl.finger(above("centered", 24)),   # the image button
+        expect("controls click image"),
+    ]),
 ]

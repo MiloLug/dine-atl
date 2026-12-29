@@ -120,7 +120,7 @@ public class PopupActivity extends Activity {
 		});
 		button(content, "toast", 20, 260).setOnClickListener(new View.OnClickListener() {
 			public void onClick(View view) {
-				Toast.makeText(PopupActivity.this, "toasted", Toast.LENGTH_LONG).show();
+				Toast.makeText(PopupActivity.this, "toasted", Toast.LENGTH_SHORT).show();
 			}
 		});
 		button(content, "bye", 20, 320).setOnClickListener(new View.OnClickListener() {

@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.TimeZone;
 import java.util.concurrent.Callable;
 import java.util.logging.Level;
+import java.util.logging.LogManager;
 import java.util.logging.Logger;
 import java.util.prefs.Preferences;
 import java.util.prefs.PreferencesFactory;
@@ -235,6 +236,29 @@ public abstract class SharedStatics extends android.test.InstrumentationTestCase
 		System.setProperty("java.util.prefs.PreferencesFactory", Factory.class.getName());
 		Preferences.userRoot();
 		assertEquals(0, Factory.asked);
+	}
+
+	public static class LogConfiguration {
+		static int made;
+
+		public LogConfiguration() {
+			made++;
+		}
+	}
+
+	/**
+	 * LogManager.getClassInstance asks the context class loader, which is the app's (LoadedApk.initializeJavaContextClassLoader).
+	 * Per process an expected failure (:=bug-tracker::ATL-485=:).
+	 */
+	public void testALogConfigurationClassOfTheApp() throws Exception {
+		LogManager manager = LogManager.getLogManager();
+		System.setProperty("java.util.logging.config.class", LogConfiguration.class.getName());
+		try {
+			manager.readConfiguration();
+		} finally {
+			System.clearProperty("java.util.logging.config.class");
+		}
+		assertEquals(1, LogConfiguration.made);
 	}
 
 	/** Per process an expected failure (:=bug-tracker::ART-72=:). */

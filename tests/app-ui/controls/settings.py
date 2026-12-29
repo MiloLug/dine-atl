@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: MIT
 """The controls APK's settings (apks/controls/). SettingsActivity is a PreferenceActivity from XML:
 a tap on a row's title toggles its CheckBox and saves it, and enables the switch row that depends on
-it. SliderActivity's SeekBarPreference (gtk, where SeekBar has natives) shows and saves."""
+it. SliderActivity's SeekBarPreference (gtk, where SeekBar has natives) shows and saves.
+`settings-ios`: the same rows under a finger."""
 
 import re
 
-from scenario import Scenario, Start, activate, at, check, dump, expect, seek, shows, source, touch, wait
+from scenario import Scenario, Start, at, check, dump, expect, finger, seek, shows, source, touch, wait
 from shared import want
 
 SETTINGS = "dev/dine/controls/SettingsActivity"
@@ -46,16 +47,17 @@ SCENARIOS = [
         expect("settings sync false"),
         box(),
     ]),
-    Scenario("settings-ios", Start(source("controls"), SETTINGS), targets=("ios",), steps=[
-        wait("settings shown"),
-        shows("Sync now"),
-        activate("Sync now"),
-        wait("settings sync true"),
-        activate("Loud"),
-        wait("settings loud true"),
-    ]),
     Scenario("slider", start("SliderActivity"), targets=("gtk",), steps=[
         wait("slider saved 7"),
         dump(check=slider),
+    ]),
+    Scenario("settings-ios", Start(source("controls"), SETTINGS), targets=("ios",), lines=(re.compile(r"^settings (?!shown)"),), steps=[
+        wait("viewtree: end"),
+        shows("Sync now"),
+        finger(at("Loud")),   # its switch waits for the row above it
+        finger(at("Sync now")),
+        expect("settings sync true"),
+        finger(at("Loud")),
+        expect("settings loud true"),
     ]),
 ]

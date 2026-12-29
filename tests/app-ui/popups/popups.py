@@ -7,12 +7,14 @@ a PopupMenu answered from ATL_DIALOG_ANSWERS or closed by Back; text and setView
 durations. Each row's host lines come in the order wanted.
 
 gtk: SelfActivity drives itself through a popup below its anchor, a menu answered from
-ATL_DIALOG_ANSWERS and a toast, in that order."""
+ATL_DIALOG_ANSWERS and a toast, in that order.
+
+ios: a finger on each kind of popup, in it and beside it."""
 
 import re
 
-from scenario import (Scenario, Start, absent, activate, back, check, ends, expect, insert, minimize, restore, shows,
-                      source, tap, text, touch, wait)
+from scenario import (Scenario, Start, absent, back, check, drag, ends, expect, gone, insert, minimize, pause, press,
+                      restore, shows, source, tap, text, touch, wait)
 from shared import HOST, want, windows
 
 
@@ -33,12 +35,6 @@ def up(start_: str, least: int, most: int):
         ms = (times[-1] - times[i]) * 1000
         return None if least <= ms <= most else f"the toast was up for {ms:.0f} ms, want {least} to {most}"
     return check(fn)
-
-
-def dismissed_once(ctx) -> str | None:
-    """popup's Back closed the menu, not the container: the app's exit is its one dismissal."""
-    got = [m.string for m in ctx.matches("nav: container dismissed")]
-    return None if len(got) == 1 else f"the container's dismissals: {got}, want the exit's alone"
 
 
 SELF = ("self popup at 20,60", "menu: presented 2", "self menu item Copy", "self menu dismissed",
@@ -135,36 +131,60 @@ SCENARIOS = [
         expect(*(re.compile(f".*{re.escape(line)}.*") for line in SELF)),
         ends(0),
     ]),
-    Scenario("popup-ios", start("PopupActivity"), targets=("ios",), steps=[
-        wait("popup activity created"),
-        # onCreate logs before UIKit has the activity's views
+    Scenario("window-ios", start("PopupActivity"), targets=("ios",), steps=[
         shows("anchor"),
-        activate("anchor"),
+        tap("anchor"),
         wait("popup shown"),
         *map(shows, ("one", "two")),
-        activate("one"),
-        wait("popup row one"),
-        # outside the popup: it closes (ACTION_OUTSIDE) and the activation's tap still reaches the activity
-        activate("elsewhere"),
+        tap("two"),
+        wait("popup row two"),
+        tap("elsewhere"),   # outside: PopupWindow gets ACTION_OUTSIDE, the view below its own touch
         wait("popup dismissed", "popup elsewhere"),
-        # PopupMenu as iOS's own menu; no step picks its items (a hand check), Back closes it
-        activate("menu"),
+        gone("two"),
+    ]),
+    Scenario("menu-ios", start("PopupActivity"), targets=("ios",), steps=[
+        shows("menu"),
+        tap("menu"),
         wait("menu: presented"),
         *map(shows, ("Copy", "Paste", "Bold", "More")),
-        back(),
+        drag((389, 500), (250, 500), 200),   # the Back gesture closes the menu and no more
         wait("menu dismissed"),
-        activate("toast"),
-        wait('toast: shown "toasted"'),
-        # the drop-down doesn't take the keys: the field keeps the keyboard while it shows
-        insert("fruit", "ap"),
+        pause(1),
+        absent("nav: container dismissed"),
+        tap("menu"),
+        wait("menu: presented"),
+        tap("elsewhere"),   # outside: closes the menu and goes no further, it is modal
+        tap("menu"),   # at once
+        wait("menu dismissed"),
+        shows("Copy"),
+        absent("popup elsewhere"),
+        tap("Copy"),
+        wait("menu item Copy", "menu dismissed"),
+        tap("menu"),   # while the picked one fades
+        wait("menu: presented"),
+        tap("Copy"),
+        wait("menu item Copy", "menu dismissed"),
+    ]),
+    # the drop-down takes no keys: the field keeps the keyboard while it shows
+    Scenario("suggest-ios", start("PopupActivity"), targets=("ios",), steps=[
+        shows("fruit"),
+        insert("fruit", "ap"),   # its letters: a key types by the phone's layout
         wait("actv dropdown shown"),
         *map(shows, ("apple", "apricot")),
-        activate("apple"),
+        press("backspace"),
+        wait("actv text a$", "actv dropdown dismissed"),
+        gone("apricot"),
+        insert("fruit", "p"),
+        wait("actv dropdown shown"),
+        tap("apple"),
         wait("actv text apple"),
-        # the app ends (its last activity finishes) while its toast shows: the toast goes with its window
-        activate("bye"),
-        wait("toast: gone with its window", "nav: container dismissed exit"),
-        ends(0),
-        check(dismissed_once),
+        gone("apricot"),
+    ]),
+    Scenario("toast-ios", start("PopupActivity"), targets=("ios",), steps=[
+        shows("toast"),
+        tap("toast"),
+        wait('toast: shown "toasted"'),
+        wait("toast: hidden"),
+        up("^toast: shown", 1500, 3500),   # LENGTH_SHORT is 2 s
     ]),
 ]

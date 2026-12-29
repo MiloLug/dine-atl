@@ -981,6 +981,7 @@ dev.dine.appcode.isolation.target25.AppStateTest#testPreferencesAreTheApps
 dev.dine.appcode.isolation.target25.AppStateTest#testReceiversAreTheApps
 dev.dine.appcode.isolation.target25.AppStateTest#testSessionsAreTheApps
 dev.dine.appcode.isolation.target25.AsyncTaskTest#testPoolThreadsAreTheApps
+dev.dine.appcode.isolation.target25.StaticsTest#testALogConfigurationClassOfTheApp
 dev.dine.appcode.isolation.target25.StaticsTest#testAPreferencesFactoryOfTheAppComesTooLate
 dev.dine.appcode.isolation.target25.StaticsTest#testEachAppHasItsOwn
 dev.dine.appcode.isolation.target25.StaticsTest#testTargetSdk
@@ -998,6 +999,7 @@ dev.dine.appcode.isolation.target29.CleanupTest#testThreadsOfAnAppThatHasNotStar
 dev.dine.appcode.isolation.target29.ProcessModeTest#testJavaReadsTheMode
 dev.dine.appcode.isolation.target29.ProcessModeTest#testNativeThreadsWithoutAGroupHaveAnAppInThePerProcessModeOnly
 dev.dine.appcode.isolation.target29.ProcessModeTest#testTheOneProcessModeHasNoJit
+dev.dine.appcode.isolation.target29.StaticsTest#testALogConfigurationClassOfTheApp
 dev.dine.appcode.isolation.target29.StaticsTest#testAPreferencesFactoryOfTheAppComesTooLate
 dev.dine.appcode.isolation.target29.StaticsTest#testEachAppHasItsOwn
 dev.dine.appcode.isolation.target29.StaticsTest#testTargetSdk

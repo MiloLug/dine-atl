@@ -7,11 +7,13 @@ Enter clicks nothing and Enter clicks "one"; Enter's character is \n and DEL's n
 "one" scrolls (headless stands in for the toolkit's pan: the row's touch is canceled) and the "x"
 row's gesture exclusion follows the scroll and then the translation T gives it; a drag far past the
 end stops at Java's end, padding included; ESC is Back on the task root. The cli host's exact
-values: headless only."""
+values: headless only. The `-ios` rows are what a finger does through UIKit: a click, a hold, a drag
+off the view, and two fingers on PinchActivity."""
 
 import re
 
-from scenario import Scenario, Start, at, check, dump, ends, expect, insets, key, source, tap, touch, tree, wait
+from scenario import (Scenario, Start, at, check, drag, dump, expect, finger, insets, key, pinch, shows, source, tap,
+                      touch, tree, wait)
 from shared import want
 
 MAIN = Start(source("input"), "dev/dine/input/MainActivity", env={"ATL_DUMP_VIEWTREE": "1"})
@@ -73,6 +75,20 @@ def drag_up(row: str, *by: int) -> list:
             touch("up", 0, at(row, dy=-by[-1], tree="first"))]
 
 
+def zoomed(start: float, end: float):
+    """A zoom about the fingers' middle by how far they went once past twice the touch slop, 16 dp
+    (ScaleGestureDetector), and up to 24 dp to the move that showed it."""
+    way = 1 if end > start else -1
+    bounds = sorted((end / (start + way * 15) * 100, end / (start + way * 40) * 100))
+
+    def zoom(ctx) -> str | None:
+        got = [int(n) for n in ctx.matches(r"^pinch end (\d+) focus (\d+),(\d+)$")[-1].groups()]
+        if bounds[0] <= got[0] <= bounds[1] and abs(got[1] - 195) <= 5 and abs(got[2] - 353) <= 5:
+            return None
+        return f"zoomed by {got[0]} at {got[1]},{got[2]}, want {bounds} at 195,353"
+    return zoom
+
+
 SCENARIOS = [
     Scenario("main", MAIN, lines=LINES, steps=[
         tree(name="first", check=rows),
@@ -124,5 +140,27 @@ SCENARIOS = [
         expect("tap: off screen tap"),
         tap("x"),
         expect("tap: x 480,195"),
+    ]),
+    # View.onTouchEvent: a click on the lift, a long click after a hold and then no click, neither once the finger left the view
+    Scenario("press-ios", MAIN, targets=("ios",), lines=(re.compile(r"^input (click|longclick) "),), steps=[
+        wait("viewtree: end"),
+        shows("share a"),
+        tap("tap"),
+        expect("input click tap"),
+        finger(at("hold"), ms=900),
+        expect("input longclick hold"),
+        drag(at("share a"), at("share b"), 600),   # off it well before the long press's 500 ms
+        tap("tap"),
+        expect("input click tap"),
+    ]),
+    Scenario("pinch-ios", Start(source("input"), "dev/dine/input/PinchActivity"), targets=("ios",), lines=("pinch ",), steps=[
+        wait("viewtree: end"),
+        shows("map"),
+        pinch(195, 400, 180, 330, 900),   # slow: a frame lost before it begins costs few dp
+        expect(re.compile("pinch end .*")),
+        check(zoomed(180, 330)),
+        pinch(195, 400, 330, 180, 900),
+        expect(re.compile("pinch end .*")),
+        check(zoomed(330, 180)),
     ]),
 ]

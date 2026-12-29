@@ -15,7 +15,7 @@ import android.widget.TextView;
 /* Alerts over each other, as the registry orders them. "First" is up from the start: "Show second"
  * (a button whose listener the app replaced, so the alert stays) shows "Second" over it; "Close
  * first", a replaced button of the second, dismisses the first from under it; "Later" changes the
- * first's message after 1.5 s and dismisses it after 6 s, with the second up; "Cover" shows a
+ * first's message after 0.5 s and dismisses it after 3.5 s, with the second up; "Cover" shows a
  * Dialog with a content view over the first, and "Uncover" closes it again; "Done" ends the
  * second and the activity. The alerts are made after the activity's start, so they show at once. */
 public class AlertsActivity extends Activity {
@@ -99,13 +99,13 @@ public class AlertsActivity extends Activity {
 				first.setMessage("the first alert, rebuilt");
 				Log.i(TAG, "alerts first rebuilt");
 			}
-		}, 1500);
+		}, 500);
 		handler.postDelayed(new Runnable() {
 			public void run() {
 				first.dismiss();
 				Log.i(TAG, "alerts first dismissed later");
 			}
-		}, 6000); // late enough for dialogs:alerts-ios's checks of the rebuilt first
+		}, 3500); // late enough for dialogs:stacked-ios to look at the rebuilt first
 	}
 
 	private void cover() {

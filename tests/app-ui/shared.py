@@ -4,7 +4,8 @@ bare window."""
 
 import re
 
-from scenario import Start, activate, answer, back, dump, ends, on, only, seek, shows, source, tap, wait
+from scenario import (NO_APP, Command, Poll, Start, activate, answer, back, dump, ends, on, only, seek, shows, source, start,
+                      tap, wait)
 
 LATE = Start(source("dialogs"), "dev/dine/dialogs/LateActivity")   # its alert's "No" keeps it open, Back ends the app
 TEXT = Start(source("text"), "dev/dine/text/TextActivity")
@@ -28,6 +29,12 @@ def late_ends(app: int, targets: tuple[str, ...] = BOTH) -> list:
               # UIKit replaces the alert once "Later" is hidden
               "ios": [on(app, shows("No")), on(app, activate("No")), wait("late no kept", LATE_SHOWN)]}
     return [*(only(t, step) for t in targets for step in clicks[t]), on(app, back()), wait("late done"), on(app, ends(0))]
+
+
+def then(activity: Start, *steps) -> list:
+    """On ios, the row's second run: `activity` once the first app has ended, and its steps, whose verbs and polls go to it."""
+    return [on(1, ends(0)), start(activity.apk, activity.activity),
+            *(on(2, s) if isinstance(s, Poll) or isinstance(s, Command) and s.verb not in NO_APP else s for s in steps)]
 
 
 def fills(app: int, targets: tuple[str, ...] = BOTH) -> list:

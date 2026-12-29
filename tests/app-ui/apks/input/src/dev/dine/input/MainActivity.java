@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
 			setText(name);
 			setBackgroundResource(R.drawable.shared_selector);
 			setOnClickListener(clickLogger(name));
+			setOnLongClickListener(longClickLogger(name));
 		}
 
 		@Override
@@ -109,12 +110,7 @@ public class MainActivity extends Activity {
 		tap.setBackground(selector());
 
 		TextView hold = row(rows, "hold", 48);
-		hold.setOnLongClickListener(new View.OnLongClickListener() {
-			public boolean onLongClick(View v) {
-				Log.i(TAG, "input longclick hold");
-				return true;
-			}
-		});
+		hold.setOnLongClickListener(longClickLogger("hold"));
 		hold.setOnClickListener(clickLogger("hold")); // must not run after the long click
 
 		TextView one = row(rows, "one", 48);
@@ -152,6 +148,15 @@ public class MainActivity extends Activity {
 		return new View.OnClickListener() {
 			public void onClick(View v) {
 				Log.i(TAG, "input click " + name);
+			}
+		};
+	}
+
+	private View.OnLongClickListener longClickLogger(final String name) {
+		return new View.OnLongClickListener() {
+			public boolean onLongClick(View v) {
+				Log.i(TAG, "input longclick " + name);
+				return true;
 			}
 		};
 	}

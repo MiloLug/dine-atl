@@ -141,8 +141,13 @@ void ui_toast_hide(struct ui_window *window)
 			[UIView animateWithDuration:0.2 animations:^{
 				capsule.alpha = 0;
 			} completion:^(BOOL finished) {
-				if (capsule.alpha == 0)
-					[capsule removeFromSuperview];
+				if (capsule.alpha != 0)
+					return;
+				[capsule removeFromSuperview];
+#ifdef ATL_TEST_HOOKS
+				printf("toast: hidden\n");
+				fflush(stdout);
+#endif
 			}];
 		});
 	}
